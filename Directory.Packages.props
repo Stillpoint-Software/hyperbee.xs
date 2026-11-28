@@ -5,8 +5,8 @@
   <ItemGroup>
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
     <PackageVersion Include="FastExpressionCompiler" Version="6.0.0" />
-    <PackageVersion Include="Hyperbee.Collections" Version="2.8.2" />
-    <PackageVersion Include="Hyperbee.Expressions" Version="1.7.3" />
+    <PackageVersion Include="Hyperbee.Collections" Version="2.8.3" />
+    <PackageVersion Include="Hyperbee.Expressions" Version="1.7.4" />
     <PackageVersion Include="Nerdbank.GitVersioning" Version="3.10.94">
       <PrivateAssets>all</PrivateAssets>
     </PackageVersion>
