@@ -79,7 +79,7 @@ public partial class XsParser
     private static KeywordParserPair<Expression> ReturnParser( Parser<Expression> expression )
     {
         return new( "return",
-            ZeroOrOne( expression )
+            OneOrDefault( expression )
             .Then<Expression>( static ( ctx, returnValue ) =>
             {
                 var (_, _, frame) = ctx;
@@ -98,7 +98,7 @@ public partial class XsParser
     private static KeywordParserPair<Expression> ThrowParser( Parser<Expression> expression )
     {
         return new( "throw",
-            ZeroOrOne( expression )
+            OneOrDefault( expression )
             .Then<Expression>( static exceptionExpression =>
             {
                 if ( exceptionExpression != null && !typeof( Exception ).IsAssignableFrom( exceptionExpression.Type ) )
@@ -147,7 +147,7 @@ public partial class XsParser
             )
             .And( statement )
             .And(
-                ZeroOrOne(
+                OneOrDefault(
                     Terms.Text( "else" )
                     .SkipAnd( statement.ElseInvalidStatement() )
                 )
@@ -248,7 +248,7 @@ public partial class XsParser
                     Between(
                         OpenBrace,
                         ZeroOrMany( Case( expression, statement ) )
-                            .And( ZeroOrOne( Default( statement ) ) ),
+                            .And( OneOrDefault( Default( statement ) ) ),
                         CloseBrace
                     )
                 )
@@ -309,7 +309,7 @@ public partial class XsParser
                     .SkipAnd(
                         Between(
                             OpenParen,
-                            Terms.Identifier().And( ZeroOrOne( Terms.Identifier() ) ),
+                            Terms.Identifier().And( OneOrDefault( Terms.Identifier() ) ),
                             CloseParen
                         )
                         .Then( static ( ctx, parts ) =>
@@ -331,7 +331,7 @@ public partial class XsParser
                 )
             )
             .And(
-                ZeroOrOne(
+                OneOrDefault(
                     Terms.Text( "finally" )
                     .SkipAnd( statement.ElseInvalidStatement() )
                 )
@@ -373,7 +373,7 @@ public partial class XsParser
         var closeBraceWithError = Terms.Char( '}' ).ElseError( "Expected closing brace '}' for initializer." );
 
         var initializerParser =
-            ZeroOrOne(
+            OneOrDefault(
                 openBrace.SkipAnd(
                     Separated( Terms.Char( ',' ), expression )
                 ).AndSkip( closeBraceWithError )
@@ -401,7 +401,7 @@ public partial class XsParser
         var arrayConstructor =
             Terms.Char( '[' )
                 .SkipAnd(
-                    ZeroOrOne( Separated( Terms.Char( ',' ), expression ) )
+                    Separated( Terms.Char( ',' ), expression, 0, int.MaxValue )
                 )
                 .AndSkip(
                     closeBracketWithError

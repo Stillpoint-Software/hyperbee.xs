@@ -2,6 +2,7 @@
 using Hyperbee.XS.Core.Parsers;
 using Parlot.Fluent;
 using static System.Linq.Expressions.Expression;
+using static Hyperbee.XS.Core.Parsers.XsParsers;
 using static Parlot.Fluent.Parsers;
 
 namespace Hyperbee.XS;
@@ -11,7 +12,7 @@ public partial class XsParser
     private static Parser<Expression> LiteralParser( XsConfig config, Deferred<Expression> expression )
     {
         var integerLiteral = Terms.Number<int>( NumberOptions.AllowLeadingSign )
-            .AndSkip( ZeroOrOne( Terms.Text( "N", caseInsensitive: true ) ) )
+            .AndSkip( OneOrDefault( Terms.Text( "N", caseInsensitive: true ) ) )
             .Then<Expression>( static value => Constant( value ) );
 
         var longLiteral = Terms.Number<long>( NumberOptions.AllowLeadingSign )

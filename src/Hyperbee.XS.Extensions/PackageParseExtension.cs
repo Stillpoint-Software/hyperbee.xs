@@ -5,6 +5,7 @@ using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
 using Hyperbee.XS.Core.Writer;
 using Parlot.Fluent;
+using static Hyperbee.XS.Core.Parsers.XsParsers;
 using static Parlot.Fluent.Parsers;
 
 namespace Hyperbee.Xs.Extensions;
@@ -19,7 +20,7 @@ public class PackageParseExtension : IParseExtension, IExpressionWriter, IXsWrit
     {
         return Terms.NamespaceIdentifier()
             .And(
-                ZeroOrOne(
+                OneOrDefault(
                     Terms.Char( ':' ).SkipAnd( Terms.String() )
                 )
             )
@@ -30,7 +31,7 @@ public class PackageParseExtension : IParseExtension, IExpressionWriter, IXsWrit
                     throw new InvalidOperationException( $"Context must be of type {nameof( XsContext )}." );
 
                 var packageId = parts.Item1.ToString();
-                var version = parts.Item2.ToString();
+                var version = parts.Item2.Length == 0 ? null : parts.Item2.ToString();
 
                 AsyncCurrentThreadHelper.RunSync( async () => await Resolve( packageId, version, xsContext.Resolver ) );
 

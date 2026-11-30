@@ -4,6 +4,7 @@ using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
 using Parlot.Fluent;
 using static System.Linq.Expressions.Expression;
+using static Hyperbee.XS.Core.Parsers.XsParsers;
 using static Parlot.Fluent.Parsers;
 
 namespace Hyperbee.Xs.Extensions;
@@ -19,7 +20,7 @@ public class DebugParseExtension : IParseExtension
 
         return Between(
                 Terms.Char( '(' ),
-                ZeroOrOne( expression ),
+                OneOrDefault( expression ),
                 Terms.Char( ')' )
             )
             .AndSkip( Terms.Char( ';' ) )

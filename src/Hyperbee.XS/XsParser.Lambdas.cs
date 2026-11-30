@@ -54,11 +54,11 @@ public partial class XsParser
 
         static Parser<ParameterExpression[]> Parameters( Parser<Expression> typeConstant )
         {
-            return ZeroOrOne(
-                    Separated(
-                        Terms.Char( ',' ),
-                        typeConstant.And( Terms.Identifier().ElseInvalidIdentifier() )
-                    )
+            return Separated(
+                    Terms.Char( ',' ),
+                    typeConstant.And( Terms.Identifier().ElseInvalidIdentifier() ),
+                    0,
+                    int.MaxValue
                 )
                 .Named( "parameters" )
                 .Then( static ( ctx, parts ) =>

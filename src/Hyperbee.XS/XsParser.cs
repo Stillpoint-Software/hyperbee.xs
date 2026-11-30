@@ -282,12 +282,12 @@ public partial class XsParser
 
     private static Parser<IReadOnlyList<Expression>> ArgsParser( Parser<Expression> expression )
     {
-        return ZeroOrOne( Separated( Terms.Char( ',' ), expression ), [] );
+        return Separated( Terms.Char( ',' ), expression, 0, int.MaxValue );
     }
 
     private static Parser<IReadOnlyList<Type>> TypeArgsParser()
     {
-        return ZeroOrOne( Separated( Terms.Char( ',' ), TypeRuntime() ), [] );
+        return Separated( Terms.Char( ',' ), TypeRuntime(), 0, int.MaxValue );
     }
 
     private static KeywordParserPair<Expression> UsingDirectiveParser()

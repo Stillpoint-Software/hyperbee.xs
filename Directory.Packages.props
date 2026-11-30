@@ -16,12 +16,21 @@
     </PackageVersion>
     <!-- Core Libraries -->
     <!--
-      Held at 1.3.6. Parlot 2.x is a breaking change to the fluent parser surface:
-      And/Then tuple shapes differ, the two-argument ZeroOrOne overload is gone and
-      Scanner.ReadIdentifier is obsolete. Moving XsParser to it is a migration of its
-      own and is out of scope for a targeting change.
+      Parlot 2.x. The break that reaches XS is ZeroOrOne: it returns
+      IReadOnlyList<T> in 2.x where 1.3.x returned T, and the two-argument
+      overload is gone. XsParsers.OneOrDefault restores the scalar shape over
+      Parser<T>.Else, and the list sites use Separated's min/max overload
+      directly. Parlot 2.0 also removed compiled parsers (Parser<T>.Compile,
+      ParseContext.CompilationThreshold) in favour of build-time source
+      generation, which XS never used. Scanner.ReadIdentifier is obsolete but
+      still present; four call sites in Core/Parsers still call it.
+
+      Watch default( TextSpan ).ToString(): it is "" in 2.x and was null in
+      1.3.x. Any optional TextSpan whose absence was signalled by a null string
+      must test Length == 0 instead. That is why PackageParseExtension and
+      InjectParseExtension normalise empty to null before handing a value on.
     -->
-    <PackageVersion Include="Parlot" Version="1.3.6" />
+    <PackageVersion Include="Parlot" Version="2.5.1" />
     <!--
       Build-time only: PolySharp is a source generator. Every project references it
       with PrivateAssets="all", so it never appears in this repository's package

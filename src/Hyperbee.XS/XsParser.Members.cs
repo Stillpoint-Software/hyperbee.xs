@@ -1,6 +1,7 @@
 ﻿using System.Linq.Expressions;
 using Hyperbee.XS.Core.Parsers;
 using Parlot.Fluent;
+using static Hyperbee.XS.Core.Parsers.XsParsers;
 using static Parlot.Fluent.Parsers;
 
 namespace Hyperbee.XS;
@@ -32,8 +33,8 @@ public partial class XsParser
             .SkipAnd(
                 Terms.Identifier().ElseInvalidIdentifier()
                 .And(
-                    ZeroOrOne(
-                        ZeroOrOne(
+                    OneOrDefault(
+                        OneOrDefault(
                             Between(
                                 Terms.Char( '<' ),
                                 TypeArgsParser(),
@@ -41,7 +42,7 @@ public partial class XsParser
                             )
                         )
                         .And(
-                            ZeroOrOne(
+                            OneOrDefault(
                                 Between(
                                     Terms.Char( '(' ),
                                     ArgsParser( expression ),

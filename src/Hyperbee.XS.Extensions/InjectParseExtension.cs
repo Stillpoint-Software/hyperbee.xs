@@ -4,6 +4,7 @@ using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
 using Hyperbee.XS.Core.Writer;
 using Parlot.Fluent;
+using static Hyperbee.XS.Core.Parsers.XsParsers;
 using static Parlot.Fluent.Parsers;
 
 namespace Hyperbee.Xs.Extensions;
@@ -22,7 +23,7 @@ public class InjectParseExtension : IParseExtension, IExpressionWriter, IXsWrite
                 Terms.Char( '>' )
             )
             .And(
-                ZeroOrOne( Terms.Text( "::" )
+                OneOrDefault( Terms.Text( "::" )
                     .SkipAnd(
                         Terms.NamespaceIdentifier()
                     )
@@ -31,7 +32,9 @@ public class InjectParseExtension : IParseExtension, IExpressionWriter, IXsWrite
             .Then<Expression>( static ( _, parts ) =>
                 {
                     var (type, key) = parts;
-                    return ExpressionExtensions.Inject( type, key.ToString() );
+                    var serviceKey = key.Length == 0 ? null : key.ToString();
+
+                    return ExpressionExtensions.Inject( type, serviceKey );
                 }
             )
             .Named( "inject" );
