@@ -39,6 +39,11 @@ public partial class XsParser
         _xs = CreateParser( _config );
     }
 
+    // The composed grammar graph, for Parlot's GrammarAnalyzer. The analyzer needs
+    // the root Parser<T>, and XsParserTests.Grammar uses it to assert the grammar
+    // has no correctness findings. Not public: callers have Parse.
+    internal Parser<Expression> Grammar => _xs;
+
     public void AddExtensions( params IParseExtension[] extension )
     {
         _config.Extensions.AddRange( extension );
