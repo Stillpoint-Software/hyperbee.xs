@@ -16,6 +16,12 @@ public partial class XsParser
     private Parser<Expression> _xs;
     private XsConfig _config;
 
+    // One instance for every parse. From Parlot 2.2.0 the WhiteSpaceParser
+    // setter runs LoopAnalysis.CanReachDeferred, cached per parser instance, so
+    // a fresh instance per Parse missed that cache and re-explored the grammar
+    // every time. The parser is stateless, which makes sharing it safe.
+    private static readonly Parser<TextSpan> SharedWhiteSpaceParser = WhitespaceOrNewLineOrComment();
+
     public XsParser()
         : this( default )
     {
@@ -44,7 +50,7 @@ public partial class XsParser
     public Expression Parse( string script, XsDebugger debugger = null, ParseScope scope = null )
     {
         var scanner = new Scanner( script );
-        var context = new XsContext( _config, debugger, scanner, scope ) { WhiteSpaceParser = WhitespaceOrNewLineOrComment() };
+        var context = new XsContext( _config, debugger, scanner, scope ) { WhiteSpaceParser = SharedWhiteSpaceParser };
 
         try
         {
