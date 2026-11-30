@@ -67,7 +67,7 @@ public class XsParserVariableTests
         var function = lambda.Compile( compiler );
         var result = function();
 
-        Assert.AreEqual( 8, result );
+        Assert.AreEqual( 128, result );
     }
 
     [TestMethod]
@@ -83,7 +83,7 @@ public class XsParserVariableTests
         var function = lambda.Compile( compiler );
         var result = function();
 
-        Assert.AreEqual( 32, result );
+        Assert.AreEqual( 2, result );
     }
 
     [TestMethod]

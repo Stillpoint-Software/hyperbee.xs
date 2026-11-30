@@ -243,10 +243,19 @@ public partial class XsParser
                 (Terms.Text( "-" ), Subtract),  // peek and use decrement
                 (Terms.Text( "==" ), Equal),
                 (Terms.Text( "!=" ), NotEqual),
-                (Terms.Text( "<" ), LessThan),
-                (Terms.Text( ">" ), GreaterThan),
+
+                // Longest first. Operators are tried in order, so an operator
+                // that starts another one shadows it: with "<" before "<=",
+                // "a <= b" matches "<", finds no operand, rolls the operator
+                // back and leaves "<= b" unparsed. Keep "<<" and "<=" ahead of
+                // "<", and ">>" and ">=" ahead of ">".
+                (Terms.Text( "<<" ), LeftShift),
+                (Terms.Text( ">>" ), RightShift),
                 (Terms.Text( "<=" ), LessThanOrEqual),
                 (Terms.Text( ">=" ), GreaterThanOrEqual),
+                (Terms.Text( "<" ), LessThan),
+                (Terms.Text( ">" ), GreaterThan),
+
                 (Terms.Text( "&&" ), AndAlso),
                 (Terms.Text( "||" ), OrElse),
                 (Terms.Text( "??" ), Coalesce),
@@ -254,9 +263,7 @@ public partial class XsParser
                 // bitwise
                 (Terms.Text( "^" ), ExclusiveOr),
                 (Terms.Text( "&" ), And),
-                (Terms.Text( "|" ), Or),
-                (Terms.Text( ">>" ), LeftShift),
-                (Terms.Text( "<<" ), RightShift)
+                (Terms.Text( "|" ), Or)
             )
             .RightAssociative( // assignment
                 (Terms.Text( "=" ), Assign),
@@ -272,8 +279,8 @@ public partial class XsParser
                 (Terms.Text( "^=" ), ExclusiveOrAssign),
                 (Terms.Text( "&=" ), AndAssign),
                 (Terms.Text( "|=" ), OrAssign),
-                (Terms.Text( ">>=" ), LeftShiftAssign),
-                (Terms.Text( "<<=" ), RightShiftAssign)
+                (Terms.Text( "<<=" ), LeftShiftAssign),
+                (Terms.Text( ">>=" ), RightShiftAssign)
             )
             .Named( "expression" );
     }
