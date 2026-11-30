@@ -32,7 +32,7 @@ internal class TypeRuntimeParser : Parser<Type>
 
         // get dot-separated type-name
 
-        while ( scanner.ReadIdentifier( out var segment ) )
+        while ( IdentifierReader.TryRead( cursor, out var segment ) )
         {
             if ( typeBuilder.Length > 0 )
                 typeBuilder.Append( '.' );

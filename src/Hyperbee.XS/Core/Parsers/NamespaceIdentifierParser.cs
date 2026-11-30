@@ -35,7 +35,7 @@ public class NamespaceIdentifierParser : Parser<TextSpan>
                 cursor.Advance(); // Consume '.'
             }
 
-            if ( !scanner.ReadIdentifier() )
+            if ( !IdentifierReader.TryRead( cursor ) )
             {
                 cursor.ResetPosition( start );
                 context.ExitParser( this );

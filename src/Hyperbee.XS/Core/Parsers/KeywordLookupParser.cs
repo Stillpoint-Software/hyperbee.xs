@@ -52,7 +52,7 @@ public sealed class KeywordLookupParser<T> : Parser<T>
 
         scanner.SkipWhiteSpaceOrNewLine();
 
-        if ( scanner.ReadIdentifier( out var identifier ) && _parsers.TryGetValue( identifier.ToString(), out var parser ) )
+        if ( IdentifierReader.TryRead( cursor, out var identifier ) && _parsers.TryGetValue( identifier.ToString(), out var parser ) )
         {
             if ( parser.Parse( context, ref result ) )
             {

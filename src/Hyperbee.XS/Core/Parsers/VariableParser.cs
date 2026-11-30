@@ -21,7 +21,7 @@ internal class VariableParser : Parser<Expression>
         var start = cursor.Position;
         scanner.SkipWhiteSpaceOrNewLine();
 
-        if ( scanner.ReadIdentifier( out var identifier ) )
+        if ( IdentifierReader.TryRead( cursor, out var identifier ) )
         {
             var (scope, _) = context;
             var variables = scope.Variables;
