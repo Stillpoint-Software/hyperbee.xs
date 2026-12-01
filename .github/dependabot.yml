@@ -9,14 +9,6 @@ updates:
     directory: "/" # Location of package manifests
     schedule:
       interval: "weekly"
-    # Raised from the default of 5, which the open PRs reached on 2026-08-31,
-    # after which Dependabot could open nothing new. Three of them, opened
-    # 2025-08-19, edited per-project PackageReference versions, and this repo
-    # later moved to ManagePackageVersionsCentrally, so no project file carries
-    # a version any more. Dependabot could neither rebase nor close those three,
-    # and they held slots indefinitely. A higher limit keeps one unrebaseable PR
-    # from stopping the rest.
-    open-pull-requests-limit: 10
     groups:
       hyperbee:
         patterns:
