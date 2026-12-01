@@ -1,4 +1,4 @@
-namespace Hyperbee.XS.Tests;
+﻿namespace Hyperbee.XS.Tests;
 
 // A choice whose alternatives all skip white space lets Parlot skip it once,
 // before it picks an alternative from the next char. XS's white space is
@@ -17,7 +17,7 @@ public class XsParserCommentTests
 {
     public static XsParser Xs { get; } = new();
 
-    [DataTestMethod]
+    [TestMethod]
     [DataRow( "// leading\nvar x = 5;\nx;", 5 )]
     [DataRow( "var x = 5;\n// before a variable\nx;", 5 )]
     [DataRow( "var x = // before a literal\n  7;\nx;", 7 )]

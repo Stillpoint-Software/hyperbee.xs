@@ -1,4 +1,4 @@
-using System.Linq;
+﻿using System.Linq;
 using Parlot.Analysis;
 using Parlot.Fluent;
 using static Parlot.Fluent.Parsers;
