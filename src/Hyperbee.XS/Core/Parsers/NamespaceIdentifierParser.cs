@@ -1,10 +1,17 @@
 ﻿using Parlot;
 using Parlot.Fluent;
+using Parlot.Rewriting;
 
 namespace Hyperbee.XS.Core.Parsers;
 
-public class NamespaceIdentifierParser : Parser<TextSpan>
+public class NamespaceIdentifierParser : Parser<TextSpan>, ISeekable
 {
+    // Parse skips white space, then its first loop pass must read an identifier
+    // or it fails.
+    public bool CanSeek => true;
+    public char[] ExpectedChars => SeekHints.IdentifierStart;
+    public bool SkipWhitespace => true;
+
     public override bool Parse( ParseContext context, ref ParseResult<TextSpan> result )
     {
         context.EnterParser( this );

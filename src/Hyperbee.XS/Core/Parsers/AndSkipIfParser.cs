@@ -1,10 +1,17 @@
 ﻿using Parlot;
 using Parlot.Fluent;
+using Parlot.Rewriting;
 
 namespace Hyperbee.XS.Core.Parsers;
 
-public class AndSkipIfParser<T, U> : Parser<T>
+public class AndSkipIfParser<T, U> : Parser<T>, ISeekable
 {
+    // Parse fails unless the first parser matches, so this one starts where
+    // that one does. Which of the two follow-on parsers runs cannot change it.
+    public bool CanSeek => SeekHints.Of( _firstParser ).CanSeek;
+    public char[] ExpectedChars => SeekHints.Of( _firstParser ).ExpectedChars;
+    public bool SkipWhitespace => SeekHints.Of( _firstParser ).SkipWhitespace;
+
     private readonly Parser<T> _firstParser;
     private readonly Func<ParseContext, T, bool> _condition;
     private readonly Parser<U> _trueParser;

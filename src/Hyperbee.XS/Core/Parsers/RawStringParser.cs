@@ -1,10 +1,19 @@
 ﻿using Parlot;
 using Parlot.Fluent;
+using Parlot.Rewriting;
 
 namespace Hyperbee.XS.Core.Parsers;
 
-public class RawStringParser : Parser<TextSpan>
+public class RawStringParser : Parser<TextSpan>, ISeekable
 {
+    // Parse skips white space, then its Initial state fails on any char but a
+    // quote: a raw string opens with three or more of them.
+    private static readonly char[] Quote = ['"'];
+
+    public bool CanSeek => true;
+    public char[] ExpectedChars => Quote;
+    public bool SkipWhitespace => true;
+
     private enum ParserState
     {
         Initial,

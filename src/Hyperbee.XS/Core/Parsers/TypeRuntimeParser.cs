@@ -1,11 +1,20 @@
 ﻿using System.Text;
 using Parlot;
 using Parlot.Fluent;
+using Parlot.Rewriting;
 
 namespace Hyperbee.XS.Core.Parsers;
 
-internal class TypeRuntimeParser : Parser<Type>
+internal class TypeRuntimeParser : Parser<Type>, ISeekable
 {
+    // Parse skips white space, then reads the dot-separated type name, whose
+    // first segment is an identifier. Nothing resolves without that segment: a
+    // name starting at the generic argument list is the empty string, which no
+    // resolver matches.
+    public bool CanSeek => true;
+    public char[] ExpectedChars => SeekHints.IdentifierStart;
+    public bool SkipWhitespace => true;
+
     private readonly bool _backtrack;
 
     public TypeRuntimeParser( bool backtrack )

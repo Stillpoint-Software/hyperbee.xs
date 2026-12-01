@@ -29,6 +29,28 @@ public class XsParserGrammarTests
             string.Join( "\n  ", findings.Select( finding => $"{finding.Rule.Id}: {finding.Message}" ) ) );
     }
 
+    // PARLOT101 and PARLOT102 both mean a choice dispatches no lookup table and
+    // tries every alternative in order: 101 when its alternatives disagree about
+    // skipping white space, 102 when one of them cannot say what it starts with.
+    // XS had four of the first and two of the second, which cost it every
+    // alternative of every choice on every token. Making the custom parsers
+    // declare their ISeekable hints cleared all six, so this pins them at zero.
+    //
+    // Only these two rules are asserted. PARLOT104 is still reported twice and is
+    // not XS's to fix: it needs ILoopAnalyzable, which is internal to Parlot.
+    [TestMethod]
+    public void Analyze_ShouldReportNoChoiceWithoutLookupTable()
+    {
+        var findings = GrammarAnalyzer.Analyze( new XsParser().Grammar )
+            .Where( finding => finding.Rule.Id == GrammarRule.MixedWhiteSpaceChoice.Id
+                            || finding.Rule.Id == GrammarRule.UnseekableAlternative.Id )
+            .ToArray();
+
+        Assert.AreEqual( 0, findings.Length,
+            "Choices without a lookup table:\n  " +
+            string.Join( "\n  ", findings.Select( finding => $"{finding.Rule.Id}: {finding.Message}" ) ) );
+    }
+
     // Without this, Analyze_ShouldReportNoCorrectnessFindings would also pass if
     // the analyzer stopped detecting anything. This is the operator bug in three
     // lines: "<" is declared first, so the "<=" alternative is never reached.

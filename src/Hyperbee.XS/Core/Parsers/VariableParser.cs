@@ -1,11 +1,18 @@
 ﻿using System.Linq.Expressions;
 using Parlot;
 using Parlot.Fluent;
+using Parlot.Rewriting;
 
 namespace Hyperbee.XS.Core.Parsers;
 
-internal class VariableParser : Parser<Expression>
+internal class VariableParser : Parser<Expression>, ISeekable
 {
+    // Parse skips white space, then IdentifierReader.TryRead, which needs an
+    // identifier start char.
+    public bool CanSeek => true;
+    public char[] ExpectedChars => SeekHints.IdentifierStart;
+    public bool SkipWhitespace => true;
+
     public VariableParser()
     {
         Name = "Variable";

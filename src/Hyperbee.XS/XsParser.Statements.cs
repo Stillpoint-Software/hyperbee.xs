@@ -117,8 +117,8 @@ public partial class XsParser
 
     private static Parser<Expression> BlockParser( Deferred<Expression> statement )
     {
-        return BoundedIf(
-            ctx => ctx.StartsWith( "{" ),
+        return BoundedIfStartsWith(
+            "{",
             static ctx =>
             {
                 ctx.EnterScope( FrameType.Block );

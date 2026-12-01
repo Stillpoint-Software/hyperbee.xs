@@ -1,5 +1,6 @@
 ﻿using Parlot;
 using Parlot.Fluent;
+using Parlot.Rewriting;
 
 namespace Hyperbee.XS.Core.Parsers;
 
@@ -24,8 +25,14 @@ namespace Hyperbee.XS.Core.Parsers;
 // - `statement` is parsed repeatedly.
 // - Parsing stops when `CaseUntil()` matches.
 
-public class BreakOnParser<U, T> : Parser<T>
+public class BreakOnParser<U, T> : Parser<T>, ISeekable
 {
+    // Parse succeeds only when the inner parser does, so this one starts where
+    // it does. The stopping condition can only turn a match into a failure.
+    public bool CanSeek => SeekHints.Of( _innerParser ).CanSeek;
+    public char[] ExpectedChars => SeekHints.Of( _innerParser ).ExpectedChars;
+    public bool SkipWhitespace => SeekHints.Of( _innerParser ).SkipWhitespace;
+
     private readonly Parser<T> _innerParser;
     private readonly Parser<U> _stoppingCondition;
 

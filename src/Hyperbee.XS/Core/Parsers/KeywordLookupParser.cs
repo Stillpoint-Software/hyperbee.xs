@@ -1,14 +1,29 @@
 ﻿using Hyperbee.XS.Internal;
 using Parlot;
 using Parlot.Fluent;
+using Parlot.Rewriting;
 
 namespace Hyperbee.XS.Core.Parsers;
 
 public record KeywordParserPair<T>( string Key, Parser<T> Parser );
 
-public sealed class KeywordLookupParser<T> : Parser<T>
+public sealed class KeywordLookupParser<T> : Parser<T>, ISeekable
 {
     private readonly Dictionary<string, Parser<T>> _parsers = new();
+    private char[] _expectedChars;
+
+    // Parse skips white space, reads an identifier and looks it up, so it can
+    // only match where one of the registered keywords starts. With no keyword
+    // registered the lookup never hits and a choice is free to skip it.
+    public bool CanSeek => true;
+
+    public char[] ExpectedChars => _expectedChars ??= _parsers.Keys
+        .Select( keyword => keyword[0] )
+        .Distinct()
+        .OrderBy( c => c )
+        .ToArray();
+
+    public bool SkipWhitespace => true;
 
     public KeywordLookupParser()
     {
@@ -25,6 +40,7 @@ public sealed class KeywordLookupParser<T> : Parser<T>
         ThrowIf.Null( parser );
 
         _parsers[keyword] = parser;
+        _expectedChars = null; // a keyword added after the chars were read
 
         return this;
     }

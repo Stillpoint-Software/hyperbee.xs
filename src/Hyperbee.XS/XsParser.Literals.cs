@@ -52,12 +52,18 @@ public partial class XsParser
             stringLiteral,
             booleanLiteral,
             nullLiteral
-        ).Or(
-            OneOf(
-                config.Extensions.Literals( expression )
-            )
-        ).Named( "literal" );
+        );
 
-        return literal;
+        // The extension literals join the choice only when there are some. An
+        // empty OneOf cannot say what it starts with, and a single alternative
+        // that cannot costs the whole choice its lookup table, so adding one
+        // unconditionally made every literal try all nine built-in alternatives
+        // in order, in every grammar, extensions or not.
+
+        var extensionLiterals = config.Extensions.Literals( expression );
+
+        return (extensionLiterals.Length > 0
+            ? literal.Or( OneOf( extensionLiterals ) )
+            : literal).Named( "literal" );
     }
 }

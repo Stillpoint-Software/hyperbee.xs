@@ -1,11 +1,17 @@
 ﻿using System.Linq.Expressions;
 using Parlot;
 using Parlot.Fluent;
+using Parlot.Rewriting;
 
 namespace Hyperbee.XS.Core.Parsers;
 
-internal class TypeConstantParser : Parser<Expression>
+internal class TypeConstantParser : Parser<Expression>, ISeekable
 {
+    // Parse does nothing but run TypeRuntime, so it starts where that does.
+    public bool CanSeek => true;
+    public char[] ExpectedChars => SeekHints.IdentifierStart;
+    public bool SkipWhitespace => true;
+
     private readonly bool _backtrack;
 
     public TypeConstantParser( bool backtrack )
