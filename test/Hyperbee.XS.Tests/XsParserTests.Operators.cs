@@ -78,6 +78,47 @@ public class XsParserOperatorTests
         Assert.AreEqual( expected, function() );
     }
 
+    // Binary operators follow C# precedence. Every row below parsed differently,
+    // or failed to compile, when all of "+ - == != << >> < > && || ?? ^ & |"
+    // shared one left-associative level and were applied left to right.
+
+    [TestMethod]
+    [DataRow( "1 << 1 + 1;", 4 )]   // shift is looser than additive
+    [DataRow( "6 | 3 & 1;", 7 )]    // & is tighter than |
+    [DataRow( "6 ^ 3 & 1;", 7 )]    // & is tighter than ^
+    [DataRow( "1 | 6 ^ 3;", 5 )]    // ^ is tighter than |
+    [DataRow( "var x = 0; x = 2 + 3 * 4; x;", 14 )]
+    public void Compile_ShouldSucceed_PrecedenceInteger( string script, int expected )
+    {
+        var function = Lambda<Func<int>>( Xs.Parse( script ) ).Compile();
+
+        Assert.AreEqual( expected, function() );
+    }
+
+    [TestMethod]
+    [DataRow( "var x = 3; x == 1 + 2;", true )]                 // equality is looser than additive
+    [DataRow( "var a = 1; var b = 2; a < b && b < 3;", true )]  // && is looser than relational
+    [DataRow( "var a = 2; a == 1 || a == 2;", true )]           // || is looser than equality
+    [DataRow( "true || false && false;", true )]                // && is tighter than ||
+    [DataRow( "1 < 2 != 2 < 1;", true )]                        // relational is tighter than equality
+    [DataRow( "1 << 1 < 3;", true )]                            // shift is tighter than relational
+    public void Compile_ShouldSucceed_PrecedenceBoolean( string script, bool expected )
+    {
+        var function = Lambda<Func<bool>>( Xs.Parse( script ) ).Compile();
+
+        Assert.AreEqual( expected, function() );
+    }
+
+    [TestMethod]
+    public void Compile_ShouldSucceed_PrecedenceCoalesce()
+    {
+        // ?? is looser than +: a ?? (1 + 2) is 5, where (a ?? 1) + 2 was 7.
+        var script = "var a = new Nullable<int>( 5 ); a ?? 1 + 2;";
+        var function = Lambda<Func<int>>( Xs.Parse( script ) ).Compile();
+
+        Assert.AreEqual( 5, function() );
+    }
+
     // A nested generic argument list ends in ">>", which the operator level now
     // also matches. Type parsing must stay unaffected.
     [TestMethod]

@@ -15,10 +15,8 @@ nav_order: 19
 | `float`   | `f`    | `var pi = 3.14f`     |
 | `double`  | `d`    | `var e = 2.718d`     |
 | `long`    | `l`    | `var big = 10000l`   |
-| `short`   | `s`    | `var small = 123s`   |
-| `decimal` | `m`    | `var price = 19.99m` |
 | `string`  | N/A    | `var name = "hello"` |
-| `char`    | N/A    | `var c = 'x`         |
+| `char`    | N/A    | `var c = 'x'`        |
 | `bool`    | N/A    | `var flag = true`    |
 | `null`    | N/A    | `var value = null`   |
 

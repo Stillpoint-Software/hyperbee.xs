@@ -239,42 +239,64 @@ public partial class XsParser
         ).Named( "unary" );
 
         // Binary Expressions
+        //
+        // One level per C# precedence group, tightest first, so that
+        // "x == 1 + 2" is "x == (1 + 2)" and "a < b && b < c" is
+        // "(a < b) && (b < c)". "**" has no C# counterpart and binds tighter
+        // than "*", as it does in most languages that have it.
+        //
+        // Within a level, operators are tried in order, so one that starts
+        // another shadows it: with "<" before "<=", "a <= b" matches "<",
+        // finds no operand, rolls the operator back and leaves "<= b"
+        // unparsed. Keep "<=" ahead of "<" and ">=" ahead of ">". Across
+        // levels the tighter level runs first, so "<<" is consumed before the
+        // relational level sees it, and "&" or "|" meeting "&&", "||" or a
+        // compound assignment finds no operand and rolls back.
 
         return expression.Parser = unaryExpression
-            .RightAssociative(
+            .RightAssociative( // exponent
                 (Terms.Text( "**" ), SafePower)
             )
-            .LeftAssociative(
+            .LeftAssociative( // multiplicative
                 (Terms.Text( "*" ), Multiply),
                 (Terms.Text( "/" ), Divide),
                 (Terms.Text( "%" ), Modulo)
             )
-            .LeftAssociative( // operator
+            .LeftAssociative( // additive
                 (Terms.Text( "+" ), Add),       // peek and use increment
-                (Terms.Text( "-" ), Subtract),  // peek and use decrement
-                (Terms.Text( "==" ), Equal),
-                (Terms.Text( "!=" ), NotEqual),
-
-                // Longest first. Operators are tried in order, so an operator
-                // that starts another one shadows it: with "<" before "<=",
-                // "a <= b" matches "<", finds no operand, rolls the operator
-                // back and leaves "<= b" unparsed. Keep "<<" and "<=" ahead of
-                // "<", and ">>" and ">=" ahead of ">".
+                (Terms.Text( "-" ), Subtract)   // peek and use decrement
+            )
+            .LeftAssociative( // shift
                 (Terms.Text( "<<" ), LeftShift),
-                (Terms.Text( ">>" ), RightShift),
+                (Terms.Text( ">>" ), RightShift)
+            )
+            .LeftAssociative( // relational
                 (Terms.Text( "<=" ), LessThanOrEqual),
                 (Terms.Text( ">=" ), GreaterThanOrEqual),
                 (Terms.Text( "<" ), LessThan),
-                (Terms.Text( ">" ), GreaterThan),
-
-                (Terms.Text( "&&" ), AndAlso),
-                (Terms.Text( "||" ), OrElse),
-                (Terms.Text( "??" ), Coalesce),
-
-                // bitwise
-                (Terms.Text( "^" ), ExclusiveOr),
-                (Terms.Text( "&" ), And),
+                (Terms.Text( ">" ), GreaterThan)
+            )
+            .LeftAssociative( // equality
+                (Terms.Text( "==" ), Equal),
+                (Terms.Text( "!=" ), NotEqual)
+            )
+            .LeftAssociative( // bitwise and
+                (Terms.Text( "&" ), And)
+            )
+            .LeftAssociative( // bitwise xor
+                (Terms.Text( "^" ), ExclusiveOr)
+            )
+            .LeftAssociative( // bitwise or
                 (Terms.Text( "|" ), Or)
+            )
+            .LeftAssociative( // conditional and
+                (Terms.Text( "&&" ), AndAlso)
+            )
+            .LeftAssociative( // conditional or
+                (Terms.Text( "||" ), OrElse)
+            )
+            .RightAssociative( // null coalescing
+                (Terms.Text( "??" ), Coalesce)
             )
             .RightAssociative( // assignment
                 (Terms.Text( "=" ), Assign),
