@@ -109,7 +109,8 @@ Escape           = '\' ( 'n' | 't' | 'r' | '0' | '\' | '"' | "'" | 'u' HexDigit4
 var c = 'x';
 var newline = '\n';
 var path = "C:\\temp\tdata";
-var quoted = """Raw string with "quotes" inside.""" ;
+var quoted = """Raw string with "quotes" inside.""";
+var tiny = """a""";
 ```
 
 ### 2.5 Other literals
@@ -350,7 +351,7 @@ DefaultExpr = 'default' '(' TypeName ')' ;
   statement's value.
 - **`loop` repeats until `break`**, `goto` or `return` leaves it. There is no loop condition.
 - **`catch` names a type and an optional variable.** The type is resolved like any type name.
-  The variable is not yet visible in the catch body (section 9).
+  The variable is in scope in the catch body and nowhere else.
 - **An initializer after `new T( ... )`** builds a collection with `Add`. After `new T[]` it
   supplies the array elements, and `new T[n]` gives bounds. Jagged arrays repeat `[]`.
 
@@ -368,8 +369,8 @@ var grid = new int[2, 3];
 var jagged = new int[][] { new int[] { 1 } };
 var caught = try {
     int.Parse( "42" );
-} catch ( FormatException ) {
-    -1;
+} catch ( FormatException ex ) {
+    -ex.Message.Length;
 } finally {
     fallback = 0;
 };
@@ -413,8 +414,9 @@ a keyword, except a literal extension, which has none.
 | `Expression` | the keyword expressions | `ExtensionExpr` (section 5.5) | `;` optional after it, as section 2.6 says |
 | `Terminated` | the terminated statements | `ExtensionTerminated` (section 4) | the extension reads its own `;` |
 
-An extension registered under a keyword the core already uses **replaces** the core parser for
-that keyword. The lookup is a dictionary, and extensions are added after the core keywords.
+An extension may register a keyword the core already uses. The lookup tries the extension's
+parser first and **falls back** to the core parser when it does not match, so an extension
+narrows a keyword instead of replacing it. Yield-break works this way (section 7.1).
 
 ### 7.1 Standard extensions
 
@@ -435,7 +437,7 @@ ConfigExpr     = 'config' [ '<' TypeName '>' ] '::' QualifiedId ;
 
 (* Terminated extensions *)
 DebugStmt      = 'debug' '(' [ Expression ] ')' ';' ;
-YieldBreakStmt = 'break' ';' ;                       (* replaces the core 'break'; see 9 *)
+YieldBreakStmt = 'break' ';' ;                       (* only where the nearest break target is an enumerable *)
 
 (* Directive extensions *)
 PackageDir     = 'package' QualifiedId [ ':' StringLiteral ] ';' ;   (* not in netstandard2.1 *)
@@ -448,18 +450,28 @@ FormatLiteral  = '`' { FormatChar | '{' Expression '}' } '`' ;
   standard set. Add it to `XsConfig.Extensions` to use it.
 - **`for` takes three expressions.** Its initializer is a `var` declaration, which is an
   expression.
+- **`break` and `continue` work in `while`, `for` and `foreach`** as in C#. A `continue` in a
+  `for` still runs the iteration expression.
+- **`break` in an `enumerable` block** ends the enumeration, like C#'s `yield break`. Inside a
+  loop in that block, `break` leaves the loop instead.
 - **`config` and `inject` keys** are qualified identifiers. `config::a.b` reads the
   configuration key `a:b`.
 
 ```xs
 var total = 0;
 for ( var i = 0; i < 3; i++ ) total += i;
+for ( var j = 0; j < 9; j++ ) {
+    if ( j == 1 ) continue;
+    if ( j == 4 ) break;
+    total += j;
+}
 foreach ( var n in new int[] { 1, 2, 3 } ) total += n;
 var w = 0;
 while ( w < 3 ) w++;
 var items = enumerable {
     yield 1;
     yield 2;
+    break;
 };
 var message = `total = {total}`;
 ```
@@ -489,21 +501,9 @@ a backtick is a syntax error.
 
 ## 9. Known defects
 
-Writing this page against the parser found these. Each one is observed behaviour at the time
-of writing, not intended syntax.
+Writing this page against the parser found this. It is observed behaviour at the time of
+writing, not intended syntax.
 
-- **`break` never leaves a loop when the standard extensions are loaded.** The yield-break
-  extension is registered under `break`, so it replaces the core `break` everywhere (section 7).
-  `loop { ... break; }` then runs forever, and `while`, `for` and `foreach` run until their
-  condition ends them. Without extensions, `break` works.
-- **`continue` inside a `for` fails to parse** with "No enclosing Statement frame found".
-- **A raw string fails when its body is one character,** or when `;` follows the closing quotes
-  with no space between. `"""abc""";` and `"""a""" ;` are both rejected.
-- **A catch variable cannot be used.** `catch ( Exception ex ) { ex.Message; }` fails with
-  "Invalid syntax", because the parser never adds `ex` to the catch body's scope. The example on
-  the Try-Catch-Finally page fails the same way.
-- **`return` as the only statement** parses but fails when compiled: "Cannot jump to undefined
-  label 'ReturnLabel'". It works when any statement or declaration comes before it.
 - **The `;` is optional more often than intended** (section 2.6).
 
 ## 10. Keywords
