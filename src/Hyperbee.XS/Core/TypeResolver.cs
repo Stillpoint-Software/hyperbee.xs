@@ -321,7 +321,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
         for ( var i = 0; i < argumentTypes.Length; i++ )
         {
             if ( i >= parameters.Length )
-                return parameters[^1].IsDefined( typeof( ParamArrayAttribute ), false );
+                return parameters.Length > 0 && parameters[^1].IsDefined( typeof( ParamArrayAttribute ), false );
 
             var paramType = parameters[i].ParameterType;
             var argType = argumentTypes[i];

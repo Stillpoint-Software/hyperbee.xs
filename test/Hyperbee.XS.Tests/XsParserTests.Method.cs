@@ -165,5 +165,41 @@ public class XsParserMethodTests
 
         Assert.AreEqual( 150, result );
     }
-}
 
+    [TestMethod]
+    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.System )]
+    [DataRow( CompilerType.Interpret )]
+    public void Compile_ShouldSucceed_WithStaticOverloadThatHasParameterlessSibling( CompilerType compiler )
+    {
+        // ValueTuple.Create has a parameterless overload alongside the generic ones.
+        var expression = Xs.Parse(
+            """
+            ValueTuple.Create( 42, 'g' );
+            """ );
+
+        var lambda = Lambda<Func<ValueTuple<int, char>>>( expression );
+
+        var function = lambda.Compile( compiler );
+        var result = function();
+
+        Assert.AreEqual( (42, 'g'), result );
+    }
+
+    [TestMethod]
+    [DataRow( "var n = 5; n.ToString( \"D3\" );", "005" )]
+    [DataRow( "var s = \"abca\"; s.Trim( 'a' );", "bc" )]
+    [DataRow( "var g = new Guid( \"00000000-0000-0000-0000-000000000001\" ); g.ToString( \"N\" );", "00000000000000000000000000000001" )]
+    public void Compile_ShouldSucceed_WithInstanceOverloadThatHasParameterlessSibling( string script, string expected )
+    {
+        // ToString() and Trim() have parameterless overloads alongside the ones called here.
+        var expression = Xs.Parse( script );
+
+        var lambda = Lambda<Func<string>>( expression );
+
+        var function = lambda.Compile();
+        var result = function();
+
+        Assert.AreEqual( expected, result );
+    }
+}
