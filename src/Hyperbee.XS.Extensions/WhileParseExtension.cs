@@ -1,8 +1,8 @@
 ﻿using System.Linq.Expressions;
 using Hyperbee.Expressions;
+using Hyperbee.Xs.Extensions.Internal;
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Writer;
-using Hyperbee.Xs.Extensions.Internal;
 using Parlot.Fluent;
 using static Parlot.Fluent.Parsers;
 

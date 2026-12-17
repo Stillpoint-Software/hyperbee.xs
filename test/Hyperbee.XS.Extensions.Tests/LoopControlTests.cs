@@ -1,4 +1,4 @@
-using static System.Linq.Expressions.Expression;
+﻿using static System.Linq.Expressions.Expression;
 
 namespace Hyperbee.XS.Extensions.Tests;
 

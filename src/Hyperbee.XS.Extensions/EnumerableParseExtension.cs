@@ -1,11 +1,11 @@
 ﻿using System.Linq.Expressions;
 using Hyperbee.Collections;
 using Hyperbee.Expressions;
+using Hyperbee.Xs.Extensions.Internal;
 using Hyperbee.XS;
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
 using Hyperbee.XS.Core.Writer;
-using Hyperbee.Xs.Extensions.Internal;
 using Parlot.Fluent;
 using static Parlot.Fluent.Parsers;
 
