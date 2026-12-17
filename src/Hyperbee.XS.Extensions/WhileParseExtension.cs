@@ -2,6 +2,7 @@
 using Hyperbee.Expressions;
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Writer;
+using Hyperbee.Xs.Extensions.Internal;
 using Parlot.Fluent;
 using static Parlot.Fluent.Parsers;
 
@@ -22,11 +23,11 @@ public class WhileParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                 expression,
                 Terms.Char( ')' )
             )
-            .And( statement )
+            .And( LoopFrame.Body( statement ) )
             .Then<Expression>( static parts =>
             {
-                var (test, body) = parts;
-                return ExpressionExtensions.While( test, body );
+                var (test, (body, breakLabel, continueLabel)) = parts;
+                return ExpressionExtensions.While( test, body, breakLabel, continueLabel );
             } )
             .Named( "while" );
     }

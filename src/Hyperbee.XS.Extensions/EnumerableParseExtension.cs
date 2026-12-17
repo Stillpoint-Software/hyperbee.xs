@@ -5,6 +5,7 @@ using Hyperbee.XS;
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
 using Hyperbee.XS.Core.Writer;
+using Hyperbee.Xs.Extensions.Internal;
 using Parlot.Fluent;
 using static Parlot.Fluent.Parsers;
 
@@ -20,10 +21,7 @@ public class EnumerableParseExtension : IParseExtension, IExpressionWriter, IXsW
         var (_, statement) = binder;
 
         return XsParsers.Bounded(
-            static ctx =>
-            {
-                ctx.EnterScope( FrameType.Block );
-            },
+            LoopFrame.EnterEnumerable,
             Between(
                 // This is basically a block, but we need the parts
                 Terms.Char( '{' ),

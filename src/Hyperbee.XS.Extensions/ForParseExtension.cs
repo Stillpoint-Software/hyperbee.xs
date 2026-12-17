@@ -6,7 +6,9 @@ using Hyperbee.XS;
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
 using Hyperbee.XS.Core.Writer;
+using Hyperbee.Xs.Extensions.Internal;
 using Parlot.Fluent;
+using static System.Linq.Expressions.Expression;
 using static Parlot.Fluent.Parsers;
 
 namespace Hyperbee.Xs.Extensions;
@@ -33,16 +35,22 @@ public class ForParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                             .And( expression ),
                     Terms.Char( ')' )
                 )
-                .And( statement )
+                .And( LoopFrame.Body( statement ) )
                 .Then<Expression>( static ( ctx, parts ) =>
                 {
-                    var ((initialization, test, iteration), body) = parts;
+                    var ((initialization, test, iteration), (body, breakLabel, continueLabel)) = parts;
 
                     // Call ToArray to ensure the variables remain in scope for reduce.
                     var variables = ctx.Scope().Variables
                         .EnumerateValues( LinkedNode.Current ).ToArray();
 
-                    return ExpressionExtensions.For( variables, initialization, test, iteration, body );
+                    // ForExpression puts its continue label at the top of the
+                    // loop, ahead of the test, so a continue there would skip
+                    // the iteration. Continue lands at the end of the body
+                    // instead, and the loop's own continue label goes unused.
+                    var bodyWithContinue = Block( typeof( void ), body, Label( continueLabel ) );
+
+                    return ExpressionExtensions.For( variables, initialization, test, iteration, bodyWithContinue, breakLabel, Label( "for-continue" ) );
                 } ),
                 static ctx =>
                 {
