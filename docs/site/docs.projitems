@@ -25,6 +25,7 @@
     <None Include="$(MSBuildThisFileDirectory)language\for.md" />
     <None Include="$(MSBuildThisFileDirectory)language\foreach.md" />
     <None Include="$(MSBuildThisFileDirectory)language\generics.md" />
+    <None Include="$(MSBuildThisFileDirectory)language\grammar.md" />
     <None Include="$(MSBuildThisFileDirectory)index.md" />
     <None Include="$(MSBuildThisFileDirectory)language\lambdas.md" />
     <None Include="$(MSBuildThisFileDirectory)language\language.md" />
