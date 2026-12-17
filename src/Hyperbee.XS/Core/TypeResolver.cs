@@ -228,7 +228,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
         return member switch
         {
-            PropertyInfo property => Expression.Property( ( property.GetMethod ?? property.SetMethod )!.IsStatic ? null : targetExpression, property ),
+            PropertyInfo property => Expression.Property( (property.GetMethod ?? property.SetMethod)!.IsStatic ? null : targetExpression, property ),
             FieldInfo field => Expression.Field( field.IsStatic ? null : targetExpression, field ),
             _ => throw new InvalidOperationException( $"Member '{name}' is not a property or field." )
         };
