@@ -394,7 +394,9 @@ public partial class XsParser
         var returnLabel = scope.Frame.ReturnLabel;
         var locals = scope.Variables.EnumerateValues( LinkedNode.Current ).ToArray();
 
-        if ( expressions.Count == 1 && locals.Length == 0 )
+        // A lone expression needs no block, unless a return jumps to the
+        // return label, which only the block places.
+        if ( expressions.Count == 1 && locals.Length == 0 && returnLabel == null )
             return expressions[0];
 
         if ( returnLabel == null )
