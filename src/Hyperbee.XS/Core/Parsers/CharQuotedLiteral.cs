@@ -1,16 +1,31 @@
 ﻿using Parlot;
 using Parlot.Fluent;
+using Parlot.Rewriting;
 using static Parlot.Fluent.Parsers;
 
 namespace Hyperbee.XS.Core.Parsers;
 
-public sealed class CharQuotedLiteral : Parser<char>
+public sealed class CharQuotedLiteral : Parser<char>, ISeekable
 {
     private readonly StringLiteralQuotes _quotes;
+    private readonly char[] _expectedChars;
+
+    // Parse reads a quoted string, so it starts on the quote its mode names. It
+    // skips no white space of its own; the grammar wraps it where that is wanted.
+    public bool CanSeek => _expectedChars.Length > 0;
+    public char[] ExpectedChars => _expectedChars;
+    public bool SkipWhitespace => false;
 
     public CharQuotedLiteral( StringLiteralQuotes quotes )
     {
         _quotes = quotes;
+        _expectedChars = quotes switch
+        {
+            StringLiteralQuotes.Single => ['\''],
+            StringLiteralQuotes.Double => ['"'],
+            _ => []
+        };
+
         Name = "CharLiteral";
     }
 

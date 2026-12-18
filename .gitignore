@@ -9,6 +9,7 @@
 *.user
 *.userosscache
 *.sln.docstates
+appsettings.json
 
 # User-specific files (MonoDevelop/Xamarin Studio)
 *.userprefs
@@ -397,5 +398,17 @@ FodyWeavers.xsd
 # JetBrains Rider
 *.sln.iml
 
+# Claude AI Assistant files
+.claude/
+CLAUDE.md
+
 
 .nuget/
+# Jekyll / GitHub Pages local build
+_site/
+.jekyll-cache/
+.jekyll-metadata
+.sass-cache/
+vendor/
+.bundle/
+docs/site/Gemfile.lock

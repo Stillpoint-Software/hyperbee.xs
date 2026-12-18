@@ -4,6 +4,7 @@ using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
 using Hyperbee.XS.Core.Writer;
 using Parlot.Fluent;
+using static Hyperbee.XS.Core.Parsers.XsParsers;
 using static Parlot.Fluent.Parsers;
 
 namespace Hyperbee.Xs.Extensions;
@@ -18,7 +19,7 @@ public class ConfigurationParseExtension : IParseExtension, IExpressionWriter, I
         // var mongo = config::connections.mongo;
         // var isSecure = config<bool>::connections.sql.secure;
 
-        return ZeroOrOne(
+        return OneOrDefault(
                 Between(
                     Terms.Char( '<' ),
                     XsParsers.TypeRuntime(),

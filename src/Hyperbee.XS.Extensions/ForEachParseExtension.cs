@@ -1,5 +1,6 @@
 ﻿using System.Linq.Expressions;
 using Hyperbee.Expressions;
+using Hyperbee.Xs.Extensions.Internal;
 using Hyperbee.XS;
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
@@ -46,12 +47,12 @@ public class ForEachParseExtension : IParseExtension, IExpressionWriter, IXsWrit
 
                     return (elementVariable, collection);
                 } )
-                .And( statement )
+                .And( LoopFrame.Body( statement ) )
                 .Then<Expression>( static parts =>
                 {
-                    var ((element, collection), body) = parts;
+                    var ((element, collection), (body, breakLabel, continueLabel)) = parts;
 
-                    return ExpressionExtensions.ForEach( collection, element, body );
+                    return ExpressionExtensions.ForEach( collection, element, body, breakLabel, continueLabel );
                 } ),
                 static ctx =>
                 {

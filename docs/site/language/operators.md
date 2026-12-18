@@ -10,7 +10,6 @@ nav_order: 13
 ## Unary Operators
 
 ```
-var isPositive = +x;
 var isNegative = -x;
 var isNot = !x;
 var isTrue = ?(1 == 1);
@@ -87,7 +86,35 @@ x ??= y;        // Null-coalescing assignment
 x ^= y;         // XOR assignment
 x &= y;         // AND assignment
 x |= y;         // OR assignment
-x >>= 1;        // Left shift assignment
-x <<= 1;        // Right shift assignment
+x <<= 1;        // Left shift assignment
+x >>= 1;        // Right shift assignment
 ```
+
+## Precedence
+
+Binary operators follow C# precedence. Tightest first:
+
+| Level | Operators | Associativity |
+|---|---|---|
+| 1 | `.` `[]` call | left |
+| 2 | `as` `as?` `is` | left |
+| 3 | `++` `--` (prefix and postfix), `?` `!?` `!` `-` `~` | prefix |
+| 4 | `**` | right |
+| 5 | `*` `/` `%` | left |
+| 6 | `+` `-` | left |
+| 7 | `<<` `>>` | left |
+| 8 | `<` `<=` `>` `>=` | left |
+| 9 | `==` `!=` | left |
+| 10 | `&` | left |
+| 11 | `^` | left |
+| 12 | `\|` | left |
+| 13 | `&&` | left |
+| 14 | `\|\|` | left |
+| 15 | `??` | right |
+| 16 | `=` and every compound assignment | right |
+
+So `x == 1 + 2` is `x == (1 + 2)`, and `a < b && b < c` is `(a < b) && (b < c)`.
+
+Two levels differ from C#. `**` has no C# counterpart. `as` and `is` bind tighter than the unary
+operators, so `-x as int` is `-(x as int)`.
 

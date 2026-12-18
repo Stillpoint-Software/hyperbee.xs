@@ -1,10 +1,17 @@
 ﻿using Parlot;
 using Parlot.Fluent;
+using Parlot.Rewriting;
 
 namespace Hyperbee.XS.Core.Parsers;
 
-public class LeftAssociativeParser<T> : Parser<T>
+public class LeftAssociativeParser<T> : Parser<T>, ISeekable
 {
+    // Parse returns false unless the left parser matches, so this one starts
+    // where it does. The right factories only extend a match.
+    public bool CanSeek => SeekHints.Of( _leftParser ).CanSeek;
+    public char[] ExpectedChars => SeekHints.Of( _leftParser ).ExpectedChars;
+    public bool SkipWhitespace => SeekHints.Of( _leftParser ).SkipWhitespace;
+
     private readonly Parser<T> _leftParser;
     private readonly Func<T, Parser<T>>[] _rightFactories;
 

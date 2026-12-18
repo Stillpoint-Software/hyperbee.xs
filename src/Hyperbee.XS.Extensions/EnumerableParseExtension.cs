@@ -1,6 +1,7 @@
 ﻿using System.Linq.Expressions;
 using Hyperbee.Collections;
 using Hyperbee.Expressions;
+using Hyperbee.Xs.Extensions.Internal;
 using Hyperbee.XS;
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
@@ -20,10 +21,7 @@ public class EnumerableParseExtension : IParseExtension, IExpressionWriter, IXsW
         var (_, statement) = binder;
 
         return XsParsers.Bounded(
-            static ctx =>
-            {
-                ctx.EnterScope( FrameType.Block );
-            },
+            LoopFrame.EnterEnumerable,
             Between(
                 // This is basically a block, but we need the parts
                 Terms.Char( '{' ),
@@ -31,11 +29,15 @@ public class EnumerableParseExtension : IParseExtension, IExpressionWriter, IXsW
                 Terms.Char( '}' )
             ).Named( "enumerable block" )
             .Then<Expression>( static ( ctx, parts ) =>
-                ExpressionExtensions.BlockEnumerable(
-                    [.. ctx.Scope().Variables.EnumerateValues( LinkedNode.Current )],
+            {
+                var vars = new System.Collections.ObjectModel.ReadOnlyCollection<ParameterExpression>(
+                    [.. ctx.Scope().Variables.EnumerateValues( LinkedNode.Current )]
+                );
+                var exprs = new System.Collections.ObjectModel.ReadOnlyCollection<Expression>(
                     [.. parts]
-                )
-            ),
+                );
+                return ExpressionExtensions.BlockEnumerable( vars, exprs );
+            } ),
             static ctx =>
             {
                 ctx.ExitScope();

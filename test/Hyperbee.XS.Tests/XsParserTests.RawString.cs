@@ -7,7 +7,7 @@ public class XsParserRawStringTests
 {
     public static XsParser Xs { get; set; } = new( TestInitializer.XsConfig );
 
-    [DataTestMethod]
+    [TestMethod]
     [DataRow( CompilerType.Fast )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
@@ -47,7 +47,7 @@ public class XsParserRawStringTests
         Assert.AreEqual( "!", result );
     }
 
-    [DataTestMethod]
+    [TestMethod]
     [DataRow( CompilerType.Fast )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
@@ -65,5 +65,20 @@ public class XsParserRawStringTests
         var result = function();
 
         Assert.AreEqual( """"Raw string with """With Raw String"""."""", result );
+    }
+
+    [TestMethod]
+    [DataRow( "\"\"\"a\"\"\";", "a" )]
+    [DataRow( "\"\"\"abc\"\"\";", "abc" )]
+    [DataRow( "\"\"\"abc\"\"\" ;", "abc" )]
+    [DataRow( "var x = \"\"\"a\"\"\";x;", "a" )]
+    [DataRow( "\"\"\"\"a\"\"\"b\"\"\"\";", "a\"\"\"b" )]
+    public void Parse_ShouldSucceed_WithShortOrTightRawString( string script, string expected )
+    {
+        var expression = Xs.Parse( script );
+
+        var function = Lambda<Func<string>>( expression ).Compile();
+
+        Assert.AreEqual( expected, function() );
     }
 }

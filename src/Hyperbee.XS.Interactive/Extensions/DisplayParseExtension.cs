@@ -31,7 +31,7 @@ public class DisplayParseExtension : IParseExtension, IExpressionWriter, IXsWrit
 
         return Between(
                     Terms.Char( '(' ),
-                    ZeroOrOne( Separated( Terms.Char( ',' ), expression ), [] ),
+                    Separated( Terms.Char( ',' ), expression, 0, int.MaxValue ),
                     Terms.Char( ')' )
                 )
             .AndSkip( Terms.Char( ';' ) )

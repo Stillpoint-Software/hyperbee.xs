@@ -19,6 +19,13 @@ public partial class XsParser
                     CloseParen
                 )
             )
+            // The condition above already means this only runs on "(", but Parlot
+            // cannot read a condition, and the Between cannot declare a start char
+            // of its own: OpenParen is Terms.Char( '(' ).ElseError(...), and
+            // ElseError throws rather than failing, so as far as Parlot can tell it
+            // matches anywhere. Lookup states what the condition enforces, which is
+            // what lets the 'primary' choice skip the lambda on any other char.
+            .Lookup( skipWhiteSpace: true, '(' )
             .AndSkip( Terms.Text( "=>" ) )
             .And(
                 expression
@@ -54,11 +61,11 @@ public partial class XsParser
 
         static Parser<ParameterExpression[]> Parameters( Parser<Expression> typeConstant )
         {
-            return ZeroOrOne(
-                    Separated(
-                        Terms.Char( ',' ),
-                        typeConstant.And( Terms.Identifier().ElseInvalidIdentifier() )
-                    )
+            return Separated(
+                    Terms.Char( ',' ),
+                    typeConstant.And( Terms.Identifier().ElseInvalidIdentifier() ),
+                    0,
+                    int.MaxValue
                 )
                 .Named( "parameters" )
                 .Then( static ( ctx, parts ) =>

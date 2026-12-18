@@ -1,13 +1,33 @@
-﻿using Parlot;
+﻿using Hyperbee.XS.Internal;
+using Parlot;
 using Parlot.Fluent;
+using Parlot.Rewriting;
 
 namespace Hyperbee.XS.Core.Parsers;
 
 public record KeywordParserPair<T>( string Key, Parser<T> Parser );
 
-public sealed class KeywordLookupParser<T> : Parser<T>
+public sealed class KeywordLookupParser<T> : Parser<T>, ISeekable
 {
-    private readonly Dictionary<string, Parser<T>> _parsers = new();
+    // A keyword can have more than one parser: an extension may register a
+    // keyword the core grammar already has, such as yield-break's "break".
+    // Parse tries the latest first and falls back to the earlier ones, so
+    // an extension narrows a keyword with a condition instead of replacing it.
+    private readonly Dictionary<string, List<Parser<T>>> _parsers = new();
+    private char[] _expectedChars;
+
+    // Parse skips white space, reads an identifier and looks it up, so it can
+    // only match where one of the registered keywords starts. With no keyword
+    // registered the lookup never hits and a choice is free to skip it.
+    public bool CanSeek => true;
+
+    public char[] ExpectedChars => _expectedChars ??= _parsers.Keys
+        .Select( keyword => keyword[0] )
+        .Distinct()
+        .OrderBy( c => c )
+        .ToArray();
+
+    public bool SkipWhitespace => true;
 
     public KeywordLookupParser()
     {
@@ -21,16 +41,20 @@ public sealed class KeywordLookupParser<T> : Parser<T>
             throw new ArgumentException( "Keyword cannot be null or whitespace.", nameof( keyword ) );
         }
 
-        ArgumentNullException.ThrowIfNull( parser );
+        ThrowIf.Null( parser );
 
-        _parsers[keyword] = parser;
+        if ( !_parsers.TryGetValue( keyword, out var parsers ) )
+            _parsers[keyword] = parsers = [];
+
+        parsers.Add( parser );
+        _expectedChars = null; // a keyword added after the chars were read
 
         return this;
     }
 
     public KeywordLookupParser<T> Add( params KeywordParserPair<T>[] parsers )
     {
-        ArgumentNullException.ThrowIfNull( parsers );
+        ThrowIf.Null( parsers );
 
         foreach ( var (keyword, parser) in parsers )
         {
@@ -51,13 +75,20 @@ public sealed class KeywordLookupParser<T> : Parser<T>
 
         scanner.SkipWhiteSpaceOrNewLine();
 
-        if ( scanner.ReadIdentifier( out var identifier ) && _parsers.TryGetValue( identifier.ToString(), out var parser ) )
+        if ( IdentifierReader.TryRead( cursor, out var identifier ) && _parsers.TryGetValue( identifier.ToString(), out var parsers ) )
         {
-            if ( parser.Parse( context, ref result ) )
+            var afterKeyword = cursor.Position;
+
+            for ( var i = parsers.Count - 1; i >= 0; i-- )
             {
-                scanner.SkipWhiteSpaceOrNewLine();
-                context.ExitParser( this );
-                return true;
+                if ( parsers[i].Parse( context, ref result ) )
+                {
+                    scanner.SkipWhiteSpaceOrNewLine();
+                    context.ExitParser( this );
+                    return true;
+                }
+
+                cursor.ResetPosition( afterKeyword );
             }
         }
 

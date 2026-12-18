@@ -1,8 +1,14 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>net8.0;net9.0</TargetFrameworks>
-    <ImplicitUsings>enable</ImplicitUsings>
+    <!--
+      Pinned, not inherited: Directory.Build.props adds netstandard2.1 for the
+      shipped libraries, and there is no test host for netstandard2.1.
+    -->
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
+  </PropertyGroup>
+
+  <PropertyGroup>
     <Nullable>disable</Nullable>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
@@ -10,15 +16,15 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="FastExpressionCompiler" Version="5.2.0" />
-    <PackageReference Include="Hyperbee.Expressions" Version="1.2.0" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Scripting" Version="4.13.0" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />
-    <PackageReference Include="MSTest.TestAdapter" Version="3.8.3" />
-    <PackageReference Include="MSTest.TestFramework" Version="3.8.3" />
+    <PackageReference Include="FastExpressionCompiler" />
+    <PackageReference Include="Hyperbee.Expressions" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Scripting" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Parlot" />
+    <PackageReference Include="MSTest.TestAdapter" />
+    <PackageReference Include="MSTest.TestFramework" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Hyperbee.XS.Extensions.Lab\Hyperbee.Xs.Extensions.Lab.csproj" />
     <ProjectReference Include="..\..\src\Hyperbee.XS\Hyperbee.XS.csproj" />
   </ItemGroup>
 
@@ -27,10 +33,22 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Update="Microsoft.SourceLink.GitHub" Version="8.0.0">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>
+    <PackageReference Update="Microsoft.SourceLink.GitHub"/>
+  </ItemGroup>
+
+  <!--
+    Opt-in: run this suite against the netstandard2.1 build of the libraries
+    instead of the matching net10.0/net11.0 build. netstandard2.1 is not a
+    runtime and cannot host a test, so the tests still execute on net10.0 or
+    net11.0; only the library under test changes. This is what exercises the
+    #if NETSTANDARD branches, the shims in Internal/NetstandardShims.cs and the
+    netstandard load-context fallback in ReferenceManager.
+
+      dotnet test <project> -f net10.0 -p:UseNetstandardAsset=true
+  -->
+  <ItemGroup Condition="'$(UseNetstandardAsset)' == 'true'">
+    <ProjectReference Update="..\..\src\Hyperbee.XS\Hyperbee.XS.csproj"
+                      SetTargetFramework="TargetFramework=netstandard2.1" />
   </ItemGroup>
 
 </Project>

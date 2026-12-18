@@ -1,11 +1,20 @@
 ﻿using System.Text;
 using Parlot;
 using Parlot.Fluent;
+using Parlot.Rewriting;
 
 namespace Hyperbee.XS.Core.Parsers;
 
-internal class TypeRuntimeParser : Parser<Type>
+internal class TypeRuntimeParser : Parser<Type>, ISeekable
 {
+    // Parse skips white space, then reads the dot-separated type name, whose
+    // first segment is an identifier. Nothing resolves without that segment: a
+    // name starting at the generic argument list is the empty string, which no
+    // resolver matches.
+    public bool CanSeek => true;
+    public char[] ExpectedChars => SeekHints.IdentifierStart;
+    public bool SkipWhitespace => true;
+
     private readonly bool _backtrack;
 
     public TypeRuntimeParser( bool backtrack )
@@ -32,7 +41,7 @@ internal class TypeRuntimeParser : Parser<Type>
 
         // get dot-separated type-name
 
-        while ( scanner.ReadIdentifier( out var segment ) )
+        while ( IdentifierReader.TryRead( cursor, out var segment ) )
         {
             if ( typeBuilder.Length > 0 )
                 typeBuilder.Append( '.' );
@@ -66,7 +75,6 @@ internal class TypeRuntimeParser : Parser<Type>
         if ( scanner.ReadChar( '<' ) )
         {
             scanner.SkipWhiteSpaceOrNewLine();
-            backtrack = false; // disable backtrack if generic arguments found
 
             do
             {
@@ -106,39 +114,26 @@ internal class TypeRuntimeParser : Parser<Type>
         var (_, resolver) = context;
         var typeName = typeBuilder.ToString();
 
-        // Try resolving the type-name directly
-
-        var resolvedType = resolver.ResolveType( typeName );
-
-        if ( resolvedType == null )
-        {
-            // Check namespaces if any
-
-            if ( context is XsContext xsContext )
-            {
-                foreach ( var ns in xsContext.Namespaces )
-                {
-                    var qualifiedName = $"{ns}.{typeName}";
-                    resolvedType = resolver.ResolveType( qualifiedName );
-
-                    if ( resolvedType != null )
-                        break;
-                }
-            }
-        }
+        var resolvedType = ResolveTypeName( context, resolver, typeName );
 
         // Apply fallback backtracking if enabled
+        //
+        // generic arguments belong to the last segment. once backtracking drops that
+        // segment they belong to the member that follows, as in `Tuple.Create<int>( 42 )`,
+        // and the member parser reads them again.
 
         while ( resolvedType == null && backtrack && positions.Count > 0 )
         {
             cursor.ResetPosition( positions.Pop() );
+            genericArgs.Clear();
+
             var lastDotIndex = typeName.LastIndexOf( '.' );
 
             if ( lastDotIndex == -1 )
                 break;
 
             typeName = typeName[..lastDotIndex];
-            resolvedType = resolver.ResolveType( typeName );
+            resolvedType = ResolveTypeName( context, resolver, typeName );
         }
 
         if ( resolvedType != null )
@@ -155,6 +150,32 @@ internal class TypeRuntimeParser : Parser<Type>
         cursor.ResetPosition( start );
         context.ExitParser( this );
         return false;
+    }
+
+    // Resolve a type-name the way C# resolves a simple name: namespaces from `using`
+    // directives first, then the implicit System namespace, then the name as written.
+    //
+    // The name as written matches any referenced type by simple or full name, and
+    // reference order is not stable. Trying namespaces first keeps a name such as
+    // `Console` from resolving to CoreLib's public-but-unexposed Internal.Console.
+
+    private const string ImplicitNamespace = "System";
+
+    private static Type ResolveTypeName( ParseContext context, TypeResolver resolver, string typeName )
+    {
+        if ( context is XsContext xsContext )
+        {
+            foreach ( var ns in xsContext.Namespaces )
+            {
+                var namespaceType = resolver.ResolveType( $"{ns}.{typeName}" );
+
+                if ( namespaceType != null )
+                    return namespaceType;
+            }
+        }
+
+        return resolver.ResolveType( $"{ImplicitNamespace}.{typeName}" )
+            ?? resolver.ResolveType( typeName );
     }
 }
 

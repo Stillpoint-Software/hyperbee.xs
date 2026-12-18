@@ -1,46 +1,52 @@
 name: Format
 
-on: 
+on:
   push:
-  workflow_run: 
-    workflows: 
-      - Create Prerelease
-      - Create Release
-    types: [requested]
   workflow_dispatch:
   pull_request:
-    types: [opened,edited,synchronize,reopened]
-    branches:
-    - main
-    - develop
+    types: [opened, edited, synchronize, reopened]
+    branches: [main]
+
+  workflow_run:
+    workflows: [Create Release]
+    types: [requested]
 
 permissions:
-    contents: write
-
-env:
-  DOTNET_VERSION: "9.0.x"
+  contents: write
+  pull-requests: write
+  actions: read
 
 jobs:
-  format:
+   discover:
     runs-on: ubuntu-latest
+    outputs:
+      branch_name: ${{ steps.set_branch.outputs.branch_name }}
 
     steps:
-    - name: Checkout Code
-      uses: actions/checkout@v4
+      - id: set_branch
+        shell: bash
+        run: |
+          # 1. Pick the raw branch/ref for each trigger type
+          if [[ "${{ github.event_name }}" == "workflow_run" ]]; then
+            RAW='${{ github.event.workflow_run.head_branch }}'
+          elif [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            RAW='${{ github.event.pull_request.base.ref }}'
+          else
+            RAW='${{ github.ref }}'
+          fi
 
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: ${{ env.DOTNET_VERSION }}
+          # 2. Strip the refs/heads/ prefix if present
+          CLEAN="${RAW#refs/heads/}"
 
-    - name: Format
-      run: dotnet format
+          echo "Detected branch: $CLEAN"
+          echo "branch_name=$CLEAN" >> "$GITHUB_OUTPUT"
 
-    - name: Update Styles
-      continue-on-error: true
-      run: |
-        git config --global user.name 'github-actions'
-        git config --global user.email 'github-actions@github.com'
-        git commit -am "Updated code formatting to match rules in .editorconfig"
-        git push
-
+   format:
+    needs: discover
+    if: ${{ needs.discover.result == 'success' }}
+    uses: Stillpoint-Software/shared-workflows/.github/workflows/format.yml@main
+    with:
+      branch: ${{ needs.discover.outputs.branch_name }}
+      # The shared workflow defaults to a 10.0.x SDK, which cannot restore net11.0.
+      dotnet_version: '11.0.x'
+    secrets: inherit

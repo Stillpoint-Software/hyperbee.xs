@@ -1,14 +1,18 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>net8.0;net9.0</TargetFrameworks>
-    <ImplicitUsings>enable</ImplicitUsings>
+    <!--
+      Pinned, not inherited. This is a dotnet tool, so it needs a runtime, and
+      System.Reflection.MetadataLoadContext plus the NuGet stack it reaches through
+      Hyperbee.XS ship no netstandard2.1 assets. Tooling has no downlevel consumers
+      to serve, so there is nothing to gain from the compatibility floor here.
+    -->
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
     <Nullable>disable</Nullable>
     <IsPackable>true</IsPackable>
     <OutputType>Exe</OutputType>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>xs</ToolCommandName>
-    <!--<PackageOutputPath>./nupkg</PackageOutputPath> -->
 
     <Authors>Stillpoint Software, Inc.</Authors>
     <PackageId>Hyperbee.XS.Cli</PackageId>
@@ -29,11 +33,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="FastExpressionCompiler" Version="5.2.0" />
-    <PackageReference Include="Spectre.Console" Version="0.50.0" />
-    <PackageReference Include="Spectre.Console.Cli" Version="0.50.0" />
-    <PackageReference Include="System.Reflection.Metadata" Version="9.0.4" />
-    <PackageReference Include="System.Reflection.MetadataLoadContext" Version="9.0.4" />
+    <PackageReference Include="FastExpressionCompiler" />
+    <PackageReference Include="Spectre.Console" />
+    <PackageReference Include="Spectre.Console.Cli" />
+    <PackageReference Include="System.Reflection.MetadataLoadContext" />
   </ItemGroup>
 
   <ItemGroup>
@@ -43,10 +46,7 @@
     <None Include="README.md" Pack="true" PackagePath="\" />
     <ProjectReference Include="..\Hyperbee.XS.Extensions\Hyperbee.Xs.Extensions.csproj" />
     <ProjectReference Include="..\Hyperbee.XS\Hyperbee.XS.csproj" />
-    <PackageReference Update="Microsoft.SourceLink.GitHub" Version="8.0.0">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>
+    <PackageReference Update="Microsoft.SourceLink.GitHub" />
 
   </ItemGroup>
 

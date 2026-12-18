@@ -1,8 +1,13 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>net8.0;net9.0</TargetFrameworks>
-    <ImplicitUsings>enable</ImplicitUsings>
+    <!--
+      Pinned, not inherited. Microsoft.DotNet.Interactive and
+      System.Reflection.MetadataLoadContext ship no netstandard2.1 assets, and a
+      notebook kernel is loaded by a .NET Interactive host, so it needs a runtime
+      rather than a compatibility contract.
+    -->
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
     <Nullable>disable</Nullable>
     <IsPackable>true</IsPackable>
 
@@ -25,20 +30,25 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.DotNet.Interactive" Version="1.0.0-beta.25177.1" />
-    <PackageReference Include="System.Reflection.Metadata" Version="9.0.4" />
-    <PackageReference Include="System.Reflection.MetadataLoadContext" Version="9.0.4" />
-    <PackageReference Include="System.Text.Encodings.Web" Version="9.0.4" />
+    <PackageReference Include="Microsoft.DotNet.Interactive" />
+    <PackageReference Include="System.Reflection.MetadataLoadContext" />
   </ItemGroup>
 
   <ItemGroup>
-    <None Remove="bin\Debug\net8.0\/net9.0/Hyperbee.Xs.Interactive.dll" />
+    <PackageReference Include="Microsoft.DotNet.Interactive.PackageManagement" />
+    <!-- Pin patched transitive of PackageManagement (GHSA CVE-2026-50648 / -47302 / -26171). -->
+    <PackageReference Include="System.Security.Cryptography.Xml" />
   </ItemGroup>
-  
+
   <ItemGroup>
-    <None Include="$(OutputPath)/net9.0/Hyperbee.Xs.Interactive.dll" Pack="true" PackagePath="interactive-extensions/dotnet" />
+    <None Remove="bin\Debug\net*/Hyperbee.Xs.Interactive.dll" />
   </ItemGroup>
-  
+
+  <ItemGroup>
+    <None Include="$(OutputPath)/net10.0/Hyperbee.Xs.Interactive.dll" Pack="true" PackagePath="interactive-extensions/dotnet" />
+    <None Include="$(OutputPath)/net11.0/Hyperbee.Xs.Interactive.dll" Pack="true" PackagePath="interactive-extensions/dotnet" />
+  </ItemGroup>
+
   <ItemGroup>
     <None Include="..\..\assets\icon.png" Pack="true" Visible="false" PackagePath="/" />
     <None Include="..\..\LICENSE" Pack="true" Visible="false" PackagePath="/" />
@@ -46,17 +56,6 @@
     <None Include="README.md" Pack="true" PackagePath="\" />
     <ProjectReference Include="..\Hyperbee.XS.Extensions\Hyperbee.Xs.Extensions.csproj" />
     <ProjectReference Include="..\Hyperbee.XS\Hyperbee.XS.csproj" />
-    <PackageReference Update="Microsoft.SourceLink.GitHub" Version="8.0.0">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>
-
+    <PackageReference Update="Microsoft.SourceLink.GitHub" />
   </ItemGroup>
-  
-  <ItemGroup Condition="'$(TargetFramework)' == 'net9.0'">
-    <PackageReference Include="Microsoft.DotNet.Interactive.PackageManagement">
-      <Version>1.0.0-beta.25177.1</Version>
-    </PackageReference>
-  </ItemGroup>
-
 </Project>

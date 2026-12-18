@@ -16,6 +16,12 @@ public partial class XsParser
     private Parser<Expression> _xs;
     private XsConfig _config;
 
+    // One instance for every parse. From Parlot 2.2.0 the WhiteSpaceParser
+    // setter runs LoopAnalysis.CanReachDeferred, cached per parser instance, so
+    // a fresh instance per Parse missed that cache and re-explored the grammar
+    // every time. The parser is stateless, which makes sharing it safe.
+    private static readonly Parser<TextSpan> SharedWhiteSpaceParser = WhitespaceOrNewLineOrComment();
+
     public XsParser()
         : this( default )
     {
@@ -33,6 +39,11 @@ public partial class XsParser
         _xs = CreateParser( _config );
     }
 
+    // The composed grammar graph, for Parlot's GrammarAnalyzer. The analyzer needs
+    // the root Parser<T>, and XsParserTests.Grammar uses it to assert the grammar
+    // has no correctness findings. Not public: callers have Parse.
+    internal Parser<Expression> Grammar => _xs;
+
     public void AddExtensions( params IParseExtension[] extension )
     {
         _config.Extensions.AddRange( extension );
@@ -44,7 +55,7 @@ public partial class XsParser
     public Expression Parse( string script, XsDebugger debugger = null, ParseScope scope = null )
     {
         var scanner = new Scanner( script );
-        var context = new XsContext( _config, debugger, scanner, scope ) { WhiteSpaceParser = WhitespaceOrNewLineOrComment() };
+        var context = new XsContext( _config, debugger, scanner, scope ) { WhiteSpaceParser = SharedWhiteSpaceParser };
 
         try
         {
@@ -228,35 +239,64 @@ public partial class XsParser
         ).Named( "unary" );
 
         // Binary Expressions
+        //
+        // One level per C# precedence group, tightest first, so that
+        // "x == 1 + 2" is "x == (1 + 2)" and "a < b && b < c" is
+        // "(a < b) && (b < c)". "**" has no C# counterpart and binds tighter
+        // than "*", as it does in most languages that have it.
+        //
+        // Within a level, operators are tried in order, so one that starts
+        // another shadows it: with "<" before "<=", "a <= b" matches "<",
+        // finds no operand, rolls the operator back and leaves "<= b"
+        // unparsed. Keep "<=" ahead of "<" and ">=" ahead of ">". Across
+        // levels the tighter level runs first, so "<<" is consumed before the
+        // relational level sees it, and "&" or "|" meeting "&&", "||" or a
+        // compound assignment finds no operand and rolls back.
 
         return expression.Parser = unaryExpression
-            .RightAssociative(
+            .RightAssociative( // exponent
                 (Terms.Text( "**" ), SafePower)
             )
-            .LeftAssociative(
+            .LeftAssociative( // multiplicative
                 (Terms.Text( "*" ), Multiply),
                 (Terms.Text( "/" ), Divide),
                 (Terms.Text( "%" ), Modulo)
             )
-            .LeftAssociative( // operator
+            .LeftAssociative( // additive
                 (Terms.Text( "+" ), Add),       // peek and use increment
-                (Terms.Text( "-" ), Subtract),  // peek and use decrement
-                (Terms.Text( "==" ), Equal),
-                (Terms.Text( "!=" ), NotEqual),
-                (Terms.Text( "<" ), LessThan),
-                (Terms.Text( ">" ), GreaterThan),
+                (Terms.Text( "-" ), Subtract)   // peek and use decrement
+            )
+            .LeftAssociative( // shift
+                (Terms.Text( "<<" ), LeftShift),
+                (Terms.Text( ">>" ), RightShift)
+            )
+            .LeftAssociative( // relational
                 (Terms.Text( "<=" ), LessThanOrEqual),
                 (Terms.Text( ">=" ), GreaterThanOrEqual),
-                (Terms.Text( "&&" ), AndAlso),
-                (Terms.Text( "||" ), OrElse),
-                (Terms.Text( "??" ), Coalesce),
-
-                // bitwise
-                (Terms.Text( "^" ), ExclusiveOr),
-                (Terms.Text( "&" ), And),
-                (Terms.Text( "|" ), Or),
-                (Terms.Text( ">>" ), LeftShift),
-                (Terms.Text( "<<" ), RightShift)
+                (Terms.Text( "<" ), LessThan),
+                (Terms.Text( ">" ), GreaterThan)
+            )
+            .LeftAssociative( // equality
+                (Terms.Text( "==" ), Equal),
+                (Terms.Text( "!=" ), NotEqual)
+            )
+            .LeftAssociative( // bitwise and
+                (Terms.Text( "&" ), And)
+            )
+            .LeftAssociative( // bitwise xor
+                (Terms.Text( "^" ), ExclusiveOr)
+            )
+            .LeftAssociative( // bitwise or
+                (Terms.Text( "|" ), Or)
+            )
+            .LeftAssociative( // conditional and
+                (Terms.Text( "&&" ), AndAlso)
+            )
+            .LeftAssociative( // conditional or
+                (Terms.Text( "||" ), OrElse)
+            )
+            .RightAssociative( // null coalescing
+                (Terms.Text( "??" ), Coalesce)
             )
             .RightAssociative( // assignment
                 (Terms.Text( "=" ), Assign),
@@ -272,8 +312,8 @@ public partial class XsParser
                 (Terms.Text( "^=" ), ExclusiveOrAssign),
                 (Terms.Text( "&=" ), AndAssign),
                 (Terms.Text( "|=" ), OrAssign),
-                (Terms.Text( ">>=" ), LeftShiftAssign),
-                (Terms.Text( "<<=" ), RightShiftAssign)
+                (Terms.Text( "<<=" ), LeftShiftAssign),
+                (Terms.Text( ">>=" ), RightShiftAssign)
             )
             .Named( "expression" );
     }
@@ -282,12 +322,12 @@ public partial class XsParser
 
     private static Parser<IReadOnlyList<Expression>> ArgsParser( Parser<Expression> expression )
     {
-        return ZeroOrOne( Separated( Terms.Char( ',' ), expression ), [] );
+        return Separated( Terms.Char( ',' ), expression, 0, int.MaxValue );
     }
 
     private static Parser<IReadOnlyList<Type>> TypeArgsParser()
     {
-        return ZeroOrOne( Separated( Terms.Char( ',' ), TypeRuntime() ), [] );
+        return Separated( Terms.Char( ',' ), TypeRuntime(), 0, int.MaxValue );
     }
 
     private static KeywordParserPair<Expression> UsingDirectiveParser()
@@ -354,7 +394,9 @@ public partial class XsParser
         var returnLabel = scope.Frame.ReturnLabel;
         var locals = scope.Variables.EnumerateValues( LinkedNode.Current ).ToArray();
 
-        if ( expressions.Count == 1 && locals.Length == 0 )
+        // A lone expression needs no block, unless a return jumps to the
+        // return label, which only the block places.
+        if ( expressions.Count == 1 && locals.Length == 0 && returnLabel == null )
             return expressions[0];
 
         if ( returnLabel == null )
