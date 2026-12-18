@@ -385,10 +385,25 @@ TypeList = TypeName { ',' TypeName } ;
 
 - **Built-in names:** `int`, `long`, `short`, `byte`, `sbyte`, `uint`, `ulong`, `ushort`,
   `float`, `double`, `decimal`, `bool`, `char`, `string`, `object` and `void`.
-- **Other names** match a type's simple name or full name in the referenced assemblies. When
-  that fails, each namespace from a `using` directive is tried as a prefix.
+- **Other names resolve in a fixed order,** the way C# resolves them. For a name `N`, the
+  parser tries, in order:
+  1. `U.N` for each namespace `U` from a `using` directive, in directive order.
+  2. `System.N`, an implicit `using System`.
+  3. `N` as written, matched against each referenced type's full name or simple name.
+- **The first match wins.** So a bare `Console` is `System.Console` even though CoreLib also
+  has a public `Internal.Console`. A name of your own that also exists as `System.N` needs a
+  `using` for its namespace, or its full name.
+- **Step 3 is order-dependent.** When two referenced types share a simple name and neither
+  `using` nor `System` picks one, which one matches depends on assembly load order. Qualify
+  the name or add a `using`.
 - **Trailing segments are backtracked.** In `System.Math.PI`, the parser tries
-  `System.Math.PI` as a type, then `System.Math`, and treats the rest as member access.
+  `System.Math.PI` as a type, then `System.Math`, and treats the rest as member access. Type
+  arguments go with their segment: in `Tuple.Create<int>( 42 )`, `<int>` drops along with
+  `Create` and becomes the method's type argument.
+- **Static members need no instance.** `Math.PI`, `String.Empty` and `Console.Out` read a
+  static field or property of the type.
+- **The type must be referenced.** `Console` needs `System.Console.dll` in the host's
+  references. Without it, step 3 finds `Internal.Console` instead, and member lookup fails.
 - **Nested generics close cleanly.** `List<List<int>>` parses; the `>>` is not read as a
   shift there.
 - **Nullable value types** are written `Nullable<int>`. There is no `int?` shorthand, but
@@ -398,6 +413,8 @@ TypeList = TypeName { ',' TypeName } ;
 var lists = new List<List<int>>();
 var map = new Dictionary<string, List<int>>();
 var maybe = new Nullable<int>( 3 );
+var pair = Tuple.Create<int, char>( 42, 'g' );
+var tau = Math.PI * 2D;
 var asNullable = 3 as? int;
 var isList = lists is List<List<int>>;
 ```
