@@ -36,7 +36,7 @@ internal class CompileCommand : Command<CompileCommand.Settings>
         public string FunctionName { get; init; }
     }
 
-    public override int Execute( [NotNull] CommandContext context, [NotNull] Settings settings )
+    public override int Execute( [NotNull] CommandContext context, [NotNull] Settings settings, CancellationToken cancellationToken )
     {
         try
         {

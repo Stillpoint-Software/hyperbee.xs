@@ -19,7 +19,7 @@ internal class RunFileCommand : Command<RunFileCommand.Settings>
         public bool? Show { get; init; }
     }
 
-    public override int Execute( [NotNull] CommandContext context, [NotNull] Settings settings )
+    public override int Execute( [NotNull] CommandContext context, [NotNull] Settings settings, CancellationToken cancellationToken )
     {
         if ( !File.Exists( settings.ScriptFile ) )
         {

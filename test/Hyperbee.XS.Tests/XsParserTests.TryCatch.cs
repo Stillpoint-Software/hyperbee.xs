@@ -307,5 +307,42 @@ public class XsParserTryCatchTests
         }
     }
 
-}
+    [TestMethod]
+    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.System )]
+    [DataRow( CompilerType.Interpret )]
+    public void Compile_ShouldSucceed_WithCatchVariableInScope( CompilerType compiler )
+    {
+        var expression = Xs.Parse(
+            """
+            try
+            {
+                throw new InvalidOperationException( "four" );
+                0;
+            }
+            catch ( InvalidOperationException ex )
+            {
+                ex.Message.Length;
+            }
+            """
+        );
 
+        var lambda = Lambda<Func<int>>( expression );
+
+        var function = lambda.Compile( compiler );
+        var result = function();
+
+        Assert.AreEqual( 4, result );
+    }
+
+    [TestMethod]
+    public void Parse_ShouldFail_WithCatchVariableOutsideCatch()
+    {
+        Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse(
+            """
+            try { 0; } catch ( Exception ex ) { 1; }
+            ex;
+            """
+        ) );
+    }
+}

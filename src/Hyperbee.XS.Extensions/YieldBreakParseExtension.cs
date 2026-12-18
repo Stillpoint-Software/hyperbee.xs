@@ -1,5 +1,6 @@
 ﻿using System.Linq.Expressions;
 using Hyperbee.Expressions;
+using Hyperbee.Xs.Extensions.Internal;
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Writer;
 using Parlot.Fluent;
@@ -13,7 +14,12 @@ public class YieldBreakParseExtension : IParseExtension, IExpressionWriter, IXsW
 
     public Parser<Expression> CreateParser( ExtensionBinder binder )
     {
-        return Terms.Char( ';' )
+        // "break" is also a core keyword. This parser only matches where the
+        // nearest break target is an enumerable block, and the keyword lookup
+        // falls back to the core break everywhere else, a loop included.
+        return Always()
+            .When( static ( ctx, _ ) => LoopFrame.BreaksEnumerable( ctx ) )
+            .SkipAnd( Terms.Char( ';' ) )
             .Then<Expression>( static _ => ExpressionExtensions.YieldBreak() )
             .Named( "break" );
     }
