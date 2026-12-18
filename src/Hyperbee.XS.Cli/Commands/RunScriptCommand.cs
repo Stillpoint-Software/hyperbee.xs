@@ -18,7 +18,7 @@ internal class RunScriptCommand : Command<RunScriptCommand.Settings>
         public bool? Show { get; init; }
     }
 
-    public override int Execute( [NotNull] CommandContext context, [NotNull] Settings settings )
+    public override int Execute( [NotNull] CommandContext context, [NotNull] Settings settings, CancellationToken cancellationToken )
     {
         var script = settings.Script;
 
