@@ -6,7 +6,7 @@
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
     <PackageVersion Include="FastExpressionCompiler" Version="6.0.0" />
     <PackageVersion Include="Hyperbee.Collections" Version="2.8.3" />
-    <PackageVersion Include="Hyperbee.Expressions" Version="1.7.6" />
+    <PackageVersion Include="Hyperbee.Expressions" Version="1.7.7" />
     <PackageVersion Include="Nerdbank.GitVersioning" Version="3.10.94">
       <PrivateAssets>all</PrivateAssets>
     </PackageVersion>
@@ -77,12 +77,12 @@
     -->
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
     <!--
-      11.0.0, not 10.0.x: Hyperbee.Expressions 1.6.0 requires
-      Microsoft.Extensions.DependencyInjection >= 11.0.0 on its net10.0 asset too,
-      and a 10.0.x pin here is a downgrade that fails restore with NU1605. The
-      11.0.0 package ships lib/net10.0, so the net10.0 build is unaffected.
+      11.0.1, not 10.0.x: Hyperbee.Expressions 1.7.7 requires
+      Microsoft.Extensions.DependencyInjection >= 11.0.1 on its net10.0 asset too,
+      and a lower pin here is a downgrade that fails restore with NU1605. The
+      11.0.x package ships lib/net10.0, so the net10.0 build is unaffected.
     -->
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
     <PackageVersion Include="System.Reflection.MetadataLoadContext" Version="10.0.15" />
     <PackageVersion Include="Microsoft.CodeAnalysis" Version="5.0.0" />
@@ -101,7 +101,7 @@
     <PackageVersion Include="System.Security.Cryptography.Xml" Version="11.0.0" />
     <!-- See the net10.0 block for why Pkcs is pinned. -->
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.0" />
     <PackageVersion Include="System.Reflection.MetadataLoadContext" Version="11.0.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis" Version="5.0.0" />
