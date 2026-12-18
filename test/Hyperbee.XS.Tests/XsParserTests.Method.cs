@@ -165,5 +165,174 @@ public class XsParserMethodTests
 
         Assert.AreEqual( 150, result );
     }
-}
 
+    [TestMethod]
+    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.System )]
+    [DataRow( CompilerType.Interpret )]
+    public void Compile_ShouldSucceed_WithStaticOverloadThatHasParameterlessSibling( CompilerType compiler )
+    {
+        // ValueTuple.Create has a parameterless overload alongside the generic ones.
+        var expression = Xs.Parse(
+            """
+            ValueTuple.Create( 42, 'g' );
+            """ );
+
+        var lambda = Lambda<Func<ValueTuple<int, char>>>( expression );
+
+        var function = lambda.Compile( compiler );
+        var result = function();
+
+        Assert.AreEqual( (42, 'g'), result );
+    }
+
+    [TestMethod]
+    [DataRow( "var n = 5; n.ToString( \"D3\" );", "005" )]
+    [DataRow( "var s = \"abca\"; s.Trim( 'a' );", "bc" )]
+    [DataRow( "var g = new Guid( \"00000000-0000-0000-0000-000000000001\" ); g.ToString( \"N\" );", "00000000000000000000000000000001" )]
+    public void Compile_ShouldSucceed_WithInstanceOverloadThatHasParameterlessSibling( string script, string expected )
+    {
+        // ToString() and Trim() have parameterless overloads alongside the ones called here.
+        var expression = Xs.Parse( script );
+
+        var lambda = Lambda<Func<string>>( expression );
+
+        var function = lambda.Compile();
+        var result = function();
+
+        Assert.AreEqual( expected, result );
+    }
+
+    [TestMethod]
+    [DataRow( "Console.Out;" )]
+    [DataRow( "System.Console.Out;" )]
+    [DataRow( "using System; Console.Out;" )]
+    public void Compile_ShouldResolvePublicType_WhenInternalTypeSharesName( string script )
+    {
+        // CoreLib has an internal Internal.Console. With System.Console.dll referenced,
+        // Console must resolve to the public System.Console.
+        var xs = new XsParser( new XsConfig( Core.TypeResolver.Create( typeof( Console ).Assembly ) ) );
+
+        var expression = xs.Parse( script );
+
+        var lambda = Lambda<Func<System.IO.TextWriter>>( expression );
+
+        var function = lambda.Compile();
+        var result = function();
+
+        Assert.AreSame( Console.Out, result );
+    }
+
+    [TestMethod]
+    [DataRow( "Math.Abs( -42 );", 42 )]
+    [DataRow( "System.Math.Abs( -42 );", 42 )]
+    [DataRow( "Math.Max( 40, 42 );", 42 )]
+    public void Compile_ShouldPreferExactOverload_WhenWideningOverloadsExist( string script, int expected )
+    {
+        // Math.Abs and Math.Max have int, long, float, double and decimal overloads.
+        // An int argument must pick the int overload, as in C#.
+        var expression = Xs.Parse( script );
+
+        var lambda = Lambda<Func<int>>( expression );
+
+        var function = lambda.Compile();
+        var result = function();
+
+        Assert.AreEqual( expected, result );
+    }
+
+    [TestMethod]
+    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.System )]
+    [DataRow( CompilerType.Interpret )]
+    public void Compile_ShouldSucceed_WithStaticGenericMethodCall( CompilerType compiler )
+    {
+        var expression = Xs.Parse(
+            """
+            Tuple.Create<int>( 42 );
+            """ );
+
+        var lambda = Lambda<Func<Tuple<int>>>( expression );
+
+        var function = lambda.Compile( compiler );
+        var result = function();
+
+        Assert.AreEqual( 42, result.Item1 );
+    }
+
+    [TestMethod]
+    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.System )]
+    [DataRow( CompilerType.Interpret )]
+    public void Compile_ShouldSucceed_WithStaticGenericMethodCall_MultipleTypeArgs( CompilerType compiler )
+    {
+        var expression = Xs.Parse(
+            """
+            ValueTuple.Create<int, char>( 42, 'g' );
+            """ );
+
+        var lambda = Lambda<Func<ValueTuple<int, char>>>( expression );
+
+        var function = lambda.Compile( compiler );
+        var result = function();
+
+        Assert.AreEqual( (42, 'g'), result );
+    }
+
+    [TestMethod]
+    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.System )]
+    [DataRow( CompilerType.Interpret )]
+    public void Compile_ShouldSucceed_WithFullyQualifiedStaticGenericMethodCall( CompilerType compiler )
+    {
+        var expression = Xs.Parse(
+            """
+            System.Tuple.Create<int, char>( 42, 'g' );
+            """ );
+
+        var lambda = Lambda<Func<Tuple<int, char>>>( expression );
+
+        var function = lambda.Compile( compiler );
+        var result = function();
+
+        Assert.AreEqual( 42, result.Item1 );
+        Assert.AreEqual( 'g', result.Item2 );
+    }
+
+    [TestMethod]
+    [DataRow( "Math.PI;", Math.PI )]
+    [DataRow( "double.MaxValue;", double.MaxValue )]
+    [DataRow( "var x = Math.E; x;", Math.E )]
+    public void Compile_ShouldSucceed_WithStaticFieldAccess( string script, double expected )
+    {
+        // Math.PI, Math.E and double.MaxValue are const fields.
+        var expression = Xs.Parse( script );
+
+        var lambda = Lambda<Func<double>>( expression );
+
+        var function = lambda.Compile();
+        var result = function();
+
+        Assert.AreEqual( expected, result );
+    }
+
+    [TestMethod]
+    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.System )]
+    [DataRow( CompilerType.Interpret )]
+    public void Compile_ShouldSucceed_WithStaticPropertyAndReadOnlyFieldAccess( CompilerType compiler )
+    {
+        // String.Empty is a static readonly field; Environment.NewLine is a static property.
+        var expression = Xs.Parse(
+            """
+            String.Concat( String.Empty, Environment.NewLine );
+            """ );
+
+        var lambda = Lambda<Func<string>>( expression );
+
+        var function = lambda.Compile( compiler );
+        var result = function();
+
+        Assert.AreEqual( Environment.NewLine, result );
+    }
+}

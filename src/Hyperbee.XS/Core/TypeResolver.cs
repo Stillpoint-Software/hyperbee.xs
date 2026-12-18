@@ -224,10 +224,12 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
         if ( member == null )
             throw new InvalidOperationException( $"Member '{name}' not found on type '{type}'." );
 
+        // a static member takes no instance: the target names its type
+
         return member switch
         {
-            PropertyInfo property => Expression.Property( targetExpression, property ),
-            FieldInfo field => Expression.Field( targetExpression, field ),
+            PropertyInfo property => Expression.Property( (property.GetMethod ?? property.SetMethod)!.IsStatic ? null : targetExpression, property ),
+            FieldInfo field => Expression.Field( field.IsStatic ? null : targetExpression, field ),
             _ => throw new InvalidOperationException( $"Member '{name}' is not a property or field." )
         };
 
@@ -321,7 +323,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
         for ( var i = 0; i < argumentTypes.Length; i++ )
         {
             if ( i >= parameters.Length )
-                return parameters[^1].IsDefined( typeof( ParamArrayAttribute ), false );
+                return parameters.Length > 0 && parameters[^1].IsDefined( typeof( ParamArrayAttribute ), false );
 
             var paramType = parameters[i].ParameterType;
             var argType = argumentTypes[i];
@@ -485,15 +487,21 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
         var p1 = m1.GetParameters();
         var p2 = m2.GetParameters();
 
+        // A parameter type that converts implicitly to the other is the more specific
+        // one, as in C#: Abs(int) beats Abs(long) because int widens to long.
+
         for ( var i = 0; i < Math.Min( p1.Length, p2.Length ); i++ )
         {
-            if ( p1[i].ParameterType == p2[i].ParameterType )
+            var t1 = p1[i].ParameterType;
+            var t2 = p2[i].ParameterType;
+
+            if ( t1 == t2 )
                 continue;
 
-            if ( p1[i].ParameterType.IsAssignableFrom( p2[i].ParameterType ) )
+            if ( t1.IsAssignableFrom( t2 ) || IsWideningConversion( t2, t1 ) )
                 return 1;
 
-            if ( p2[i].ParameterType.IsAssignableFrom( p1[i].ParameterType ) )
+            if ( t2.IsAssignableFrom( t1 ) || IsWideningConversion( t1, t2 ) )
                 return -1;
         }
 
