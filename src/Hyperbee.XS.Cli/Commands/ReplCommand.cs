@@ -13,7 +13,7 @@ internal class ReplCommand : Command<ReplCommand.Settings>
     {
     }
 
-    public override int Execute( [NotNull] CommandContext context, [NotNull] Settings settings )
+    public override int Execute( [NotNull] CommandContext context, [NotNull] Settings settings, CancellationToken cancellationToken )
     {
         AnsiConsole.Markup( "[yellow]Starting REPL session. Type [green]\"run\"[/] to run the current block, [green]\"exit\"[/] to quit, [green]\"print\"[/] to see variables.[/]\n" );
 
