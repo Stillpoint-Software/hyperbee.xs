@@ -335,4 +335,53 @@ public class XsParserMethodTests
 
         Assert.AreEqual( Environment.NewLine, result );
     }
+
+    [TestMethod]
+    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.System )]
+    [DataRow( CompilerType.Interpret )]
+    public void Compile_ShouldSucceed_WithInferredGenericCallsOnDifferentTypes( CompilerType compiler )
+    {
+        // Two inferred calls to the same generic method with different type
+        // arguments must each get their own closed method.
+        var expression = Xs.Parse(
+            """
+            var ints = new List<int>();
+            ints.Add( 1 );
+            var first = ints.Select<int, int>( ( int i ) => i ).First();
+            var strings = new List<string>();
+            strings.Add( "x" );
+            strings.Select<string, string>( ( string s ) => s ).First();
+            """ );
+
+        var lambda = Lambda<Func<string>>( expression );
+
+        var function = lambda.Compile( compiler );
+        var result = function();
+
+        Assert.AreEqual( "x", result );
+    }
+
+    [TestMethod]
+    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.System )]
+    [DataRow( CompilerType.Interpret )]
+    public void Compile_ShouldSucceed_WithGenericArgumentInferredThroughInterface( CompilerType compiler )
+    {
+        // First<T>( IEnumerable<T> ) called on a List<string>: T comes from
+        // the IEnumerable<string> that List<string> implements.
+        var expression = Xs.Parse(
+            """
+            var strings = new List<string>();
+            strings.Add( "x" );
+            strings.First();
+            """ );
+
+        var lambda = Lambda<Func<string>>( expression );
+
+        var function = lambda.Compile( compiler );
+        var result = function();
+
+        Assert.AreEqual( "x", result );
+    }
 }
