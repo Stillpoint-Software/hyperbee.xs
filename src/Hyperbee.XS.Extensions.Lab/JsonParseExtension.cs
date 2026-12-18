@@ -27,7 +27,7 @@ public class JsonParseExtension : IParseExtension, IExpressionWriter, IXsWriter
             .Then<Expression>( static value => Constant( value.ToString() ) );
 
         return
-            ZeroOrOne(
+            XsParsers.OneOrDefault(
                     Between(
                         Terms.Char( '<' ),
                         XsParsers.TypeRuntime(),
@@ -45,7 +45,7 @@ public class JsonParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                     return Expressions.Lab.ExpressionExtensions.Json( value, type );
                 } )
                 .And(
-                    ZeroOrOne(
+                    XsParsers.OneOrDefault(
                         Terms.Text( "::" ).SkipAnd( jsonPathSelect )
                     )
                 ).Then( static ( ctx, parts ) =>

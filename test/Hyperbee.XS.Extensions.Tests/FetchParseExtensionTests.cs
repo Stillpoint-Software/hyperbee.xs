@@ -17,8 +17,6 @@ public class FetchParseExtensionTests
     private static XsConfig GetXsConfig()
     {
         var config = TestInitializer.XsConfig;
-        config.Extensions.Add( new FetchParseExtension() );
-        config.Extensions.Add( new JsonParseExtension() );
         return config;
     }
 

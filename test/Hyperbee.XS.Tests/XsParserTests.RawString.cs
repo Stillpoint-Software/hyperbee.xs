@@ -27,7 +27,7 @@ public class XsParserRawStringTests
         Assert.AreEqual( "Raw string with \"With Quotes\".", result );
     }
 
-    [DataTestMethod]
+    [TestMethod]
     [DataRow( CompilerType.Fast )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]

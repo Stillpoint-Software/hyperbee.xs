@@ -1,5 +1,4 @@
 ﻿using System.Linq.Expressions;
-using NuGet.Packaging;
 
 namespace Hyperbee.XS.Core.Writer;
 
@@ -33,7 +32,7 @@ public class ExpressionWriterContext
     {
         Config = config ?? new();
         if ( config?.Usings != null )
-            Usings.AddRange( config.Usings );
+            Usings.UnionWith( config.Usings );
 
         Visitor = new ExpressionVisitor( this );
     }
