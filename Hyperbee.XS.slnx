@@ -1,4 +1,4 @@
-<Solution>
+﻿<Solution>
   <Folder Name="/Solution Items/">
     <File Path="Directory.Build.props" />
     <File Path="Directory.Packages.props" />
@@ -29,6 +29,7 @@
   </Folder>
   <Project Path="src/Hyperbee.XS.Cli/Hyperbee.Xs.Cli.csproj" />
   <Project Path="src/Hyperbee.XS.Extensions/Hyperbee.Xs.Extensions.csproj" />
+  <Project Path="src/Hyperbee.XS.Extensions.Lab/Hyperbee.Xs.Extensions.Lab.csproj" />
   <Project Path="src/Hyperbee.XS.Interactive/Hyperbee.Xs.Interactive.csproj" />
   <Project Path="src/Hyperbee.XS/Hyperbee.XS.csproj" />
 </Solution>

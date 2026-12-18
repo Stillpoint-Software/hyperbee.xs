@@ -31,6 +31,9 @@ public class ExpressionWriterContext
     internal ExpressionWriterContext( ExpressionVisitorConfig config = null )
     {
         Config = config ?? new();
+        if ( config?.Usings != null )
+            Usings.UnionWith( config.Usings );
+
         Visitor = new ExpressionVisitor( this );
     }
 
