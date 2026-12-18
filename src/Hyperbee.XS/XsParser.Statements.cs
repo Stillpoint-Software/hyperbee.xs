@@ -307,26 +307,44 @@ public partial class XsParser
                 ZeroOrMany(
                     Terms.Text( "catch" )
                     .SkipAnd(
-                        Between(
-                            OpenParen,
-                            Terms.Identifier().And( OneOrDefault( Terms.Identifier() ) ),
-                            CloseParen
+                        // The catch variable lives in a scope of its own, so the
+                        // catch body can use it and nothing after the catch can.
+                        Bounded(
+                            static ctx =>
+                            {
+                                ctx.EnterScope( FrameType.Block );
+                            },
+                            Between(
+                                OpenParen,
+                                Terms.Identifier().And( OneOrDefault( Terms.Identifier() ) ),
+                                CloseParen
+                            )
+                            .Then( static ( ctx, parts ) =>
+                            {
+                                var (scope, resolver) = ctx;
+                                var (typeName, variableName) = parts;
+
+                                var type = resolver.ResolveType( typeName.ToString()! );
+
+                                if ( type == null )
+                                    throw new InvalidOperationException( $"Unknown type: {typeName}." );
+
+                                if ( variableName.Length == 0 )
+                                    return Parameter( type );
+
+                                var name = variableName.ToString()!;
+                                var parameter = Parameter( type, name );
+
+                                scope.Variables.Add( name, parameter );
+
+                                return parameter;
+                            } )
+                            .And( statement.ElseInvalidStatement() ),
+                            static ctx =>
+                            {
+                                ctx.ExitScope();
+                            }
                         )
-                        .Then( static ( ctx, parts ) =>
-                        {
-                            var (_, resolver) = ctx;
-                            var (typeName, variableName) = parts;
-
-                            var type = resolver.ResolveType( typeName.ToString()! );
-
-                            if ( type == null )
-                                throw new InvalidOperationException( $"Unknown type: {typeName}." );
-
-                            var name = variableName.Length == 0 ? null : variableName.ToString();
-
-                            return Parameter( type, name );
-                        } )
-                        .And( statement.ElseInvalidStatement() )
                     )
                 )
             )

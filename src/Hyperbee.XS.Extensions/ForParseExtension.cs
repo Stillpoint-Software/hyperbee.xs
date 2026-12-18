@@ -2,6 +2,7 @@
 using System.Linq.Expressions;
 using Hyperbee.Collections;
 using Hyperbee.Expressions;
+using Hyperbee.Xs.Extensions.Internal;
 using Hyperbee.XS;
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
@@ -33,16 +34,16 @@ public class ForParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                             .And( expression ),
                     Terms.Char( ')' )
                 )
-                .And( statement )
+                .And( LoopFrame.Body( statement ) )
                 .Then<Expression>( static ( ctx, parts ) =>
                 {
-                    var ((initialization, test, iteration), body) = parts;
+                    var ((initialization, test, iteration), (body, breakLabel, continueLabel)) = parts;
 
                     // Call ToArray to ensure the variables remain in scope for reduce.
                     var variables = ctx.Scope().Variables
                         .EnumerateValues( LinkedNode.Current ).ToArray();
 
-                    return ExpressionExtensions.For( variables, initialization, test, iteration, body );
+                    return ExpressionExtensions.For( variables, initialization, test, iteration, body, breakLabel, continueLabel );
                 } ),
                 static ctx =>
                 {
