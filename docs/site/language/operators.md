@@ -10,7 +10,6 @@ nav_order: 13
 ## Unary Operators
 
 ```
-var isPositive = +x;
 var isNegative = -x;
 var isNot = !x;
 var isTrue = ?(1 == 1);
