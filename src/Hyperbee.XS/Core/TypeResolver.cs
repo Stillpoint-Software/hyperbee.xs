@@ -24,7 +24,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
     public ReferenceManager ReferenceManager { get; }
 
     private readonly ConcurrentDictionary<string, Type> _typeCache = [];
-    private readonly ConcurrentDictionary<(MethodInfo, IReadOnlyList<Type>), MethodInfo> _genericResolutionCache = [];
+    private readonly ConcurrentDictionary<GenericMethodKey, MethodInfo> _genericResolutionCache = [];
 
     private readonly ConcurrentDictionary<string, ConcurrentSet<MethodInfo>> _extensionMethodCache = [];
     private readonly ConcurrentSet<Assembly> _extensionAssemblyCache = [];
@@ -123,15 +123,10 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             var argumentTypes = isExtension ? callerTypes : callerTypes[1..]; // extension methods have the first argument as the caller
             MethodInfo method = candidate;
 
-            if ( candidate.IsGenericMethodDefinition )
+            if ( candidate.IsGenericMethodDefinition &&
+                 !TryResolveGenericDefinition( candidate, typeArgs, argumentTypes, out method ) )
             {
-                if ( !_genericResolutionCache.TryGetValue( (candidate, typeArgs), out method ) )
-                {
-                    if ( !TryResolveGenericDefinition( candidate, typeArgs, argumentTypes, out method ) )
-                        continue;
-
-                    _genericResolutionCache[(candidate, typeArgs)] = method;
-                }
+                continue;
             }
 
             var parameters = method.GetParameters();
@@ -357,12 +352,8 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
     {
         resolvedMethod = method;
 
-        if ( _genericResolutionCache.TryGetValue( (method, typeArgs), out var cachedResult ) )
-        {
-            resolvedMethod = cachedResult;
-            return true;
-        }
-
+        // Inferred type arguments depend on the call's argument types, so infer
+        // first and key the cache on the type arguments actually used.
         if ( typeArgs.Count == 0 )
         {
             typeArgs = InferGenericArguments( method, argumentTypes );
@@ -376,17 +367,65 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             return false;
         }
 
+        var key = new GenericMethodKey( method, [.. typeArgs] );
+
+        if ( _genericResolutionCache.TryGetValue( key, out var cachedResult ) )
+        {
+            resolvedMethod = cachedResult;
+            return true;
+        }
+
         try
         {
-            resolvedMethod = method.MakeGenericMethod( [.. typeArgs] );
+            resolvedMethod = method.MakeGenericMethod( key.TypeArgs );
         }
         catch
         {
             return false;
         }
 
-        _genericResolutionCache[(method, typeArgs)] = resolvedMethod;
+        _genericResolutionCache[key] = resolvedMethod;
         return true;
+    }
+
+    // A generic method definition and its type arguments, compared by value.
+    private readonly struct GenericMethodKey : IEquatable<GenericMethodKey>
+    {
+        public MethodInfo Method { get; }
+        public Type[] TypeArgs { get; }
+
+        public GenericMethodKey( MethodInfo method, Type[] typeArgs )
+        {
+            Method = method;
+            TypeArgs = typeArgs;
+        }
+
+        public bool Equals( GenericMethodKey other )
+        {
+            if ( Method != other.Method || TypeArgs.Length != other.TypeArgs.Length )
+                return false;
+
+            for ( var i = 0; i < TypeArgs.Length; i++ )
+            {
+                if ( TypeArgs[i] != other.TypeArgs[i] )
+                    return false;
+            }
+
+            return true;
+        }
+
+        public override bool Equals( object obj ) => obj is GenericMethodKey other && Equals( other );
+
+        public override int GetHashCode()
+        {
+            var hash = new HashCode();
+            hash.Add( Method );
+
+            foreach ( var typeArg in TypeArgs )
+                hash.Add( typeArg );
+
+            return hash.ToHashCode();
+        }
     }
 
     private static Type[] InferGenericArguments( MethodInfo method, ReadOnlySpan<Type> argumentTypes )
@@ -456,8 +495,14 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             if ( !parameterType.ContainsGenericParameters )
                 return true;
 
-            if ( !parameterType.IsGenericType || !argumentType!.IsGenericType ||
-                 parameterType.GetGenericTypeDefinition() != argumentType.GetGenericTypeDefinition() )
+            if ( !parameterType.IsGenericType || argumentType == null )
+                return false;
+
+            // The argument may reach the parameter's generic type through a base
+            // type or an interface: List<string> is an IEnumerable<string>.
+            argumentType = FindGenericType( argumentType, parameterType.GetGenericTypeDefinition() );
+
+            if ( argumentType == null )
                 return false;
 
             var paramArgs = parameterType.GetGenericArguments();
@@ -471,6 +516,37 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
             return true;
         }
+    }
+
+    // Returns the closed form of genericDefinition that type is, derives from or
+    // implements. Returns null when there is none, or when type implements it
+    // more than once (IEnumerable<int> and IEnumerable<string>), since T is then
+    // ambiguous.
+    private static Type FindGenericType( Type type, Type genericDefinition )
+    {
+        for ( var current = type; current != null; current = current.BaseType )
+        {
+            if ( current.IsGenericType && current.GetGenericTypeDefinition() == genericDefinition )
+                return current;
+        }
+
+        if ( !genericDefinition.IsInterface )
+            return null;
+
+        Type match = null;
+
+        foreach ( var candidate in type.GetInterfaces() )
+        {
+            if ( !candidate.IsGenericType || candidate.GetGenericTypeDefinition() != genericDefinition )
+                continue;
+
+            if ( match != null )
+                return null;
+
+            match = candidate;
+        }
+
+        return match;
     }
 
     private static int CompareMethods( MethodInfo m1, MethodInfo m2 )
