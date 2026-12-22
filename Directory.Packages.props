@@ -6,8 +6,8 @@
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
     <PackageVersion Include="FastExpressionCompiler" Version="6.0.0" />
     <PackageVersion Include="Hyperbee.Collections" Version="2.8.4" />
-    <PackageVersion Include="Hyperbee.Expressions" Version="1.7.8" />
-    <PackageVersion Include="Hyperbee.Expressions.Lab" Version="1.7.8" />
+    <PackageVersion Include="Hyperbee.Expressions" Version="1.7.9" />
+    <PackageVersion Include="Hyperbee.Expressions.Lab" Version="1.7.9" />
     <PackageVersion Include="Nerdbank.GitVersioning" Version="3.10.94">
       <PrivateAssets>all</PrivateAssets>
     </PackageVersion>
@@ -44,9 +44,7 @@
       surface out of the netstandard2.1 build. See src/Hyperbee.XS/Core/ReferenceManager.cs.
     -->
     <PackageVersion Include="NuGet.Configuration" Version="8.0.1" />
-    <PackageVersion Include="NuGet.DependencyResolver.Core" Version="8.0.1" />
     <PackageVersion Include="NuGet.Packaging" Version="8.0.1" />
-    <PackageVersion Include="NuGet.ProjectModel" Version="8.0.1" />
     <PackageVersion Include="NuGet.Protocol" Version="8.0.1" />
     <!-- CLI Libraries -->
     <PackageVersion Include="Spectre.Console" Version="0.57.2" />

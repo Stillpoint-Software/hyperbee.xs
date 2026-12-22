@@ -76,7 +76,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                 return type;
 
             return ReferenceManager.Assemblies
-                .SelectMany( assembly => assembly.GetTypes() )
+                .SelectMany( GetLoadableTypes )
                 .FirstOrDefault( compare => compare.Name == typeName || compare.FullName == typeName );
         } );
 
@@ -272,14 +272,14 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                 return; // Already processed
             }
 
-            foreach ( var type in assembly.GetTypes() )
+            foreach ( var type in GetLoadableTypes( assembly ) )
             {
                 if ( !type.IsPublic || !type.IsSealed || !type.IsAbstract ) // Only static classes
                     continue;
 
                 foreach ( var method in type.GetMethods( BindingFlags.Static | BindingFlags.Public ) )
                 {
-                    if ( !method.IsDefined( typeof( ExtensionAttribute ), false ) )
+                    if ( !IsLoadableExtension( method ) )
                         continue;
 
                     var methods = _extensionMethodCache.GetOrAdd( method.Name, _ => [] );
@@ -287,6 +287,34 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                 }
             }
         } );
+
+        static bool IsLoadableExtension( MethodInfo method )
+        {
+            try
+            {
+                // Reading the parameters loads their types, which fails here rather than
+                // while a script is being resolved.
+                return method.IsDefined( typeof( ExtensionAttribute ), false ) && method.GetParameters().Length > 0;
+            }
+            catch ( Exception ex ) when ( ex is FileNotFoundException or FileLoadException or TypeLoadException )
+            {
+                return false;
+            }
+        }
+    }
+
+    // A package can hold types that need an assembly this host does not have, such as
+    // ASP.NET Core. The rest of the package is still usable.
+    private static IEnumerable<Type> GetLoadableTypes( Assembly assembly )
+    {
+        try
+        {
+            return assembly.GetTypes();
+        }
+        catch ( ReflectionTypeLoadException ex )
+        {
+            return ex.Types.Where( type => type != null );
+        }
     }
 
     private static Span<Type> GetCallerTypes( Type type, IReadOnlyList<Expression> args )

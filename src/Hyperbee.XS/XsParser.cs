@@ -54,8 +54,35 @@ public partial class XsParser
 
     public Expression Parse( string script, XsDebugger debugger = null, ParseScope scope = null )
     {
+        return Parse( script, debugger, scope, CancellationToken.None );
+    }
+
+    /// <summary>
+    /// Parses a script, and stops with an <see cref="OperationCanceledException"/> when cancelled.
+    /// </summary>
+    public Expression Parse( string script, CancellationToken cancellation )
+    {
+        return Parse( script, null, null, cancellation );
+    }
+
+    /// <inheritdoc cref="Parse(string, CancellationToken)"/>
+    public Expression Parse( string script, XsDebugger debugger, ParseScope scope, CancellationToken cancellation )
+    {
+        return Parse( script, debugger, scope, cancellation, ownScope: scope == null, interrupt: null );
+    }
+
+    // ownScope gives the script a scope inside the given one, instead of parsing into it.
+    private Expression Parse( string script, XsDebugger debugger, ParseScope scope, CancellationToken cancellation, bool ownScope, ParameterExpression interrupt )
+    {
+        cancellation.ThrowIfCancellationRequested();
+
         var scanner = new Scanner( script );
-        var context = new XsContext( _config, debugger, scanner, scope ) { WhiteSpaceParser = SharedWhiteSpaceParser };
+        var context = new XsContext( _config, debugger, scanner, scope, useNewLines: false, cancellation )
+        {
+            WhiteSpaceParser = SharedWhiteSpaceParser,
+            InitialScope = ownScope,
+            Interrupt = interrupt
+        };
 
         try
         {
@@ -100,7 +127,7 @@ public partial class XsParser
             );
 
         statement.Parser = OneOf(
-            terminatedStatements,
+            terminatedStatements.Debuggable(),
             expressionStatement,
             LabelParser()
         ).Named( "statement" );
@@ -359,7 +386,7 @@ public partial class XsParser
             parser.Then( ( ctx, parts ) =>
             {
                 var (directives, body) = parts;
-                return ConvertToSingleExpression( ctx, [.. directives, .. body] );
+                return ctx.WithInterruptCheck( ConvertToSingleExpression( ctx, [.. directives, .. body] ) );
             } ),
             static ctx =>
             {
@@ -405,7 +432,19 @@ public partial class XsParser
         if ( returnLabel.Type != finalType )
             throw new InvalidOperationException( $"Mismatched return types: Expected {returnLabel.Type}, found {finalType}." );
 
-        return Block( locals, expressions.Concat( [Label( returnLabel, Default( returnLabel.Type ) )] ) );
+        return HasFinalValue( expressions[^1] )
+            ? Block( locals, expressions.SkipLast( 1 ).Concat( [Label( returnLabel, expressions[^1] )] ) )
+            : Block( locals, expressions.Concat( [Label( returnLabel, Default( returnLabel.Type ) )] ) );
+    }
+
+    // True when the return label has to carry the value of the final statement, for when no
+    // return is reached. A jump never gets that far, and a default is what the label gives anyway.
+    private static bool HasFinalValue( Expression final )
+    {
+        while ( final is BlockExpression block )
+            final = block.Expressions[^1];
+
+        return final.Type != typeof( void ) && final is not (GotoExpression or DefaultExpression);
     }
 
     [MethodImpl( MethodImplOptions.AggressiveInlining )]

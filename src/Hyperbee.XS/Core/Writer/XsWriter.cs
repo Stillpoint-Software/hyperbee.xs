@@ -2,6 +2,7 @@
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text;
 
 namespace Hyperbee.XS.Core.Writer;
 
@@ -36,6 +37,65 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
             Write( ";\n" );
 
         context.SkipTerminated = false;
+    }
+
+    /// <summary>
+    /// Writes an expression as a statement, with the ';' it needs.
+    /// </summary>
+    public void WriteStatement( Expression node )
+    {
+        var output = context.ExpressionOutput.GetStringBuilder();
+        var start = output.Length;
+
+        WriteExpression( node );
+        WriteTerminated();
+
+        // After a '}', the parser takes a '(' or a '-' as more of the statement before it.
+        if ( EndsWithBrace( output, start ) && StartsWithOperator( output, start ) )
+        {
+            output.Insert( start, "{\n" );
+            Write( "}\n" );
+            context.SkipTerminated = false;
+        }
+
+        static bool EndsWithBrace( StringBuilder output, int end )
+        {
+            while ( end > 0 && char.IsWhiteSpace( output[end - 1] ) )
+                end--;
+
+            return end > 0 && output[end - 1] == '}';
+        }
+
+        static bool StartsWithOperator( StringBuilder output, int start )
+        {
+            while ( start < output.Length && char.IsWhiteSpace( output[start] ) )
+                start++;
+
+            return start < output.Length && (output[start] is '(' or '-');
+        }
+    }
+
+    /// <summary>
+    /// Writes the body of a statement such as an if, a try or a loop, always in braces.
+    /// </summary>
+    public void WriteBody( Expression node )
+    {
+        Write( "{\n", indent: true );
+        Indent();
+
+        if ( node is BlockExpression block )
+        {
+            foreach ( var expression in block.Expressions )
+                WriteStatement( expression );
+        }
+        else
+        {
+            WriteStatement( node );
+        }
+
+        Outdent();
+        Write( "}\n", indent: true );
+        context.SkipTerminated = true;
     }
 
     public string GetTypeString( Type type )
@@ -111,6 +171,9 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
         }
 
         context.ExpressionOutput.Write( value );
+
+        // What was ended before this text no longer ends the statement.
+        context.SkipTerminated = false;
     }
 
     [MethodImpl( MethodImplOptions.AggressiveInlining )]

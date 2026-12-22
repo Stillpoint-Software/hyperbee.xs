@@ -20,3 +20,16 @@ async {
 }
 ```
 
+A `return` ends the async block, and its value is the result of the block's task. It does not end the script around it. Without a `return`, the result is the value of the last statement.
+
+```
+var task = async {
+    await Task.Delay(1000);
+    if (true) {
+        return 1;
+    }
+    0;
+};
+
+await task; // 1
+```

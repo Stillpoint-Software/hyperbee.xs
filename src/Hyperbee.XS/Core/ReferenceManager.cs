@@ -1,8 +1,6 @@
 ﻿using System.Reflection;
-using System.Runtime.InteropServices;
 #if !NETSTANDARD
 using System.Runtime.Loader;
-using System.Text.RegularExpressions;
 #endif
 using Hyperbee.Collections;
 using Hyperbee.XS.Internal;
@@ -10,23 +8,24 @@ using Hyperbee.XS.Internal;
 using NuGet.Common;
 using NuGet.Configuration;
 using NuGet.Packaging;
-using NuGet.Packaging.Core;
-using NuGet.Protocol;
-using NuGet.Protocol.Core.Types;
-using NuGet.Versioning;
 #endif
 
 namespace Hyperbee.XS.Core;
 
-public partial class ReferenceManager
+public class ReferenceManager
 {
     public const string DefaultNuGetSource = "https://api.nuget.org/v3/index.json";
 
 #if !NETSTANDARD
     private readonly string _globalPackagesFolder;
-#endif
-    private readonly XsAssemblyLoadContext _assemblyLoadContext = new();
+    private readonly List<PackageSource> _nugetSources = [new( DefaultNuGetSource )];
+#else
     private readonly List<string> _nugetSources = [DefaultNuGetSource];
+#endif
+    private readonly PackageLoadContext _assemblyLoadContext = new();
+
+    // Host assemblies that a package depends on.
+    private readonly ConcurrentSet<Assembly> _sharedAssemblies = [];
 
     private readonly ConcurrentSet<Assembly> _assemblyReferences =
     [
@@ -49,26 +48,49 @@ public partial class ReferenceManager
 #endif
     }
 
+#if !NETSTANDARD
+    internal ReferenceManager( string globalPackagesFolder, IEnumerable<PackageSource> sources )
+    {
+        _globalPackagesFolder = globalPackagesFolder;
+        _nugetSources = [.. sources];
+    }
+#endif
+
     public IEnumerable<Assembly> PackageAssemblies => _assemblyLoadContext.Assemblies;
     public IEnumerable<Assembly> ReferenceAssemblies => _assemblyReferences;
-    public IEnumerable<Assembly> Assemblies => _assemblyReferences.Concat( _assemblyLoadContext.Assemblies );
+    public IEnumerable<Assembly> Assemblies => _assemblyReferences.Concat( _assemblyLoadContext.Assemblies ).Concat( _sharedAssemblies );
 
     public void AddSource( string source )
     {
+        AddSources( (IEnumerable<string>) [source] );
+    }
+
+#if !NETSTANDARD
+    /// <summary>
+    /// Adds a source that needs more than an address, such as one with credentials.
+    /// </summary>
+    public void AddSource( PackageSource source )
+    {
+        ThrowIf.Null( source );
+
         // Assume newly added sources should be used first
         _nugetSources.Insert( 0, source );
     }
+#endif
 
     public void AddSources( IEnumerable<string> sources )
     {
         // Assume newly added sources should be used first
+#if !NETSTANDARD
+        _nugetSources.InsertRange( 0, sources.Select( source => new PackageSource( source ) ) );
+#else
         _nugetSources.InsertRange( 0, sources );
+#endif
     }
 
     public void AddSources( params string[] sources )
     {
-        // Assume newly added sources should be used first
-        _nugetSources.InsertRange( 0, sources );
+        AddSources( (IEnumerable<string>) sources );
     }
 
     public ReferenceManager AddReference( Assembly assembly )
@@ -121,249 +143,85 @@ public partial class ReferenceManager
     // the net10.0 or net11.0 asset instead.
 #if !NETSTANDARD
 
+    /// <summary>
+    /// Restores a package with everything it depends on, and loads their assemblies.
+    /// </summary>
+    /// <param name="packageId">The package id.</param>
+    /// <param name="version">An exact version. Null or "latest" takes the newest stable version from the first source that has the package.</param>
+    /// <param name="source">The only source to use. Null searches every added source, for the package and for each dependency.</param>
+    /// <param name="logger">Receives NuGet's messages.</param>
+    /// <param name="cancellation">Cancels the restore.</param>
+    /// <returns>The assemblies of the package first, then those of its dependencies.</returns>
     public async Task<IEnumerable<Assembly>> LoadPackageAsync( string packageId, string version = default, string source = null, ILogger logger = default, CancellationToken cancellation = default )
     {
-        version ??= "latest";
-
-        if ( source == null )
-        {
-            var assemblies = new List<Assembly>();
-            foreach ( var nugetSource in _nugetSources )
-            {
-                var packagePath = await GetPackageAsync(
-                    packageId,
-                    version,
-                    nugetSource,
-                    logger ?? NullLogger.Instance,
-                    cancellation
-                ).ConfigureAwait( false );
-
-                if ( packagePath == null )
-                    continue;
-
-                assemblies.AddRange( LoadAssembliesFromPackage( packagePath ) );
-            }
-
-            if ( assemblies.Count == 0 )
-                throw new InvalidOperationException( $"Failed to fetch package: {packageId}" );
-
-            return assemblies;
-        }
-        else
-        {
-            var packagePath = await GetPackageAsync(
-                packageId,
-                version,
-                source,
-                logger ?? NullLogger.Instance,
-                cancellation
-            ).ConfigureAwait( false );
-
-            if ( packagePath == null )
-                throw new InvalidOperationException( $"Failed to fetch package: {packageId}" );
-
-            return LoadAssembliesFromPackage( packagePath );
-        }
+        var result = await RestorePackageAsync( packageId, version, source, logger, cancellation ).ConfigureAwait( false );
+        return result.Assemblies;
     }
 
-    private async Task<string> GetPackageAsync( string packageId, string version, string source, ILogger logger, CancellationToken cancellation )
+    /// <summary>
+    /// Restores and loads a package as <see cref="LoadPackageAsync"/> does, and also returns
+    /// the exact version and hashes of every package, which is what a lock file needs.
+    /// </summary>
+    public async Task<PackageRestoreResult> RestorePackageAsync( string packageId, string version = default, string source = null, ILogger logger = default, CancellationToken cancellation = default )
     {
-        var packageRepository = Repository.Factory.GetCoreV3( source );
+        ThrowIf.Null( packageId );
 
-        var packageResource = await GetPackageResourceAsync( packageRepository, cancellation )
-            .ConfigureAwait( false );
+        using var resolver = CreateResolver( source, logger );
 
-        var resolvedPackages = await ResolvePackageDependenciesAsync(
-            packageRepository,
-            packageId,
-            version,
-            logger,
-            cancellation
-        ).ConfigureAwait( false );
+        var packages = await resolver.RestoreAsync( packageId, version, cancellation ).ConfigureAwait( false );
+        var result = LoadPackages( resolver, packages );
 
-        string packageIdFolder = null;
+        if ( result.Assemblies.Count == 0 )
+            throw new InvalidOperationException( $"Failed to fetch package: {packageId} and its dependencies have no assemblies for this runtime." );
 
-        foreach ( var package in resolvedPackages )
+        return result;
+    }
+
+    /// <summary>
+    /// Restores and loads exactly the packages in a lock.
+    /// </summary>
+    /// <remarks>
+    /// Refuses a missing or floating version, a package whose content does not match its
+    /// hash, an installed file that differs from the package it came from, and a lock that
+    /// leaves out a dependency. Nothing is loaded unless every package passes.
+    /// </remarks>
+    /// <param name="packages">Every package to restore, dependencies included.</param>
+    /// <param name="source">The only source to use. Null searches every added source.</param>
+    /// <param name="logger">Receives NuGet's messages.</param>
+    /// <param name="cancellation">Cancels the restore.</param>
+    public async Task<PackageRestoreResult> RestoreLockedAsync( IEnumerable<LockedPackage> packages, string source = null, ILogger logger = default, CancellationToken cancellation = default )
+    {
+        ThrowIf.Null( packages );
+
+        using var resolver = CreateResolver( source, logger );
+
+        var restored = await resolver.RestoreLockedAsync( [.. packages], cancellation ).ConfigureAwait( false );
+        return LoadPackages( resolver, restored );
+    }
+
+    private PackageResolver CreateResolver( string source, ILogger logger )
+    {
+        // A named source may be one that was added with credentials.
+        var sources = source == null
+            ? _nugetSources
+            : [_nugetSources.Find( x => x.Source == source ) ?? new PackageSource( source )];
+
+        return new PackageResolver( _globalPackagesFolder, sources, logger );
+    }
+
+    private PackageRestoreResult LoadPackages( PackageResolver resolver, IReadOnlyList<ResolvedPackage> packages )
+    {
+        var assemblies = _assemblyLoadContext.LoadPackages( [.. packages.Select( resolver.GetAssets )] );
+
+        // An assembly the host supplies is not in the load context, so it is kept here for
+        // scripts to resolve types from.
+        foreach ( var assembly in assemblies )
         {
-            var packageFolder = Path.Combine( _globalPackagesFolder, package.Id.ToLower(), package.Version.ToString() );
-
-            if ( package.Id.Equals( packageId, StringComparison.OrdinalIgnoreCase ) )
-            {
-                packageIdFolder = packageFolder;
-            }
-
-            if ( Directory.Exists( packageFolder ) )
-            {
-                break;
-            }
-
-            var packagePath = await DownloadPackageAsync(
-                packageResource,
-                packageFolder,
-                package,
-                cancellation
-            ).ConfigureAwait( false );
-
-            await ExtractPackageAsync(
-                packagePath,
-                cancellation
-            ).ConfigureAwait( false );
+            if ( AssemblyLoadContext.GetLoadContext( assembly ) != _assemblyLoadContext )
+                _sharedAssemblies.Add( assembly );
         }
 
-        return packageIdFolder;
-    }
-
-    private static async Task<FindPackageByIdResource> GetPackageResourceAsync( SourceRepository repository, CancellationToken cancellation )
-    {
-        return await repository.GetResourceAsync<FindPackageByIdResource>( cancellation )
-            .ConfigureAwait( false );
-    }
-
-    private static async Task<List<PackageIdentity>> ResolvePackageDependenciesAsync( SourceRepository repository, string packageId, string version, ILogger logger, CancellationToken cancellation )
-    {
-        var metadataResource = await repository.GetResourceAsync<PackageMetadataResource>( cancellation )
-            .ConfigureAwait( false );
-
-        var versions = await metadataResource.GetMetadataAsync(
-            packageId,
-            true,
-            false,
-            NullSourceCacheContext.Instance,
-            logger,
-            cancellation
-        ).ConfigureAwait( false );
-
-        var packageMetadata = (version == "latest")
-            ? versions
-                .Where( m => !m.Identity.Version.IsPrerelease )
-                .MaxBy( m => m.Identity.Version )
-            : versions.FirstOrDefault( m => m.Identity.Version == NuGetVersion.Parse( version ) );
-
-        if ( packageMetadata == null )
-            return [];
-
-        var identities = new List<PackageIdentity> { packageMetadata.Identity };
-
-        foreach ( var dependency in packageMetadata.DependencySets.SelectMany( ds => ds.Packages ) )
-        {
-            if ( dependency.VersionRange.MinVersion != null )
-            {
-                identities.Add( new PackageIdentity( dependency.Id, dependency.VersionRange.MinVersion ) );
-            }
-        }
-
-        return identities;
-    }
-
-    private static async Task<string> DownloadPackageAsync( FindPackageByIdResource packageResource, string packageFolder, PackageIdentity package, CancellationToken cancellation )
-    {
-        Directory.CreateDirectory( packageFolder );
-
-        var packagePath = Path.Combine( packageFolder, $"{package.Id}.{package.Version}.nupkg" );
-
-        if ( !File.Exists( packagePath ) )
-        {
-            await using var packageStream = File.Create( packagePath );
-
-            await packageResource.CopyNupkgToStreamAsync(
-                package.Id,
-                package.Version,
-                packageStream,
-                NullSourceCacheContext.Instance,
-                NullLogger.Instance,
-                cancellation
-            ).ConfigureAwait( false );
-        }
-
-        return packagePath;
-    }
-
-    private static async Task ExtractPackageAsync( string packagePath, CancellationToken cancellation )
-    {
-        using var packageReader = new PackageArchiveReader( packagePath );
-
-        var packageFolder = Path.GetDirectoryName( packagePath )!;
-        var packageFiles = await packageReader.GetFilesAsync( cancellation ).ConfigureAwait( false );
-
-        foreach ( var file in packageFiles )
-        {
-            var targetPath = Path.Combine( packageFolder, file );
-            var directory = Path.GetDirectoryName( targetPath );
-
-            if ( !string.IsNullOrEmpty( directory ) && !Directory.Exists( directory ) )
-            {
-                Directory.CreateDirectory( directory );
-            }
-
-            await using var fileStream = File.Create( targetPath );
-            await using var packageStream = packageReader.GetStream( file );
-            await packageStream.CopyToAsync( fileStream, cancellation ).ConfigureAwait( false );
-        }
-    }
-
-    private List<Assembly> LoadAssembliesFromPackage( string packageFolder )
-    {
-        var libPath = Path.Combine( packageFolder, "lib" );
-        if ( !Directory.Exists( libPath ) )
-            return [];
-
-        var availableFrameworks = Directory.GetDirectories( libPath )
-            .Select( Path.GetFileName )
-            .Where( name => name.StartsWith( "net", StringComparison.OrdinalIgnoreCase ) )
-            .ToList();
-
-        if ( availableFrameworks.Count == 0 )
-            return [];
-
-        var selectedFramework = SelectBestMatchingFramework( availableFrameworks );
-        var selectedLibPath = Path.Combine( libPath, selectedFramework );
-
-        if ( !Directory.Exists( selectedLibPath ) )
-            return [];
-
-        var assemblies = new List<Assembly>();
-        foreach ( var assemblyPath in Directory.GetFiles( selectedLibPath, "*.dll", SearchOption.AllDirectories ) )
-        {
-            var assembly = _assemblyLoadContext.LoadFromAssemblyPath( assemblyPath );
-            assemblies.Add( assembly );
-        }
-
-        return assemblies;
-    }
-
-    private static string SelectBestMatchingFramework( List<string> availableFrameworks )
-    {
-        var currentRuntime = GetCurrentRuntimeVersion();
-        return availableFrameworks
-            .Where( x => x.StartsWith( currentRuntime ) )
-            .OrderByDescending( x => x )
-            .FirstOrDefault() ?? availableFrameworks.Last();
-    }
-
-    private static string GetCurrentRuntimeVersion()
-    {
-        var framework = RuntimeInformation.FrameworkDescription;
-        var match = NetVersionRegex().Match( framework );
-        return match.Success && int.TryParse( match.Groups[1].Value, out int version ) && version >= 8
-            ? $"net{version}.0"
-            : "net8.0";
-    }
-
-    [GeneratedRegex( @"\.NET (\d+)" )]
-    private static partial Regex NetVersionRegex();
-
-#endif // !NETSTANDARD
-
-#if !NETSTANDARD
-
-    private class XsAssemblyLoadContext : AssemblyLoadContext
-    {
-        public XsAssemblyLoadContext() : base( "XS-Context", isCollectible: true ) { }
-
-        protected override Assembly Load( AssemblyName assemblyName )
-        {
-            return Default.Assemblies.FirstOrDefault( x => x.GetName().FullName == assemblyName.FullName );
-        }
+        return new PackageRestoreResult( packages, assemblies );
     }
 
 #else
@@ -382,7 +240,7 @@ public partial class ReferenceManager
     /// has no NuGet package acquisition, so the only assemblies it loads are ones the
     /// host handed it by path.
     /// </remarks>
-    private class XsAssemblyLoadContext
+    private class PackageLoadContext
     {
         private readonly List<Assembly> _assemblies = [];
 

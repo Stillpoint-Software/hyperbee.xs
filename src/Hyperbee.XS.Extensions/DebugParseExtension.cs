@@ -18,35 +18,28 @@ public class DebugParseExtension : IParseExtension
     {
         var (expression, _) = binder;
 
-        return Between(
-                Terms.Char( '(' ),
-                OneOrDefault( expression ),
-                Terms.Char( ')' )
+        // Read before the condition, which can hold statements of its own.
+        return Always()
+            .Then( static ( context, _ ) => context is XsContext xsContext ? xsContext.StatementPosition : default )
+            .And(
+                Between(
+                    Terms.Char( '(' ),
+                    OneOrDefault( expression ),
+                    Terms.Char( ')' )
+                )
             )
             .AndSkip( Terms.Char( ';' ) )
-            .Then<Expression>( ( context, condition ) =>
+            .Then<Expression>( ( context, parts ) =>
             {
+                var (position, condition) = parts;
+
                 if ( context is not XsContext xsContext )
                     throw new InvalidOperationException( $"Context must be of type {nameof( XsContext )}." );
 
                 if ( xsContext.Debugger == null || xsContext.Debugger.BreakMode != BreakMode.Call )
                     return Empty();
 
-                var position = xsContext.Scanner.Cursor.Position;
-                var tryBreak = xsContext.Debugger.TryBreak;
-
-                var target = tryBreak.Target != null
-                    ? Constant( tryBreak.Target )
-                    : null;
-
-                var debugExpression = Call(
-                    target,
-                    tryBreak.Method,
-                    Constant( position.Line ),
-                    Constant( position.Column ),
-                    XsParsersHelper.CaptureVariables( xsContext.Scope.Variables ),
-                    Constant( BufferHelper.GetLine( xsContext.Scanner.Buffer, position.Offset ).ToString() )
-                );
+                var debugExpression = XsParsersHelper.DebugBreak( xsContext, position );
 
                 return (condition != null)
                     ? IfThen( condition, debugExpression )

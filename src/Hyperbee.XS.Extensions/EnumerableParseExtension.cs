@@ -99,8 +99,7 @@ public class EnumerableParseExtension : IParseExtension, IExpressionWriter, IXsW
 
         for ( var i = 0; i < expressionCount; i++ )
         {
-            writer.WriteExpression( enumerableBlockExpression.Expressions[i] );
-            writer.WriteTerminated();
+            writer.WriteStatement( enumerableBlockExpression.Expressions[i] );
         }
 
         writer.Outdent();

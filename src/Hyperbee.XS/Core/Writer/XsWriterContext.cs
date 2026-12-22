@@ -36,14 +36,12 @@ public class XsWriterContext
         {
             foreach ( var e in block.Expressions )
             {
-                writer.WriteExpression( e );
-                writer.WriteTerminated();
+                writer.WriteStatement( e );
             }
         }
         else
         {
-            writer.WriteExpression( expression );
-            writer.WriteTerminated();
+            writer.WriteStatement( expression );
         }
     }
 

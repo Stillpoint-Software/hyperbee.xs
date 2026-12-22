@@ -55,7 +55,7 @@ public partial class XsParser
             {
                 var (_, _, frame) = ctx;
                 var label = frame.GetOrCreateLabel( labelName.ToString() );
-                return Goto( label );
+                return ctx.WithInterruptCheck( Goto( label ) );
             } )
             .AndSkip( Terminator )
         );
@@ -223,7 +223,7 @@ public partial class XsParser
 
                 try
                 {
-                    return Loop( body, breakLabel, continueLabel );
+                    return Loop( ctx.WithInterruptCheck( body ), breakLabel, continueLabel );
                 }
                 finally
                 {
@@ -354,7 +354,7 @@ public partial class XsParser
                     .SkipAnd( statement.ElseInvalidStatement() )
                 )
             )
-            .Then<Expression>( static parts =>
+            .Then<Expression>( static ( ctx, parts ) =>
             {
                 var (tryParts, catchParts, finallyParts) = parts;
 
@@ -366,7 +366,8 @@ public partial class XsParser
 
                     return Catch(
                         exceptionVariable,
-                        Block( tryType, catchBody )
+                        // Checked here so that a script cannot catch the interrupt and carry on.
+                        Block( tryType, ctx.WithInterruptCheck( catchBody ) )
                     );
                 } ).ToArray();
 

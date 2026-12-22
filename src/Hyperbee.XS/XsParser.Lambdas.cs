@@ -34,14 +34,21 @@ public partial class XsParser
                     var (_, _, frame) = ctx;
                     var returnLabel = frame.ReturnLabel;
 
-                    if ( returnLabel != null )
+                    if ( returnLabel == null )
+                        return body;
+
+                    if ( returnLabel.Type == typeof( void ) || !HasFinalValue( body ) )
                     {
                         return Block(
                             body,
                             Label( returnLabel, Default( returnLabel.Type ) )
                         );
                     }
-                    return body;
+
+                    if ( returnLabel.Type != body.Type )
+                        throw new InvalidOperationException( $"Mismatched return types: Expected {returnLabel.Type}, found {body.Type}." );
+
+                    return Block( Label( returnLabel, body ) );
                 } )
             )
             .Named( "lambda" )
@@ -51,7 +58,7 @@ public partial class XsParser
 
                 try
                 {
-                    return Lambda( body, parameters );
+                    return Lambda( ctx.WithInterruptCheck( body ), parameters );
                 }
                 finally
                 {

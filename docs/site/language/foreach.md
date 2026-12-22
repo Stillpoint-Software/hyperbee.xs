@@ -14,8 +14,10 @@ This construct requires the `Hyperbee.XS.Extensions` package.
 ## Usage
 
 ```
-var list = [1, 2, 3];
+var list = new List<int>() { 1, 2, 3 };
 foreach (var item in list) {
     item;
 }
 ```
+
+The collection can be an array, a string, or anything that implements `IEnumerable`. The loop variable has the type of the items. It is `object` when the collection does not say what its items are, as with `ArrayList`, or implements more than one `IEnumerable<T>`.

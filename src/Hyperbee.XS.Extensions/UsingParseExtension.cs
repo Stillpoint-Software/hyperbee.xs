@@ -79,6 +79,6 @@ public class UsingParseExtension : IParseExtension, IExpressionWriter, IXsWriter
         writer.Write( " = " );
         writer.WriteExpression( usingExpression.Disposable );
         writer.Write( ")\n" );
-        writer.WriteExpression( usingExpression.Body );
+        writer.WriteBody( usingExpression.Body );
     }
 }

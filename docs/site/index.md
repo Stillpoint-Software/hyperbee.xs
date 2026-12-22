@@ -47,7 +47,10 @@ Consider this example of a `foreach` loop in XS. `foreach` is not natively suppo
 supports it through a custom `Expression` extension, that reduces to native `Expression`s.
 
   ```csharp
-  var expression = XsParser.Parse(
+  var config = new XsConfig { Extensions = [.. XsExtensions.Extensions()] };
+  var parser = new XsParser( config );
+
+  var expression = parser.Parse(
       """
       var array = new int[] { 1,2,3 };
       var x = 0;
@@ -206,10 +209,10 @@ dotnet add package Hyperbee.XS.Extensions
 Create an XS script:
 
 ```csharp
-var config = new XsConfig { Extensions = Hyperbee.Xs.Extensions.XsExtensions };
+var config = new XsConfig { Extensions = [.. XsExtensions.Extensions()] };
 var parser = new XsParser( config );
 
-var expression = XsParser.Parse(
+var expression = parser.Parse(
     """
     var array = new int[] { 1,2,3 };
     var x = 0;
@@ -240,7 +243,8 @@ Assert.AreEqual( 42, result );
 XS provides a `ToExpressionString()` method that converts an expression tree into a string representing C# expression syntax.  For example:
 
 ```csharp
-var expression = XsParser.Parse( "1 + 2 * 3;" );
+var parser = new XsParser();
+var expression = parser.Parse( "1 + 2 * 3;" );
 var expressionString = expression.ToExpressionString();
 ```
 

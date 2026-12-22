@@ -22,7 +22,8 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
         return XsParsers.Bounded(
             static ctx =>
             {
-                ctx.EnterScope( FrameType.Block );
+                // The block runs on its own, so a return ends it and not what is around it.
+                ctx.EnterScope( FrameType.Method );
             },
             Between(
                 // This is basically a block, but we need the parts
@@ -36,7 +37,7 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                     [.. ctx.Scope().Variables.EnumerateValues( LinkedNode.Current )]
                 );
                 var exprs = new System.Collections.ObjectModel.ReadOnlyCollection<Expression>(
-                    [.. parts]
+                    AddReturnLabel( parts, ctx.Scope().Frame.ReturnLabel )
                 );
                 return ExpressionExtensions.BlockAsync( vars, exprs );
             } ),
@@ -45,6 +46,23 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                 ctx.ExitScope();
             }
         ).Named( "async" );
+    }
+
+    // Gives a return somewhere to go. A block that ends without one has the value of its last
+    // statement.
+    private static Expression[] AddReturnLabel( IReadOnlyList<Expression> statements, LabelTarget returnLabel )
+    {
+        if ( returnLabel == null )
+            return [.. statements];
+
+        var last = statements[^1];
+
+        if ( last.Type != returnLabel.Type )
+            throw new InvalidOperationException( $"Mismatched return types: Expected {returnLabel.Type}, found {last.Type}." );
+
+        return last is GotoExpression || last.Type == typeof( void )
+            ? [.. statements, Expression.Label( returnLabel, Expression.Default( returnLabel.Type ) )]
+            : [.. statements.Take( statements.Count - 1 ), Expression.Label( returnLabel, last )];
     }
 
     public bool CanWrite( Expression node )
@@ -101,8 +119,7 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
 
         for ( var i = 0; i < expressionCount; i++ )
         {
-            writer.WriteExpression( asyncBlock.Expressions[i] );
-            writer.WriteTerminated();
+            writer.WriteStatement( asyncBlock.Expressions[i] );
         }
 
         writer.Outdent();

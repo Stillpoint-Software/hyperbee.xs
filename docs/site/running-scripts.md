@@ -1,0 +1,65 @@
+---
+layout: default
+title: Running Scripts
+nav_order: 4
+---
+
+# Running Scripts
+
+`Compile` turns a script into a delegate. The last expression in the script is the result.
+
+```csharp
+var config = new XsConfig { Extensions = [.. XsExtensions.Extensions()] };
+var parser = new XsParser( config );
+
+var run = parser.Compile<Func<int>>( "1 + 2;" );
+var result = run(); // 3
+```
+
+A compiled script can be run many times. Its variables start fresh on each run.
+
+## Inputs
+
+Name each parameter of the delegate, in order, and the script reads them as variables:
+
+```csharp
+var total = parser.Compile<Func<Order, int, decimal>>(
+    "order.Price * order.Quantity;", "order", "times" );
+
+var amount = total( order, 1 );
+```
+
+A script can assign to an input, but the caller does not see the change.
+
+## Interrupting a script
+
+A host can stop a script that runs too long. This is off by default. Turn it on when you compile, and give the delegate one `CancellationToken` parameter:
+
+```csharp
+var run = parser.Compile<Func<Order, CancellationToken, decimal>>(
+    script, ["order", "cancel"], new XsCompileOptions { Interruptible = true } );
+
+using var source = new CancellationTokenSource( TimeSpan.FromSeconds( 5 ) );
+var amount = run( order, source.Token ); // throws OperationCanceledException after 5 seconds
+```
+
+The script checks the token on every pass of a loop, on entry to every function, and at every `goto` and `catch`. `finally` blocks still run, and a script cannot catch the interrupt and carry on.
+
+- **Calls into other .NET code** are not interrupted. The script can pass the token on, for example `Task.Delay( 1000, cancel )`.
+- **Cost:** each check takes about a nanosecond. Loops that do real work barely notice. A loop that does almost nothing can take twice as long.
+- **Hostile scripts:** an interrupt stops a script that runs too long. It does not limit what a script can do or how much memory it uses.
+
+An extension that repeats code of its own calls `context.WithInterruptCheck( body )` on the part it repeats.
+
+## Using another compiler
+
+`ParseLambda` takes the same arguments and returns the lambda expression, so you can inspect it or compile it yourself:
+
+```csharp
+var lambda = parser.ParseLambda<Func<int, int>>( "x + 1;", ["x"] );
+var run = lambda.CompileFast(); // FastExpressionCompiler
+```
+
+## Cancelling a parse
+
+`Parse` accepts a `CancellationToken`, and `XsCompileOptions.ParseCancellation` does the same for `Compile`. It also cancels a package download that the script asked for.

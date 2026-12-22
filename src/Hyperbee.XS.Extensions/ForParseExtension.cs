@@ -91,6 +91,6 @@ public class ForParseExtension : IParseExtension, IExpressionWriter, IXsWriter
         writer.Write( "; " );
         writer.WriteExpression( forExpression.Iteration );
         writer.Write( ")\n" );
-        writer.WriteExpression( forExpression.Body );
+        writer.WriteBody( forExpression.Body );
     }
 }
