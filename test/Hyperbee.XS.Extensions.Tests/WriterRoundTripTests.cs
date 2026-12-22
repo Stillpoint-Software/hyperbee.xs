@@ -131,6 +131,7 @@ public class WriterRoundTripTests
         StringAssert.Contains( tree.ToXS( XsConfig ), "HttpMethod.Put, null, new Dictionary" );
     }
 
+#if !NETSTANDARD_ASSET // package support, and the writers with it, is not in that build
     [TestMethod]
     [DataRow( "source \"https://example.com/index.json\"" )]
     [DataRow( "package Some.Package:1.0" )]
@@ -140,6 +141,7 @@ public class WriterRoundTripTests
 
         Assert.AreEqual( directive, ((DirectiveExpression) result).Directive );
     }
+#endif
 
     [TestMethod]
     [DataRow( null )]
