@@ -11,6 +11,8 @@ XS supports debug expressions (breakpoints), and statement debugging.
 Debug expressions are used to set breakpoints directly into your scripts. They can be used to conditionally or unconditionally debug your code.
 You can also enable statement debugging in the XS configuration to enable statement debugging. In this case, the debugger will be called for every statement in the script.
 
+The line and column that the debugger receives are where the statement, or the `debug()` call, starts. Statements include `return`, `throw`, `break`, `continue`, and `goto`. A label is not a statement of its own.
+
 ## Breakpoints
 
 ```

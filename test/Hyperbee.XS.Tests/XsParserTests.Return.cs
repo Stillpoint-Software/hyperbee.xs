@@ -243,4 +243,62 @@ public class XsParserReturnTests
         var function = lambda.Compile( compiler );
         function();
     }
+
+    // The final value, when a return is not reached
+
+    [TestMethod]
+    [DynamicData( nameof( FinalValues ) )]
+    public void Compile_ShouldGiveTheFinalValue_WhenNoReturnIsReached( CompilerType compiler, string script, int expected )
+    {
+        Assert.AreEqual( expected, Lambda<Func<int>>( Xs.Parse( script ) ).Compile( compiler )() );
+    }
+
+    [TestMethod]
+    [DynamicData( nameof( FinalValues ) )]
+    public void Compile_ShouldGiveTheFinalValue_InALambda( CompilerType compiler, string script, int expected )
+    {
+        Assert.AreEqual( expected, Lambda<Func<int>>( Xs.Parse( $"var run = () => {{ {script} }}; run();" ) ).Compile( compiler )() );
+    }
+
+    [TestMethod]
+    [DynamicData( nameof( FinalValues ) )]
+    public void ToXS_ShouldKeepTheFinalValue( CompilerType compiler, string script, int expected )
+    {
+        var text = Xs.Parse( script ).ToXS();
+
+        Assert.AreEqual( expected, Lambda<Func<int>>( Xs.Parse( text ) ).Compile( compiler )(), text );
+    }
+
+    public static IEnumerable<object[]> FinalValues =>
+        from compiler in new[] { CompilerType.Fast, CompilerType.System, CompilerType.Interpret }
+        from test in new (string Script, int Expected)[]
+        {
+            ("if ( false ) { return 1; } 5;", 5),
+            ("if ( true ) { return 1; } 5;", 1),
+            ("var x = 5; if ( x == 1 ) { return 1; } x;", 5),
+            ("var x = 5; if ( x == 1 ) { return 1; } x = x + 1;", 6),
+            ("var x = 5; if ( x == 1 ) { return 1; } if ( x == 5 ) { 7; } else { 8; }", 7),
+            ("var x = 5; if ( x == 1 ) { return 1; } if ( x == 5 ) { return 7; } else { 8; }", 7),
+            ("var x = 5; if ( x == 1 ) { return 1; } if ( x == 4 ) { return 7; } else { 8; }", 8),
+            ("var x = 5; if ( x == 1 ) { return 1; } if ( x == 5 ) { return 7; } else { return 8; }", 7),
+            ("var x = 5; if ( x == 1 ) { return 1; } switch ( x ) { case 5: 7; default: 8; }", 7),
+            ("var x = 5; if ( x == 1 ) { return 1; } try { x + 2; } catch ( Exception e ) { return 3; }", 7),
+            ("if ( false ) { return 1; } default( int );", 0),
+            ("if ( false ) { return 1; } return 5;", 5)
+        }
+        select new object[] { compiler, test.Script, test.Expected };
+
+    [TestMethod]
+    public void Compile_ShouldGiveTheFinalValue_WhenItIsAReference()
+    {
+        Assert.AreEqual( "end", Lambda<Func<string>>( Xs.Parse( "if ( false ) { return \"early\"; } \"end\";" ) ).Compile()() );
+    }
+
+    [TestMethod]
+    public void Compile_ShouldFail_WhenALambdasFinalValueHasAnotherType()
+    {
+        var ex = Assert.Throws<InvalidOperationException>( () => Xs.Parse( "var run = () => { if ( false ) { return 1; } \"text\"; }; run();" ) );
+
+        StringAssert.Contains( ex.Message, "Mismatched return types" );
+    }
 }

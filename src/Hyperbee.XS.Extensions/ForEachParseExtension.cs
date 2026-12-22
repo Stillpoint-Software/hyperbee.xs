@@ -1,4 +1,5 @@
-﻿using System.Linq.Expressions;
+﻿using System.Collections;
+using System.Linq.Expressions;
 using Hyperbee.Expressions;
 using Hyperbee.Xs.Extensions.Internal;
 using Hyperbee.XS;
@@ -39,7 +40,7 @@ public class ForEachParseExtension : IParseExtension, IExpressionWriter, IXsWrit
 
                     var elementName = elementIdentifier.ToString()!;
                     var elementVariable = Variable(
-                        collection.Type.GetElementType()!,
+                        GetItemType( collection.Type ),
                         elementName );
 
                     ctx.Scope().Variables
@@ -59,6 +60,26 @@ public class ForEachParseExtension : IParseExtension, IExpressionWriter, IXsWrit
                     ctx.ExitScope();
                 }
             ).Named( "foreach" );
+    }
+
+    // The type of the loop variable. ForEachExpression reads any IEnumerable and converts
+    // each item to this type.
+    private static Type GetItemType( Type collectionType )
+    {
+        if ( collectionType.IsArray )
+            return collectionType.GetElementType();
+
+        if ( !typeof( IEnumerable ).IsAssignableFrom( collectionType ) )
+            throw new InvalidOperationException( $"Invalid use of 'foreach': {collectionType} is not a collection." );
+
+        var itemTypes = collectionType.GetInterfaces()
+            .Append( collectionType ) // GetInterfaces leaves out the type itself
+            .Where( type => type.IsGenericType && type.GetGenericTypeDefinition() == typeof( IEnumerable<> ) )
+            .Select( type => type.GetGenericArguments()[0] )
+            .ToArray();
+
+        // Without one clear answer, the items are objects.
+        return itemTypes.Length == 1 ? itemTypes[0] : typeof( object );
     }
 
     public bool CanWrite( Expression node )
@@ -93,6 +114,6 @@ public class ForEachParseExtension : IParseExtension, IExpressionWriter, IXsWrit
         writer.Write( " in " );
         writer.WriteExpression( forEachExpression.Collection );
         writer.Write( " )\n" );
-        writer.WriteExpression( forEachExpression.Body );
+        writer.WriteBody( forEachExpression.Body );
     }
 }

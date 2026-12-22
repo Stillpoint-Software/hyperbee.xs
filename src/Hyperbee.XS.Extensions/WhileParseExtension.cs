@@ -59,6 +59,6 @@ public class WhileParseExtension : IParseExtension, IExpressionWriter, IXsWriter
         writer.Write( "while (" );
         writer.WriteExpression( whileExpression.Test );
         writer.Write( ")\n" );
-        writer.WriteExpression( whileExpression.Body );
+        writer.WriteBody( whileExpression.Body );
     }
 }

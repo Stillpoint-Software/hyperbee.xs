@@ -33,15 +33,20 @@ public class PackageParseExtension : IParseExtension, IExpressionWriter, IXsWrit
                 var packageId = parts.Item1.ToString();
                 var version = parts.Item2.Length == 0 ? null : parts.Item2.ToString();
 
-                AsyncCurrentThreadHelper.RunSync( async () => await Resolve( packageId, version, xsContext.Resolver ) );
+                AsyncCurrentThreadHelper.RunSync( async () => await Resolve( packageId, version, xsContext.Resolver, xsContext.CancellationToken ) );
 
                 return XsExpressionExtensions.Directive( $"package {packageId}{(!string.IsNullOrWhiteSpace( version ) ? $":{version}" : string.Empty)}" );
             } );
     }
 
-    public static async Task Resolve( string packageId, string version, TypeResolver resolver )
+    public static Task Resolve( string packageId, string version, TypeResolver resolver )
     {
-        var assemblies = await resolver.ReferenceManager.LoadPackageAsync( packageId, version );
+        return Resolve( packageId, version, resolver, CancellationToken.None );
+    }
+
+    public static async Task Resolve( string packageId, string version, TypeResolver resolver, CancellationToken cancellation )
+    {
+        var assemblies = await resolver.ReferenceManager.LoadPackageAsync( packageId, version, cancellation: cancellation );
         resolver.RegisterExtensionMethods( assemblies );
     }
 

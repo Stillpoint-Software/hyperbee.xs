@@ -61,22 +61,25 @@ QualifiedId  = Identifier { '.' Identifier } ;
 ### 2.3 Numeric literals
 
 ```ebnf
-NumericLiteral = IntLiteral | LongLiteral | FloatLiteral | DoubleLiteral ;
+NumericLiteral = IntLiteral | LongLiteral | FloatLiteral | DoubleLiteral
+               | DecimalLiteral ;
 IntLiteral     = [ Sign ] Digits [ 'N' | 'n' ] ;
 LongLiteral    = [ Sign ] Digits ( 'L' | 'l' ) ;
 FloatLiteral   = [ Sign ] Decimal ( 'F' | 'f' ) ;
 DoubleLiteral  = [ Sign ] Decimal ( 'D' | 'd' ) ;
+DecimalLiteral = [ Sign ] Decimal ( 'M' | 'm' ) ;
 Decimal        = Digits [ '.' Digits ] [ Exponent ] ;
 Exponent       = ( 'e' | 'E' ) [ Sign ] Digits ;
 Digits         = '0' .. '9' { '0' .. '9' } ;
 Sign           = '+' | '-' ;
 ```
 
-- **A fractional number needs a suffix.** `1.5` is a syntax error; write `1.5D` or `1.5F`. A
-  bare `Digits` is an `int`.
+- **A fractional number needs a suffix.** `1.5` is a syntax error; write `1.5D`, `1.5F` or
+  `1.5M`. A bare `Digits` is an `int`.
 - **No other bases or separators.** Hex (`0x10`), binary and digit separators (`1_000`) are
   rejected.
-- **No `decimal`, `short` or unsigned literal.** Those types exist (section 6) but have no
+- **A `decimal` keeps its trailing zeros**, as in C#: `12.50M` prints as `12.50`.
+- **No `short` or unsigned literal.** Those types exist (section 6) but have no
   literal form; construct or convert them instead.
 
 ```xs
@@ -86,6 +89,7 @@ var big = 10000L;
 var ratio = 2.5F;
 var e = 2.718D;
 var scaled = 1e3D;
+var price = 12.50M;
 var negative = -5;
 ```
 
@@ -306,7 +310,8 @@ Parameter  = TypeName Identifier ;
 
 - **Parameter types are required.** `( x ) => x` is rejected; write `( int x ) => x`.
 - **A body with statements is a block**, because a block is an expression. `return` inside it
-  returns from the lambda.
+  returns from the lambda. When no `return` is reached, the value is that of the last statement,
+  which must have the same type as the returned values. A script works the same way.
 
 ```xs
 var add = ( int a, int b ) => a + b;

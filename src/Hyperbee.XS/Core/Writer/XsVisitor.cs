@@ -9,28 +9,43 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
     protected override Expression VisitBinary( BinaryExpression node )
     {
         using var writer = context.GetWriter();
-        var group = GroupBinary( node.NodeType );
 
-        if ( group )
-            writer.Write( "(" );
+        if ( node.NodeType == ExpressionType.ArrayIndex )
+        {
+            WriteOperand( node.Left, XsPrecedence.Primary );
+            writer.Write( "[" );
+            writer.WriteExpression( node.Right );
+            writer.Write( "]" );
+            return node;
+        }
 
-        writer.WriteExpression( node.Left );
+        // Operators of the same level group to the left, except these, which group to the right.
+        var precedence = XsPrecedence.Of( node );
+        var rightAssociative = precedence is XsPrecedence.Assignment or XsPrecedence.Coalesce or XsPrecedence.Power;
+
+        WriteOperand( node.Left, rightAssociative ? precedence + 1 : precedence );
 
         switch ( node.NodeType )
         {
             case ExpressionType.Equal:
                 writer.Write( " == " );
                 break;
+            case ExpressionType.NotEqual:
+                writer.Write( " != " );
+                break;
             case ExpressionType.Assign:
                 writer.Write( " = " );
                 break;
             case ExpressionType.Add:
+            case ExpressionType.AddChecked:
                 writer.Write( " + " );
                 break;
             case ExpressionType.Subtract:
+            case ExpressionType.SubtractChecked:
                 writer.Write( " - " );
                 break;
             case ExpressionType.Multiply:
+            case ExpressionType.MultiplyChecked:
                 writer.Write( " * " );
                 break;
             case ExpressionType.Divide:
@@ -59,6 +74,9 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
                 break;
             case ExpressionType.AndAlso:
                 writer.Write( " && " );
+                break;
+            case ExpressionType.OrElse:
+                writer.Write( " || " );
                 break;
             case ExpressionType.And:
                 writer.Write( " & " );
@@ -113,19 +131,26 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
                 break;
         }
 
-        writer.WriteExpression( node.Right );
-
-        if ( group )
-            writer.Write( ")" );
+        WriteOperand( node.Right, rightAssociative ? precedence : precedence + 1 );
 
         return node;
+    }
 
-        static bool GroupBinary( ExpressionType nodeType )
+    // Writes an expression inside a larger one, in parentheses when it binds less tightly than
+    // its place needs.
+    private void WriteOperand( Expression node, int precedence )
+    {
+        using var writer = context.GetWriter();
+
+        if ( XsPrecedence.Of( node ) >= precedence )
         {
-            return nodeType == ExpressionType.Divide ||
-                nodeType == ExpressionType.Multiply ||
-                nodeType == ExpressionType.Power;
+            writer.WriteExpression( node );
+            return;
         }
+
+        writer.Write( "(" );
+        writer.WriteExpression( node );
+        writer.Write( ")" );
     }
 
     protected override Expression VisitBlock( BlockExpression node )
@@ -146,8 +171,7 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
 
         for ( var i = 0; i < count; i++ )
         {
-            writer.WriteExpression( node.Expressions[i] );
-            writer.WriteTerminated();
+            writer.WriteStatement( node.Expressions[i] );
         }
 
         writer.Outdent();
@@ -163,20 +187,14 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
 
         writer.Write( "if(" );//, indent: true );
         writer.WriteExpression( node.Test );
-        writer.Write( ") " );
+        writer.Write( ")\n" );
 
-        writer.WriteExpression( node.IfTrue );
-
-        if ( node.IfTrue is not BlockExpression )
-            writer.WriteTerminated();
+        writer.WriteBody( node.IfTrue );
 
         if ( node.IfFalse != null && node.IfFalse.NodeType != ExpressionType.Default )
         {
-            writer.Write( " else " );
-            writer.WriteExpression( node.IfFalse );
-
-            if ( node.IfFalse is not BlockExpression )
-                writer.WriteTerminated();
+            writer.Write( "else\n", indent: true );
+            writer.WriteBody( node.IfFalse );
         }
 
         return node;
@@ -186,32 +204,7 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
     {
         using var writer = context.GetWriter();
 
-        var value = node.Value;
-
-        switch ( value )
-        {
-            case char:
-                writer.Write( $"'{value}'" );
-                break;
-
-            case string:
-                writer.Write( $""""
-                               """{value}"""
-                               """" );
-                break;
-
-            case bool boolValue:
-                writer.Write( boolValue ? "true" : "false" );
-                break;
-
-            case null:
-                writer.Write( "null" );
-                break;
-
-            default:
-                writer.Write( value );
-                break;
-        }
+        writer.Write( XsLiteral.ToText( node.Value ) );
 
         return node;
     }
@@ -280,17 +273,17 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
         switch ( node.Kind )
         {
             case GotoExpressionKind.Break:
-                writer.Write( "break;", indent: true );
+                writer.Write( "break;\n", indent: true );
                 context.SkipTerminated = true;
                 break;
 
             case GotoExpressionKind.Continue:
-                writer.Write( "continue;", indent: true );
+                writer.Write( "continue;\n", indent: true );
                 context.SkipTerminated = true;
                 break;
 
             case GotoExpressionKind.Goto:
-                writer.Write( $"goto {node.Target.Name};", indent: true );
+                writer.Write( $"goto {node.Target.Name};\n", indent: true );
                 context.SkipTerminated = true;
                 break;
 
@@ -301,7 +294,7 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
                     writer.Write( " " );
                     writer.WriteExpression( node.Value );
                 }
-                writer.Write( ";" );
+                writer.Write( ";\n" );
                 context.SkipTerminated = true;
                 break;
 
@@ -317,7 +310,7 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
     {
         using var writer = context.GetWriter();
 
-        writer.WriteExpression( node.Object );
+        WriteOperand( node.Object, XsPrecedence.Primary );
         writer.Write( "[" );
 
         var count = node.Arguments.Count;
@@ -341,7 +334,7 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
     {
         using var writer = context.GetWriter();
 
-        writer.WriteExpression( node.Expression );
+        WriteOperand( node.Expression, XsPrecedence.Primary );
 
         writer.Write( "(" );
 
@@ -411,7 +404,11 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
     {
         using var writer = context.GetWriter();
 
-        writer.WriteExpression( node.Expression );
+        if ( node.Expression != null )
+            WriteOperand( node.Expression, XsPrecedence.Primary );
+        else
+            writer.WriteType( node.Member.DeclaringType );
+
         writer.Write( "." );
 
         writer.WriteMemberInfo( node.Member );
@@ -426,12 +423,12 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
         var startArgument = 0;
         if ( node.Method.IsDefined( typeof( ExtensionAttribute ), inherit: false ) )
         {
-            writer.WriteExpression( node.Arguments[0] );
+            WriteOperand( node.Arguments[0], XsPrecedence.Primary );
             startArgument = 1;
         }
         else if ( node.Object != null )
         {
-            writer.WriteExpression( node.Object );
+            WriteOperand( node.Object, XsPrecedence.Primary );
         }
         else
         {
@@ -501,10 +498,23 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
 
         writer.Write( "new " );
 
-        writer.WriteType( node.NodeType == ExpressionType.NewArrayBounds
-            ? node.Type
-            : node.Type.GetElementType()
-        );
+        writer.WriteType( node.Type.GetElementType() );
+
+        if ( node.NodeType == ExpressionType.NewArrayBounds )
+        {
+            writer.Write( "[" );
+
+            for ( var i = 0; i < node.Expressions.Count; i++ )
+            {
+                if ( i > 0 )
+                    writer.Write( ", " );
+
+                writer.WriteExpression( node.Expressions[i] );
+            }
+
+            writer.Write( "]" );
+            return node;
+        }
 
         writer.Write( "[] {\n", indent: true );
         writer.Indent();
@@ -539,6 +549,13 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
         if ( node.Target.Name != "ReturnLabel" )
             writer.Write( $"{node.Target.Name}:\n" );
 
+        // A return label holds the final statement of its script, lambda or async block.
+        else if ( node.DefaultValue is not (null or DefaultExpression) )
+        {
+            writer.WriteExpression( node.DefaultValue );
+            return node;
+        }
+
         context.SkipTerminated = true;
         return node;
     }
@@ -557,9 +574,9 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
     {
         using var writer = context.GetWriter();
 
-        writer.Write( "loop", indent: true );
+        writer.Write( "loop\n", indent: true );
 
-        writer.WriteExpression( node.Body );
+        writer.WriteBody( node.Body );
 
         return node;
     }
@@ -582,7 +599,7 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
         if ( node.DefaultBody != null )
         {
             writer.Write( "default:\n" );
-            writer.WriteExpression( node.DefaultBody );
+            writer.WriteBody( node.DefaultBody );
         }
 
         writer.Write( "}\n" );
@@ -599,8 +616,7 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
         writer.WriteExpressions( node.TestValues );
         writer.Write( ":\n" );
 
-        writer.WriteExpression( node.Body );
-        context.SkipTerminated = false;
+        writer.WriteBody( node.Body );
 
         return node;
     }
@@ -611,17 +627,14 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
 
         writer.Write( "try\n", indent: true );
 
-        context.ForceBlock = true;
-        writer.WriteExpression( node.Body );
+        writer.WriteBody( node.Body );
 
         VisitCatchBlocks( node.Handlers );
 
         if ( node.Finally != null )
         {
-            context.SkipTerminated = false;
-            context.ForceBlock = true;
             writer.Write( "finally\n", indent: true );
-            writer.WriteExpression( node.Finally );
+            writer.WriteBody( node.Finally );
         }
 
         return node;
@@ -630,7 +643,7 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
     protected override Expression VisitTypeBinary( TypeBinaryExpression node )
     {
         using var writer = context.GetWriter();
-        writer.WriteExpression( node.Expression );
+        WriteOperand( node.Expression, XsPrecedence.Cast );
         writer.Write( " is " );
         writer.WriteType( node.TypeOperand );
         return node;
@@ -648,14 +661,15 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
         if ( exception != null )
         {
             if ( exception.Name != null )
+            {
+                context.Parameters.TryAdd( exception, exception.Name );
                 writer.Write( $" {exception.Name}" );
+            }
         }
 
         writer.Write( ")\n" );
 
-        context.ForceBlock = true;
-        writer.WriteExpression( node.Body );
-        writer.Write( "\n" );
+        writer.WriteBody( node.Body );
 
         // TODO: Handle Filter
 
@@ -690,40 +704,59 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
 
             case ExpressionType.Not:
                 writer.Write( "!" );
-                writer.WriteExpression( node.Operand );
+                WriteOperand( node.Operand, XsPrecedence.Cast );
                 break;
 
             case ExpressionType.Negate:
+            case ExpressionType.NegateChecked:
                 writer.Write( "-" );
-                writer.WriteExpression( node.Operand );
+                WriteOperand( node.Operand, XsPrecedence.Cast );
                 break;
 
             case ExpressionType.OnesComplement:
                 writer.Write( "~" );
-                writer.WriteExpression( node.Operand );
+                WriteOperand( node.Operand, XsPrecedence.Cast );
                 break;
 
             case ExpressionType.IsFalse:
                 writer.Write( "!?" );
-                writer.WriteExpression( node.Operand );
+                WriteOperand( node.Operand, XsPrecedence.Cast );
                 break;
 
             case ExpressionType.IsTrue:
                 writer.Write( "?" );
-                writer.WriteExpression( node.Operand );
+                WriteOperand( node.Operand, XsPrecedence.Cast );
+                break;
+
+            case ExpressionType.ArrayLength:
+                WriteOperand( node.Operand, XsPrecedence.Primary );
+                writer.Write( ".Length" );
                 break;
 
             case ExpressionType.Convert:
             case ExpressionType.ConvertChecked:
-                writer.WriteExpression( node.Operand );
+                WriteOperand( node.Operand, XsPrecedence.Cast );
                 writer.Write( " as " );
                 writer.WriteType( node.Type );
                 break;
 
             case ExpressionType.TypeAs:
-                writer.WriteExpression( node.Operand );
+                WriteOperand( node.Operand, XsPrecedence.Cast );
                 writer.Write( " as? " );
-                writer.WriteType( node.Type );
+                writer.WriteType( Nullable.GetUnderlyingType( node.Type ) ?? node.Type );
+                break;
+
+            case ExpressionType.Throw:
+                writer.Write( "throw", indent: true );
+
+                if ( node.Operand != null )
+                {
+                    writer.Write( " " );
+                    writer.WriteExpression( node.Operand );
+                }
+
+                writer.Write( ";\n" );
+                context.SkipTerminated = true;
                 break;
         }
 
@@ -764,7 +797,6 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
         for ( var i = 0; i < count; i++ )
         {
             VisitSwitchCase( cases[i] );
-            writer.Write( "\n" );
         }
 
         writer.Outdent();
@@ -784,10 +816,7 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
 
         for ( var i = 0; i < count; i++ )
         {
-            context.SkipTerminated = false;
-
             VisitCatchBlock( handlers[i] );
-            writer.Write( "\n" );
         }
 
         writer.Outdent();

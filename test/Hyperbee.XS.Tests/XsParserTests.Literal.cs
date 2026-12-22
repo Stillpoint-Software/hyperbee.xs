@@ -287,5 +287,61 @@ public class XsParserLiteralTests
         } );
         Console.WriteLine( ex.Message );
     }
-}
 
+    [TestMethod]
+    [DynamicData( nameof( Decimals ) )]
+    public void Parse_ShouldSucceed_WithDecimalLiteral( CompilerType compiler, string script, string expected )
+    {
+        var function = Lambda<Func<decimal>>( Xs.Parse( script ) ).Compile( compiler );
+
+        // The text shows the trailing zeros, which a comparison of the values would not.
+        Assert.AreEqual( expected, function().ToString( System.Globalization.CultureInfo.InvariantCulture ) );
+    }
+
+    public static IEnumerable<object[]> Decimals =>
+        from compiler in new[] { CompilerType.Fast, CompilerType.System, CompilerType.Interpret }
+        from test in new (string Script, string Expected)[]
+        {
+            ("12.50M;", "12.50"),
+            ("12.50m;", "12.50"),
+            ("5M;", "5"),
+            ("0M;", "0"),
+            ("-1.5M;", "-1.5"),
+            ("1e3M;", "1000"),
+            ("79228162514264337593543950335M;", "79228162514264337593543950335"),
+            ("0.0000000000000000000000000001M;", "0.0000000000000000000000000001"),
+            ("0.1M + 0.2M;", "0.3"),
+            ("var price = 12.50M; price * 3M;", "37.50"),
+            ("var price = 12.50M; price -= 2.25M; price;", "10.25"),
+            ("var total = 0M; if ( 1.5M > 1.25M ) { total = 1.5M; } total;", "1.5"),
+            ("Math.Round( 2.345M, 2 );", "2.34"),
+            ("var half = ( decimal x ) => x / 2M; half( 5M );", "2.5")
+        }
+        select new object[] { compiler, test.Script, test.Expected };
+
+    [TestMethod]
+    [DataRow( "1.5M" )]
+    [DataRow( "1.5D" )]
+    [DataRow( "1.5F" )]
+    [DataRow( "15L" )]
+    [DataRow( "15" )]
+    public void Parse_ShouldKeepTheTypeOfEachNumberSuffix( string literal )
+    {
+        var expected = literal[^1] switch
+        {
+            'M' => typeof( decimal ),
+            'D' => typeof( double ),
+            'F' => typeof( float ),
+            'L' => typeof( long ),
+            _ => typeof( int )
+        };
+
+        Assert.AreEqual( expected, Xs.Parse( literal + ";" ).Type );
+    }
+
+    [TestMethod]
+    public void ToExpressionString_ShouldWriteADecimal()
+    {
+        StringAssert.Contains( ExpressionWriterExtensions.ToExpressionString( Xs.Parse( "12.50M;" ) ), "12.50M" );
+    }
+}

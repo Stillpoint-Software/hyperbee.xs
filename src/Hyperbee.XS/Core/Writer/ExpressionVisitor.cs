@@ -1,4 +1,5 @@
 ﻿using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Linq.Expressions;
 
 namespace Hyperbee.XS.Core.Writer;
@@ -85,6 +86,10 @@ internal class ExpressionVisitor( ExpressionWriterContext context ) : global::Sy
 
             case bool boolValue:
                 writer.Write( boolValue ? "true" : "false" );
+                break;
+
+            case decimal number:
+                writer.Write( number.ToString( CultureInfo.InvariantCulture ) + "M" );
                 break;
 
             case null:

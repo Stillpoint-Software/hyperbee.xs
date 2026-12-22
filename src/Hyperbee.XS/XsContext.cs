@@ -1,4 +1,5 @@
 ﻿using System.Linq.Expressions;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using Hyperbee.XS.Core;
 using Parlot;
@@ -10,7 +11,7 @@ public class XsContext : ParseContext
 {
     public TypeResolver Resolver { get; }
 
-    internal bool InitialScope { get; }
+    internal bool InitialScope { get; init; }
     public ParseScope Scope { get; }
 
     public List<string> Namespaces { get; } = [];
@@ -19,12 +20,25 @@ public class XsContext : ParseContext
 
     public XsDebugger Debugger { get; init; }
 
+    /// <summary>
+    /// Where the statement being parsed starts. Set only when there is a debugger.
+    /// </summary>
+    public TextPosition StatementPosition { get; internal set; }
+
+    // The token an interruptible script checks. Null when the script is not interruptible.
+    internal ParameterExpression Interrupt { get; init; }
+
 #if DEBUG
     public Stack<object> ParserStack { get; } = new();
 #endif
 
     public XsContext( XsConfig config, XsDebugger debugger, Scanner scanner, ParseScope scope = null, bool useNewLines = false )
-        : base( scanner, useNewLines )
+        : this( config, debugger, scanner, scope, useNewLines, CancellationToken.None )
+    {
+    }
+
+    public XsContext( XsConfig config, XsDebugger debugger, Scanner scanner, ParseScope scope, bool useNewLines, CancellationToken cancellation )
+        : base( scanner, useNewLines, disableLoopDetection: false, cancellation )
     {
         Resolver = config.Resolver;
         Debugger = debugger;
@@ -61,6 +75,22 @@ public class XsContext : ParseContext
 
 public static class XsContextExtensions
 {
+    private static readonly MethodInfo ThrowIfCancelled = typeof( CancellationToken ).GetMethod( nameof( CancellationToken.ThrowIfCancellationRequested ) );
+
+    /// <summary>
+    /// Puts a check for the host's interrupt before an expression. Returns the expression as it is
+    /// when the script is not interruptible.
+    /// </summary>
+    /// <remarks>
+    /// An extension that repeats code of its own, as a loop does, calls this on the part it repeats.
+    /// </remarks>
+    public static Expression WithInterruptCheck( this ParseContext context, Expression expression )
+    {
+        return context is XsContext { Interrupt: { } token }
+            ? Expression.Block( expression.Type, Expression.Call( token, ThrowIfCancelled ), expression )
+            : expression;
+    }
+
     public static void Deconstruct( this ParseContext context, out ParseScope scope, out TypeResolver resolver )
     {
         if ( context is XsContext xsContext )

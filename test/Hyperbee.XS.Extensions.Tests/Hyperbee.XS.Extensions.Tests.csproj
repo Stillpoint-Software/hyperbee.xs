@@ -16,6 +16,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="FastExpressionCompiler" />
     <PackageReference Include="Hyperbee.Expressions" />
     <PackageReference Include="Hyperbee.Expressions.Lab" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Scripting" />

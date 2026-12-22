@@ -27,7 +27,7 @@ internal static class LoopFrame
             statement.Then( static ( ctx, body ) =>
             {
                 var frame = ctx.Scope().Frame;
-                return (body, frame.BreakLabel, frame.ContinueLabel);
+                return (ctx.WithInterruptCheck( body ), frame.BreakLabel, frame.ContinueLabel);
             } ),
             static ctx =>
             {

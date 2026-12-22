@@ -49,6 +49,8 @@
   <ItemGroup Condition="'$(UseNetstandardAsset)' == 'true'">
     <ProjectReference Update="..\..\src\Hyperbee.XS\Hyperbee.XS.csproj"
                       SetTargetFramework="TargetFramework=netstandard2.1" />
+    <!-- That build has no package support to test. -->
+    <Compile Remove="PackageRestore\**" />
   </ItemGroup>
 
 </Project>
