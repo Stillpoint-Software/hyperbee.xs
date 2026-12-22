@@ -33,8 +33,9 @@ public class FetchParseExtension : IParseExtension, IExpressionWriter, IXsWriter
             )
             .Then<Expression>( static parts => parts.Count switch
             {
-                4 => Fetch( clientName: parts[0], url: parts[1], method: parts[2], content: parts[3], headers: parts[4] ),
-                3 => Fetch( clientName: parts[0], url: parts[1], method: parts[2], content: parts[3] ),
+                5 => Fetch( clientName: parts[0], url: parts[1], method: parts[2], content: parts[3], headers: parts[4] ),
+                4 => Fetch( clientName: parts[0], url: parts[1], method: parts[2], content: parts[3] ),
+                3 => Fetch( clientName: parts[0], url: parts[1], method: parts[2] ),
                 _ => Fetch( clientName: parts[0], url: parts[1] )
             } )
             .Named( "fetch" );
@@ -50,13 +51,21 @@ public class FetchParseExtension : IParseExtension, IExpressionWriter, IXsWriter
         if ( node is not FetchExpression fetchExpression )
             return;
 
-        using var writer = context.EnterExpression( "Hyperbee.Expressions.ExpressionExtensions.Lab.Fetch", true, false );
+        using var writer = context.EnterExpression( "Hyperbee.Expressions.Lab.ExpressionExtensions.Fetch", true, false );
 
-        writer.WriteExpression( fetchExpression.ClientName );
-        writer.Write( ",\n" );
-        writer.WriteExpression( fetchExpression.Url );
-        writer.Write( ",\n" );
-        writer.Write( fetchExpression.Type, indent: true );
+        var separator = string.Empty;
+
+        foreach ( var argument in Arguments( fetchExpression ) )
+        {
+            writer.Write( separator );
+
+            if ( argument != null )
+                writer.WriteExpression( argument );
+            else
+                writer.Write( "null", indent: true );
+
+            separator = ",\n";
+        }
     }
 
     public void WriteExpression( Expression node, XsWriterContext context )
@@ -66,9 +75,34 @@ public class FetchParseExtension : IParseExtension, IExpressionWriter, IXsWriter
 
         using var writer = context.GetWriter();
 
-        writer.Write( "fetch(" );
-        writer.WriteExpression( fetchExpression.ClientName );
-        writer.WriteExpression( fetchExpression.Url );
-        writer.Write( ")" );
+        var separator = "fetch( ";
+
+        foreach ( var argument in Arguments( fetchExpression ) )
+        {
+            writer.Write( separator );
+
+            if ( argument != null )
+                writer.WriteExpression( argument );
+            else
+                writer.Write( "null" );
+
+            separator = ", ";
+        }
+
+        writer.Write( " )" );
+    }
+
+    // The arguments up to the last one that was given. GET is what fetch uses without a method.
+    private static Expression[] Arguments( FetchExpression node )
+    {
+        if ( node.Headers != null )
+            return [node.ClientName, node.Url, node.Method, node.Content, node.Headers];
+
+        if ( node.Content != null )
+            return [node.ClientName, node.Url, node.Method, node.Content];
+
+        return node.Method is ConstantExpression { Value: HttpMethod method } && method == HttpMethod.Get
+            ? [node.ClientName, node.Url]
+            : [node.ClientName, node.Url, node.Method];
     }
 }

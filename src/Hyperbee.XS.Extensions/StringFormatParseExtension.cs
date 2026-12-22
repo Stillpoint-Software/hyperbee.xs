@@ -49,7 +49,11 @@ public class StringFormatParseExtension : IParseExtension, IExpressionWriter, IX
         var variables = new ReadOnlyCollection<Expression>( [.. stringFormatExpression.Arguments] );
 
         writer.WriteExpression( stringFormatExpression.Format );
-        writer.WriteParamExpressions( variables );
+
+        if ( variables.Count > 0 )
+            writer.WriteParamExpressions( variables );
+        else
+            writer.Write( ",\nnew Expression[0]" );
     }
 
     public void WriteExpression( Expression node, XsWriterContext context )
@@ -60,7 +64,7 @@ public class StringFormatParseExtension : IParseExtension, IExpressionWriter, IX
         using var writer = context.GetWriter();
 
         writer.Write( "`" );
-        writer.Write( StringFormatHelper.RevertFormat( stringFormatExpression.Format, stringFormatExpression.Arguments ) );
+        writer.Write( StringFormatHelper.RevertFormat( stringFormatExpression.Format, stringFormatExpression.Arguments, writer.GetParameterName ) );
         writer.Write( "`" );
     }
 }
@@ -146,10 +150,10 @@ internal static partial class StringFormatHelper
         return (Constant( updateFormat ), [.. usedParameters]);
     }
 
-    public static string RevertFormat( Expression format, IReadOnlyList<Expression> parameters )
+    public static string RevertFormat( Expression format, IReadOnlyList<Expression> parameters, Func<ParameterExpression, string> getName )
     {
         var formatString = (string) ((ConstantExpression) format).Value;
-        var args = parameters.OfType<ParameterExpression>().Select( x => x.Name ).ToArray();
+        var args = parameters.OfType<ParameterExpression>().Select( getName ).ToArray();
 
         // convert a string from "Hello {name}" to "Hello {0}"
         for ( var i = 0; i < args.Length; i++ )

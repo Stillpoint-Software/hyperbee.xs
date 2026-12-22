@@ -146,18 +146,24 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
 
     public void WriteParameter( ParameterExpression node )
     {
-        if ( context.Parameters.TryGetValue( node, out var name ) )
-        {
-            Write( $"{name}" );
-        }
+        if ( context.Parameters.ContainsKey( node ) )
+            Write( GetParameterName( node ) );
         else
+            Write( $"var {GetParameterName( node )}", indent: true );
+    }
+
+    /// <summary>
+    /// The name a variable has in the text, which differs from its own when another variable has that one.
+    /// </summary>
+    public string GetParameterName( ParameterExpression node )
+    {
+        if ( !context.Parameters.TryGetValue( node, out var name ) )
         {
-            name = NameGenerator.GenerateUniqueName( node.Name, node.Type, context.Parameters );
-
+            name = NameGenerator.GenerateIdentifier( node.Name, node.Type, context.Parameters.ContainsValue );
             context.Parameters.Add( node, name );
-
-            Write( $"var {node.Name}", indent: true );
         }
+
+        return name;
     }
 
     public void Write( object value, bool indent = false )

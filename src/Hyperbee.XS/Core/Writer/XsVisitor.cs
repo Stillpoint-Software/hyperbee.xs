@@ -365,10 +365,8 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
         for ( var i = 0; i < count; i++ )
         {
             var parameter = node.Parameters[i];
-            context.Parameters.Add( parameter, parameter.Name );
-
             writer.WriteType( parameter.Type );
-            writer.Write( $" {parameter.Name}" );
+            writer.Write( $" {writer.GetParameterName( parameter )}" );
             if ( i < count - 1 )
             {
                 writer.Write( ", " );
@@ -659,13 +657,7 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
         var exception = node.Variable;
 
         if ( exception != null )
-        {
-            if ( exception.Name != null )
-            {
-                context.Parameters.TryAdd( exception, exception.Name );
-                writer.Write( $" {exception.Name}" );
-            }
-        }
+            writer.Write( $" {writer.GetParameterName( exception )}" );
 
         writer.Write( ")\n" );
 

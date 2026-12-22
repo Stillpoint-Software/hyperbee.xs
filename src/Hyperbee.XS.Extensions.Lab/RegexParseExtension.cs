@@ -47,7 +47,7 @@ public class RegexParseExtension : IParseExtension, IExpressionWriter, IXsWriter
 
         writer.WriteExpression( regexExpression.InputExpression );
         writer.Write( ",\n" );
-        writer.Write( regexExpression.Pattern, indent: true );
+        writer.WriteExpression( regexExpression.Pattern );
     }
 
     public void WriteExpression( Expression node, XsWriterContext context )
@@ -58,12 +58,7 @@ public class RegexParseExtension : IParseExtension, IExpressionWriter, IXsWriter
         using var writer = context.GetWriter();
 
         writer.Write( "regex " );
-        writer.WriteExpression( ExpressionExtensions.Regex( regexExpression.InputExpression, regexExpression.Pattern ) );
-
-        if ( regexExpression.Pattern != null )
-        {
-            writer.Write( "::" );
-            writer.Write( regexExpression.Pattern );
-        }
+        writer.WriteExpression( regexExpression.InputExpression );
+        writer.Write( SlashLiteral.ToText( regexExpression.Pattern ) );
     }
 }

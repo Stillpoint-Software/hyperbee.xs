@@ -75,6 +75,7 @@ public class ForParseExtension : IParseExtension, IExpressionWriter, IXsWriter
         writer.WriteExpression( forExpression.Iteration );
         writer.Write( ",\n" );
         writer.WriteExpression( forExpression.Body );
+        writer.WriteLoopLabels( forExpression.BreakLabel, forExpression.ContinueLabel );
     }
 
     public void WriteExpression( Expression node, XsWriterContext context )

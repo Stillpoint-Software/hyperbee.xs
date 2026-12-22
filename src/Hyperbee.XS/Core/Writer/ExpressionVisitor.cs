@@ -1,5 +1,4 @@
 ﻿using System.Collections.ObjectModel;
-using System.Globalization;
 using System.Linq.Expressions;
 
 namespace Hyperbee.XS.Core.Writer;
@@ -8,17 +7,36 @@ internal class ExpressionVisitor( ExpressionWriterContext context ) : global::Sy
 {
     protected override Expression VisitBinary( BinaryExpression node )
     {
-        using var writer = context.EnterExpression( $"{node.NodeType}" );
+        var isEquality = node.NodeType is ExpressionType.Equal or ExpressionType.NotEqual;
+        var isComparison = isEquality || node.NodeType
+            is ExpressionType.LessThan or ExpressionType.LessThanOrEqual
+            or ExpressionType.GreaterThan or ExpressionType.GreaterThanOrEqual;
+
+        // Equal looks for an operator of the type, which one that compares references did not use.
+        var isReference = isEquality && node.Method == null && !node.Left.Type.IsValueType && !node.Right.Type.IsValueType;
+
+        using var writer = context.EnterExpression( isReference ? $"Reference{node.NodeType}" : $"{node.NodeType}" );
 
         writer.WriteExpression( node.Left );
         writer.Write( ",\n" );
 
         writer.WriteExpression( node.Right );
 
+        if ( isComparison && (node.Method != null || node.IsLiftedToNull) )
+        {
+            writer.Write( ",\n" );
+            writer.Write( node.IsLiftedToNull ? "true" : "false", indent: true );
+        }
+
         if ( node.Method != null )
         {
             writer.Write( ",\n" );
             writer.WriteMethodInfo( node.Method );
+        }
+        else if ( isComparison && node.IsLiftedToNull )
+        {
+            writer.Write( ",\n" );
+            writer.Write( "null", indent: true );
         }
 
         if ( node.Conversion != null )
@@ -34,20 +52,27 @@ internal class ExpressionVisitor( ExpressionWriterContext context ) : global::Sy
     {
         using var writer = context.EnterExpression( "Block" );
 
-        writer.WriteParamExpressions( node.Variables, true );
+        var separator = string.Empty;
+
+        // A block has the type of its last expression unless it says otherwise.
+        if ( node.Expressions.Count == 0 || node.Type != node.Expressions[^1].Type )
+        {
+            writer.WriteType( node.Type );
+            separator = ",\n";
+        }
 
         if ( node.Variables.Count > 0 )
         {
-            writer.Write( ",\n" );
+            writer.Write( separator );
+            writer.WriteParamExpressions( node.Variables, true );
+            separator = ",\n";
         }
 
-        for ( var i = 0; i < node.Expressions.Count; i++ )
+        foreach ( var expression in node.Expressions )
         {
-            writer.WriteExpression( node.Expressions[i] );
-            if ( i < node.Expressions.Count - 1 )
-            {
-                writer.Write( ",\n" );
-            }
+            writer.Write( separator );
+            writer.WriteExpression( expression );
+            separator = ",\n";
         }
 
         return node;
@@ -74,32 +99,28 @@ internal class ExpressionVisitor( ExpressionWriterContext context ) : global::Sy
     protected override Expression VisitConstant( ConstantExpression node )
     {
         using var writer = context.EnterExpression( "Constant", newLine: false );
-        var value = node.Value;
 
-        switch ( value )
-        {
-            case string:
-                writer.Write( $""""
-                               """{value}""" 
-                               """" );
-                break;
+        writer.Write( node.Value is Type constant
+            ? writer.GetTypeExpression( constant )
+            : CSharpLiteral.ToText( node.Value, writer.GetTypeString ) );
 
-            case bool boolValue:
-                writer.Write( boolValue ? "true" : "false" );
-                break;
+        // The type of a Type is not public.
+        var type = node.Value is Type ? typeof( Type ) : node.Type;
 
-            case decimal number:
-                writer.Write( number.ToString( CultureInfo.InvariantCulture ) + "M" );
-                break;
+        if ( node.Value == null || type != node.Value.GetType() )
+            writer.Write( $", {writer.GetTypeExpression( type )}" );
 
-            case null:
-                writer.Write( $"null, typeof({writer.GetTypeString( node.Type )})" );
-                break;
+        return node;
+    }
 
-            default:
-                writer.Write( value );
-                break;
-        }
+    protected override Expression VisitDebugInfo( DebugInfoExpression node )
+    {
+        using var writer = context.EnterExpression( node.IsClear ? "ClearDebugInfo" : "DebugInfo", newLine: false );
+
+        writer.Write( $"{context.Prefix}SymbolDocument( {CSharpLiteral.Quote( node.Document.FileName )} )" );
+
+        if ( !node.IsClear )
+            writer.Write( $", {node.StartLine}, {node.StartColumn}, {node.EndLine}, {node.EndColumn}" );
 
         return node;
     }
@@ -152,16 +173,7 @@ internal class ExpressionVisitor( ExpressionWriterContext context ) : global::Sy
     {
         using var writer = context.EnterExpression( $"{node.Kind}" );
 
-        if ( context.Labels.TryGetValue( node.Target, out var lableTarget ) )
-        {
-            writer.Write( lableTarget, indent: true );
-        }
-        else
-        {
-            VisitLabelTarget( node.Target );
-            context.Labels.TryGetValue( node.Target, out lableTarget );
-            writer.Write( lableTarget, indent: true );
-        }
+        writer.WriteLabelTarget( node.Target );
 
         if ( node.Value != null )
         {
@@ -169,7 +181,7 @@ internal class ExpressionVisitor( ExpressionWriterContext context ) : global::Sy
             writer.WriteExpression( node.Value );
         }
 
-        if ( node.NodeType == ExpressionType.Default && node.Type != typeof( void ) )
+        if ( node.Type != typeof( void ) )
         {
             writer.Write( ",\n" );
             writer.WriteType( node.Type );
@@ -184,35 +196,22 @@ internal class ExpressionVisitor( ExpressionWriterContext context ) : global::Sy
         {
             using var writer = context.EnterExpression( "MakeIndex" );
 
-            writer.WriteExpression( node.Object );
+            writer.WriteOptional( node.Object );
             writer.Write( ",\n" );
 
-            //writer.WriteType( node.Type );
-            writer.Write( $"typeof({writer.GetTypeString( node.Indexer.DeclaringType )}).GetProperty(\"{node.Indexer.Name}\", \n", indent: true );
+            var parameters = node.Indexer.GetIndexParameters().Select( parameter => writer.GetTypeExpression( parameter.ParameterType ) );
 
-            writer.Indent();
-            writer.Write( "new[] {\n", indent: true );
+            writer.Write( $"{writer.GetTypeExpression( node.Indexer.DeclaringType )}.GetProperty(\"{node.Indexer.Name}\", new Type[] {{ {string.Join( ", ", parameters )} }})", indent: true );
 
-            writer.Indent();
-            var parameters = node.Indexer.GetIndexParameters();
-
-            for ( var i = 0; i < parameters.Length; i++ )
+            if ( node.Arguments.Count > 0 )
             {
-                writer.WriteType( parameters[i].ParameterType );
-                if ( i < parameters.Length - 1 )
-                {
-                    writer.Write( "," );
-                }
-                writer.Write( "\n" );
+                writer.WriteParamExpressions( node.Arguments );
             }
-
-            writer.Outdent();
-            writer.Write( "}\n", indent: true );
-
-            writer.Outdent();
-            writer.Write( $")", indent: true );
-
-            writer.WriteParamExpressions( node.Arguments );
+            else
+            {
+                writer.Write( ",\n" );
+                writer.Write( "null", indent: true );
+            }
         }
         else
         {
@@ -241,34 +240,46 @@ internal class ExpressionVisitor( ExpressionWriterContext context ) : global::Sy
     {
         using var writer = context.EnterExpression( "Lambda" );
 
+        var isNamed = node.Name != null || node.TailCall;
+
+        if ( isNamed || !IsInferred( node ) )
+        {
+            writer.WriteType( node.Type );
+            writer.Write( ",\n" );
+        }
+
         writer.WriteExpression( node.Body );
 
-        if ( node.Parameters.Count <= 0 )
+        if ( isNamed )
         {
-            return node;
-        }
+            writer.Write( ",\n" );
+            writer.WriteString( node.Name );
+            writer.Write( ",\n" );
+            writer.Write( node.TailCall ? "true" : "false", indent: true );
 
-        writer.Write( ",\n" );
-        writer.Write( "new[] {\n", indent: true );
-
-        writer.Indent();
-
-        var count = node.Parameters.Count;
-
-        for ( var i = 0; i < count; i++ )
-        {
-            writer.WriteExpression( node.Parameters[i] );
-            if ( i < count - 1 )
+            if ( node.Parameters.Count == 0 )
             {
-                writer.Write( "," );
+                writer.Write( ",\n" );
+                writer.Write( "new ParameterExpression[0]", indent: true );
             }
-            writer.Write( "\n" );
         }
 
-        writer.Outdent();
-        writer.Write( "}", indent: true );
+        writer.WriteParamExpressions( node.Parameters );
 
         return node;
+    }
+
+    // Whether Lambda finds the same delegate type from the body and the parameters alone.
+    private static bool IsInferred( LambdaExpression node )
+    {
+        if ( node.Type.Assembly.IsDynamic )
+            return true; // it was made for this signature, and C# cannot name it
+
+        var types = node.Parameters
+            .Select( parameter => parameter.IsByRef ? parameter.Type.MakeByRefType() : parameter.Type )
+            .Append( node.Body.Type );
+
+        return Expression.GetDelegateType( [.. types] ) == node.Type;
     }
 
     protected override Expression VisitListInit( ListInitExpression node )
@@ -287,12 +298,72 @@ internal class ExpressionVisitor( ExpressionWriterContext context ) : global::Sy
     {
         using var writer = context.EnterExpression( "MakeMemberAccess" );
 
-        writer.WriteExpression( node.Expression );
+        writer.WriteOptional( node.Expression );
         writer.Write( ",\n" );
 
         writer.WriteMemberInfo( node.Member );
 
         return node;
+    }
+
+    protected override Expression VisitMemberInit( MemberInitExpression node )
+    {
+        using var writer = context.EnterExpression( "MemberInit" );
+
+        writer.WriteExpression( node.NewExpression );
+        VisitBindings( node.Bindings );
+
+        return node;
+    }
+
+    protected override MemberAssignment VisitMemberAssignment( MemberAssignment node )
+    {
+        using var writer = context.EnterExpression( "Bind" );
+
+        writer.WriteMemberInfo( node.Member );
+        writer.Write( ",\n" );
+        writer.WriteExpression( node.Expression );
+
+        return node;
+    }
+
+    protected override MemberMemberBinding VisitMemberMemberBinding( MemberMemberBinding node )
+    {
+        using var writer = context.EnterExpression( "MemberBind" );
+
+        writer.WriteMemberInfo( node.Member );
+        VisitBindings( node.Bindings );
+
+        return node;
+    }
+
+    protected override MemberListBinding VisitMemberListBinding( MemberListBinding node )
+    {
+        using var writer = context.EnterExpression( "ListBind" );
+
+        writer.WriteMemberInfo( node.Member );
+        writer.Write( ",\n" );
+        VisitInitializers( node.Initializers );
+
+        return node;
+    }
+
+    private void VisitBindings( ReadOnlyCollection<MemberBinding> bindings )
+    {
+        var writer = context.GetWriter();
+
+        writer.Write( ",\n" );
+        writer.Write( "new MemberBinding[] {\n", indent: true );
+        writer.Indent();
+
+        for ( var i = 0; i < bindings.Count; i++ )
+        {
+            VisitMemberBinding( bindings[i] );
+            writer.Write( i < bindings.Count - 1 ? ",\n" : "\n" );
+        }
+
+        writer.Outdent();
+        writer.Write( "}", indent: true );
     }
 
     protected override Expression VisitMethodCall( MethodCallExpression node )
@@ -320,6 +391,13 @@ internal class ExpressionVisitor( ExpressionWriterContext context ) : global::Sy
     {
         using var writer = context.EnterExpression( "New" );
 
+        // A struct need not have a constructor.
+        if ( node.Constructor == null )
+        {
+            writer.WriteType( node.Type );
+            return node;
+        }
+
         writer.WriteConstructorInfo( node.Constructor );
         writer.WriteExpressions( node.Arguments );
 
@@ -330,11 +408,7 @@ internal class ExpressionVisitor( ExpressionWriterContext context ) : global::Sy
     {
         using var writer = context.EnterExpression( $"{node.NodeType}" );
 
-        writer.WriteType( node.NodeType == ExpressionType.NewArrayBounds
-            ? node.Type
-            : node.Type.GetElementType()
-        );
-
+        writer.WriteType( node.Type.GetElementType() );
         writer.WriteExpressions( node.Expressions );
 
         return node;
@@ -351,16 +425,7 @@ internal class ExpressionVisitor( ExpressionWriterContext context ) : global::Sy
     {
         using var writer = context.EnterExpression( "Label" );
 
-        if ( context.Labels.TryGetValue( node.Target, out var lableTarget ) )
-        {
-            writer.Write( lableTarget, indent: true );
-        }
-        else
-        {
-            VisitLabelTarget( node.Target );
-            context.Labels.TryGetValue( node.Target, out lableTarget );
-            writer.Write( lableTarget, indent: true );
-        }
+        writer.WriteLabelTarget( node.Target );
 
         if ( node.DefaultValue != null )
         {
@@ -385,26 +450,25 @@ internal class ExpressionVisitor( ExpressionWriterContext context ) : global::Sy
 
         writer.WriteExpression( node.Body );
 
-        if ( node.BreakLabel != null )
+        if ( node.BreakLabel != null || node.ContinueLabel != null )
         {
-            VisitLabelTarget( node.BreakLabel );
-            if ( context.Labels.TryGetValue( node.BreakLabel, out var breakLabel ) )
-            {
-                writer.Write( ",\n" );
-                writer.Write( breakLabel, indent: true );
-            }
+            writer.Write( ",\n" );
+            writer.WriteLabelTarget( node.BreakLabel );
         }
 
         if ( node.ContinueLabel != null )
         {
-            VisitLabelTarget( node.ContinueLabel );
-            if ( context.Labels.TryGetValue( node.ContinueLabel, out var continueLabel ) )
-            {
-                writer.Write( ",\n" );
-                writer.Write( continueLabel, indent: true );
-            }
+            writer.Write( ",\n" );
+            writer.WriteLabelTarget( node.ContinueLabel );
         }
 
+        return node;
+    }
+
+    protected override Expression VisitRuntimeVariables( RuntimeVariablesExpression node )
+    {
+        using var writer = context.EnterExpression( "RuntimeVariables" );
+        writer.WriteParamExpressions( node.Variables, true );
         return node;
     }
 
@@ -412,17 +476,36 @@ internal class ExpressionVisitor( ExpressionWriterContext context ) : global::Sy
     {
         using var writer = context.EnterExpression( "Switch" );
 
-        writer.WriteExpression( node.SwitchValue );
-        if ( node.DefaultBody != null )
+        // Without a type, a switch has that of its first case, and every other must match it.
+        var isPlain = node.Comparison == null &&
+            node.Cases.All( switchCase => switchCase.Body.Type == node.Type ) &&
+            (node.DefaultBody == null || node.DefaultBody.Type == node.Type);
+
+        if ( !isPlain )
         {
+            writer.WriteType( node.Type );
             writer.Write( ",\n" );
-            writer.WriteExpression( node.DefaultBody );
         }
 
-        if ( node.Cases.Count > 0 )
+        writer.WriteExpression( node.SwitchValue );
+
+        if ( node.DefaultBody != null || !isPlain )
         {
-            VisitSwitchCases( node.Cases );
+            writer.Write( ",\n" );
+            writer.WriteOptional( node.DefaultBody );
         }
+
+        if ( !isPlain )
+        {
+            writer.Write( ",\n" );
+
+            if ( node.Comparison != null )
+                writer.WriteMethodInfo( node.Comparison );
+            else
+                writer.Write( "null", indent: true );
+        }
+
+        VisitSwitchCases( node.Cases );
 
         return node;
     }
@@ -439,18 +522,33 @@ internal class ExpressionVisitor( ExpressionWriterContext context ) : global::Sy
 
     protected override Expression VisitTry( TryExpression node )
     {
-        using var writer = context.EnterExpression( "TryCatchFinally" );
+        // Only MakeTry takes a type or a fault, and the bodies may differ when there is a type.
+        var isPlain = node.Fault == null &&
+            node.Body.Type == node.Type &&
+            node.Handlers.All( handler => handler.Body.Type == node.Type );
+
+        using var writer = context.EnterExpression( isPlain ? "TryCatchFinally" : "MakeTry" );
+
+        if ( !isPlain )
+        {
+            writer.WriteType( node.Type );
+            writer.Write( ",\n" );
+        }
 
         writer.WriteExpression( node.Body );
         writer.Write( ",\n" );
+        writer.WriteOptional( node.Finally );
 
-        if ( node.Finally != null )
+        if ( !isPlain )
         {
-            writer.WriteExpression( node.Finally );
-        }
-        else
-        {
-            writer.Write( "null", indent: true );
+            writer.Write( ",\n" );
+            writer.WriteOptional( node.Fault );
+
+            if ( node.Handlers.Count == 0 )
+            {
+                writer.Write( ",\n" );
+                writer.Write( "null", indent: true );
+            }
         }
 
         VisitCatchBlocks( node.Handlers );
@@ -501,17 +599,59 @@ internal class ExpressionVisitor( ExpressionWriterContext context ) : global::Sy
 
     protected override Expression VisitUnary( UnaryExpression node )
     {
+        if ( node.NodeType == ExpressionType.Throw )
+            return VisitThrow( node );
+
         using var writer = context.EnterExpression( $"{node.NodeType}" );
 
         writer.WriteExpression( node.Operand );
 
-        if ( node.NodeType == ExpressionType.Convert || node.NodeType == ExpressionType.ConvertChecked || node.NodeType == ExpressionType.TypeAs )
+        var isConversion = node.NodeType is ExpressionType.Convert or ExpressionType.ConvertChecked;
+
+        if ( isConversion || node.NodeType is ExpressionType.TypeAs or ExpressionType.Unbox )
         {
             writer.Write( ",\n" );
             writer.WriteType( node.Type );
         }
 
+        if ( node.Method != null && !(isConversion && IsFound( node )) )
+        {
+            writer.Write( ",\n" );
+            writer.WriteMethodInfo( node.Method );
+        }
+
         return node;
+    }
+
+    private Expression VisitThrow( UnaryExpression node )
+    {
+        using var writer = context.EnterExpression( node.Operand == null ? "Rethrow" : "Throw" );
+
+        if ( node.Operand != null )
+            writer.WriteExpression( node.Operand );
+
+        if ( node.Type != typeof( void ) )
+        {
+            if ( node.Operand != null )
+                writer.Write( ",\n" );
+
+            writer.WriteType( node.Type );
+        }
+
+        return node;
+    }
+
+    // Whether the conversion finds its method from the two types alone.
+    private static bool IsFound( UnaryExpression node )
+    {
+        try
+        {
+            return Expression.MakeUnary( node.NodeType, node.Operand, node.Type ).Method == node.Method;
+        }
+        catch ( InvalidOperationException )
+        {
+            return false;
+        }
     }
 
     private void VisitInitializers( ReadOnlyCollection<ElementInit> initializers )

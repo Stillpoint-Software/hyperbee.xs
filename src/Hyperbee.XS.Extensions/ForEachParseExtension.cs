@@ -99,7 +99,7 @@ public class ForEachParseExtension : IParseExtension, IExpressionWriter, IXsWrit
         writer.WriteExpression( forEachExpression.Element );
         writer.Write( ",\n" );
         writer.WriteExpression( forEachExpression.Body );
-        writer.Write( "\n" );
+        writer.WriteLoopLabels( forEachExpression.BreakLabel, forEachExpression.ContinueLabel );
     }
 
     public void WriteExpression( Expression node, XsWriterContext context )

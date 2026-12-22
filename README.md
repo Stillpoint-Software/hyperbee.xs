@@ -260,6 +260,9 @@ var expression = Expression.Add(
 );
 ```
 
+The output compiles, and builds an expression that gives the same result. A constant that is an object with no C# 
+literal, such as an open stream, has no text form, and neither has a dynamic expression.
+
 ### **ToXS()**
 
 XS also provides a `ToXS()` method that converts an expression tree into an XS script. For example:

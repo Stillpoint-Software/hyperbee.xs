@@ -57,7 +57,7 @@ public class InjectParseExtension : IParseExtension, IExpressionWriter, IXsWrite
         if ( injectExpression.Key != null )
         {
             writer.Write( ",\n" );
-            writer.Write( $"\"{injectExpression.Key}\"", indent: true );
+            writer.WriteString( injectExpression.Key );
         }
     }
 

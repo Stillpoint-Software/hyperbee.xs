@@ -37,6 +37,16 @@ public class ExpressionWriterContext
         Visitor = new ExpressionVisitor( this );
     }
 
+    // Whether a variable of that name would hide something else in the output.
+    internal bool IsNameTaken( string name )
+    {
+        return name == Variable
+            || name is "Expression" or "Type" or "Array" or "System" or "await"
+            || Parameters.ContainsValue( name )
+            || Labels.ContainsValue( name )
+            || Prefix.Length == 0 && typeof( Expression ).GetMember( name ).Length > 0;
+    }
+
     public static void WriteTo( Expression expression, StringWriter output, ExpressionVisitorConfig config = null )
     {
         var context = new ExpressionWriterContext( config );

@@ -47,6 +47,7 @@ public class WhileParseExtension : IParseExtension, IExpressionWriter, IXsWriter
         writer.WriteExpression( whileExpression.Test );
         writer.Write( ",\n" );
         writer.WriteExpression( whileExpression.Body );
+        writer.WriteLoopLabels( whileExpression.BreakLabel, whileExpression.ContinueLabel );
     }
 
     public void WriteExpression( Expression node, XsWriterContext context )
