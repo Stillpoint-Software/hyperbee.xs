@@ -648,6 +648,11 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
     }
     protected override CatchBlock VisitCatchBlock( CatchBlock node )
     {
+        // Without its filter the clause would catch more than it should
+
+        if ( node.Filter != null )
+            throw new NotSupportedException( "XS has no text form for a catch clause with a filter." );
+
         using var writer = context.GetWriter();
 
         writer.Write( "catch (", indent: true );
@@ -662,8 +667,6 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
         writer.Write( ")\n" );
 
         writer.WriteBody( node.Body );
-
-        // TODO: Handle Filter
 
         return node;
     }

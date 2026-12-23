@@ -36,7 +36,15 @@ public class EnumerableParseExtension : IParseExtension, IExpressionWriter, IXsW
                 var exprs = new System.Collections.ObjectModel.ReadOnlyCollection<Expression>(
                     [.. parts]
                 );
-                return ExpressionExtensions.BlockEnumerable( vars, exprs );
+
+                // The items take their type from the first yield
+
+                var block = exprs.Count == 0 ? null : ExpressionExtensions.BlockEnumerable( vars, exprs );
+
+                if ( block == null || block.EnumerableType == typeof( void ) )
+                    throw new SyntaxException( "An enumerable block needs at least one yield.", ctx.Scanner.Cursor );
+
+                return block;
             } ),
             static ctx =>
             {

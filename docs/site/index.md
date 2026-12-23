@@ -286,7 +286,8 @@ would output:
 ```
 
 > Note: it is not guaranteed that the output will be the same as the original script, but it will be semantically 
-equivalent. For example whitespace, variable names and block closure may differ.
+equivalent. For example whitespace, variable names and block closure may differ. `ToXS()` throws `NotSupportedException` for
+a `catch` clause with a filter, because XS has no syntax for one.
 
 ---
 

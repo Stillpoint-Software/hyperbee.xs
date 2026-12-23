@@ -8,6 +8,28 @@ public class EnumerableExtensionsTests
     public static XsParser Xs { get; set; } = new( TestInitializer.XsConfig );
 
     [TestMethod]
+    [DataRow( "enumerable { 7; }" )]
+    [DataRow( "enumerable { }" )]
+    [DataRow( "enumerable { break; }" )]
+    [DataRow( "var x = enumerable { 7; }; 1;" )]
+    [DataRow( "enumerable { var y = enumerable { yield 1; }; 7; }" )]
+    public void Parse_ShouldFail_WithNoYield( string script )
+    {
+        var error = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( script ) );
+
+        StringAssert.Contains( error.Message, "An enumerable block needs at least one yield." );
+        Assert.IsNotNull( error.Buffer );
+    }
+
+    [TestMethod]
+    [DataRow( "enumerable { if ( true ) { yield 1; } }" )]
+    [DataRow( "enumerable { break; yield 1; }" )]
+    [DataRow( "enumerable { while ( true ) { yield 1; break; } }" )]
+    [DataRow( "enumerable { try { 7; yield 1; } finally { 8; } }" )]
+    public void Parse_ShouldSucceed_WithAYieldAnywhere( string script )
+        => Assert.AreEqual( typeof( IEnumerable<int> ), Xs.Parse( script ).Type );
+
+    [TestMethod]
     public void Compile_ShouldSucceed_WithEnumerableBlock()
     {
         var expression = Xs.Parse(
