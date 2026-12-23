@@ -1,4 +1,5 @@
-﻿using System.Diagnostics.CodeAnalysis;
+﻿using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 using Hyperbee.XS;
 using Hyperbee.XS.Core;
 using NuGet.Common;
@@ -55,7 +56,8 @@ internal class ReplCommand : Command<ReplCommand.Settings>
 
                         foreach ( var (name, value) in values )
                         {
-                            table.AddRow( name, value?.ToString() ?? string.Empty );
+                            // Text, because AddRow reads a string as markup, and a value can have brackets
+                            table.AddRow( new Text( name ), new Text( value is ICollection ? StateExtensions.Describe( value ) : value?.ToString() ?? string.Empty ) );
                         }
 
                         AnsiConsole.Write( table );
@@ -74,7 +76,7 @@ internal class ReplCommand : Command<ReplCommand.Settings>
                         .ParseWithState( script, scope, values )
                         .InvokeWithState( scope );
 
-                    var result = StateExtensions.WaitForResultAsync( value ).GetAwaiter().GetResult()?.ToString() ?? "null";
+                    var result = StateExtensions.Describe( StateExtensions.WaitForResultAsync( value ).GetAwaiter().GetResult() );
 
                     AnsiConsole.MarkupInterpolated( $"[green]Result:[/]\n" );
                     AnsiConsole.Write( new Panel( new Text( result ) )

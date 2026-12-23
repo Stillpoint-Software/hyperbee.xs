@@ -76,6 +76,9 @@ public partial class XsParser
     {
         cancellation.ThrowIfCancellationRequested();
 
+        if ( !ownScope && scope is { Depth: > 0 } )
+            scope.Frame.StartScript();
+
         var scanner = new Scanner( script );
         var context = new XsContext( _config, debugger, scanner, scope, useNewLines: false, cancellation )
         {
@@ -253,7 +256,7 @@ public partial class XsParser
         ).Unary(
             (Terms.Text( "?" ), IsTrue),
             (Terms.Text( "!?" ), IsFalse),
-            (Terms.Text( "!" ), Not),
+            (Terms.Text( "!" ), NotValue),
             (Terms.Text( "-" ).AndSkip( Not( Literals.Char( '-' ) ) ), NegateValue), // "--" is the prefix operator
             (Terms.Text( "~" ), Complement)
         ).Named( "unary" );

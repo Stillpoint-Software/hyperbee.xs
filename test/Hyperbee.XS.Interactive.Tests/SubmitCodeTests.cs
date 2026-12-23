@@ -59,6 +59,18 @@ public class SubmitCodeTests
     }
 
     [TestMethod]
+    public async Task SubmitCode_ShouldShowTheItemsOfAList_AfterAReturnOfAnotherType()
+    {
+        using var events = _kernel.KernelEvents.ToSubscribedList();
+
+        await _kernel.SubmitCodeAsync( "#!xs\n\nreturn 5;" );
+        await _kernel.SubmitCodeAsync( "#!xs\n\nnew int[] { 1, 2 };" );
+
+        AssertSuccess( events );
+        Assert.IsTrue( events.OfType<DisplayedValueProduced>().Any( x => (x.Value as string) == "[1, 2]" ) );
+    }
+
+    [TestMethod]
     [DataRow( "xs", "3" )]
     [DataRow( "xs-show", "var expression = " )]
     public async Task SubmitCode_ShouldAcceptEnumerableAndYield( string kernel, string expected )

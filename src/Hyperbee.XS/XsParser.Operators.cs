@@ -420,6 +420,22 @@ public partial class XsParser
         return Negate( Widen( value ) );
     }
 
+    // Expression.Not flips the bits of a number, which is what "~" is for
+
+    private static Expression NotValue( Expression value )
+    {
+        TargetTypedExpression.ThrowIfNoTarget( value );
+
+        var type = Underlying( value.Type );
+
+        if ( type.IsEnum || type != typeof( bool ) && FindNot( type ) == null )
+            throw new SyntaxException( $"'!' needs a bool, but found '{value.Type}'." );
+
+        return Not( value );
+
+        static MethodInfo FindNot( Type type ) => type.GetMethod( "op_LogicalNot", BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy, null, [type], null );
+    }
+
     private static Expression Complement( Expression value )
     {
         var type = Underlying( value.Type );

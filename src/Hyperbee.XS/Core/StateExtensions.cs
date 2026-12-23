@@ -1,4 +1,5 @@
-﻿using System.Linq.Expressions;
+﻿using System.Collections;
+using System.Linq.Expressions;
 using Hyperbee.Collections;
 
 namespace Hyperbee.XS.Core;
@@ -8,11 +9,25 @@ public static class StateExtensions
     public static Expression ParseWithState( this XsParser parser, string script, ParseScope scope, Dictionary<string, object> state )
     {
         // push new local scope
+        var depth = scope.Depth;
         scope.Variables.Push();
 
-        return parser
-            .Parse( script, null, scope )
-            .WithState( scope, state );
+        try
+        {
+            return parser
+                .Parse( script, null, scope )
+                .WithState( scope, state );
+        }
+        catch
+        {
+            // A script that does not parse leaves nothing behind
+
+            while ( scope.Depth > depth )
+                scope.ExitScope();
+
+            scope.Variables.Pop();
+            throw;
+        }
     }
 
     public static object InvokeWithState( this Expression expression, ParseScope scope )
@@ -21,14 +36,70 @@ public static class StateExtensions
             ? typeof( Action )
             : typeof( Func<> ).MakeGenericType( expression.Type );
 
-        var result = Expression
-            .Lambda( delegateType, expression )
-            .Compile( preferInterpretation: true )  // TODO: Allow ServiceProvider to be passed in.
-            .DynamicInvoke();
+        try
+        {
+            return Expression
+                .Lambda( delegateType, expression )
+                .Compile( preferInterpretation: true )  // TODO: Allow ServiceProvider to be passed in.
+                .DynamicInvoke();
+        }
+        finally
+        {
+            scope.PopWithState();
+        }
+    }
 
-        scope.PopWithState();
+    /// <summary>
+    /// The text that shows a result to a person. A collection shows its items, as in [1, 2, 3].
+    /// </summary>
+    public static string Describe( object result )
+    {
+        const int MaxItems = 100;
+        const int MaxDepth = 4;
 
-        return result;
+        return result is string text ? text : DescribeItem( result, 0 );
+
+        static string DescribeItem( object value, int depth )
+        {
+            switch ( value )
+            {
+                case null:
+                    return "null";
+
+                case string text:
+                    return $"\"{text}\"";
+
+                case IEnumerable items when !HasText( value.GetType() ):
+                    if ( depth == MaxDepth )
+                        return "[...]";
+
+                    var texts = new List<string>();
+
+                    foreach ( var item in items )
+                    {
+                        // It can be endless
+                        if ( texts.Count == MaxItems )
+                        {
+                            texts.Add( "..." );
+                            break;
+                        }
+
+                        texts.Add( DescribeItem( item, depth + 1 ) );
+                    }
+
+                    return $"[{string.Join( ", ", texts )}]";
+
+                default:
+                    return value.ToString();
+            }
+        }
+
+        // Whether the type says what it is itself
+        static bool HasText( Type type )
+        {
+            var declaring = type.GetMethod( nameof( ToString ), Type.EmptyTypes )?.DeclaringType;
+            return declaring != typeof( object ) && declaring != typeof( ValueType );
+        }
     }
 
     /// <summary>

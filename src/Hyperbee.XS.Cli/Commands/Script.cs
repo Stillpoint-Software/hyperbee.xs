@@ -176,7 +176,7 @@ internal static class Script
         var compiled = HyperbeeCompiler.Compile( lambda );
         var result = StateExtensions.WaitForResultAsync( compiled.DynamicInvoke() ).GetAwaiter().GetResult();
 
-        return result?.ToString() ?? "null";
+        return StateExtensions.Describe( result );
     }
 
     internal static string Show( string script, XsConfig config = null )

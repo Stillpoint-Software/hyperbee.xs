@@ -34,7 +34,7 @@ public class XsKernel : XsBaseKernel,
 
             result = await StateExtensions.WaitForResultAsync( result );
 
-            (result?.ToString() ?? "null").Display( PlainTextFormatter.MimeType );
+            StateExtensions.Describe( result ).Display( PlainTextFormatter.MimeType );
         }
         catch ( Exception ex )
         {

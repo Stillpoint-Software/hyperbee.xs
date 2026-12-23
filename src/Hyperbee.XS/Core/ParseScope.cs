@@ -108,6 +108,16 @@ public class Frame
         ContinueLabel = continueLabel;
     }
 
+    /// <summary>
+    /// Forgets what belonged to the script before, when scripts are parsed into one scope.
+    /// </summary>
+    internal void StartScript()
+    {
+        ReturnLabel = null;
+        Labels.Clear();
+        Undeclared.Clear();
+    }
+
     public LabelTarget ResolveBreakLabel()
     {
         var currentFrame = FindStatementFrame();

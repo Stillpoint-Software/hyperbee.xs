@@ -72,6 +72,12 @@ public class CliTests
     [DataRow( "Task.CompletedTask;", "null" )]
     [DataRow( "Task.FromResult( 7 );", "7" )]
     [DataRow( "var i = 0; while( i < 3 ) { i++; }", "null" )] // no result
+    [DataRow( "new List<int>() { 1, 2, 3 };", "[1, 2, 3]" )]
+    [DataRow( "enumerable { yield 1; yield 2; };", "[1, 2]" )]
+    [DataRow( "new string[] { \"a\", null };", "[\"a\", null]" )]
+    [DataRow( "new List<int>();", "[]" )]
+    [DataRow( "\"abc\";", "abc" )]
+    [DataRow( "Enumerable.Range( 0, 1000 ).Take( 101 ).Count();", "101" )]
     public void Script_ShouldRun( string script, string expected ) => Assert.AreEqual( expected, Script.Execute( script, Config() ) );
 
     [TestMethod]
@@ -196,6 +202,19 @@ public class CliTests
 
         Assert.Contains( "This script can't be compiled to a file. A constant of type", error.Message );
         Assert.IsFalse( File.Exists( file ) );
+    }
+
+    [TestMethod]
+    public void Repl_ShouldShowTheItemsOfAList()
+    {
+        foreach ( var line in new[] { "return 5;", "run", "var text = \"[/x]\"; var list = new List<int>() { 1, 2 }; list;", "run", "print", "exit" } )
+            _console.Input.PushTextWithEnter( line );
+
+        Assert.AreEqual( 0, new ReplCommand().Execute( null, new ReplCommand.Settings(), default ) );
+        Assert.DoesNotContain( "Mismatched return types", _console.Output );
+        Assert.Contains( "│ [1, 2] ", _console.Output );
+        Assert.Contains( "│ list │ [1, 2] ", _console.Output );
+        Assert.Contains( "│ text │ [/x] ", _console.Output );
     }
 
     [TestMethod]

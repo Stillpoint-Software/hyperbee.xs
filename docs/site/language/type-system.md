@@ -50,4 +50,4 @@ var root = Math.Sqrt( 4 );   // and so does a parameter
   sides.
 - **Text** joins with anything. When either side of `+` is a `string`, the other can be any value.
 
-One difference from C#: `!` on a number gives its bitwise complement.
+As in C#, `!` needs a `bool`. Write `~` for the bitwise complement of a number.

@@ -838,7 +838,8 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
                 break;
 
             case ExpressionType.Not:
-                writer.Write( "!" );
+                // On a number, Not flips the bits
+                writer.Write( node.Method == null && (Nullable.GetUnderlyingType( node.Type ) ?? node.Type) != typeof( bool ) ? "~" : "!" );
                 WriteOperand( node.Operand, XsPrecedence.Cast );
                 break;
 
