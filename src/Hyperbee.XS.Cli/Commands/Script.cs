@@ -81,7 +81,14 @@ internal static class Script
 
                 ctx.Status( "Compiling to IL..." );
 
-                FastExpressionCompiler.ExpressionCompiler.CompileFastToIL( lambda, il );
+                try
+                {
+                    FastExpressionCompiler.ExpressionCompiler.CompileFastToIL( lambda, il );
+                }
+                catch ( InvalidCastException ex ) // it needs a runtime IL generator for loops
+                {
+                    throw new NotSupportedException( "This script can't be compiled to a file. Loops aren't supported.", ex );
+                }
 
                 // Create the type
                 typeBuilder.CreateType();

@@ -113,6 +113,7 @@ public class CliTests
     [TestMethod]
     [DataRow( "new List<int>() { 1, 2 };" )]
     [DataRow( "async { 7; };" )]
+    [DataRow( Loop )]
     public void Compile_ShouldNotWriteAFileThatFails( string script )
     {
         Assert.AreEqual( 1, Compile( script ) );
