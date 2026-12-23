@@ -100,6 +100,18 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
 
     public string GetTypeString( Type type )
     {
+        // int[][,] is an array of int[,], so the outermost array comes first
+
+        if ( type.IsArray )
+        {
+            var ranks = string.Empty;
+
+            for ( ; type.IsArray; type = type.GetElementType()! )
+                ranks += $"[{new string( ',', type.GetArrayRank() - 1 )}]";
+
+            return GetTypeString( type ) + ranks;
+        }
+
         if ( TryGetCSharpType( type, out var typeName ) )
         {
             return typeName;

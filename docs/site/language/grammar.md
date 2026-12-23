@@ -39,9 +39,10 @@ and comments may appear between any two tokens and are otherwise insignificant.
 ```ebnf
 Whitespace   = ' ' | '\t' | '\r' | '\n' | (* other Unicode whitespace *) ;
 LineComment  = '//' { (* any character except a newline *) } ;
+BlockComment = '/*' (* anything but the next '*/' *) '*/' ;
 ```
 
-- **Only line comments exist.** `/* ... */` is not a comment and is a syntax error.
+- **Block comments don't nest**, as in C#. One without an end is an error.
 - **A newline never ends a statement.** Only `;` does (section 2.6).
 
 ### 2.2 Identifiers
@@ -61,26 +62,23 @@ QualifiedId  = Identifier { '.' Identifier } ;
 ### 2.3 Numeric literals
 
 ```ebnf
-NumericLiteral = IntLiteral | LongLiteral | FloatLiteral | DoubleLiteral
-               | DecimalLiteral ;
-IntLiteral     = [ Sign ] Digits [ 'N' | 'n' ] ;
-LongLiteral    = [ Sign ] Digits ( 'L' | 'l' ) ;
-FloatLiteral   = [ Sign ] Decimal ( 'F' | 'f' ) ;
-DoubleLiteral  = [ Sign ] Decimal ( 'D' | 'd' ) ;
-DecimalLiteral = [ Sign ] Decimal ( 'M' | 'm' ) ;
-Decimal        = Digits [ '.' Digits ] [ Exponent ] ;
-Exponent       = ( 'e' | 'E' ) [ Sign ] Digits ;
-Digits         = '0' .. '9' { '0' .. '9' } ;
-Sign           = '+' | '-' ;
+NumericLiteral = [ '+' ] ( Integer [ IntSuffix ] | Real [ RealSuffix ] | Digits RealSuffix ) ;
+Integer        = Digits | '0' ( 'x' | 'X' ) HexDigits | '0' ( 'b' | 'B' ) BinaryDigits ;
+Real           = [ Digits ] '.' Digits [ Exponent ] | Digits Exponent ;
+Exponent       = ( 'e' | 'E' ) [ '+' | '-' ] Digits ;
+IntSuffix      = 'U' | 'L' | 'UL' | 'LU' | 'N' ;     (* in either case *)
+RealSuffix     = 'F' | 'D' | 'M' ;                   (* in either case *)
+Digits         = '0' .. '9' { '0' .. '9' | '_' } ;   (* does not end with '_' *)
 ```
 
-- **A fractional number needs a suffix.** `1.5` is a syntax error; write `1.5D`, `1.5F` or
-  `1.5M`. A bare `Digits` is an `int`.
-- **No other bases or separators.** Hex (`0x10`), binary and digit separators (`1_000`) are
-  rejected.
+- **The type is the one C# gives.** `1.5` is a `double`. A whole number without a suffix is the
+  first of `int`, `uint`, `long` and `ulong` that holds it, and one too large for a `ulong` is an
+  error.
+- **`N` is XS's own** and marks an `int`.
+- **A `-` is an operator**, not part of the number, so `-5` is the constant -5.
 - **A `decimal` keeps its trailing zeros**, as in C#: `12.50M` prints as `12.50`.
-- **No `short` or unsigned literal.** Those types exist (section 6) but have no
-  literal form; construct or convert them instead.
+- **`byte`, `sbyte`, `short` and `ushort` have no literal.** Declare the variable with its type,
+  or cast: `byte b = 5;`, `(short) 5`.
 
 ```xs
 var count = 42;
@@ -88,7 +86,10 @@ var total = 42N;
 var big = 10000L;
 var ratio = 2.5F;
 var e = 2.718D;
-var scaled = 1e3D;
+var scaled = 1e3;
+var mask = 0xFF_FF;
+var bits = 0b1010;
+var unsigned = 5UL;
 var price = 12.50M;
 var negative = -5;
 ```
@@ -98,6 +99,9 @@ var negative = -5;
 ```ebnf
 CharLiteral      = "'" CharBody "'" ;                (* exactly one character after escapes *)
 StringLiteral    = '"' { StringChar | Escape } '"' ;
+VerbatimLiteral  = '@"' { (* any character except '"' *) | '""' } '"' ;
+InterpolatedLiteral = ( '$"' | '$@"' | '@$"' ) { StringChar | Escape | '{{' | '}}' | Hole } '"' ;
+Hole             = '{' Expression [ ',' Width ] [ ':' Format ] '}' ;
 RawStringLiteral = Quotes3 RawBody Quotes3 ;        (* opening and closing runs are equal *)
 Quotes3          = '"""' { '"' } ;
 Escape           = '\' ( 'n' | 't' | 'r' | '0' | '\' | '"' | "'" | 'u' HexDigit4 | ... ) ;
@@ -105,7 +109,8 @@ Escape           = '\' ( 'n' | 't' | 'r' | '0' | '\' | '"' | "'" | 'u' HexDigit4
 
 - **A raw string** opens with three or more quotes and closes with the same number. Its body
   may hold shorter runs of quotes, which is how one raw string can contain another.
-- **No verbatim strings.** `@"..."` is a syntax error. Use a raw string.
+- **`$"..."` works as in C#**, with a width and a format. A `?:` in a hole needs parentheses,
+  because its `:` would start a format. There is no interpolated raw string.
 - **`+` joins text**, as in C#. When either side is a `string`, the other can be any value:
   `"a" + 1` is `"a1"`, and `null` adds nothing. It groups to the left, so `1 + 2 + "a"` is
   `"3a"`. `+=` appends to a variable, property or indexer that can hold a `string`.
@@ -116,6 +121,8 @@ var newline = '\n';
 var path = "C:\\temp\tdata";
 var quoted = """Raw string with "quotes" inside.""";
 var tiny = """a""";
+var folder = @"C:\temp";
+var label = $"{path} is {path.Length,4:D2} long";
 ```
 
 ### 2.5 Other literals
@@ -125,7 +132,8 @@ BooleanLiteral = 'true' | 'false' ;
 NullLiteral    = 'null' ;
 ```
 
-`null` has type `object`. Assigning it to a variable makes that variable an `object`.
+`null` takes the type that its place asks for, as in `string s = null;`. On its own it is an
+`object`, so `var x = null;` declares an `object`.
 
 ### 2.6 Statement termination
 
@@ -204,9 +212,9 @@ Tightest first. Operators on one row share a level.
 
 | Level | Operators | Associativity | Differs from C# |
 |---|---|---|---|
-| Primary | `x.y` `f(x)` `a[i]` `x++` `x--` | left | |
+| Primary | `x.y` `x?.y` `f(x)` `a[i]` `a?[i]` `x++` `x--` | left | |
 | Cast | `as?` `as` `is` | left | binds tighter than unary, so `!b is bool` is `!(b is bool)` |
-| Unary | `?` `!?` `!` `-` `~` `++x` `--x` | right | `?` and `!?` are XS-only; there is no unary `+` |
+| Unary | `?` `!?` `!` `-` `~` `++x` `--x` `(T) x` | right | `?` and `!?` are XS-only; there is no unary `+` |
 | Exponent | `**` | right | XS-only |
 | Multiplicative | `*` `/` `%` | left | |
 | Additive | `+` `-` | left | |
@@ -219,9 +227,12 @@ Tightest first. Operators on one row share a level.
 | Conditional and | `&&` | left | |
 | Conditional or | `\|\|` | left | |
 | Null coalescing | `??` | right | |
+| Choice | `? :` | right | |
 | Assignment | `=` `+=` `-=` `*=` `/=` `%=` `**=` `??=` `&=` `\|=` `^=` `<<=` `>>=` | right | `**=` is XS-only |
 
-- **There is no `?:` operator.** `if` is an expression and takes its place (section 5.5).
+- **Numbers of different types mix as in C#.** See [Type System](type-system.md).
+- **`x ? a : b`** needs sides with one common type, as in C#. `if` is an expression too
+  (section 5.5).
 - **There is no `=>` operator** outside a lambda.
 
 ```xs
@@ -237,7 +248,8 @@ var e = x > 1 && x < 10 || false;
 
 ```ebnf
 Expression     = Assignment ;
-Assignment     = Coalesce [ AssignOp Assignment ] ;
+Assignment     = Choice [ AssignOp Assignment ] ;
+Choice         = Coalesce [ '?' Expression ':' Expression ] ;
 Coalesce       = OrElse [ '??' Coalesce ] ;
 OrElse         = AndAlso { '||' AndAlso } ;
 AndAlso        = BitOr { '&&' BitOr } ;
@@ -251,7 +263,8 @@ Additive       = Multiplicative { ( '+' | '-' ) Multiplicative } ;
 Multiplicative = Exponent { ( '*' | '/' | '%' ) Exponent } ;
 Exponent       = Unary [ '**' Exponent ] ;
 
-Unary          = UnaryOp Unary | Prefix | Cast ;
+Unary          = UnaryOp Unary | Prefix | TypeCast | Cast ;
+TypeCast       = '(' TypeName ')' Unary ;
 UnaryOp        = '?' | '!?' | '!' | '-' | '~' ;
 Prefix         = ( '++' | '--' ) Accessor ;               (* a variable, member or indexer *)
 
@@ -264,7 +277,7 @@ AssignOp       = '=' | '+=' | '-=' | '*=' | '/=' | '%=' | '**=' | '??='
 ### 5.3 Primary expressions
 
 ```ebnf
-Accessor   = Primary { MemberSuffix | InvokeSuffix | IndexSuffix | '++' | '--' } ;
+Accessor   = Primary { MemberSuffix | InvokeSuffix | IndexSuffix | NullSuffix | '++' | '--' } ;
 
 Primary    = Variable
            | Literal
@@ -275,7 +288,7 @@ Primary    = Variable
            | Lambda ;
 
 Literal    = NumericLiteral | RawStringLiteral | CharLiteral | StringLiteral
-           | BooleanLiteral | NullLiteral | ExtensionLiteral ;
+           | VerbatimLiteral | InterpolatedLiteral | BooleanLiteral | NullLiteral | ExtensionLiteral ;
 
 Variable   = Identifier ;                   (* only a name already declared in scope *)
 Block      = '{' { Statement } '}' ;
@@ -283,6 +296,7 @@ Block      = '{' { Statement } '}' ;
 MemberSuffix = '.' Identifier [ '<' TypeList '>' ] [ '(' [ Arguments ] ')' ] ;
 InvokeSuffix = '(' [ Arguments ] ')' ;
 IndexSuffix  = '[' Expression { ',' Expression } ']' ;
+NullSuffix   = '?' ( MemberSuffix | IndexSuffix ) ;     (* skips the rest of the chain on null *)
 Arguments    = Expression { ',' Expression } ;
 ```
 
@@ -326,10 +340,12 @@ Each of these starts with a keyword and yields a value, so it can stand anywhere
 can.
 
 ```ebnf
-KeywordExpr = Declaration | IfExpr | SwitchExpr | LoopExpr | TryExpr
-            | NewExpr | DefaultExpr | ExtensionExpr ;
+KeywordExpr = Declaration | IfExpr | SwitchExpr | LoopExpr | DoExpr | TryExpr
+            | NewExpr | DefaultExpr | TypeOfExpr | NameOfExpr | ExtensionExpr ;
 
-Declaration = 'var' Identifier '=' Expression ;
+Declaration = 'var' Identifier '=' Expression
+            | [ 'const' ] TypeName Declarator { ',' Declarator } ;
+Declarator  = Identifier [ '=' ( Expression | Elements ) ] ;     (* 'const' needs the value *)
 
 IfExpr      = 'if' '(' Expression ')' Statement [ 'else' Statement ] ;
 
@@ -338,27 +354,39 @@ Case        = 'case' Expression ':' { Statement } ;
 DefaultCase = 'default' ':' { Statement } ;
 
 LoopExpr    = 'loop' Block ;
+DoExpr      = 'do' Statement 'while' '(' Expression ')' ;
 
 TryExpr     = 'try' Statement { Catch } [ 'finally' Statement ] ;
 Catch       = 'catch' '(' Identifier [ Identifier ] ')' Statement ;
 
-NewExpr     = 'new' TypeName { '[' ']' } ( ObjectCtor | ArrayCtor ) ;
-ObjectCtor  = '(' [ Arguments ] ')' [ Initializer ] ;
-ArrayCtor   = '[' [ Arguments ] ']' [ Initializer ] ;
-Initializer = '{' Expression { ',' Expression } '}' ;
+NewExpr     = 'new' ( TypeName ( ObjectCtor | ArrayCtor ) | '[' ']' Elements ) ;
+ObjectCtor  = '(' [ Arguments ] ')' [ Initializer ] | Initializer ;
+ArrayCtor   = '[' Arguments ']' { '[' ']' } | '[' ']' { '[' ']' } Elements ;
+Elements    = '{' [ Expression { ',' Expression } [ ',' ] ] '}' ;
+Initializer = Elements
+            | '{' Identifier '=' Expression { ',' Identifier '=' Expression } '}'
+            | '{' '[' Arguments ']' '=' Expression { ',' '[' Arguments ']' '=' Expression } '}'
+            | '{' '{' Arguments '}' { ',' '{' Arguments '}' } '}' ;
 
 DefaultExpr = 'default' '(' TypeName ')' ;
+TypeOfExpr  = 'typeof' '(' TypeName ')' ;
+NameOfExpr  = 'nameof' '(' QualifiedId ')' ;
 ```
 
 - **`if` and `switch` produce values.** `var y = if ( c ) 1; else 2;` takes the value of the
   branch that ran.
-- **Switch cases do not fall through** and take no `break`. A case's value is its last
-  statement's value.
+- **Switch cases do not fall through.** `break` ends one, as in C#, and is optional. Labels stack:
+  `case 1: case 2:` is one case with two values.
+- **A `switch` has a value** when it has a `default` and every case ends with a value of the same
+  type, without a `break`. The value is that of the last statement in the case that ran.
+- **A typed declaration converts its value** the way C# does, so `long x = 5;` is a `long`.
+  Without a value the variable has its type's default. A `const` can't change.
 - **`loop` repeats until `break`**, `goto` or `return` leaves it. There is no loop condition.
 - **`catch` names a type and an optional variable.** The type is resolved like any type name.
   The variable is in scope in the catch body and nowhere else.
-- **An initializer after `new T( ... )`** builds a collection with `Add`. After `new T[]` it
-  supplies the array elements, and `new T[n]` gives bounds. Jagged arrays repeat `[]`.
+- **An initializer after `new T( ... )` or `new T`** sets members, sets keys, or calls `Add`. One
+  initializer does one of these. After `new T[]` it supplies the array elements, and `new T[n]`
+  gives bounds. Jagged arrays repeat `[]`.
 
 ```xs
 var x = 2;
@@ -372,6 +400,17 @@ var fallback = default( int );
 var numbers = new List<int>() { 1, 2, 3 };
 var grid = new int[2, 3];
 var jagged = new int[][] { new int[] { 1 } };
+var ages = new Dictionary<string, int> { ["Ann"] = 30, ["Bob"] = 40 };
+int? missing = null;
+const int limit = 10;
+int[] primes = { 2, 3, 5 };
+var kind = 0;
+switch ( x ) {
+    case 1:
+    case 2: kind = 1; break;
+    default: kind = 2; break;
+}
+do { x++; } while ( x < limit );
 var caught = try {
     int.Parse( "42" );
 } catch ( FormatException ex ) {
@@ -384,7 +423,7 @@ var caught = try {
 ## 6. Types
 
 ```ebnf
-TypeName = QualifiedId [ '<' TypeList '>' ] ;
+TypeName = QualifiedId [ '<' TypeList '>' ] [ '?' ] { '[' { ',' } ']' } ;
 TypeList = TypeName { ',' TypeName } ;
 ```
 
@@ -411,13 +450,14 @@ TypeList = TypeName { ',' TypeName } ;
   references. Without it, step 3 finds `Internal.Console` instead, and member lookup fails.
 - **Nested generics close cleanly.** `List<List<int>>` parses; the `>>` is not read as a
   shift there.
-- **Nullable value types** are written `Nullable<int>`. There is no `int?` shorthand, but
-  `as?` converts to the nullable form of its type.
+- **Nullable value types** are written `int?` or `Nullable<int>`. After `as`, `as?` and `is`, a
+  `?` starts a choice when an operand follows it, as in `x is int ? 1 : 2`.
 
 ```xs
 var lists = new List<List<int>>();
 var map = new Dictionary<string, List<int>>();
 var maybe = new Nullable<int>( 3 );
+int?[] some = { 1, null };
 var pair = Tuple.Create<int, char>( 42, 'g' );
 var tau = Math.PI * 2D;
 var asNullable = 3 as? int;
@@ -447,9 +487,9 @@ narrows a keyword instead of replacing it. Yield-break works this way (section 7
 ```ebnf
 (* Expression extensions *)
 WhileExpr      = 'while' '(' Expression ')' Statement ;
-ForExpr        = 'for' '(' Expression ';' Expression ';' Expression ')' Statement ;
-ForEachExpr    = 'foreach' '(' 'var' Identifier 'in' Expression ')' Statement ;
-UsingExpr      = 'using' '(' 'var' Identifier '=' Expression ')' Statement ;
+ForExpr        = 'for' '(' Expression ';' Expression ';' Expression { ',' Expression } ')' Statement ;
+ForEachExpr    = 'foreach' '(' ( 'var' | TypeName ) Identifier 'in' Expression ')' Statement ;
+UsingExpr      = 'using' '(' ( 'var' | TypeName ) Identifier '=' Expression ')' Statement ;
 AsyncExpr      = 'async' '{' { Statement } '}' ;
 AwaitExpr      = 'await' Expression ;
 EnumerableExpr = 'enumerable' '{' { Statement } '}' ;
@@ -470,8 +510,8 @@ FormatLiteral  = '`' { FormatChar | '{' Expression '}' } '`' ;
 
 - **`PackageSourceParseExtension`** (`source "url";`) ships in the package but is not in the
   standard set. Add it to `XsConfig.Extensions` to use it.
-- **`for` takes three expressions.** Its initializer is a `var` declaration, which is an
-  expression.
+- **`for` needs all three parts.** Its initializer is a declaration, which is an expression, and
+  its last part can hold several: `i++, j--`.
 - **`break` and `continue` work in `while`, `for` and `foreach`** as in C#. A `continue` in a
   `for` still runs the iteration expression.
 - **`break` in an `enumerable` block** ends the enumeration, like C#'s `yield break`. Inside a
@@ -512,14 +552,17 @@ a backtick is a syntax error.
 - **`++` and `--` need a target that can be assigned**: a variable, a member or an indexer.
 - **The right side of `as`, `as?` and `is` must be a type.** Any other expression fails with
   "The right-side of a cast operator requires a Type".
-- **No implicit numeric conversion.** `1.5D * 2` fails because `Multiply` is not defined for
-  `double` and `int`. Write `1.5D * 2D` or convert with `as`.
+- **A conversion that can lose data must be written out**, as in C#. `int x = 1.5;` fails. Write
+  `(int) 1.5` or `1.5 as int`.
 - **Chained comparison does not work.** `1 < 2 < 3` compares a `bool` with an `int` and fails.
-- **`break` and `continue` need an enclosing loop.** `break` inside a `switch` case is an error,
-  because cases do not fall through.
+- **`break` needs an enclosing loop or `switch`, and `continue` a loop.** Neither can leave a
+  lambda.
 - **`throw` takes an `Exception`.** Any other type fails with "Invalid throw argument".
-- **Both branches of `if` must have one type.** The `if` takes its type from the true branch,
-  and a false branch of another type fails when the expression is built.
+- **An `if` has a value only when its branches have a common type.** `if ( c ) 1; else 2.5;` is a
+  `double`. Without a common type the `if` still runs, and using its value is an error.
+- **C# that XS does not have.** `x switch { ... }`, tuples, `out var`, anonymous types, `is`
+  patterns, `throw` in an expression, `checked`, `sizeof`, `lock`, `using var`, local functions,
+  collection expressions, and lambdas without parameter types.
 
 ## 9. Known defects
 
@@ -538,7 +581,7 @@ variable can shadow it. For example, after `var if = 5;`, the name `if` is the v
 |---|---|---|
 | `using` | directive, at the start of a script | 3 |
 | `break` `continue` `goto` `return` `throw` | start of a statement | 4 |
-| `var` `if` `else` `switch` `case` `default` `loop` `try` `catch` `finally` `new` | expression | 5.5 |
+| `var` `const` `if` `else` `switch` `case` `default` `loop` `do` `while` `try` `catch` `finally` `new` `typeof` `nameof` | expression | 5.5 |
 | `as` `as?` `is` | after an operand | 5.1 |
 | `true` `false` `null` | literal | 2.5 |
 | `int` `long` `string` and the other built-in type names | type name | 6 |

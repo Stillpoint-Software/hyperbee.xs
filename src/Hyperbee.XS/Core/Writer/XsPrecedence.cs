@@ -89,6 +89,7 @@ internal static class XsPrecedence
             case ExpressionType.Invoke:
             case ExpressionType.ListInit:
             case ExpressionType.MemberAccess:
+            case ExpressionType.MemberInit:
             case ExpressionType.New:
             case ExpressionType.NewArrayBounds:
             case ExpressionType.NewArrayInit:

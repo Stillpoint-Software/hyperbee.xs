@@ -20,7 +20,7 @@ public class NamespaceIdentifierParser : Parser<TextSpan>, ISeekable
         var cursor = scanner.Cursor;
         var start = cursor.Position;
 
-        scanner.SkipWhiteSpaceOrNewLine();
+        context.SkipWhiteSpace();
 
         var spanStart = cursor.Offset;
         var lastValidPosition = spanStart;

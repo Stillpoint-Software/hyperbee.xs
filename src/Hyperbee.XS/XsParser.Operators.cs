@@ -1,0 +1,457 @@
+﻿using System.Linq.Expressions;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using Hyperbee.XS.Core;
+using static System.Linq.Expressions.Expression;
+using static Hyperbee.XS.Core.ImplicitConversion;
+
+namespace Hyperbee.XS;
+
+// An expression tree operator takes two operands of one type. These give the operands of a script
+// the type that C# would, and then build the operator.
+
+public partial class XsParser
+{
+    private static Func<Expression, Expression, Expression> Operator( ExpressionType type ) =>
+        ( left, right ) => Operate( type, left, right );
+
+    private static Expression Operate( ExpressionType type, Expression left, Expression right )
+    {
+        if ( IsNull( left ) )
+            left = TypedNull( type, right, left );
+        else if ( IsNull( right ) )
+            right = type is ExpressionType.LeftShift or ExpressionType.RightShift ? Default( typeof( int? ) ) : TypedNull( type, left, right );
+
+        var leftType = Underlying( left.Type );
+        var rightType = Underlying( right.Type );
+
+        if ( leftType.IsEnum || rightType.IsEnum )
+            return OperateOnEnum( type, left, right );
+
+        if ( type is ExpressionType.LeftShift or ExpressionType.RightShift )
+        {
+            var isLifted = IsNullable( left.Type ) || IsNullable( right.Type );
+
+            left = Widen( left );
+
+            return MakeBinary( type,
+                isLifted && IsNumber( leftType ) ? ConvertOrKeep( left, typeof( Nullable<> ).MakeGenericType( Underlying( left.Type ) ) ) : left,
+                ConvertOrKeep( right, isLifted ? typeof( int? ) : typeof( int ) ) );
+        }
+
+        if ( IsNumber( leftType ) && IsNumber( rightType ) )
+        {
+            if ( PromotedType( type, left, right ) is { } promoted )
+            {
+                if ( IsNullable( left.Type ) || IsNullable( right.Type ) )
+                    promoted = typeof( Nullable<> ).MakeGenericType( promoted );
+
+                left = Promote( left, promoted );
+                right = Promote( right, promoted );
+            }
+
+            return MakeBinary( type, left, right );
+        }
+
+        if ( left.Type != right.Type && FindOperator( type, left, right ) is { } method )
+        {
+            var parameters = method.GetParameters();
+
+            return MakeBinary( type,
+                ConvertOrKeep( left, parameters[0].ParameterType ),
+                ConvertOrKeep( right, parameters[1].ParameterType ),
+                liftToNull: false,
+                method );
+        }
+
+        // int? and null, or bool? and bool
+        if ( left.Type != right.Type && (left.Type.IsValueType || right.Type.IsValueType) && !IsPlainObject( left ) && !IsPlainObject( right ) )
+        {
+            if ( TryConvert( right, left.Type, out var converted ) )
+                right = converted;
+            else if ( TryConvert( left, right.Type, out converted ) )
+                left = converted;
+        }
+
+        return MakeBinary( type, left, right );
+
+        // C# has no "==" between an object and a value
+        static bool IsPlainObject( Expression value ) => value.Type == typeof( object ) && !IsNull( value );
+
+        static Expression Promote( Expression value, Type type ) =>
+            IsNullable( type ) ? ConvertNullable( value, type ) : ConvertNumber( value, type );
+
+        static Expression ConvertNullable( Expression value, Type type )
+        {
+            if ( value.Type == type )
+                return value;
+
+            return IsNullable( value.Type )
+                ? Convert( value, type )
+                : Convert( ConvertNumber( value, Underlying( type ) ), type );
+        }
+    }
+
+    // Beside a value, null is a value of the same type that is missing: 5 + null is an int? with none
+
+    private static Expression TypedNull( ExpressionType type, Expression value, Expression none )
+    {
+        if ( !value.Type.IsValueType || value.Type == typeof( void ) )
+            return none;
+
+        var underlying = Underlying( value.Type );
+
+        // An enum takes a number: Friday + null
+        if ( underlying.IsEnum && type is ExpressionType.Add )
+            underlying = Enum.GetUnderlyingType( underlying );
+
+        return Default( typeof( Nullable<> ).MakeGenericType( underlying ) );
+    }
+
+    // The type C# gives both operands, or null when they can stay as they are, or have none.
+
+    private static Type PromotedType( ExpressionType type, Expression left, Expression right )
+    {
+        var leftType = Underlying( left.Type );
+        var rightType = Underlying( right.Type );
+
+        if ( leftType == rightType )
+        {
+            // Expression trees have no arithmetic for these
+            return !IsComparison( type ) && IsSmall( leftType ) || !IsComparison( type ) && leftType == typeof( char )
+                ? typeof( int )
+                : IsNullable( left.Type ) != IsNullable( right.Type ) ? leftType : null;
+        }
+
+        if ( Either( typeof( decimal ) ) )
+            return Either( typeof( double ) ) || Either( typeof( float ) ) ? null : typeof( decimal );
+
+        if ( Either( typeof( double ) ) )
+            return typeof( double );
+
+        if ( Either( typeof( float ) ) )
+            return typeof( float );
+
+        // An unsigned type stays when the other side is a constant that fits it
+
+        if ( Either( typeof( ulong ) ) )
+        {
+            var other = leftType == typeof( ulong ) ? right : left;
+            return !IsSigned( Underlying( other.Type ) ) || TryConvert( other, typeof( ulong ), out _ ) ? typeof( ulong ) : null;
+        }
+
+        if ( Either( typeof( long ) ) )
+            return typeof( long );
+
+        if ( Either( typeof( uint ) ) )
+        {
+            var other = leftType == typeof( uint ) ? right : left;
+            return !IsSigned( Underlying( other.Type ) ) || TryConvert( other, typeof( uint ), out _ ) ? typeof( uint ) : typeof( long );
+        }
+
+        return typeof( int );
+
+        bool Either( Type candidate ) => leftType == candidate || rightType == candidate;
+    }
+
+    private static Expression OperateOnEnum( ExpressionType type, Expression left, Expression right )
+    {
+        var enumType = Underlying( left.Type ).IsEnum ? Underlying( left.Type ) : Underlying( right.Type );
+        var bothEnum = Underlying( left.Type ) == Underlying( right.Type );
+
+        // Friday == 0
+        if ( !bothEnum && IsComparison( type ) )
+        {
+            if ( Underlying( left.Type ).IsEnum && TryConvert( right, enumType, out var converted ) )
+                right = converted;
+            else if ( Underlying( right.Type ).IsEnum && TryConvert( left, enumType, out converted ) )
+                left = converted;
+            else
+                throw NoOperator( type, left, right );
+
+            bothEnum = Underlying( left.Type ) == Underlying( right.Type );
+        }
+
+        // Friday | 0, and 0 - Friday
+        if ( !bothEnum && type is (ExpressionType.And or ExpressionType.Or or ExpressionType.ExclusiveOr or ExpressionType.Subtract) )
+        {
+            if ( Underlying( right.Type ).IsEnum && TryConvert( left, enumType, out var converted ) )
+                left = converted;
+            else if ( type != ExpressionType.Subtract && TryConvert( right, enumType, out converted ) )
+                right = converted;
+
+            bothEnum = Underlying( left.Type ) == Underlying( right.Type );
+        }
+
+        var number = Enum.GetUnderlyingType( enumType );
+
+        if ( left.Type == right.Type && type is (ExpressionType.Equal or ExpressionType.NotEqual) )
+            return MakeBinary( type, left, right );
+
+        if ( bothEnum && (IsComparison( type ) || type == ExpressionType.Subtract) )
+            return Operate( type, ToNumber( left ), ToNumber( right ) );
+
+        var givesEnum = bothEnum
+            ? type is ExpressionType.And or ExpressionType.Or or ExpressionType.ExclusiveOr
+            : type is ExpressionType.Add or ExpressionType.Subtract && TakesNumber( Underlying( left.Type ).IsEnum ? right : left );
+
+        if ( !givesEnum )
+            throw NoOperator( type, left, right );
+
+        var result = Operate( type, ToNumber( left ), ToNumber( right ) );
+
+        return Convert( result, IsNullable( result.Type ) ? typeof( Nullable<> ).MakeGenericType( enumType ) : enumType );
+
+        bool TakesNumber( Expression value ) =>
+            Underlying( value.Type ) == number || TypeResolver.IsWideningConversion( Underlying( value.Type ), number ) || TryConvert( value, number, out _ );
+
+        Expression ToNumber( Expression value )
+        {
+            if ( !Underlying( value.Type ).IsEnum )
+                return value;
+
+            return Convert( value, IsNullable( value.Type ) ? typeof( Nullable<> ).MakeGenericType( number ) : number );
+        }
+    }
+
+    private static InvalidOperationException NoOperator( ExpressionType type, Expression left, Expression right ) =>
+        new( $"The binary operator {type} is not defined for the types '{left.Type}' and '{right.Type}'." );
+
+    // An operator that a type defines, for operands it needs converted: TimeSpan * 2
+
+    private static MethodInfo FindOperator( ExpressionType type, Expression left, Expression right )
+    {
+        var name = type switch
+        {
+            ExpressionType.Add => "op_Addition",
+            ExpressionType.Subtract => "op_Subtraction",
+            ExpressionType.Multiply => "op_Multiply",
+            ExpressionType.Divide => "op_Division",
+            ExpressionType.Modulo => "op_Modulus",
+            ExpressionType.And => "op_BitwiseAnd",
+            ExpressionType.Or => "op_BitwiseOr",
+            ExpressionType.ExclusiveOr => "op_ExclusiveOr",
+            ExpressionType.Equal => "op_Equality",
+            ExpressionType.NotEqual => "op_Inequality",
+            ExpressionType.LessThan => "op_LessThan",
+            ExpressionType.LessThanOrEqual => "op_LessThanOrEqual",
+            ExpressionType.GreaterThan => "op_GreaterThan",
+            ExpressionType.GreaterThanOrEqual => "op_GreaterThanOrEqual",
+            _ => null
+        };
+
+        if ( name == null || IsNullable( left.Type ) || IsNullable( right.Type ) || IsNull( left ) || IsNull( right ) )
+            return null;
+
+        var methods = left.Type.GetMethods( BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy )
+            .Concat( right.Type.GetMethods( BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy ) )
+            .Where( method => method.Name == name && method.GetParameters().Length == 2 )
+            .Distinct()
+            .ToArray();
+
+        return methods.FirstOrDefault( method => Matches( method, exactly: true ) )
+            ?? methods.FirstOrDefault( method => Matches( method, exactly: false ) );
+
+        bool Matches( MethodInfo method, bool exactly )
+        {
+            var parameters = method.GetParameters();
+
+            return exactly
+                ? parameters[0].ParameterType == left.Type && parameters[1].ParameterType == right.Type
+                : TryConvert( left, parameters[0].ParameterType, out _ ) && TryConvert( right, parameters[1].ParameterType, out _ );
+        }
+    }
+
+    // Assignment
+
+    // The assignments of "int x = 1, y = 2". They belong to the block they are in, not to one of their own.
+    private static readonly ConditionalWeakTable<Expression, object> Declarations = new();
+
+    // The variables that "const" declared, which a script can't assign to again
+    private static readonly ConditionalWeakTable<Expression, object> Constants = new();
+
+    private static void ThrowIfConstant( Expression target )
+    {
+        if ( Constants.TryGetValue( target, out _ ) )
+            throw new SyntaxException( $"The constant '{target}' cannot be changed." );
+    }
+
+    private static Expression AssignValue( Expression target, Expression value )
+    {
+        ThrowIfConstant( target );
+        return Assign( target, ConvertOrKeep( value, target.Type ) );
+    }
+
+    private static Func<Expression, Expression, Expression> CompoundAssign(
+        ExpressionType type,
+        Func<Expression, Expression, Expression> assign )
+    {
+        return ( left, right ) =>
+        {
+            ThrowIfConstant( left );
+
+            var target = Underlying( left.Type );
+            var isShift = type is ExpressionType.LeftShift or ExpressionType.RightShift;
+
+            if ( isShift && IsNullable( right.Type ) )
+                return AssignOnce( left, value => Cast( Operate( type, value, right ), left.Type ) );
+
+            if ( isShift )
+                right = ConvertOrKeep( right, typeof( int ) );
+            else if ( IsNumber( target ) )
+                right = ConvertOrKeep( right, left.Type );
+
+            // C# computes in a wider type and converts back: b += 1 for a byte
+            var needsCast = target.IsEnum || IsSmall( target ) || target == typeof( char );
+
+            // The result could be missing, and the target has no way to say so
+            if ( target.IsEnum && !IsNullable( left.Type ) && (IsNullable( right.Type ) || IsNull( right )) )
+                throw NoOperator( type, left, right );
+
+            if ( needsCast && (isShift || TryConvert( right, left.Type, out _ ) || target.IsEnum) )
+                return AssignOnce( left, value => Cast( Operate( type, value, right ), left.Type ) );
+
+            if ( !isShift && left.Type != right.Type && !IsNumber( target ) )
+            {
+                // TimeSpan *= 2
+                var result = Operate( type, left, right );
+
+                if ( left.Type.IsAssignableFrom( result.Type ) )
+                    return AssignOnce( left, value => Operate( type, value, right ) );
+            }
+
+            return IsInStruct( left )
+                ? AssignOnce( left, value => MakeBinary( type, value, right ) )
+                : assign( left, right );
+        };
+    }
+
+    private static Expression Cast( Expression value, Type type ) => value.Type == type ? value : Convert( value, type );
+
+    // ( long ) 5
+
+    private static Expression CastValue( Type type, Expression value )
+    {
+        if ( IsNull( value ) && TryConvert( value, type, out var none ) )
+            return none;
+
+        var from = Underlying( value.Type );
+        var to = Underlying( type );
+
+        // The tree would turn true into 1
+        if ( from != to && (from == typeof( bool ) && IsNumberOrEnum( to ) || to == typeof( bool ) && IsNumberOrEnum( from )) )
+            throw new SyntaxException( $"Cannot convert type '{value.Type}' to '{type}'." );
+
+        // The tree has no conversion between a decimal and an enum
+        if ( from == typeof( decimal ) && to.IsEnum || from.IsEnum && to == typeof( decimal ) )
+        {
+            var number = Enum.GetUnderlyingType( to.IsEnum ? to : from );
+            value = Convert( value, IsNullable( value.Type ) ? typeof( Nullable<> ).MakeGenericType( number ) : number );
+        }
+
+        // A lambda takes the type it is given
+        return value is LambdaExpression && TryConvert( value, type, out var lambda ) ? lambda : Cast( value, type );
+    }
+
+    // test ? left : right
+
+    private static Expression Choose( Expression test, Expression left, Expression right )
+    {
+        if ( left.Type == typeof( void ) || right.Type == typeof( void ) || !TryUnify( ref left, ref right ) )
+            throw new SyntaxException( $"The two sides of '?:' have no common type: {left.Type} and {right.Type}." );
+
+        return Condition( ConvertOrKeep( test, typeof( bool ) ), left, right );
+    }
+
+    // Unary operators
+
+    private static Expression NegateValue( Expression value )
+    {
+        // The negative of a number is a number too. The smallest int and long can only be written so,
+        // because their digits alone are out of range.
+
+        object negative = value is not ConstantExpression constant ? null : constant.Value switch
+        {
+            2147483648u => int.MinValue,
+            9223372036854775808UL => long.MinValue,
+            uint number => -(long) number,
+            int number => -number,
+            long number => -number,
+            float number => -number,
+            double number => -number,
+            decimal number => -number,
+            _ => null
+        };
+
+        if ( negative != null && !IsNullable( value.Type ) )
+            return Constant( negative );
+
+        // The negative of a uint is a long
+        if ( Underlying( value.Type ) == typeof( uint ) )
+            return Negate( Convert( value, IsNullable( value.Type ) ? typeof( long? ) : typeof( long ) ) );
+
+        return Negate( Widen( value ) );
+    }
+
+    private static Expression Complement( Expression value )
+    {
+        var type = Underlying( value.Type );
+
+        if ( !type.IsEnum )
+            return OnesComplement( Widen( value ) );
+
+        var number = Enum.GetUnderlyingType( type );
+        return Convert( OnesComplement( Convert( value, IsNullable( value.Type ) ? typeof( Nullable<> ).MakeGenericType( number ) : number ) ), value.Type );
+    }
+
+    private static Expression CoalesceValues( Expression left, Expression right )
+    {
+        if ( IsNull( left ) )
+            return Coalesce( left, right );
+
+        var type = Underlying( left.Type );
+
+        // int? ?? 5 gives an int
+        if ( IsNullable( left.Type ) && TryConvert( right, type, out var converted ) || TryConvert( right, left.Type, out converted ) )
+            return Coalesce( left, converted );
+
+        // int? ?? 5L gives a long
+        if ( IsNullable( left.Type ) && TypeResolver.IsWideningConversion( type, right.Type ) )
+            return Coalesce( Convert( left, typeof( Nullable<> ).MakeGenericType( right.Type ) ), right );
+
+        // The tree would convert between an enum and a number
+        if ( right.Type.IsValueType && (type.IsEnum || Underlying( right.Type ).IsEnum) )
+            throw NoOperator( ExpressionType.Coalesce, left, right );
+
+        return Coalesce( left, right );
+    }
+
+    // Types
+
+    private static Type Underlying( Type type ) => Nullable.GetUnderlyingType( type ) ?? type;
+
+    private static bool IsNullable( Type type ) => Nullable.GetUnderlyingType( type ) != null;
+
+    private static bool IsNumberOrEnum( Type type ) => type.IsEnum || IsNumber( type );
+
+    private static bool IsSmall( Type type ) => type == typeof( byte ) || type == typeof( sbyte ) || type == typeof( short ) || type == typeof( ushort );
+
+    private static bool IsSigned( Type type ) =>
+        type == typeof( sbyte ) || type == typeof( short ) || type == typeof( int ) || type == typeof( long );
+
+    private static bool IsComparison( ExpressionType type ) =>
+        type is ExpressionType.Equal or ExpressionType.NotEqual
+            or ExpressionType.LessThan or ExpressionType.LessThanOrEqual
+            or ExpressionType.GreaterThan or ExpressionType.GreaterThanOrEqual;
+
+    // Arithmetic on a byte or a char is done in int
+    private static Expression Widen( Expression value )
+    {
+        var type = Underlying( value.Type );
+
+        if ( !IsSmall( type ) && type != typeof( char ) )
+            return value;
+
+        return IsNullable( value.Type ) ? Convert( value, typeof( int? ) ) : ConvertNumber( value, typeof( int ) );
+    }
+}

@@ -108,17 +108,56 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
     public virtual MethodInfo ResolveMethod( Type type, string methodName, IReadOnlyList<Type> typeArgs, IReadOnlyList<Expression> args )
     {
-        var candidateMethods = GetCandidateMethods( methodName, type );
-        var callerTypes = GetCallerTypes( type, args );
+        // The conversions that only a constant, a lambda or "params" needs are tried when nothing
+        // else matches, so they never take a call from a method that fits as it is.
+
+        // They can also settle a call that is ambiguous without them.
 
         typeArgs ??= [];
 
+        var method = ResolveMethod( type, methodName, typeArgs, args, extended: false, out var ambiguous );
+
+        if ( method == null || ambiguous || WidensConstant( method ) )
+        {
+            var other = ResolveMethod( type, methodName, typeArgs, args, extended: true, out var stillAmbiguous );
+
+            if ( other != null && (method == null || ambiguous || !stillAmbiguous) )
+                (method, ambiguous) = (other, stillAmbiguous);
+        }
+
+        return ambiguous
+            ? throw new AmbiguousMatchException( $"Ambiguous match for method '{methodName}'." )
+            : method;
+
+        // Math.Max( 1, someUint ) is for a uint, not for the long that both widen to
+        bool WidensConstant( MethodInfo candidate )
+        {
+            if ( IsExtensionCall( candidate, type ) )
+                return false;
+
+            var parameters = candidate.GetParameters();
+
+            for ( var i = 0; i < args.Count && i < parameters.Length; i++ )
+            {
+                if ( ImplicitConversion.TryGetInteger( args[i], out _ ) && IsWideningConversion( args[i].Type, parameters[i].ParameterType ) )
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
+    private MethodInfo ResolveMethod( Type type, string methodName, IReadOnlyList<Type> typeArgs, IReadOnlyList<Expression> args, bool extended, out bool ambiguousMatch )
+    {
+        var candidateMethods = GetCandidateMethods( methodName, type );
+        var callerTypes = GetCallerTypes( type, args );
+
         MethodInfo bestMatch = null;
-        var ambiguousMatch = false;
+        ambiguousMatch = false;
 
         foreach ( var candidate in candidateMethods )
         {
-            var isExtension = candidate.IsDefined( typeof( ExtensionAttribute ), false );
+            var isExtension = IsExtensionCall( candidate, type );
 
             var argumentTypes = isExtension ? callerTypes : callerTypes[1..]; // extension methods have the first argument as the caller
             MethodInfo method = candidate;
@@ -131,12 +170,18 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
             var parameters = method.GetParameters();
 
-            if ( !IsApplicable( parameters, argumentTypes ) )
+            var isApplicable = extended
+                ? IsApplicableExtended( parameters, argumentTypes, isExtension ? [null, .. args] : args )
+                : IsApplicable( parameters, argumentTypes );
+
+            if ( !isApplicable )
                 continue;
 
             if ( bestMatch != null )
             {
-                var compare = CompareMethods( bestMatch, method );
+                var compare = extended
+                    ? CompareExtended( bestMatch, method, args, type )
+                    : CompareMethods( bestMatch, method );
 
                 switch ( compare )
                 {
@@ -155,9 +200,6 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             }
         }
 
-        if ( ambiguousMatch )
-            throw new AmbiguousMatchException( $"Ambiguous match for method '{methodName}'." );
-
         return bestMatch;
     }
 
@@ -174,13 +216,19 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             .ToArray();
 
         if ( indexers.Length == 0 )
-            return Expression.ArrayAccess( targetExpression, indexes );
+        {
+            return Expression.ArrayAccess( targetExpression, indexes.Select( ToArrayIndex ) );
+        }
 
         // Find the best match based on parameter types
         var indexer = indexers.FirstOrDefault( p =>
-            p.GetIndexParameters()
-                .Select( param => param.ParameterType )
-                .SequenceEqual( indexes.Select( i => i.Type ) ) );
+                p.GetIndexParameters()
+                    .Select( param => param.ParameterType )
+                    .SequenceEqual( indexes.Select( i => i.Type ) ) )
+            ?? indexers.FirstOrDefault( p =>
+                p.GetIndexParameters()
+                    .Zip( indexes, ( param, index ) => ImplicitConversion.TryConvert( index, param.ParameterType, out _ ) )
+                    .All( converts => converts ) );
 
         if ( indexer == null )
         {
@@ -189,7 +237,14 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                 $"{string.Join( ", ", indexes.Select( i => i.Type.Name ) )}." );
         }
 
-        return Expression.Property( targetExpression, indexer, indexes.ToArray() );
+        return Expression.Property( targetExpression, indexer, indexer.GetIndexParameters()
+            .Zip( indexes, ( param, index ) => ImplicitConversion.ConvertOrKeep( index, param.ParameterType ) ) );
+
+        // C# takes any integer as the index of an array
+        static Expression ToArrayIndex( Expression index ) =>
+            index.Type != typeof( int ) && !index.Type.IsEnum && Type.GetTypeCode( index.Type ) is >= TypeCode.Char and <= TypeCode.UInt64
+                ? ImplicitConversion.ConvertNumber( index, typeof( int ) )
+                : index;
     }
 
     public virtual Expression RewriteMemberExpression( Expression targetExpression, string name, IReadOnlyList<Type> typeArgs, IReadOnlyList<Expression> args )
@@ -205,7 +260,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             if ( method == null )
                 throw new InvalidOperationException( $"Method '{name}' not found on type '{type}'." );
 
-            var arguments = GetArgumentsWithDefaults( method, targetExpression, args );
+            var arguments = ConvertArguments( method, IsExtensionCall( method, type ) ? [targetExpression, .. args] : args );
 
             return method.IsStatic
                 ? Expression.Call( method, arguments )
@@ -227,40 +282,207 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             FieldInfo field => Expression.Field( field.IsStatic ? null : targetExpression, field ),
             _ => throw new InvalidOperationException( $"Member '{name}' is not a property or field." )
         };
+    }
 
-        static IReadOnlyList<Expression> GetArgumentsWithDefaults( MethodInfo method, Expression targetExpression, IReadOnlyList<Expression> providedArgs )
+    // An extension method can also be called as the static method it is: Enumerable.Count( list )
+    private static bool IsExtensionCall( MethodInfo method, Type type ) =>
+        method.DeclaringType != type && method.IsDefined( typeof( ExtensionAttribute ), false );
+
+    /// <summary>
+    /// Finds the constructor that C# would call. Returns null when there is none.
+    /// </summary>
+    internal static ConstructorInfo ResolveConstructor( Type type, IReadOnlyList<Expression> args )
+    {
+        var types = GetCallerTypes( type, args )[1..].ToArray();
+        var constructors = type.GetConstructors();
+
+        // GetConstructor would widen the arguments too, and calls some of the choices ambiguous
+        var exact = constructors.FirstOrDefault( constructor =>
+            constructor.GetParameters().Select( parameter => parameter.ParameterType ).SequenceEqual( args.Select( arg => arg.Type ) ) );
+
+        if ( exact != null )
+            return exact;
+
+        ConstructorInfo best = null;
+        var ambiguous = false;
+
+        foreach ( var constructor in constructors )
         {
-            var parameters = method.GetParameters();
-            var isExtension = method.IsDefined( typeof( ExtensionAttribute ), false );
+            if ( !IsApplicableExtended( constructor.GetParameters(), types, args ) )
+                continue;
 
-            var providedOffset = isExtension ? 1 : 0;
-            var providedCount = providedArgs.Count;
-            var totalParameters = parameters.Length;
+            var compare = best == null ? 1 : CompareExtended( best, constructor, args, type );
 
-            if ( providedCount == totalParameters )
-                return providedArgs;
+            if ( compare > 0 )
+                best = constructor;
 
-            var methodArgs = new Expression[totalParameters];
-
-            // add provided arguments
-            if ( isExtension )
-                methodArgs[0] = targetExpression;
-
-            for ( var i = 0; i < providedCount; i++ )
-            {
-                methodArgs[i + providedOffset] = providedArgs[i];
-            }
-
-            // add missing optional parameters
-            for ( var i = providedCount + providedOffset; i < totalParameters; i++ )
-            {
-                methodArgs[i] = parameters[i].HasDefaultValue
-                    ? Expression.Constant( parameters[i].DefaultValue, parameters[i].ParameterType )
-                    : throw new ArgumentException( $"Missing required parameter: {parameters[i].Name}" );
-            }
-
-            return methodArgs;
+            ambiguous = compare == 0 || ambiguous && compare < 0;
         }
+
+        return ambiguous ? throw new AmbiguousMatchException( $"Ambiguous match for a constructor of type '{type.Name}'." ) : best;
+    }
+
+    /// <summary>
+    /// Converts the arguments of a call to the types of its parameters, gathers the ones that
+    /// "params" takes into an array, and adds the defaults of the ones left out.
+    /// </summary>
+    internal static IReadOnlyList<Expression> ConvertArguments( MethodBase method, IReadOnlyList<Expression> args )
+    {
+        if ( method == null )
+            return args;
+
+        var parameters = method.GetParameters();
+        var isExpanded = IsParams( parameters ) && !IsNormalForm( parameters, args );
+        var single = isExpanded ? parameters.Length - 1 : parameters.Length;
+
+        if ( !isExpanded && args.Count > parameters.Length )
+            return args; // the call says that there are too many
+
+        var result = new Expression[parameters.Length];
+
+        for ( var i = 0; i < single; i++ )
+        {
+            if ( i < args.Count )
+                result[i] = ConvertArgument( args[i], parameters[i].ParameterType );
+            else if ( parameters[i].HasDefaultValue )
+                result[i] = DefaultArgument( parameters[i] );
+            else
+                throw new ArgumentException( $"Missing required parameter: {parameters[i].Name}" );
+        }
+
+        if ( isExpanded )
+        {
+            var elementType = parameters[^1].ParameterType.GetElementType()!;
+            result[^1] = Expression.NewArrayInit( elementType, args.Skip( single ).Select( arg => ConvertArgument( arg, elementType ) ) );
+        }
+
+        return result;
+
+        static Expression ConvertArgument( Expression arg, Type type )
+        {
+            if ( ImplicitConversion.TryConvert( arg, type, out var converted ) )
+                return converted;
+
+            // A constant is matched by the type of its value, which can be more than the type it has
+            return arg is ConstantExpression { Value: { } value } && type.IsInstanceOfType( value ) ? Expression.Convert( arg, type ) : arg;
+        }
+
+        // The default of a struct or an enum is stored as null or as a number
+        static Expression DefaultArgument( ParameterInfo parameter )
+        {
+            var type = parameter.ParameterType;
+            var value = parameter.DefaultValue;
+
+            if ( value == null )
+                return Expression.Default( type );
+
+            var enumType = Nullable.GetUnderlyingType( type ) ?? type;
+
+            return Expression.Constant( enumType.IsEnum ? Enum.ToObject( enumType, value ) : value, type );
+        }
+    }
+
+    private static bool IsParams( ParameterInfo[] parameters ) =>
+        parameters.Length > 0 && parameters[^1].IsDefined( typeof( ParamArrayAttribute ), false );
+
+    private static bool IsNormalForm( ParameterInfo[] parameters, IReadOnlyList<Expression> args ) =>
+        args.Count == parameters.Length && ImplicitConversion.TryConvert( args[^1], parameters[^1].ParameterType, out _ );
+
+    private static bool IsApplicableExtended( ParameterInfo[] parameters, ReadOnlySpan<Type> argumentTypes, IReadOnlyList<Expression> args )
+    {
+        var isExpanded = IsParams( parameters ) && !IsNormalForm( parameters, args );
+        var single = isExpanded ? parameters.Length - 1 : parameters.Length;
+
+        if ( !isExpanded && argumentTypes.Length > parameters.Length )
+            return false;
+
+        for ( var i = 0; i < argumentTypes.Length; i++ )
+        {
+            var type = i < single ? parameters[i].ParameterType : parameters[^1].ParameterType.GetElementType()!;
+
+            if ( !Accepts( type, argumentTypes[i], args[i] ) )
+                return false;
+        }
+
+        for ( var i = argumentTypes.Length; i < single; i++ )
+        {
+            if ( !parameters[i].IsOptional )
+                return false;
+        }
+
+        return true;
+
+        static bool Accepts( Type type, Type argumentType, Expression arg ) =>
+            argumentType != null && (type.IsAssignableFrom( argumentType ) || IsWideningConversion( argumentType, type )) ||
+            arg != null && ImplicitConversion.TryConvert( arg, type, out _ );
+    }
+
+    // Negative when m1 is the better one for these arguments
+
+    private static int CompareExtended( MethodBase m1, MethodBase m2, IReadOnlyList<Expression> args, Type type )
+    {
+        var p1 = Own( m1 );
+        var p2 = Own( m2 );
+
+        for ( var i = 0; i < args.Count; i++ )
+        {
+            var t1 = ParameterType( p1, i );
+            var t2 = ParameterType( p2, i );
+
+            if ( t1 == t2 )
+                continue;
+
+            var argType = args[i].Type;
+
+            if ( t1 == argType || t2 == argType )
+                return t1 == argType ? -1 : 1;
+
+            // A lambda goes to the delegate that returns what it does
+            if ( args[i] is LambdaExpression lambda && ReturnType( t1 ) != ReturnType( t2 ) )
+            {
+                if ( ReturnType( t1 ) == lambda.ReturnType )
+                    return -1;
+
+                if ( ReturnType( t2 ) == lambda.ReturnType )
+                    return 1;
+            }
+
+            if ( t1.IsAssignableFrom( t2 ) || IsWideningConversion( t2, t1 ) )
+                return 1;
+
+            if ( t2.IsAssignableFrom( t1 ) || IsWideningConversion( t1, t2 ) )
+                return -1;
+
+            // C# prefers the signed type of two that take the same constant
+            if ( IsUnsigned( t1 ) != IsUnsigned( t2 ) )
+                return IsUnsigned( t1 ) ? 1 : -1;
+        }
+
+        var isExpanded1 = IsExpanded( p1 );
+
+        if ( isExpanded1 != IsExpanded( p2 ) )
+            return isExpanded1 ? 1 : -1;
+
+        if ( m1.IsGenericMethod != m2.IsGenericMethod )
+            return m1.IsGenericMethod ? 1 : -1;
+
+        // More parameters of their own means fewer in "params"
+        return isExpanded1 ? p2.Length.CompareTo( p1.Length ) : p1.Length.CompareTo( p2.Length );
+
+        ParameterInfo[] Own( MethodBase method ) =>
+            method is MethodInfo info && IsExtensionCall( info, type ) ? method.GetParameters()[1..] : method.GetParameters();
+
+        bool IsExpanded( ParameterInfo[] parameters ) => IsParams( parameters ) && !IsNormalForm( parameters, args );
+
+        Type ParameterType( ParameterInfo[] parameters, int i ) =>
+            IsExpanded( parameters ) && i >= parameters.Length - 1
+                ? parameters[^1].ParameterType.GetElementType()!
+                : parameters[i].ParameterType;
+
+        static Type ReturnType( Type delegateType ) => delegateType.GetMethod( "Invoke" )?.ReturnType;
+
+        static bool IsUnsigned( Type candidate ) =>
+            candidate == typeof( byte ) || candidate == typeof( ushort ) || candidate == typeof( uint ) || candidate == typeof( ulong );
     }
 
     public void RegisterExtensionMethods( IEnumerable<Assembly> assemblies )
@@ -338,7 +560,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
         return type.GetMethods( BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static )
             .Where( method => method.Name == methodName )
-            .Concat( extensionMethods );
+            .Concat( extensionMethods.Where( method => method.DeclaringType != type ) ); // Enumerable.Count( list )
     }
 
     private static bool IsApplicable( ParameterInfo[] parameters, ReadOnlySpan<Type> argumentTypes )
@@ -346,7 +568,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
         for ( var i = 0; i < argumentTypes.Length; i++ )
         {
             if ( i >= parameters.Length )
-                return parameters.Length > 0 && parameters[^1].IsDefined( typeof( ParamArrayAttribute ), false );
+                return false;
 
             var paramType = parameters[i].ParameterType;
             var argType = argumentTypes[i];

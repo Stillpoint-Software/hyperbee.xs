@@ -199,7 +199,7 @@ public class StringConcatTests
     [TestMethod]
     [DataRow( "var x = 1; x += \"a\";", "AddAssign" )] // an int can't hold text
     [DataRow( "\"a\" - \"b\";", "Subtract" )]
-    [DataRow( "1 + 2l;", "Add" )]
+    [DataRow( "1D + 1M;", "Add" )]
     [DataRow( "\"a\" + Console.WriteLine();", "Add" )]
     public void Operator_ShouldBeRefused_WhenItHasNoMeaning( string script, string name )
     {

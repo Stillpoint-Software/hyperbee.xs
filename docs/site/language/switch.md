@@ -20,3 +20,16 @@ var result = switch (x) {
 };
 result;
 ```
+
+A `switch` has a value when it has a `default` and every case ends with a value of the same type.
+
+A case can also end with `break`, as in C#. Labels can share a case, and `continue` goes on with the loop around the `switch`.
+
+```
+var size = "";
+switch (x) {
+    case 1:
+    case 2: size = "small"; break;
+    default: size = "large"; break;
+}
+```

@@ -77,7 +77,7 @@ public partial class XsParser
                 .Named( "parameters" )
                 .Then( static ( ctx, parts ) =>
                 {
-                    var (scope, resolver) = ctx;
+                    var (scope, _) = ctx;
                     scope.EnterScope( FrameType.Method );
 
                     if ( parts == null )
@@ -87,8 +87,7 @@ public partial class XsParser
                     {
                         var (typeName, paramName) = p;
 
-                        var type = resolver.ResolveType( typeName.ToString() )
-                                   ?? throw new InvalidOperationException( $"Unknown type: {typeName}." );
+                        var type = (Type) ((ConstantExpression) typeName).Value;
 
                         var name = paramName.ToString()!;
                         var parameter = Parameter( type, name );
@@ -110,7 +109,7 @@ public partial class XsParser
                 Terms.Char( ')' )
             )
             .Named( "invoke" )
-            .Then<Expression>( args => Invoke( targetExpression, args )
+            .Then<Expression>( args => Invoke( targetExpression, TypeResolver.ConvertArguments( targetExpression.Type.GetMethod( "Invoke" ), args ) )
         );
     }
 }

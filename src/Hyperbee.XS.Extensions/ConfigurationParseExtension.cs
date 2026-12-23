@@ -22,7 +22,7 @@ public class ConfigurationParseExtension : IParseExtension, IExpressionWriter, I
         return OneOrDefault(
                 Between(
                     Terms.Char( '<' ),
-                    XsParsers.TypeRuntime(),
+                    XsParsers.TypeRuntime( TypeSuffix.Declared ),
                     Terms.Char( '>' )
                 )
             )

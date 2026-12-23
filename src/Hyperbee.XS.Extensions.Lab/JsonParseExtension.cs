@@ -30,7 +30,7 @@ public class JsonParseExtension : IParseExtension, IExpressionWriter, IXsWriter
             XsParsers.OneOrDefault(
                     Between(
                         Terms.Char( '<' ),
-                        XsParsers.TypeRuntime(),
+                        XsParsers.TypeRuntime( TypeSuffix.Declared ),
                         Terms.Char( '>' )
                     )
                 )

@@ -2,6 +2,7 @@
 using Hyperbee.Expressions;
 using Hyperbee.XS;
 using Hyperbee.XS.Core;
+using Hyperbee.XS.Core.Parsers;
 using Hyperbee.XS.Core.Writer;
 using Parlot.Fluent;
 using static System.Linq.Expressions.Expression;
@@ -21,18 +22,19 @@ public class UsingParseExtension : IParseExtension, IExpressionWriter, IXsWriter
         return
             Between(
                 Terms.Char( '(' ),
-                Terms.Text( "var" )
-                    .SkipAnd( Terms.Identifier() )
+                OneOf(
+                        Terms.Text( "var" ).SkipAnd( Terms.Identifier() ).Then( static name => (Type: (Type) null, Name: name.ToString()) ),
+                        XsParsers.TypedName( "=" )
+                    )
                     .AndSkip( Terms.Text( "=" ) )
                     .And( expression ),
                 Terms.Char( ')' )
             ).Then( static ( ctx, parts ) =>
             {
-                var (variableIdentifier, disposable) = parts;
+                var ((variableType, variableName), disposable) = parts;
 
-                var variableName = variableIdentifier.ToString()!;
                 var variable = Variable(
-                    disposable.Type,
+                    variableType ?? disposable.Type,
                     variableName );
 
                 ctx.Scope().Variables.Add( variableName, variable );

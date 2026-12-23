@@ -19,7 +19,7 @@ public class InjectParseExtension : IParseExtension, IExpressionWriter, IXsWrite
         //var myService = inject<IService>::Key;
         return Between(
                 Terms.Char( '<' ),
-                XsParsers.TypeRuntime(),
+                XsParsers.TypeRuntime( TypeSuffix.Declared ),
                 Terms.Char( '>' )
             )
             .And(

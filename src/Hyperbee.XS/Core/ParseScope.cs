@@ -44,6 +44,7 @@ public class Frame
     public Frame Parent { get; }
 
     public LabelTarget BreakLabel { get; }
+    internal int BreakCount { get; set; } // how many jump to the break label
     public LabelTarget ContinueLabel { get; }
     public LabelTarget ReturnLabel { get; private set; }
 
@@ -59,16 +60,31 @@ public class Frame
 
     public LabelTarget ResolveBreakLabel()
     {
-        var currentFrame = GetEnclosingFrame( FrameType.Statement );
+        var currentFrame = FindStatementFrame();
 
-        return currentFrame.BreakLabel;
+        if ( currentFrame != null )
+            currentFrame.BreakCount++;
+
+        return currentFrame?.BreakLabel;
     }
 
     public LabelTarget ResolveContinueLabel()
     {
-        var currentFrame = GetEnclosingFrame( FrameType.Statement );
+        return FindStatementFrame()?.ContinueLabel;
+    }
 
-        return currentFrame.ContinueLabel;
+    /// <summary>
+    /// The nearest loop or switch, or null. A lambda can't jump out to a loop around it.
+    /// </summary>
+    private Frame FindStatementFrame()
+    {
+        for ( var frame = this; frame != null && frame.FrameType != FrameType.Method; frame = frame.Parent )
+        {
+            if ( frame.FrameType == FrameType.Statement )
+                return frame;
+        }
+
+        return null;
     }
 
     public LabelTarget GetOrCreateLabel( string labelName )

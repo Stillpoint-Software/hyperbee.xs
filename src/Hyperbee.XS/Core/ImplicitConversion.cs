@@ -1,0 +1,246 @@
+﻿using System.Globalization;
+using System.Linq.Expressions;
+using System.Reflection;
+using static System.Linq.Expressions.Expression;
+
+namespace Hyperbee.XS.Core;
+
+// The conversions C# makes without a cast. Expression trees make none of them, so every operand,
+// argument and assigned value is converted here first.
+
+internal static class ImplicitConversion
+{
+    /// <summary>
+    /// Converts a value to a type, if C# would do so without a cast.
+    /// </summary>
+    public static bool TryConvert( Expression value, Type type, out Expression result )
+    {
+        result = value;
+
+        var from = value.Type;
+
+        if ( from == type )
+            return true;
+
+        if ( from == typeof( void ) || type == typeof( void ) || type.IsByRef )
+            return false;
+
+        var nullable = Nullable.GetUnderlyingType( type );
+
+        if ( IsNull( value ) )
+        {
+            if ( type.IsValueType && nullable == null )
+                return false;
+
+            result = Default( type ); // unlike a null constant, it keeps its type when written as XS
+            return true;
+        }
+
+        if ( nullable != null )
+        {
+            var fromNullable = Nullable.GetUnderlyingType( from );
+
+            if ( fromNullable != null )
+            {
+                result = Convert( value, type );
+                return TypeResolver.IsWideningConversion( fromNullable, nullable );
+            }
+
+            if ( !TryConvert( value, nullable, out var inner ) )
+                return false;
+
+            result = Convert( inner, type );
+            return true;
+        }
+
+        if ( type.IsAssignableFrom( from ) )
+        {
+            result = from.IsValueType ? Convert( value, type ) : value;
+            return true;
+        }
+
+        if ( TypeResolver.IsWideningConversion( from, type ) || IsConstantInRange( value, type ) )
+        {
+            result = ConvertNumber( value, type );
+            return true;
+        }
+
+        if ( type.IsEnum && TryGetInteger( value, out var zero ) && zero == 0 )
+        {
+            result = Constant( Enum.ToObject( type, 0 ), type );
+            return true;
+        }
+
+        if ( value is LambdaExpression lambda && TryConvertLambda( lambda, type, out result ) )
+            return true;
+
+        if ( type.IsByRefLike || from.IsByRefLike || FindImplicitOperator( from, type ) is not { } method )
+            return false;
+
+        result = Convert( value, type, method );
+        return true;
+    }
+
+    // A lambda is written without its delegate type: list.FindAll( ( int x ) => x > 1 ) needs a Predicate
+
+    private static bool TryConvertLambda( LambdaExpression lambda, Type type, out Expression result )
+    {
+        result = lambda;
+
+        if ( !typeof( Delegate ).IsAssignableFrom( type ) || type.ContainsGenericParameters || type.GetMethod( "Invoke" ) is not { } invoke )
+            return false;
+
+        if ( !invoke.GetParameters().Select( parameter => parameter.ParameterType ).SequenceEqual( lambda.Parameters.Select( parameter => parameter.Type ) ) )
+            return false;
+
+        var body = lambda.Body;
+
+        if ( invoke.ReturnType != typeof( void ) && !TryConvertExactly( body, invoke.ReturnType, out body ) )
+            return false;
+
+        result = Lambda( type, body, lambda.Parameters );
+        return true;
+    }
+
+    /// <summary>
+    /// Converts a value to a type exactly, so that both sides of a choice have one type.
+    /// </summary>
+    public static bool TryConvertExactly( Expression value, Type type, out Expression result )
+    {
+        if ( !TryConvert( value, type, out result ) )
+            return false;
+
+        if ( result.Type != type )
+            result = Convert( result, type );
+
+        return true;
+    }
+
+    public static Expression ConvertOrKeep( Expression value, Type type ) =>
+        TryConvert( value, type, out var result ) ? result : value;
+
+    /// <summary>
+    /// Gives two values the one type that either converts to, if there is one.
+    /// </summary>
+    public static bool TryUnify( ref Expression left, ref Expression right )
+    {
+        if ( left.Type == right.Type )
+            return true;
+
+        if ( IsNull( left ) )
+            return Unify( ref right, ref left );
+
+        if ( IsNull( right ) )
+            return Unify( ref left, ref right );
+
+        // A constant takes the type of the other side when it can: x ? 1 : someByte
+        if ( TryConvertExactly( right, left.Type, out var converted ) )
+        {
+            right = converted;
+            return true;
+        }
+
+        if ( TryConvertExactly( left, right.Type, out converted ) )
+        {
+            left = converted;
+            return true;
+        }
+
+        return false;
+
+        // Beside null, an int becomes an int?
+        static bool Unify( ref Expression value, ref Expression none )
+        {
+            if ( value.Type == typeof( void ) )
+                return false;
+
+            if ( value.Type.IsValueType && Nullable.GetUnderlyingType( value.Type ) == null )
+                value = Convert( value, typeof( Nullable<> ).MakeGenericType( value.Type ) );
+
+            none = Default( value.Type );
+            return true;
+        }
+    }
+
+    public static bool IsNull( Expression value ) =>
+        value is ConstantExpression { Value: null } && value.Type == typeof( object );
+
+    /// <summary>
+    /// Converts between number types. A constant stays a constant.
+    /// </summary>
+    public static Expression ConvertNumber( Expression value, Type type )
+    {
+        if ( value.Type == type )
+            return value;
+
+        if ( value is ConstantExpression { Value: char character } )
+            value = Constant( (int) character );
+        else if ( TryGetInteger( value, out var integer ) && value.Type != typeof( ulong ) )
+            value = Constant( (long) integer );
+
+        return value is ConstantExpression { Value: not null } constant && IsNumber( type ) && type != typeof( char )
+            ? Constant( System.Convert.ChangeType( constant.Value, type, CultureInfo.InvariantCulture ), type )
+            : Convert( value, type );
+    }
+
+    public static bool IsNumber( Type type )
+    {
+        return !type.IsEnum && Type.GetTypeCode( type ) is >= TypeCode.Char and <= TypeCode.Decimal;
+    }
+
+    // C# converts an int constant to a narrower type when its value fits
+    private static bool IsConstantInRange( Expression value, Type type )
+    {
+        if ( type.IsEnum || !TryGetInteger( value, out var number ) || value.Type != typeof( int ) && value.Type != typeof( long ) )
+            return false;
+
+        return Type.GetTypeCode( type ) switch
+        {
+            TypeCode.UInt64 => number >= 0,
+            _ when value.Type == typeof( long ) => false,
+            TypeCode.Byte => number is >= byte.MinValue and <= byte.MaxValue,
+            TypeCode.SByte => number is >= sbyte.MinValue and <= sbyte.MaxValue,
+            TypeCode.Int16 => number is >= short.MinValue and <= short.MaxValue,
+            TypeCode.UInt16 => number is >= ushort.MinValue and <= ushort.MaxValue,
+            TypeCode.UInt32 => number >= 0,
+            _ => false
+        };
+    }
+
+    /// <summary>
+    /// Reads an integer constant, or the negative of one.
+    /// </summary>
+    public static bool TryGetInteger( Expression value, out decimal number )
+    {
+        number = 0;
+
+        if ( value is UnaryExpression { NodeType: ExpressionType.Negate, Method: null } negate && TryGetInteger( negate.Operand, out number ) )
+        {
+            number = -number;
+            return true;
+        }
+
+        if ( value is not ConstantExpression { Value: { } constant } || constant is Enum )
+            return false;
+
+        if ( Type.GetTypeCode( constant.GetType() ) is not (>= TypeCode.SByte and <= TypeCode.UInt64) )
+            return false;
+
+        number = System.Convert.ToDecimal( constant, CultureInfo.InvariantCulture );
+        return true;
+    }
+
+    private static MethodInfo FindImplicitOperator( Type from, Type to )
+    {
+        return Find( to ) ?? Find( from );
+
+        MethodInfo Find( Type declaring )
+        {
+            return declaring
+                .GetMethods( BindingFlags.Public | BindingFlags.Static )
+                .FirstOrDefault( method => method.Name == "op_Implicit" && method.ReturnType == to &&
+                    method.GetParameters() is [{ } parameter] && parameter.ParameterType.IsAssignableFrom( from ) &&
+                    (parameter.ParameterType == from || !from.IsValueType) );
+        }
+    }
+}

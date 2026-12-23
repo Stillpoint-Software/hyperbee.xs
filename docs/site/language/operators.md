@@ -14,6 +14,8 @@ var isNegative = -x;
 var isNot = !x;
 var isTrue = ?(1 == 1);
 var isFalse = !?(true);
+var flipped = ~x;              // Bitwise complement
+var whole = (int) 5.9;         // Cast
 ```
 
 ## Binary Operators
@@ -68,10 +70,18 @@ var predec = --x;            // Pre-decrement
 a[0]++;                      // An array element, indexer, field or property works too
 ```
 
-## Null Coalescing
+## Null Checks
 
 ```
-var result = a ?? b;        // 'a' if not null, otherwise 'b'
+var result = a ?? b;           // 'a' if not null, otherwise 'b'
+var length = s?.Length;        // null if 's' is null, and the rest is skipped
+var first = list?[0];
+```
+
+## Choices
+
+```
+var size = x > 9 ? "big" : "small";
 ```
 
 ## Assignment Operators
@@ -100,9 +110,9 @@ Binary operators follow C# precedence. Tightest first:
 
 | Level | Operators | Associativity |
 |---|---|---|
-| 1 | `.` `[]` call, postfix `++` `--` | left |
+| 1 | `.` `?.` `[]` `?[]` call, postfix `++` `--` | left |
 | 2 | `as` `as?` `is` | left |
-| 3 | prefix `++` `--`, `?` `!?` `!` `-` `~` | prefix |
+| 3 | prefix `++` `--`, `?` `!?` `!` `-` `~`, `(T)` | prefix |
 | 4 | `**` | right |
 | 5 | `*` `/` `%` | left |
 | 6 | `+` `-` | left |
@@ -115,7 +125,8 @@ Binary operators follow C# precedence. Tightest first:
 | 13 | `&&` | left |
 | 14 | `\|\|` | left |
 | 15 | `??` | right |
-| 16 | `=` and every compound assignment | right |
+| 16 | `? :` | right |
+| 17 | `=` and every compound assignment | right |
 
 So `x == 1 + 2` is `x == (1 + 2)`, and `a < b && b < c` is `(a < b) && (b < c)`.
 

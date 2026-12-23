@@ -73,7 +73,7 @@ public sealed class KeywordLookupParser<T> : Parser<T>, ISeekable
 
         var start = cursor.Position;
 
-        scanner.SkipWhiteSpaceOrNewLine();
+        context.SkipWhiteSpace();
 
         if ( IdentifierReader.TryRead( cursor, out var identifier ) && _parsers.TryGetValue( identifier.ToString(), out var parsers ) )
         {
@@ -83,7 +83,7 @@ public sealed class KeywordLookupParser<T> : Parser<T>, ISeekable
             {
                 if ( parsers[i].Parse( context, ref result ) )
                 {
-                    scanner.SkipWhiteSpaceOrNewLine();
+                    context.SkipWhiteSpace();
                     context.ExitParser( this );
                     return true;
                 }

@@ -1,4 +1,5 @@
 ﻿using System.Linq.Expressions;
+using System.Reflection;
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
 using Parlot.Fluent;
@@ -156,8 +157,15 @@ public partial class XsParser
             {
                 var (test, trueExprs, falseExprs) = parts;
 
-                var type = trueExprs.Type;
-                return Condition( test, trueExprs, falseExprs ?? Default( type ), type );
+                test = ImplicitConversion.ConvertOrKeep( test, typeof( bool ) );
+
+                if ( falseExprs == null )
+                    return Condition( test, trueExprs, Default( trueExprs.Type ), trueExprs.Type );
+
+                // Branches with no common type are statements, and give no value
+                return ImplicitConversion.TryUnify( ref trueExprs, ref falseExprs )
+                    ? Condition( test, trueExprs, falseExprs, trueExprs.Type )
+                    : Condition( test, trueExprs, falseExprs, typeof( void ) );
             } )
             .Named( "if" )
         );
@@ -234,11 +242,62 @@ public partial class XsParser
         );
     }
 
+    // do { ... } while ( test ). It is a loop that tests at the end.
+
+    private static KeywordParserPair<Expression> DoParser( Parser<Expression> expression, Deferred<Expression> statement )
+    {
+        var body = Bounded(
+            static ctx => ctx.EnterScope( FrameType.Statement, Label( typeof( void ), "Break" ), Label( typeof( void ), "Continue" ) ),
+            statement.ElseInvalidStatement().Then( static ( ctx, body ) =>
+            {
+                var frame = ctx.Scope().Frame;
+                return (Body: ctx.WithInterruptCheck( body ), frame.BreakLabel, frame.ContinueLabel);
+            } ),
+            static ctx => ctx.ExitScope()
+        );
+
+        return new( "do",
+            body
+            .AndSkip( Terms.Text( "while" ).ElseError( "Invalid do: expected 'while'." ) )
+            .And(
+                Between( OpenParen, expression, CloseParen )
+                    .ElseError( "Invalid do: expected a condition in parentheses." )
+            )
+            .Then<Expression>( static parts =>
+            {
+                var ((body, breakLabel, continueLabel), test) = parts;
+                return DoWhile( body, test, breakLabel, continueLabel );
+            } )
+            .Named( "do" )
+        );
+    }
+
+    // continue goes to the test, not past it. ToXS() looks for this shape.
+    private static LoopExpression DoWhile( Expression body, Expression test, LabelTarget breakLabel, LabelTarget continueLabel ) =>
+        Loop(
+            Block(
+                body,
+                Label( continueLabel ),
+                IfThen( Not( test ), Break( breakLabel ) )
+            ),
+            breakLabel
+        );
+
+    /// <summary>
+    /// The name of the label that a break in a switch goes to. ToXS() writes the break, not the label.
+    /// </summary>
+    internal const string SwitchBreakName = "SwitchBreak";
+
     private static KeywordParserPair<Expression> SwitchParser( Parser<Expression> expression, Deferred<Expression> statement )
     {
         return new( "switch",
             Bounded(
-                ctx => ctx.EnterScope( FrameType.Statement ),
+                static ctx =>
+                {
+                    // break leaves the switch, and continue goes on with the loop around it
+                    var continueLabel = ctx.Scope().Frame.ResolveContinueLabel();
+                    ctx.EnterScope( FrameType.Statement, Label( typeof( void ), SwitchBreakName ), continueLabel );
+                },
                 Between(
                     OpenParen,
                     expression,
@@ -252,18 +311,17 @@ public partial class XsParser
                         CloseBrace
                     )
                 )
-                .Then<Expression>( static ( ctx, parts ) =>
+                .Then( static ( ctx, parts ) =>
                 {
                     var (switchValue, (cases, defaultBody)) = parts;
-
-                    return Switch( switchValue, defaultBody, [.. cases] );
+                    return CreateSwitch( ctx, switchValue, cases, defaultBody );
                 } ),
-                ctx => ctx.ExitScope()
+                static ctx => ctx.ExitScope()
             )
             .Named( "switch" )
         );
 
-        static Parser<SwitchCase> Case( Parser<Expression> expression, Deferred<Expression> statement )
+        static Parser<(Expression Test, Expression Body)> Case( Parser<Expression> expression, Deferred<Expression> statement )
         {
             return Terms.Text( "case" )
                 .SkipAnd( expression.ElseInvalidExpression() )
@@ -273,9 +331,8 @@ public partial class XsParser
                 )
                 .Then( static ( ctx, parts ) =>
                 {
-                    var (testExpression, statements) = parts;
-                    var body = ConvertToSingleExpression( ctx, statements );
-                    return SwitchCase( body, testExpression );
+                    var (test, statements) = parts;
+                    return (test, statements.Count == 0 ? null : CaseBody( ctx, statements ));
                 } )
                 .Named( "case" );
         }
@@ -285,17 +342,67 @@ public partial class XsParser
             return Terms.Text( "default" )
                 .SkipAnd( Colon )
                 .SkipAnd( ZeroOrMany( statement ) )
-                .Then( static ( ctx, statements ) =>
-                {
-                    var body = ConvertToSingleExpression( ctx, statements );
-                    return body;
-                } )
+                .Then( CaseBody )
                 .Named( "default case" );
         }
 
         static Parser<string> EndCase()
         {
             return Terms.Text( "case" ).Or( Terms.Text( "default" ) ).Or( Terms.Text( "}" ) );
+        }
+
+        static Expression CaseBody( ParseContext ctx, IReadOnlyList<Expression> statements )
+        {
+            // A case ends at its last statement, so a break there has nothing left to do
+
+            var frame = ctx.Scope().Frame;
+
+            if ( statements.Count == 0 || statements[^1] is not GotoExpression { Kind: GotoExpressionKind.Break } last || last.Target != frame.BreakLabel )
+                return ConvertToSingleExpression( ctx, statements );
+
+            frame.BreakCount--;
+
+            var body = ConvertToSingleExpression( ctx, [.. statements.SkipLast( 1 )] );
+            return body.Type == typeof( void ) ? body : Block( typeof( void ), body );
+        }
+
+        static Expression CreateSwitch( ParseContext ctx, Expression value, IReadOnlyList<(Expression Test, Expression Body)> parts, Expression defaultBody )
+        {
+            var cases = new List<SwitchCase>();
+            var tests = new List<Expression>();
+
+            // "case 1: case 2: ..." is one case with two values
+
+            foreach ( var (test, body) in parts )
+            {
+                tests.Add( ImplicitConversion.ConvertOrKeep( test, value.Type ) );
+
+                if ( body == null )
+                    continue;
+
+                cases.Add( SwitchCase( body, tests ) );
+                tests.Clear();
+            }
+
+            // The last values can share the default, which is where they go without a case
+
+            if ( tests.Count > 0 && defaultBody == null )
+                cases.Add( SwitchCase( Empty(), tests ) );
+
+            if ( cases.Count == 0 )
+                return Switch( value, defaultBody, [.. cases] );
+
+            // The switch has a value when every way through it gives one of the same type
+
+            var type = cases[0].Body.Type;
+            var hasValue = defaultBody?.Type == type && cases.TrueForAll( item => item.Body.Type == type );
+            var result = Switch( hasValue ? type : typeof( void ), value, defaultBody, null, cases );
+
+            var frame = ctx.Scope().Frame;
+
+            return frame.BreakCount == 0
+                ? result
+                : Block( typeof( void ), result, Label( frame.BreakLabel ) );
         }
     }
 
@@ -316,18 +423,13 @@ public partial class XsParser
                             },
                             Between(
                                 OpenParen,
-                                Terms.Identifier().And( OneOrDefault( Terms.Identifier() ) ),
+                                TypeRuntime().ElseError( "Unknown type." ).And( OneOrDefault( Terms.Identifier() ) ),
                                 CloseParen
                             )
                             .Then( static ( ctx, parts ) =>
                             {
-                                var (scope, resolver) = ctx;
-                                var (typeName, variableName) = parts;
-
-                                var type = resolver.ResolveType( typeName.ToString()! );
-
-                                if ( type == null )
-                                    throw new InvalidOperationException( $"Unknown type: {typeName}." );
+                                var (scope, _) = ctx;
+                                var (type, variableName) = parts;
 
                                 if ( variableName.Length == 0 )
                                     return Parameter( type );
@@ -388,167 +490,180 @@ public partial class XsParser
             Terms.Char( ')' ).ElseError( "Invalid new expression: expected closing parenthesis ')'." );
         var closeBracketWithError =
             Terms.Char( ']' ).ElseError( "Invalid new array expression: expected closing bracket ']'." );
-        var openBrace = Terms.Char( '{' );
         var closeBraceWithError = Terms.Char( '}' ).ElseError( "Expected closing brace '}' for initializer." );
 
-        var initializerParser =
-            OneOrDefault(
-                openBrace.SkipAnd(
-                    Separated( Terms.Char( ',' ), expression )
-                ).AndSkip( closeBraceWithError )
-            );
+        var single = expression.Then( static value => new Initializer( null, null, [value] ) );
+
+        var initializers =
+            Terms.Char( '{' )
+                .SkipAnd(
+                    Separated(
+                        Terms.Char( ',' ),
+                        OneOf(
+                            // Name = value
+                            Terms.Identifier()
+                                .AndSkip( Terms.Char( '=' ).AndSkip( Not( Literals.Char( '=' ) ) ) )
+                                .And( expression )
+                                .Then( static parts => new Initializer( parts.Item1.ToString(), null, [parts.Item2] ) ),
+
+                            // [key] = value
+                            Between( Terms.Char( '[' ), Separated( Terms.Char( ',' ), expression ), Terms.Char( ']' ) )
+                                .AndSkip( Terms.Char( '=' ) )
+                                .And( expression )
+                                .Then( static parts => new Initializer( null, parts.Item1, [parts.Item2] ) ),
+
+                            // { key, value }
+                            Between( Terms.Char( '{' ), Separated( Terms.Char( ',' ), expression ), Terms.Char( '}' ) )
+                                .Then( static values => new Initializer( null, null, values ) ),
+
+                            single
+                        ),
+                        0,
+                        int.MaxValue
+                    )
+                )
+                .AndSkip( OneOrDefault( Terms.Char( ',' ) ) )
+                .AndSkip( closeBraceWithError );
 
         var objectConstructor =
             Terms.Char( '(' )
-                .SkipAnd(
-                    ArgsParser( expression )
-                )
-                .AndSkip(
-                    closeParenWithError
-                )
-                .And(
-                    initializerParser
-                )
-                .Then( static parts =>
-                {
-                    var (bounds, initial) = parts;
-                    return initial == null
-                        ? (ConstructorType.Object, bounds, null)
-                        : (ConstructorType.ListInit, bounds, initial);
-                } );
+                .SkipAnd( ArgsParser( expression ) )
+                .AndSkip( closeParenWithError )
+                .And( OneOrDefault( initializers ) )
+                .Then( static parts => (IsArray: false, Ranks: 0, Arguments: parts.Item1 ?? [], Initial: parts.Item2) );
 
-        var arrayConstructor =
-            Terms.Char( '[' )
-                .SkipAnd(
-                    Separated( Terms.Char( ',' ), expression, 0, int.MaxValue )
-                )
-                .AndSkip(
-                    closeBracketWithError
-                )
-                .And(
-                    initializerParser
-                )
-                .Then( static parts =>
-                {
-                    var (bounds, initial) = parts;
-                    return initial == null
-                        ? (ConstructorType.ArrayBounds, bounds, null)
-                        : (ConstructorType.ArrayInit, bounds, initial);
-                } );
+        // new List<int> { 1, 2 }
+        var initializedObject = initializers
+            .Then( static initial => (IsArray: false, Ranks: 0, Arguments: (IReadOnlyList<Expression>) [], Initial: initial) );
 
         var rankSpecifier =
             Terms.Char( '[' ).SkipAnd( Terms.Char( ']' ) );
 
-        var jaggedArrayTypeExt = rankSpecifier.When( ( ctx, _ ) =>
-        {
-            var start = ctx.Scanner.Cursor.Position;
+        var arrayConstructor =
+            Terms.Char( '[' )
+                .SkipAnd( Separated( Terms.Char( ',' ), expression, 0, int.MaxValue ) )
+                .AndSkip( closeBracketWithError )
+                .And( ZeroOrMany( rankSpecifier ) )
+                .And( OneOrDefault( initializers ) )
+                .Then( static parts => (IsArray: true, Ranks: parts.Item2.Count, Arguments: parts.Item1 ?? [], Initial: parts.Item3) );
 
-            ctx.Scanner.SkipWhiteSpace();
+        // new[] { 1, 2 }
+        var inferredArray = rankSpecifier
+            .SkipAnd( ArrayElementsParser( expression ).ElseError( "An array with no type needs its elements." ) )
+            .Then( static elements => NewArray( elements ) );
 
-            var hasNextBracket = ctx.Scanner.ReadChar( '[' );
+        var typedObject = TypeRuntime( TypeSuffix.New )
+            .And(
+                OneOf(
+                        objectConstructor,
+                        arrayConstructor,
+                        initializedObject
+                    )
+                    .ElseError( "Invalid new expression: expected '(' for object or '[' for array." )
+            )
+            .Then<Expression>( static ( ctx, parts ) =>
+            {
+                var (type, (isArray, ranks, arguments, initial)) = parts;
+                var (_, resolver) = ctx;
 
-            ctx.Scanner.Cursor.ResetPosition( start );
+                if ( !isArray )
+                    return NewObject( resolver, type, arguments, initial );
 
-            return hasNextBracket;
-        } );
+                // The first brackets are the array itself, and the rest are what it holds
+                for ( var i = 0; i < ranks; i++ )
+                    type = type.MakeArrayType();
 
-        return new KeywordParserPair<Expression>( "new",
-            TypeRuntime()
-                .And( ZeroOrMany( jaggedArrayTypeExt ) )
-                .Then( static parts =>
+                if ( initial != null )
+                    return NewInitializedArray( type, initial );
+
+                if ( arguments.Count == 0 )
                 {
-                    var (type, ranks) = parts;
-                    foreach ( var _ in ranks )
-                    {
-                        type = type.MakeArrayType();
-                    }
+                    throw new InvalidOperationException(
+                        "Array bounds initializer requires at least one argument." );
+                }
 
-                    return type;
-                } )
-                .And(
-                    OneOf(
-                            objectConstructor,
-                            arrayConstructor
-                        )
-                        .ElseError( "Invalid new expression: expected '(' for object or '[' for array." )
-                )
-                .Then<Expression>( static parts =>
-                {
-                    var (type, (constructorType, arguments, initial)) = parts;
+                return NewArrayBounds( type, arguments.Select( bound => ImplicitConversion.ConvertOrKeep( bound, typeof( int ) ) ) );
+            } );
 
-                    switch ( constructorType )
-                    {
-                        case ConstructorType.ArrayBounds:
-                            if ( arguments == null || arguments.Count == 0 )
-                            {
-                                throw new InvalidOperationException(
-                                    "Array bounds initializer requires at least one argument." );
-                            }
-
-                            return NewArrayBounds( type, arguments );
-
-                        case ConstructorType.ArrayInit:
-
-                            if ( initial.Count == 0 )
-                            {
-                                var emptyElemType = type.IsArray ? type.GetElementType()! : type;
-                                return NewArrayInit( emptyElemType, initial );
-                            }
-
-                            var inferredType = initial[0].Type;
-                            var explicitType = type.IsArray ? type.GetElementType()! : type;
-
-                            if ( inferredType.IsArray && !explicitType.IsArray )
-                            {
-                                return NewArrayInit( inferredType, initial );
-                            }
-
-                            if ( explicitType.IsAssignableFrom( inferredType ) )
-                            {
-                                return NewArrayInit( explicitType, initial );
-                            }
-
-                            return NewArrayInit( inferredType, initial );
-
-                        case ConstructorType.Object:
-                            var constructor =
-                                type.GetConstructor( arguments?.Select( arg => arg.Type ).ToArray() ?? [] );
-
-                            // A struct needs no constructor of its own to be created empty
-                            if ( constructor == null && type.IsValueType && (arguments == null || arguments.Count == 0) )
-                                return New( type );
-
-                            if ( constructor == null )
-                            {
-                                throw new InvalidOperationException(
-                                    $"No matching constructor found for type {type.Name}." );
-                            }
-
-                            return New( constructor, arguments );
-
-                        case ConstructorType.ListInit:
-                            var listCtor = type.GetConstructor( arguments?.Select( arg => arg.Type ).ToArray() ?? [] );
-
-                            if ( listCtor == null )
-                            {
-                                throw new InvalidOperationException(
-                                    $"No matching constructor found for type {type.Name}." );
-                            }
-
-                            return ListInit( New( listCtor, arguments ), initial );
-
-                        default:
-                            throw new InvalidOperationException( $"Unsupported constructor type: {constructorType}." );
-                    }
-                } )
-        );
+        return new( "new", OneOf( inferredArray, typedObject ) );
     }
 
-    private enum ConstructorType
+    // What an initializer gives a member, a key, or the Add method
+    private sealed record Initializer( string Member, IReadOnlyList<Expression> Keys, IReadOnlyList<Expression> Values );
+
+    private static Expression NewInitializedArray( Type elementType, IReadOnlyList<Initializer> initial )
     {
-        Object,
-        ListInit,
-        ArrayBounds,
-        ArrayInit,
+        if ( initial.Any( item => item.Member != null || item.Keys != null || item.Values.Count != 1 ) )
+            throw new InvalidOperationException( "An array initializer takes only values." );
+
+        var elements = initial.Select( item => item.Values[0] ).ToArray();
+
+        if ( elements.All( element => ImplicitConversion.TryConvert( element, elementType, out _ ) ) )
+            return NewArray( elementType, elements );
+
+        return NewArrayInit( elements[0].Type, elements );
+    }
+
+    private static Expression NewObject( TypeResolver resolver, Type type, IReadOnlyList<Expression> arguments, IReadOnlyList<Initializer> initial )
+    {
+        var constructor = TypeResolver.ResolveConstructor( type, arguments );
+
+        // A struct needs no constructor of its own to be created empty
+        if ( constructor == null && !(type.IsValueType && arguments.Count == 0) )
+            throw new InvalidOperationException( $"No matching constructor found for type {type.Name}." );
+
+        var create = constructor == null
+            ? New( type )
+            : New( constructor, TypeResolver.ConvertArguments( constructor, arguments ) );
+
+        if ( initial == null || initial.Count == 0 )
+            return create;
+
+        if ( initial.All( item => item.Member != null ) )
+        {
+            return MemberInit( create, initial.Select( item =>
+            {
+                var member = resolver.ResolveMember( type, item.Member )
+                    ?? throw new InvalidOperationException( $"Member '{item.Member}' not found on type '{type}'." );
+
+                var memberType = member is FieldInfo field ? field.FieldType : ((PropertyInfo) member).PropertyType;
+
+                return Bind( member, ImplicitConversion.ConvertOrKeep( item.Values[0], memberType ) );
+            } ) );
+        }
+
+        if ( initial.All( item => item.Member == null && item.Keys == null ) )
+        {
+            return ListInit( create, initial.Select( item =>
+            {
+                var add = resolver.ResolveMethod( type, "Add", null, item.Values );
+
+                if ( add == null || add.IsStatic )
+                    throw new InvalidOperationException( $"Type '{type}' has no Add method that takes the values of its initializer." );
+
+                return ElementInit( add, TypeResolver.ConvertArguments( add, item.Values ) );
+            } ) );
+        }
+
+        // An expression tree has no node for a key, so the assignments are written out
+
+        var created = Variable( type );
+        var body = new List<Expression> { Assign( created, create ) };
+
+        foreach ( var item in initial )
+        {
+            var target = item switch
+            {
+                { Member: { } member } => resolver.RewriteMemberExpression( created, member, null, null ),
+                { Keys: { } keys } => resolver.RewriteIndexerExpression( created, keys ),
+                _ => throw new InvalidOperationException( "An initializer cannot mix keys and values." )
+            };
+
+            body.Add( AssignValue( target, item.Values[0] ) );
+        }
+
+        body.Add( created );
+
+        return Block( [created], body );
     }
 }

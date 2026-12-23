@@ -31,7 +31,7 @@ public class ForParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                     Terms.Char( '(' ),
                     expression.AndSkip( Terms.Char( ';' ) )
                             .And( expression ).AndSkip( Terms.Char( ';' ) )
-                            .And( expression ),
+                            .And( Separated( Terms.Char( ',' ), expression ).Then( static steps => steps.Count == 1 ? steps[0] : Expression.Block( steps ) ) ),
                     Terms.Char( ')' )
                 )
                 .And( LoopFrame.Body( statement ) )
@@ -86,12 +86,56 @@ public class ForParseExtension : IParseExtension, IExpressionWriter, IXsWriter
         using var writer = context.GetWriter();
 
         writer.Write( "for( ", indent: true );
-        writer.WriteExpression( forExpression.Initialization );
+        WriteInitialization();
         writer.Write( "; " );
         writer.WriteExpression( forExpression.Test );
         writer.Write( "; " );
-        writer.WriteExpression( forExpression.Iteration );
+        WriteIteration();
         writer.Write( ")\n" );
         writer.WriteBody( forExpression.Body );
+        return;
+
+        // i++, n--
+
+        void WriteIteration()
+        {
+            if ( forExpression.Iteration is not BlockExpression { Variables.Count: 0 } block )
+            {
+                writer.WriteExpression( forExpression.Iteration );
+                return;
+            }
+
+            for ( var i = 0; i < block.Expressions.Count; i++ )
+            {
+                if ( i > 0 )
+                    writer.Write( ", " );
+
+                writer.WriteExpression( block.Expressions[i] );
+            }
+        }
+
+        // int i = 0, n = 3
+
+        void WriteInitialization()
+        {
+            if ( forExpression.Initialization is not BlockExpression { Variables.Count: 0 } block ||
+                 !block.Expressions.All( item => item is BinaryExpression { NodeType: ExpressionType.Assign, Left: ParameterExpression } && item.Type == block.Type ) )
+            {
+                writer.WriteExpression( forExpression.Initialization );
+                return;
+            }
+
+            writer.WriteType( block.Type );
+
+            for ( var i = 0; i < block.Expressions.Count; i++ )
+            {
+                var assign = (BinaryExpression) block.Expressions[i];
+
+                writer.Write( i == 0 ? " " : ", " );
+                writer.Write( writer.GetParameterName( (ParameterExpression) assign.Left ) );
+                writer.Write( " = " );
+                writer.WriteExpression( assign.Right );
+            }
+        }
     }
 }
