@@ -1,0 +1,57 @@
+﻿using System.Linq.Expressions;
+
+namespace Hyperbee.XS.Core;
+
+/// <summary>
+/// A statement that takes in the ones after it, up to the end of its block, as "using var" does.
+/// </summary>
+public abstract class RestOfBlockExpression : Expression
+{
+    public override ExpressionType NodeType => ExpressionType.Extension;
+    public override Type Type => typeof( void );
+    public override bool CanReduce => true;
+
+    // Outside a block nothing comes after it
+    public override Expression Reduce() => Enclose( Empty() );
+
+    protected override Expression VisitChildren( ExpressionVisitor visitor ) => this;
+
+    /// <summary>
+    /// The variables that <see cref="Enclose"/> declares, which nothing before the statement has.
+    /// </summary>
+    public virtual IReadOnlyCollection<ParameterExpression> Variables => [];
+
+    /// <summary>
+    /// Runs something before the statement.
+    /// </summary>
+    internal RestOfBlockExpression After( Expression first ) => new Sequel( first, this );
+
+    /// <summary>
+    /// Puts the rest of the block inside this statement.
+    /// </summary>
+    public abstract Expression Enclose( Expression rest );
+
+    /// <summary>
+    /// Encloses the statements that come after each such statement.
+    /// </summary>
+    public static IReadOnlyList<Expression> Compose( IReadOnlyList<Expression> statements )
+    {
+        for ( var i = 0; i < statements.Count; i++ )
+        {
+            if ( statements[i] is not RestOfBlockExpression statement )
+                continue;
+
+            var rest = Compose( [.. statements.Skip( i + 1 )] );
+
+            return [.. statements.Take( i ), statement.Enclose( rest.Count switch { 0 => Empty(), 1 => rest[0], _ => Block( rest ) } )];
+        }
+
+        return statements;
+    }
+
+    private sealed class Sequel( Expression first, RestOfBlockExpression statement ) : RestOfBlockExpression
+    {
+        public override IReadOnlyCollection<ParameterExpression> Variables => statement.Variables;
+        public override Expression Enclose( Expression rest ) => Block( first, statement.Enclose( rest ) );
+    }
+}

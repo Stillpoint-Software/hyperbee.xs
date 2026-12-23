@@ -23,6 +23,81 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
     public void WriteMethodInfo( MethodInfo methodInfo )
     {
         Write( methodInfo.Name );
+
+        // Type arguments that the parameters say nothing about can't be left out: list.OfType<int>()
+
+        if ( !methodInfo.IsGenericMethod )
+            return;
+
+        var definition = methodInfo.GetGenericMethodDefinition();
+        var parameters = definition.GetParameters();
+
+        if ( Array.TrueForAll( definition.GetGenericArguments(), argument => parameters.Any( parameter => Mentions( parameter.ParameterType, argument ) ) ) )
+            return;
+
+        Write( $"<{string.Join( ", ", methodInfo.GetGenericArguments().Select( GetTypeString ) )}>" );
+
+        static bool Mentions( Type type, Type argument ) =>
+            type == argument ||
+            type.HasElementType && Mentions( type.GetElementType()!, argument ) ||
+            type.IsGenericType && type.GetGenericArguments().Any( inner => Mentions( inner, argument ) );
+    }
+
+    internal static bool IsPatternSwitch( BlockExpression block ) =>
+        block.Expressions is [not SwitchExpression, LabelExpression label] && label.Target.Name == XsParser.SwitchBreakName;
+
+    /// <summary>
+    /// True when "var" would give a variable another type than it has.
+    /// </summary>
+    public bool NeedsType( ParameterExpression variable, Expression value )
+    {
+        return !context.Parameters.ContainsKey( variable ) &&
+            (value.Type != variable.Type || value is LambdaExpression or ConstantExpression { Value: null });
+    }
+
+    /// <summary>
+    /// Declares the variables of a block that the text would otherwise first name somewhere inside
+    /// a statement, where nothing after that statement could see them.
+    /// </summary>
+    public void WriteDeclarations( IReadOnlyCollection<ParameterExpression> variables, IReadOnlyCollection<Expression> statements )
+    {
+        foreach ( var variable in variables )
+        {
+            if ( context.Parameters.ContainsKey( variable ) )
+                continue;
+
+            var first = statements.FirstOrDefault( statement => Finder.Mentions( statement, variable ) );
+
+            if ( first == null || first is BinaryExpression { NodeType: ExpressionType.Assign } assign && assign.Left == variable && !Finder.Mentions( assign.Right, variable ) )
+                continue;
+
+            WriteType( variable.Type );
+            Write( $" {GetParameterName( variable )};\n" );
+        }
+    }
+
+    private sealed class Finder( ParameterExpression variable ) : System.Linq.Expressions.ExpressionVisitor
+    {
+        private bool _found;
+
+        public static bool Mentions( Expression expression, ParameterExpression variable )
+        {
+            var finder = new Finder( variable );
+            finder.Visit( expression );
+            return finder._found;
+        }
+
+        public override Expression Visit( Expression node ) => _found ? node : base.Visit( node );
+
+        protected override Expression VisitParameter( ParameterExpression node )
+        {
+            _found |= node == variable;
+            return node;
+        }
+
+        // A block that declares it again has one of its own
+        protected override Expression VisitBlock( BlockExpression node ) =>
+            node.Variables.Contains( variable ) ? node : base.VisitBlock( node );
     }
 
     public void WriteConstructorInfo( ConstructorInfo constructorInfo )
@@ -83,8 +158,10 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
         Write( "{\n", indent: true );
         Indent();
 
-        if ( node is BlockExpression block )
+        if ( node is BlockExpression block && !IsPatternSwitch( block ) )
         {
+            WriteDeclarations( block.Variables, block.Expressions );
+
             foreach ( var expression in block.Expressions )
                 WriteStatement( expression );
         }

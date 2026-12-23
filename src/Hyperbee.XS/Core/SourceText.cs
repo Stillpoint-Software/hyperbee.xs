@@ -1,0 +1,248 @@
+﻿using Parlot;
+
+namespace Hyperbee.XS.Core;
+
+// Reads past parts of a script without parsing them, for the places where what comes later decides
+// how to parse what comes first.
+
+internal static class SourceText
+{
+    public static bool SkipIdentifier( ReadOnlySpan<char> text, ref int at )
+    {
+        if ( at >= text.Length || !Character.IsIdentifierStart( text[at] ) )
+            return false;
+
+        while ( at < text.Length && Character.IsIdentifierPart( text[at] ) )
+            at++;
+
+        return true;
+    }
+
+    /// <summary>
+    /// Skips white space and comments.
+    /// </summary>
+    public static bool SkipSpace( ReadOnlySpan<char> text, ref int at )
+    {
+        var start = at;
+
+        while ( at < text.Length )
+        {
+            var rest = text[at..];
+
+            if ( Character.IsWhiteSpaceOrNewLine( rest[0] ) )
+            {
+                at++;
+                continue;
+            }
+
+            var isLine = rest.StartsWith( "//" );
+
+            if ( !isLine && !rest.StartsWith( "/*" ) )
+                break;
+
+            var size = isLine ? rest.IndexOf( '\n' ) : rest[2..].IndexOf( "*/" );
+
+            if ( size < 0 )
+            {
+                at = text.Length;
+                break;
+            }
+
+            at += isLine ? size + 1 : size + 4;
+        }
+
+        return at > start;
+    }
+
+    /// <summary>
+    /// Skips an expression, up to the ',', ';', ':' or closing bracket that ends it. With
+    /// <paramref name="toArrow"/>, a "=>" outside any brackets ends it too.
+    /// </summary>
+    public static int SkipExpression( ReadOnlySpan<char> text, int at, bool toArrow = false )
+    {
+        var depth = 0;
+        var choices = 0; // how many "?" still wait for their ":"
+
+        while ( at < text.Length )
+        {
+            // Before a name, because "$" can start one
+
+            if ( SkipSpace( text, ref at ) || SkipString( text, ref at ) || SkipIdentifier( text, ref at ) )
+                continue;
+
+            switch ( text[at] )
+            {
+                case '(' or '[' or '{':
+                    depth++;
+                    break;
+
+                case ')' or ']' or '}' when depth == 0:
+                case ',' or ';' when depth == 0:
+                case ':' when depth == 0 && choices == 0:
+                    return at;
+
+                case '?' when depth == 0 && text[at..] is ['?', '?', ..]:
+                    at++;
+                    break;
+
+                case '?' when depth == 0 && text[at..] is not (['?', '.', < '0' or > '9', ..] or ['?', '[', ..]):
+                    choices++;
+                    break;
+
+                case ':' when depth == 0:
+                    choices--;
+                    break;
+
+                case ')' or ']' or '}':
+                    depth--;
+                    break;
+
+                case '=' when toArrow && depth == 0 && text[at..].StartsWith( "=>" ):
+                    return at;
+
+                // The comma of "new Dictionary<string, int>()" does not end an argument
+                case '<' when SkipTypeArguments( text, ref at ):
+                    continue;
+            }
+
+            at++;
+        }
+
+        return at;
+    }
+
+    // "<" opens type arguments when a matching ">" is followed by something that can't be an
+    // operand. C# settles "a < b, c > ( d )" the same way.
+
+    private static bool SkipTypeArguments( ReadOnlySpan<char> text, ref int at )
+    {
+        var end = at;
+        var depth = 0;
+        var needsName = false;
+
+        do
+        {
+            if ( end == text.Length )
+                return false;
+
+            var current = text[end];
+
+            if ( Character.IsWhiteSpaceOrNewLine( current ) )
+            {
+                end++;
+                continue;
+            }
+
+            if ( Character.IsIdentifierStart( current ) )
+            {
+                SkipIdentifier( text, ref end );
+                needsName = false;
+                continue;
+            }
+
+            if ( needsName )
+                return false;
+
+            switch ( current )
+            {
+                case '<':
+                    depth++;
+                    needsName = true;
+                    break;
+
+                case '>':
+                    depth--;
+                    break;
+
+                case ',' or '?' or '[' or ']':
+                    break;
+
+                case '.':
+                    needsName = true;
+                    break;
+
+                default:
+                    return false;
+            }
+
+            end++;
+        } while ( depth > 0 );
+
+        var next = end;
+        SkipSpace( text, ref next );
+
+        if ( next < text.Length && !"()[]{}:;,.?=!|&^".Contains( text[next] ) )
+            return false;
+
+        at = end;
+        return true;
+    }
+
+    private static bool SkipString( ReadOnlySpan<char> text, ref int at )
+    {
+        var rest = text[at..];
+
+        if ( rest[0] == '\'' )
+        {
+            at = SkipQuoted( text, at + 1, '\'', isVerbatim: false, hasHoles: false );
+            return true;
+        }
+
+        if ( rest.StartsWith( "\"\"\"" ) )
+        {
+            var size = 3;
+
+            while ( size < rest.Length && rest[size] == '"' )
+                size++;
+
+            var end = rest[size..].IndexOf( rest[..size] );
+            at = end < 0 ? text.Length : at + size + end + size;
+            return true;
+        }
+
+        var prefix = rest[0] == '"' ? 1
+            : rest.StartsWith( "$\"" ) || rest.StartsWith( "@\"" ) ? 2
+            : rest.StartsWith( "$@\"" ) || rest.StartsWith( "@$\"" ) ? 3
+            : 0;
+
+        if ( prefix == 0 )
+            return false;
+
+        var opening = rest[..prefix];
+        at = SkipQuoted( text, at + prefix, '"', opening.IndexOf( '@' ) >= 0, opening.IndexOf( '$' ) >= 0 );
+        return true;
+    }
+
+    private static int SkipQuoted( ReadOnlySpan<char> text, int at, char quote, bool isVerbatim, bool hasHoles )
+    {
+        while ( at < text.Length )
+        {
+            var current = text[at];
+            var isDoubled = at + 1 < text.Length && text[at + 1] == current;
+
+            if ( current == quote && !(isVerbatim && isDoubled) )
+                return at + 1;
+
+            if ( hasHoles && current == '{' && !isDoubled )
+            {
+                at = SkipHole( text, at + 1 );
+                continue;
+            }
+
+            at += current == '\\' && !isVerbatim || current == quote || hasHoles && current is '{' or '}' && isDoubled ? 2 : 1;
+        }
+
+        return text.Length;
+    }
+
+    private static int SkipHole( ReadOnlySpan<char> text, int at )
+    {
+        at = SkipExpression( text, at );
+
+        // {value,10:N2}
+        while ( at < text.Length && text[at] is not ('}' or '"') )
+            at++;
+
+        return at < text.Length && text[at] == '}' ? at + 1 : at;
+    }
+}

@@ -19,4 +19,10 @@ var isInt = value is int;
 var safeCast = value as? int;
 ```
 
+`is` can also name the value it finds, or test it further, as in C#:
+
+```
+if ( value is long n and > 10 ) { n; }
+```
+
 `as` differs from C#: it converts, and fails when it can't, the way `(int) value` does. `as?` is the one that gives `null`.

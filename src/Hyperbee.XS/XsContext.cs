@@ -25,6 +25,9 @@ public class XsContext : ParseContext
     /// </summary>
     public TextPosition StatementPosition { get; internal set; }
 
+    // Where the "=>" of the switch arm being parsed is, so that "when ready => 1" is no lambda.
+    internal int ArmArrow { get; set; } = -1;
+
     // The token an interruptible script checks. Null when the script is not interruptible.
     internal ParameterExpression Interrupt { get; init; }
 

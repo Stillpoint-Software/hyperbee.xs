@@ -25,6 +25,13 @@ internal static class ImplicitConversion
         if ( from == typeof( void ) || type == typeof( void ) || type.IsByRef )
             return false;
 
+        if ( value is TargetTypedExpression )
+        {
+            var isBound = TargetTypedExpression.TryBind( value, type, out var bound );
+            result = isBound ? bound : value;
+            return isBound;
+        }
+
         var nullable = Nullable.GetUnderlyingType( type );
 
         if ( IsNull( value ) )
@@ -74,6 +81,12 @@ internal static class ImplicitConversion
         if ( value is LambdaExpression lambda && TryConvertLambda( lambda, type, out result ) )
             return true;
 
+        if ( TargetTypedExpression.TryBind( value, type, out var choice ) )
+        {
+            result = choice;
+            return true;
+        }
+
         if ( type.IsByRefLike || from.IsByRefLike || FindImplicitOperator( from, type ) is not { } method )
             return false;
 
@@ -95,7 +108,9 @@ internal static class ImplicitConversion
 
         var body = lambda.Body;
 
-        if ( invoke.ReturnType != typeof( void ) && !TryConvertExactly( body, invoke.ReturnType, out body ) )
+        if ( IsThrow( body ) )
+            body = GiveType( body, invoke.ReturnType );
+        else if ( invoke.ReturnType != typeof( void ) && !TryConvertExactly( body, invoke.ReturnType, out body ) )
             return false;
 
         result = Lambda( type, body, lambda.Parameters );
@@ -116,8 +131,13 @@ internal static class ImplicitConversion
         return true;
     }
 
-    public static Expression ConvertOrKeep( Expression value, Type type ) =>
-        TryConvert( value, type, out var result ) ? result : value;
+    public static Expression ConvertOrKeep( Expression value, Type type )
+    {
+        if ( TryConvert( value, type, out var result ) )
+            return result;
+
+        return value is TargetTypedExpression target ? throw target.CannotBe( type ) : value;
+    }
 
     /// <summary>
     /// Gives two values the one type that either converts to, if there is one.
@@ -160,6 +180,57 @@ internal static class ImplicitConversion
             none = Default( value.Type );
             return true;
         }
+    }
+
+    /// <summary>
+    /// True for "throw x" where a value goes. It takes the type of the value that it stands in for.
+    /// </summary>
+    public static bool IsThrow( Expression value ) =>
+        value is UnaryExpression { NodeType: ExpressionType.Throw, Operand: not null } && value.Type == typeof( void );
+
+    public static Expression GiveType( Expression thrown, Type type ) =>
+        Throw( ((UnaryExpression) thrown).Operand, type );
+
+    /// <summary>
+    /// Gives values one type that all of them convert to. A throw takes the type of the others.
+    /// Returns null when there is none.
+    /// </summary>
+    public static Type FindCommonType( IReadOnlyList<Expression> values )
+    {
+        Expression common = null;
+
+        foreach ( var value in values )
+        {
+            var next = value;
+
+            if ( IsThrow( value ) )
+                continue;
+
+            if ( value is TargetTypedExpression || value.Type == typeof( void ) || common != null && !TryUnify( ref common, ref next ) )
+                return null;
+
+            common ??= next;
+        }
+
+        return common != null && !IsNull( common ) ? common.Type : null;
+    }
+
+    /// <summary>
+    /// Gives each value a type, or returns null when one of them can't have it.
+    /// </summary>
+    public static Expression[] ConvertAll( IReadOnlyList<Expression> values, Type type )
+    {
+        var result = new Expression[values.Count];
+
+        for ( var i = 0; i < result.Length; i++ )
+        {
+            if ( IsThrow( values[i] ) )
+                result[i] = GiveType( values[i], type );
+            else if ( !TryConvertExactly( values[i], type, out result[i] ) )
+                return null;
+        }
+
+        return result;
     }
 
     public static bool IsNull( Expression value ) =>

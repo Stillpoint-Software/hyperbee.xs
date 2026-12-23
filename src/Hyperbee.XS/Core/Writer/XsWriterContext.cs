@@ -32,8 +32,10 @@ public class XsWriterContext
 
         var writer = context.GetWriter();
 
-        if ( expression is BlockExpression block )
+        if ( expression is BlockExpression block && !XsWriter.IsPatternSwitch( block ) )
         {
+            writer.WriteDeclarations( block.Variables, block.Expressions );
+
             foreach ( var e in block.Expressions )
             {
                 writer.WriteStatement( e );

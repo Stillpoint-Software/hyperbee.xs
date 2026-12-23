@@ -1,4 +1,5 @@
 ﻿using System.Linq.Expressions;
+using Hyperbee.Collections;
 
 namespace Hyperbee.XS.Core;
 
@@ -57,26 +58,35 @@ public static class StateExtensions
         ParseScope scope,
         Dictionary<string, object> state )
     {
-        var localVariables = new Dictionary<string, ParameterExpression>();
+        var localVariables = new Dictionary<ParameterExpression, ParameterExpression>();
+        var names = new HashSet<string>();
         var initExpressions = new List<Expression>();
         var updateExpressions = new List<Expression>();
 
         var stateConst = Expression.Constant( state );
         var indexerProperty = typeof( Dictionary<string, object> ).GetProperty( "Item" )!;
 
-        foreach ( var (name, parameter) in scope.Variables.EnumerateItems() )
+        // The nearest variable of a name comes first. One that it hides can still be read: var x = x + 1
+
+        foreach ( var (name, parameter) in scope.Variables.EnumerateItems( LinkedNode.All ) )
         {
+            if ( scope.IsDeclared( parameter ) || localVariables.ContainsKey( parameter ) )
+                continue;
+
             var local = Expression.Variable( parameter.Type, name );
-            localVariables[name] = local;
+            localVariables[parameter] = local;
 
             var keyExpr = Expression.Constant( name );
 
             // Assign the local variable to the value from the dictionary if it exists and is the correct type.
             initExpressions.Add(
-                (state.TryGetValue( name, out var value ) && value.GetType() == parameter.Type)
+                (state.TryGetValue( name, out var value ) && parameter.Type.IsInstanceOfType( value ))
                     ? Expression.Assign( local, Expression.Convert( Expression.Property( stateConst, indexerProperty, keyExpr ), parameter.Type ) )
                     : Expression.Assign( local, Expression.Default( parameter.Type ) )
             );
+
+            if ( !names.Add( name ) )
+                continue;
 
             var localAsObject = parameter.Type.IsValueType
                 ? Expression.Convert( local, typeof( object ) )
@@ -92,9 +102,9 @@ public static class StateExtensions
         // Capture the user expression result and wrap in a try-finally block.
         var tryBlock = replacer.Visit( userExpression );
 
-        // remove variables from top level block
+        // The top level block leaves its variables to the one below, except for those without a name in the scope
         if ( tryBlock is BlockExpression block )
-            tryBlock = Expression.Block( block.Expressions );
+            tryBlock = Expression.Block( block.Type, block.Variables.Except( localVariables.Values ), block.Expressions );
 
         var tryFinally = Expression.TryFinally( tryBlock, Expression.Block( updateExpressions ) );
 
@@ -114,21 +124,22 @@ public static class StateExtensions
         var newVariables = scope.Variables.Pop().Dictionary;
         foreach ( var variable in newVariables )
         {
-            scope.Variables[variable.Key] = variable.Value;
+            if ( !scope.IsDeclared( variable.Value ) )
+                scope.Variables[variable.Key] = variable.Value;
         }
     }
 
     internal class ParameterReplacer : ExpressionVisitor
     {
-        private readonly Dictionary<string, ParameterExpression> _locals;
+        private readonly Dictionary<ParameterExpression, ParameterExpression> _locals;
 
-        public ParameterReplacer( Dictionary<string, ParameterExpression> locals )
+        public ParameterReplacer( Dictionary<ParameterExpression, ParameterExpression> locals )
         {
             _locals = locals;
         }
 
         protected override Expression VisitParameter( ParameterExpression node ) =>
-            node.Name != null && _locals.TryGetValue( node.Name, out var replacement )
+            _locals.TryGetValue( node, out var replacement )
                 ? replacement
                 : base.VisitParameter( node );
     }

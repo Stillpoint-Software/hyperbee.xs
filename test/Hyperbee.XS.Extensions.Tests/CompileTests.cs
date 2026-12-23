@@ -123,6 +123,11 @@ public class CompileTests
     [DataRow( "await async { await Task.Delay( 60000, cancel ); };" )]
     [DataRow( "await async { loop { await Task.Delay( 1 ); } };" )]
     [DataRow( "await async { while ( true ) { await Task.Delay( 1 ); } };" )]
+    [DataRow( "CompileTests.Repeat( a => a + 1 );" )]
+    [DataRow( "var i = 0; while ( i is int n ) { i = n + 1; }" )]
+    [DataRow( "using var s = new System.IO.MemoryStream(); loop { }" )]
+    [DataRow( "switch ( 5 ) { case > 3: loop { } }" )]
+    [DataRow( "string s = null; loop { try { s ?? throw new Exception(); } catch ( Exception ) { } }" )]
     public void Interrupt_ShouldStopTheScript( string script )
     {
         var run = CreateParser().Compile<Action<CancellationToken>>( script, ["cancel"], new XsCompileOptions { Interruptible = true } );

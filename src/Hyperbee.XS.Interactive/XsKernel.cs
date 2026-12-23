@@ -96,7 +96,7 @@ public class XsKernel : XsBaseKernel,
                     return new KernelValueInfo(
                         kvp.Key,
                         formattedValues,
-                        kvp.Value.GetType() );
+                        kvp.Value?.GetType() ?? typeof( object ) );
                 } )
                 .ToArray();
 

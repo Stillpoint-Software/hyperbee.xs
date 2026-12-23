@@ -2,6 +2,7 @@
 using System.Reflection;
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
+using Parlot;
 using Parlot.Fluent;
 using static System.Linq.Expressions.Expression;
 using static Hyperbee.XS.Core.Parsers.XsParsers;
@@ -100,16 +101,7 @@ public partial class XsParser
     {
         return new( "throw",
             OneOrDefault( expression )
-            .Then<Expression>( static exceptionExpression =>
-            {
-                if ( exceptionExpression != null && !typeof( Exception ).IsAssignableFrom( exceptionExpression.Type ) )
-                {
-                    throw new InvalidOperationException(
-                        $"Invalid throw argument: Expected an exception type, but found {exceptionExpression.Type}." );
-                }
-
-                return Throw( exceptionExpression );
-            } )
+            .Then<Expression>( static exception => Throw( exception == null ? null : ThrowIfNoException( exception ) ) )
             .AndSkip( Terminator )
         );
     }
@@ -200,7 +192,12 @@ public partial class XsParser
             {
                 var (ident, right) = parts;
 
+                TargetTypedExpression.ThrowIfNoTarget( right );
+
                 var left = ident.ToString()!;
+
+                if ( right.Type == typeof( void ) )
+                    throw new SyntaxException( $"The value for '{left}' has no value.", ctx.Scanner.Cursor );
 
                 var variable = Variable( right.Type, left );
 
@@ -288,51 +285,69 @@ public partial class XsParser
     /// </summary>
     internal const string SwitchBreakName = "SwitchBreak";
 
-    private static KeywordParserPair<Expression> SwitchParser( Parser<Expression> expression, Deferred<Expression> statement )
+    private static KeywordParserPair<Expression> SwitchParser( Parser<Expression> expression, Deferred<Expression> statement, PatternReader patterns )
     {
         return new( "switch",
-            Bounded(
-                static ctx =>
-                {
-                    // break leaves the switch, and continue goes on with the loop around it
-                    var continueLabel = ctx.Scope().Frame.ResolveContinueLabel();
-                    ctx.EnterScope( FrameType.Statement, Label( typeof( void ), SwitchBreakName ), continueLabel );
-                },
-                Between(
-                    OpenParen,
-                    expression,
-                    CloseParen
-                )
-                .And(
-                    Between(
-                        OpenBrace,
-                        ZeroOrMany( Case( expression, statement ) )
-                            .And( OneOrDefault( Default( statement ) ) ),
-                        CloseBrace
-                    )
-                )
-                .Then( static ( ctx, parts ) =>
-                {
-                    var (switchValue, (cases, defaultBody)) = parts;
-                    return CreateSwitch( ctx, switchValue, cases, defaultBody );
-                } ),
-                static ctx => ctx.ExitScope()
+            Between(
+                OpenParen,
+                expression,
+                CloseParen
             )
+            .Then( static ( ctx, value ) =>
+            {
+                ThrowIfNoValue( value, "switch", ctx );
+
+                // break leaves the switch, and continue goes on with the loop around it
+                var continueLabel = ctx.Scope().Frame.ResolveContinueLabel();
+                ctx.EnterScope( FrameType.Statement, Label( typeof( void ), SwitchBreakName ), continueLabel );
+                ctx.Scope().Frame.SwitchValue = value as ParameterExpression ?? Variable( value.Type );
+
+                return value;
+            } )
+            .And(
+                Between(
+                    OpenBrace,
+                    ZeroOrMany( Case( expression, statement, patterns ) )
+                        .And( OneOrDefault( Default( statement ) ) ),
+                    CloseBrace
+                )
+            )
+            .Then( static ( ctx, parts ) =>
+            {
+                var (switchValue, (cases, defaultBody)) = parts;
+
+                try
+                {
+                    return CreateSwitch( ctx, switchValue, cases, defaultBody );
+                }
+                finally
+                {
+                    ctx.ExitScope();
+                }
+            } )
             .Named( "switch" )
         );
 
-        static Parser<(Expression Test, Expression Body)> Case( Parser<Expression> expression, Deferred<Expression> statement )
+        static Parser<Section> Case( Parser<Expression> expression, Deferred<Expression> statement, PatternReader patterns )
         {
             return Terms.Text( "case" )
-                .SkipAnd( expression.ElseInvalidExpression() )
+                .SkipAnd( new CaseLabelParser( expression, patterns ) )
                 .AndSkip( Colon )
                 .And(
                     ZeroOrMany( BreakOn( EndCase(), statement ) )
                 )
                 .Then( static ( ctx, parts ) =>
                 {
-                    var (test, statements) = parts;
-                    return (test, statements.Count == 0 ? null : CaseBody( ctx, statements ));
+                    var (label, statements) = parts;
+                    var body = statements.Count == 0 ? null : CaseBody( ctx, statements );
+
+                    if ( label.Variables == null )
+                        return new Section( label, body );
+
+                    ctx.ExitScope();
+                    ctx.ExitScope();
+
+                    return new Section( label, body );
                 } )
                 .Named( "case" );
         }
@@ -357,6 +372,9 @@ public partial class XsParser
 
             var frame = ctx.Scope().Frame;
 
+            while ( frame.SwitchValue == null )
+                frame = frame.Parent;
+
             if ( statements.Count == 0 || statements[^1] is not GotoExpression { Kind: GotoExpressionKind.Break } last || last.Target != frame.BreakLabel )
                 return ConvertToSingleExpression( ctx, statements );
 
@@ -366,16 +384,19 @@ public partial class XsParser
             return body.Type == typeof( void ) ? body : Block( typeof( void ), body );
         }
 
-        static Expression CreateSwitch( ParseContext ctx, Expression value, IReadOnlyList<(Expression Test, Expression Body)> parts, Expression defaultBody )
+        static Expression CreateSwitch( ParseContext ctx, Expression value, IReadOnlyList<Section> parts, Expression defaultBody )
         {
+            if ( parts.Any( part => part.Label.IsPattern ) )
+                return CreatePatternSwitch( ctx, value, parts, defaultBody );
+
             var cases = new List<SwitchCase>();
             var tests = new List<Expression>();
 
             // "case 1: case 2: ..." is one case with two values
 
-            foreach ( var (test, body) in parts )
+            foreach ( var (label, body) in parts )
             {
-                tests.Add( ImplicitConversion.ConvertOrKeep( test, value.Type ) );
+                tests.Add( ImplicitConversion.ConvertOrKeep( label.Test, value.Type ) );
 
                 if ( body == null )
                     continue;
@@ -390,7 +411,7 @@ public partial class XsParser
                 cases.Add( SwitchCase( Empty(), tests ) );
 
             if ( cases.Count == 0 )
-                return Switch( value, defaultBody, [.. cases] );
+                return WithBreakLabel( ctx, Switch( value, defaultBody, [.. cases] ) );
 
             // The switch has a value when every way through it gives one of the same type
 
@@ -398,11 +419,126 @@ public partial class XsParser
             var hasValue = defaultBody?.Type == type && cases.TrueForAll( item => item.Body.Type == type );
             var result = Switch( hasValue ? type : typeof( void ), value, defaultBody, null, cases );
 
+            return WithBreakLabel( ctx, result );
+        }
+
+        static Expression WithBreakLabel( ParseContext ctx, Expression result )
+        {
             var frame = ctx.Scope().Frame;
 
             return frame.BreakCount == 0
                 ? result
                 : Block( typeof( void ), result, Label( frame.BreakLabel ) );
+        }
+
+        // A switch with a pattern tests its cases one after the other
+
+        static Expression CreatePatternSwitch( ParseContext ctx, Expression value, IReadOnlyList<Section> parts, Expression defaultBody )
+        {
+            var held = (ParameterExpression) ctx.Scope().Frame.SwitchValue;
+            var bodies = parts.Where( part => part.Body != null ).Select( part => part.Body ).ToArray();
+            var type = defaultBody?.Type;
+
+            if ( type == null || !Array.TrueForAll( bodies, body => body.Type == type ) )
+                type = typeof( void );
+
+            var result = defaultBody ?? Empty();
+            var next = result; // what the empty cases before share
+
+            for ( var i = parts.Count - 1; i >= 0; i-- )
+            {
+                var (label, body) = parts[i];
+
+                next = body ?? next;
+
+                var test = Test( label );
+
+                while ( body != null && i > 0 && parts[i - 1].Body == null )
+                {
+                    if ( label.Variables is { Count: > 0 } || parts[i - 1].Label.Variables is { Count: > 0 } )
+                        throw new SyntaxException( "A case that shares its body can't declare a variable.", ctx.Scanner.Cursor );
+
+                    test = Expression.OrElse( Test( parts[--i].Label ), test );
+                }
+
+                result = Condition( test, next, result, type );
+
+                if ( label.Variables is { Count: > 0 } )
+                    result = Block( type, label.Variables, result );
+            }
+
+            if ( held != value )
+                result = Block( type, [held], Assign( held, value ), result );
+
+            return WithBreakLabel( ctx, result );
+
+            Expression Test( CaseLabel label ) => label.IsPattern ? label.Test
+                : ImplicitConversion.IsNull( label.Test ) ? new NullPattern().Build( ctx, held ).Test
+                : Operate( ExpressionType.Equal, held, ImplicitConversion.ConvertOrKeep( label.Test, held.Type ) );
+        }
+    }
+
+    // The test of a case. A constant is the value to compare with, and a pattern is a condition.
+
+    private sealed record CaseLabel( Expression Test, bool IsPattern, IReadOnlyList<ParameterExpression> Variables );
+
+    private sealed record Section( CaseLabel Label, Expression Body );
+
+    private sealed class CaseLabelParser( Parser<Expression> expression, PatternReader patterns ) : Parser<CaseLabel>
+    {
+        public override bool Parse( ParseContext context, ref ParseResult<CaseLabel> result )
+        {
+            context.EnterParser( this );
+
+            var cursor = context.Scanner.Cursor;
+            var start = cursor.Position;
+
+            result.Set( start.Offset, cursor.Offset, Read( context ) );
+
+            context.ExitParser( this );
+            return true;
+        }
+
+        private CaseLabel Read( ParseContext context )
+        {
+            var cursor = context.Scanner.Cursor;
+            var start = cursor.Position;
+            var input = context.Scope().Frame.SwitchValue;
+
+            var pattern = patterns.Read( context );
+            var hasGuard = TryPeekWord( context, out var word ) && word == "when";
+
+            // A case also takes any other value, which C# does not
+
+            var isConstant = pattern is NullPattern || pattern is ConstantPattern { Value: var constant } && IsConstant( constant );
+            var isBoxed = input.Type == typeof( object ) || input.Type.IsInterface;
+
+            if ( !hasGuard && !(isConstant && isBoxed) && pattern is ConstantPattern or NullPattern or TypePattern { Name: null, Members: null } && (pattern is not TypePattern || input.Type == typeof( Type )) )
+            {
+                cursor.ResetPosition( start );
+
+                var value = new ParseResult<Expression>();
+
+                if ( !expression.Parse( context, ref value ) )
+                    throw new SyntaxException( "Invalid expression.", cursor );
+
+                return new CaseLabel( value.Value, IsPattern: false, Variables: null );
+            }
+
+            // The body has a scope inside the one of the pattern, so that it does not declare the
+            // variables of the pattern again
+
+            context.EnterScope( FrameType.Block );
+
+            var test = pattern.Build( context, input ).Test;
+
+            if ( TryReadWord( context, "when" ) )
+                test = Both( test, ReadGuard( context, expression ) );
+
+            var variables = context.Scope().TakeVariables();
+            context.EnterScope( FrameType.Block );
+
+            return new CaseLabel( test, IsPattern: true, variables );
         }
     }
 
@@ -462,6 +598,10 @@ public partial class XsParser
 
                 var tryType = tryParts?.Type ?? typeof( void );
 
+                // Parts that give different types, or no value, make it a statement
+                if ( catchParts.Any( part => !HasTryType( part.Item2, tryType ) ) )
+                    tryType = typeof( void );
+
                 var catchBlocks = catchParts.Select( part =>
                 {
                     var (exceptionVariable, catchBody) = part;
@@ -469,19 +609,17 @@ public partial class XsParser
                     return Catch(
                         exceptionVariable,
                         // Checked here so that a script cannot catch the interrupt and carry on.
-                        Block( tryType, ctx.WithInterruptCheck( catchBody ) )
+                        Block( tryType, ctx.WithInterruptCheck( ImplicitConversion.IsThrow( catchBody ) ? ImplicitConversion.GiveType( catchBody, tryType ) : catchBody ) )
                     );
                 } ).ToArray();
 
-                return TryCatchFinally(
-                    tryParts!,
-                    finallyParts,
-                    catchBlocks
-                );
-
+                return MakeTry( tryType, tryParts!, finallyParts, fault: null, catchBlocks );
             } )
             .Named( "try" )
         );
+
+        static bool HasTryType( Expression body, Type type ) =>
+            body.Type == type || ImplicitConversion.IsThrow( body ) || !type.IsValueType && !body.Type.IsValueType && type.IsAssignableFrom( body.Type );
     }
 
     private static KeywordParserPair<Expression> NewParser( Parser<Expression> expression )

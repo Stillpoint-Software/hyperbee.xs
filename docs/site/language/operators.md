@@ -111,13 +111,13 @@ Binary operators follow C# precedence. Tightest first:
 | Level | Operators | Associativity |
 |---|---|---|
 | 1 | `.` `?.` `[]` `?[]` call, postfix `++` `--` | left |
-| 2 | `as` `as?` `is` | left |
+| 2 | `as` `as?` | left |
 | 3 | prefix `++` `--`, `?` `!?` `!` `-` `~`, `(T)` | prefix |
-| 4 | `**` | right |
+| 4 | `x switch { ... }`, then `**` | left, right |
 | 5 | `*` `/` `%` | left |
 | 6 | `+` `-` | left |
 | 7 | `<<` `>>` | left |
-| 8 | `<` `<=` `>` `>=` | left |
+| 8 | `<` `<=` `>` `>=` `is` | left |
 | 9 | `==` `!=` | left |
 | 10 | `&` | left |
 | 11 | `^` | left |
@@ -130,6 +130,6 @@ Binary operators follow C# precedence. Tightest first:
 
 So `x == 1 + 2` is `x == (1 + 2)`, and `a < b && b < c` is `(a < b) && (b < c)`.
 
-Two levels differ from C#. `**` has no C# counterpart. `as` and `is` bind tighter than the unary
+Two levels differ from C#. `**` has no C# counterpart. `as` binds tighter than the unary
 operators, so `-x as int` is `-(x as int)`.
 

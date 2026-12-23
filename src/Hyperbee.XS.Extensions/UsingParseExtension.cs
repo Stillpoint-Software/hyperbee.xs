@@ -19,17 +19,14 @@ public class UsingParseExtension : IParseExtension, IExpressionWriter, IXsWriter
     {
         var (expression, statement) = binder;
 
-        return
-            Between(
-                Terms.Char( '(' ),
-                OneOf(
-                        Terms.Text( "var" ).SkipAnd( Terms.Identifier() ).Then( static name => (Type: (Type) null, Name: name.ToString()) ),
-                        XsParsers.TypedName( "=" )
-                    )
-                    .AndSkip( Terms.Text( "=" ) )
-                    .And( expression ),
-                Terms.Char( ')' )
-            ).Then( static ( ctx, parts ) =>
+        var resource =
+            OneOf(
+                Terms.Text( "var" ).SkipAnd( Terms.Identifier() ).Then( static name => (Type: (Type) null, Name: name.ToString()) ),
+                XsParsers.TypedName( "=" )
+            )
+            .AndSkip( Terms.Text( "=" ) )
+            .And( expression )
+            .Then( static ( ctx, parts ) =>
             {
                 var ((variableType, variableName), disposable) = parts;
 
@@ -37,17 +34,45 @@ public class UsingParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                     variableType ?? disposable.Type,
                     variableName );
 
-                ctx.Scope().Variables.Add( variableName, variable );
+                if ( disposable is ConstantExpression { Value: null } )
+                    disposable = Constant( null, variable.Type );
 
-                return (variable, disposable);
-            } )
-            .And( statement )
-            .Then<Expression>( static ( _, parts ) =>
+                ctx.Scope().AddDeclared( variableName, variable );
+
+                return (Variable: variable, Disposable: disposable);
+            } );
+
+        // using var x = ...; holds x until the block ends
+
+        var declaration = resource
+            .Then<Expression>( static parts =>
             {
-                var ((disposeVariable, disposable), body) = parts;
+                ParseScope.SetReadOnly( parts.Variable );
+                return new UsingDeclaration( parts.Variable, parts.Disposable );
+            } )
+            .RequireTermination( require: true );
 
-                return ExpressionExtensions.Using( disposeVariable, disposable, body );
-            } ).Named( "using" );
+        var block =
+            XsParsers.Bounded(
+                static ctx => ctx.EnterScope( FrameType.Block ),
+                Between( Terms.Char( '(' ), resource, Terms.Char( ')' ) )
+                    .And( statement )
+                    .Then<Expression>( static parts =>
+                    {
+                        var ((disposeVariable, disposable), body) = parts;
+
+                        return ExpressionExtensions.Using( disposeVariable, disposable, body );
+                    } ),
+                static ctx => ctx.ExitScope()
+            );
+
+        return OneOf( block, declaration ).Named( "using" );
+    }
+
+    private sealed class UsingDeclaration( ParameterExpression variable, Expression disposable ) : RestOfBlockExpression
+    {
+        public override IReadOnlyCollection<ParameterExpression> Variables => [variable];
+        public override Expression Enclose( Expression rest ) => ExpressionExtensions.Using( variable, disposable, rest );
     }
 
     public bool CanWrite( Expression node )
@@ -77,7 +102,17 @@ public class UsingParseExtension : IParseExtension, IExpressionWriter, IXsWriter
         using var writer = context.GetWriter();
 
         writer.Write( "using (" );
-        writer.WriteParameter( usingExpression.DisposeVariable );
+
+        if ( writer.NeedsType( usingExpression.DisposeVariable, usingExpression.Disposable ) )
+        {
+            writer.WriteType( usingExpression.DisposeVariable.Type );
+            writer.Write( $" {writer.GetParameterName( usingExpression.DisposeVariable )}" );
+        }
+        else
+        {
+            writer.WriteParameter( usingExpression.DisposeVariable );
+        }
+
         writer.Write( " = " );
         writer.WriteExpression( usingExpression.Disposable );
         writer.Write( ")\n" );

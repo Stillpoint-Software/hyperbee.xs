@@ -274,6 +274,9 @@ public partial class XsParser
     {
         if ( Constants.TryGetValue( target, out _ ) )
             throw new SyntaxException( $"The constant '{target}' cannot be changed." );
+
+        if ( target is ParameterExpression variable && ParseScope.IsReadOnly( variable ) )
+            throw new SyntaxException( $"'{target}' cannot be changed, because 'using' closes it." );
     }
 
     private static Expression AssignValue( Expression target, Expression value )
@@ -349,6 +352,9 @@ public partial class XsParser
             value = Convert( value, IsNullable( value.Type ) ? typeof( Nullable<> ).MakeGenericType( number ) : number );
         }
 
+        if ( value is TargetTypedExpression target )
+            return TryConvert( value, type, out var bound ) ? bound : throw target.NoTarget();
+
         // A lambda takes the type it is given
         return value is LambdaExpression && TryConvert( value, type, out var lambda ) ? lambda : Cast( value, type );
     }
@@ -357,10 +363,31 @@ public partial class XsParser
 
     private static Expression Choose( Expression test, Expression left, Expression right )
     {
-        if ( left.Type == typeof( void ) || right.Type == typeof( void ) || !TryUnify( ref left, ref right ) )
-            throw new SyntaxException( $"The two sides of '?:' have no common type: {left.Type} and {right.Type}." );
+        test = ConvertOrKeep( test, typeof( bool ) );
 
-        return Condition( ConvertOrKeep( test, typeof( bool ) ), left, right );
+        if ( IsThrow( left ) && IsThrow( right ) || HasNoValue( left ) || HasNoValue( right ) )
+            throw new SyntaxException( Message() );
+
+        Expression[] sides = [left, right];
+
+        return FindCommonType( sides ) is { } type
+            ? Build( type )
+            : new UntypedChoiceExpression( Message(), Build );
+
+        // object o = x ? 1 : "a" gives each side the type of o
+        Expression Build( Type target ) =>
+            ConvertAll( sides, target ) is [var whenTrue, var whenFalse] ? Condition( test, whenTrue, whenFalse, target ) : null;
+
+        string Message() => $"The two sides of '?:' have no common type: {left.Type} and {right.Type}.";
+
+        static bool HasNoValue( Expression value ) => value.Type == typeof( void ) && !IsThrow( value );
+    }
+
+    private static Expression ThrowIfNoException( Expression exception )
+    {
+        return typeof( Exception ).IsAssignableFrom( exception.Type )
+            ? exception
+            : throw new InvalidOperationException( $"Invalid throw argument: Expected an exception type, but found {exception.Type}." );
     }
 
     // Unary operators
@@ -410,6 +437,9 @@ public partial class XsParser
             return Coalesce( left, right );
 
         var type = Underlying( left.Type );
+
+        if ( IsThrow( right ) && (IsNullable( left.Type ) || !left.Type.IsValueType) )
+            return Coalesce( left, GiveType( right, type ) );
 
         // int? ?? 5 gives an int
         if ( IsNullable( left.Type ) && TryConvert( right, type, out var converted ) || TryConvert( right, left.Type, out converted ) )

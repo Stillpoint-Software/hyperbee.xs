@@ -150,7 +150,7 @@ It supports:
 - Expressions and Methods: Lambdas, inline functions, and method calls.
 - Generics: Fully supports generic types and methods.
 - LINQ: Seamless integration with LINQ expressions for dynamic query building.
-- Tuples and Deconstruction: Built-in support for tuples and destructuring patterns.
+- Pattern Matching: `is` patterns, `case` patterns, and `x switch { ... }`.
 - Debugging: Debug statements and detailed syntax error reporting.
 
 #### **Extensibility**:

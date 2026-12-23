@@ -1,7 +1,6 @@
 ﻿using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using Hyperbee.Collections;
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
 using Parlot;
@@ -145,6 +144,7 @@ public partial class XsParser
     {
         var expression = Deferred<Expression>();
         var unary = Deferred<Expression>(); // what a cast applies to
+        var operand = Deferred<Expression>(); // a constant in a pattern
 
         // Literals
 
@@ -160,6 +160,8 @@ public partial class XsParser
             TypedDeclarationParser( expression ),
             typeConstant
         ).Named( "identifier" );
+
+        var patterns = new PatternReader( variable, operand );
 
         // Grouped
 
@@ -187,7 +189,7 @@ public partial class XsParser
                 LoopParser( blockExpression ),
                 DoParser( expression, statement ),
                 TryCatchParser( statement ),
-                SwitchParser( expression, statement )
+                SwitchParser( expression, statement, patterns )
             )
             .Add(
                 config.Extensions.Statements( ExtensionType.Expression, expression, statement )
@@ -197,13 +199,19 @@ public partial class XsParser
 
         var lambdaExpression = LambdaParser( DeclaredTypeConstant(), expression );
 
+        // a ?? throw new Exception()
+        var throwExpression = KeywordLookup<Expression>( "keyword-throw" )
+            .Add( "throw", expression.Then<Expression>( static exception => Throw( ThrowIfNoException( exception ) ) ) );
+
         var accessorExpression = OneOf(
+            new UntypedLambdaParser( expression ),
             variable,
             literal,
             identifier,
             groupedExpression,
             blockExpression,
             complexExpression,
+            throwExpression,
             lambdaExpression
         )
         .LeftAssociative( // accessors
@@ -213,8 +221,7 @@ public partial class XsParser
 
         var primaryExpression = accessorExpression.LeftAssociative( // casting
             (Terms.Text( "as?" ), ( left, right ) => TypeAs( left, CastToType( right, nullable: true ) )),
-            (Terms.Text( "as" ), ( left, right ) => Convert( left, CastToType( right ) )),
-            (Terms.Text( "is" ), ( left, right ) => TypeIs( left, CastToType( right ) ))
+            (Terms.Text( "as" ), ( left, right ) => Convert( left, CastToType( right ) ))
         )
         .Named( "primary" );
 
@@ -268,7 +275,10 @@ public partial class XsParser
         // relational level sees it, and "&" or "|" meeting "&&", "||" or a
         // compound assignment finds no operand and rolls back.
 
-        return expression.Parser = unaryExpression
+        operand.Parser = unaryExpression
+            .LeftAssociative( // switch expression
+                left => new SwitchExpressionParser( left, patterns, expression )
+            )
             .RightAssociative( // exponent
                 (Terms.Text( "**" ), SafePower)
             )
@@ -284,12 +294,17 @@ public partial class XsParser
             .LeftAssociative( // shift
                 (Terms.Text( "<<" ), Operator( ExpressionType.LeftShift )),
                 (Terms.Text( ">>" ), Operator( ExpressionType.RightShift ))
-            )
+            );
+
+        return expression.Parser = operand
             .LeftAssociative( // relational
                 (Terms.Text( "<=" ), Operator( ExpressionType.LessThanOrEqual )),
                 (Terms.Text( ">=" ), Operator( ExpressionType.GreaterThanOrEqual )),
                 (Terms.Text( "<" ), Operator( ExpressionType.LessThan )),
                 (Terms.Text( ">" ), Operator( ExpressionType.GreaterThan ))
+            )
+            .LeftAssociative( // pattern
+                left => new IsPatternParser( left, patterns )
             )
             .LeftAssociative( // equality
                 (Terms.Text( "==" ), Operator( ExpressionType.Equal )),
@@ -367,11 +382,6 @@ public partial class XsParser
             .Named( "postfix" );
     }
 
-    private static Parser<IReadOnlyList<Expression>> ArgsParser( Parser<Expression> expression )
-    {
-        return Separated( Terms.Char( ',' ), expression, 0, int.MaxValue );
-    }
-
     private static Parser<IReadOnlyList<Type>> TypeArgsParser()
     {
         return Separated( Terms.Char( ',' ), TypeRuntime( TypeSuffix.Declared ), 0, int.MaxValue );
@@ -439,15 +449,20 @@ public partial class XsParser
         if ( expressions.Any( IsDeclarations ) )
             expressions = [.. expressions.SelectMany( expression => IsDeclarations( expression ) ? ((BlockExpression) expression).Expressions : (IEnumerable<Expression>) [expression] )];
 
+        foreach ( var expression in expressions )
+            TargetTypedExpression.ThrowIfNoTarget( expression );
+
+        expressions = RestOfBlockExpression.Compose( expressions );
+
         var scope = context.Scope();
 
         var finalType = expressions[^1].Type;
         var returnLabel = scope.Frame.ReturnLabel;
-        var locals = scope.Variables.EnumerateValues( LinkedNode.Current ).ToArray();
+        var locals = scope.TakeVariables();
 
         // A lone expression needs no block, unless a return jumps to the
         // return label, which only the block places.
-        if ( expressions.Count == 1 && locals.Length == 0 && returnLabel == null )
+        if ( expressions.Count == 1 && locals.Count == 0 && returnLabel == null )
             return expressions[0];
 
         if ( returnLabel == null )

@@ -1,6 +1,5 @@
 ﻿using System.Collections.ObjectModel;
 using System.Linq.Expressions;
-using Hyperbee.Collections;
 using Hyperbee.Expressions;
 using Hyperbee.Xs.Extensions.Internal;
 using Hyperbee.XS;
@@ -40,8 +39,7 @@ public class ForParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                     var ((initialization, test, iteration), (body, breakLabel, continueLabel)) = parts;
 
                     // Call ToArray to ensure the variables remain in scope for reduce.
-                    var variables = ctx.Scope().Variables
-                        .EnumerateValues( LinkedNode.Current ).ToArray();
+                    var variables = ctx.Scope().TakeVariables().ToArray();
 
                     return ExpressionExtensions.For( variables, initialization, test, iteration, body, breakLabel, continueLabel );
                 } ),

@@ -62,7 +62,7 @@ internal sealed class TypedNameParser : Parser<(Type Type, string Name)>, ISeeka
 
         while ( true )
         {
-            if ( !SkipIdentifier( text, ref at ) )
+            if ( !SourceText.SkipIdentifier( text, ref at ) )
                 return false;
 
             if ( at == text.Length || text[at] != '.' )
@@ -71,7 +71,7 @@ internal sealed class TypedNameParser : Parser<(Type Type, string Name)>, ISeeka
             at++;
         }
 
-        var hasSpace = SkipSpace( text, ref at );
+        var hasSpace = SourceText.SkipSpace( text, ref at );
 
         // <int, string>
 
@@ -92,7 +92,7 @@ internal sealed class TypedNameParser : Parser<(Type Type, string Name)>, ISeeka
             } while ( depth > 0 && at < text.Length );
 
             hasSpace = true;
-            SkipSpace( text, ref at );
+            SourceText.SkipSpace( text, ref at );
         }
 
         // int?, int[], int[,]
@@ -101,13 +101,13 @@ internal sealed class TypedNameParser : Parser<(Type Type, string Name)>, ISeeka
         {
             hasSpace = true;
             at++;
-            SkipSpace( text, ref at );
+            SourceText.SkipSpace( text, ref at );
         }
 
-        if ( !hasSpace || !SkipIdentifier( text, ref at ) )
+        if ( !hasSpace || !SourceText.SkipIdentifier( text, ref at ) )
             return false;
 
-        SkipSpace( text, ref at );
+        SourceText.SkipSpace( text, ref at );
 
         var rest = text[at..];
 
@@ -123,50 +123,6 @@ internal sealed class TypedNameParser : Parser<(Type Type, string Name)>, ISeeka
         }
 
         return false;
-    }
-
-    private static bool SkipIdentifier( ReadOnlySpan<char> text, ref int at )
-    {
-        if ( at == text.Length || !Character.IsIdentifierStart( text[at] ) )
-            return false;
-
-        while ( at < text.Length && Character.IsIdentifierPart( text[at] ) )
-            at++;
-
-        return true;
-    }
-
-    private static bool SkipSpace( ReadOnlySpan<char> text, ref int at )
-    {
-        var start = at;
-
-        while ( at < text.Length )
-        {
-            var rest = text[at..];
-
-            if ( Character.IsWhiteSpaceOrNewLine( rest[0] ) )
-            {
-                at++;
-                continue;
-            }
-
-            var isLine = rest.StartsWith( "//" );
-
-            if ( !isLine && !rest.StartsWith( "/*" ) )
-                break;
-
-            var size = isLine ? rest.IndexOf( '\n' ) : rest[2..].IndexOf( "*/" );
-
-            if ( size < 0 )
-            {
-                at = text.Length;
-                break;
-            }
-
-            at += isLine ? size + 1 : size + 4;
-        }
-
-        return at > start;
     }
 }
 

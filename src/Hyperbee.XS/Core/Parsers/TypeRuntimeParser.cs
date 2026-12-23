@@ -62,7 +62,7 @@ internal class TypeRuntimeParser : Parser<Type>, ISeekable
             context.SkipWhiteSpace();
         }
 
-        if ( scanner.Cursor.Current == ':' && !typeBuilder.ToString().Contains( '.' ) )
+        if ( scanner.Cursor.Current == ':' && _suffix != TypeSuffix.Pattern && !typeBuilder.ToString().Contains( '.' ) )
         {
             // Invalid for types to end with a colon (Identifier is being used as a label)
             cursor.ResetPosition( start );
@@ -281,6 +281,9 @@ public enum TypeSuffix
 
     /// <summary>"?" and "[]", where "?" could also start a choice, as after "is".</summary>
     Operand,
+
+    /// <summary>The same in a pattern, where a ":" can follow, as in "case int:".</summary>
+    Pattern,
 
     /// <summary>"?" before the bounds of a new array.</summary>
     New

@@ -111,14 +111,31 @@ public class CSharpSyntaxTests
     private static readonly XsVisitorConfig WriterConfig = new( "  ", [.. XsExtensions.Extensions().OfType<IXsWriter>()] );
 
     [TestMethod]
-    public void Script_ShouldMatchCSharp()
+    public void Script_ShouldMatchCSharp() => ShouldMatchCSharp( Cases );
+
+    [TestMethod]
+    public void Lambdas_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpNewerCases.Lambdas );
+
+    [TestMethod]
+    public void OutArguments_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpNewerCases.OutArguments );
+
+    [TestMethod]
+    public void Patterns_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpNewerCases.Patterns );
+
+    [TestMethod]
+    public void Switches_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpNewerCases.Switches );
+
+    [TestMethod]
+    public void ThrowAndUsing_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpNewerCases.ThrowAndUsing );
+
+    private static void ShouldMatchCSharp( (string Setup, string Result)[] cases )
     {
-        var expected = CSharpOracle.Run( Cases );
+        var expected = CSharpOracle.Run( cases );
         var differences = new List<string>();
 
-        for ( var i = 0; i < Cases.Length; i++ )
+        for ( var i = 0; i < cases.Length; i++ )
         {
-            var script = $"{Cases[i].Setup} {Cases[i].Result};";
+            var script = $"{cases[i].Setup} {cases[i].Result};";
 
             Assert.AreNotEqual( "refused", expected[i], $"This is not C#: {script}" );
 
@@ -179,6 +196,24 @@ public class Holder
     public int Number { get; set; }
     public Holder Next { get; set; }
     public int Reads { get; private set; }
+
+    public Holder()
+    {
+    }
+
+    public Holder( int number, out int next )
+    {
+        Number = number;
+        next = number + 1;
+    }
+
+    public static int Split( int value, out int tens, out int ones )
+    {
+        (tens, ones) = (value / 10, value % 10);
+        return value;
+    }
+
+    public static int Twice( in int value ) => value * 2;
 
     public Holder Read()
     {
