@@ -514,6 +514,10 @@ public partial class XsParser
                             var constructor =
                                 type.GetConstructor( arguments?.Select( arg => arg.Type ).ToArray() ?? [] );
 
+                            // A struct needs no constructor of its own to be created empty
+                            if ( constructor == null && type.IsValueType && (arguments == null || arguments.Count == 0) )
+                                return New( type );
+
                             if ( constructor == null )
                             {
                                 throw new InvalidOperationException(

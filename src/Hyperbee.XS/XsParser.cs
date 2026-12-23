@@ -1,4 +1,5 @@
 ﻿using System.Linq.Expressions;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using Hyperbee.Collections;
 using Hyperbee.XS.Core;
@@ -290,7 +291,7 @@ public partial class XsParser
                 (Terms.Text( "%" ), Modulo)
             )
             .LeftAssociative( // additive
-                (Terms.Text( "+" ), Add),       // peek and use increment
+                (Terms.Text( "+" ), AddOrConcat),       // peek and use increment
                 (Terms.Text( "-" ), Subtract)   // peek and use decrement
             )
             .LeftAssociative( // shift
@@ -327,20 +328,20 @@ public partial class XsParser
             )
             .RightAssociative( // assignment
                 (Terms.Text( "=" ), Assign),
-                (Terms.Text( "+=" ), AddAssign),
-                (Terms.Text( "-=" ), SubtractAssign),
-                (Terms.Text( "*=" ), MultiplyAssign),
-                (Terms.Text( "/=" ), DivideAssign),
-                (Terms.Text( "%=" ), ModuloAssign),
+                (Terms.Text( "+=" ), AddOrConcatAssign),
+                (Terms.Text( "-=" ), InPlace( SubtractAssign, Subtract )),
+                (Terms.Text( "*=" ), InPlace( MultiplyAssign, Multiply )),
+                (Terms.Text( "/=" ), InPlace( DivideAssign, Divide )),
+                (Terms.Text( "%=" ), InPlace( ModuloAssign, Modulo )),
                 (Terms.Text( "**=" ), SafePowerAssign),
                 (Terms.Text( "??=" ), CoalesceAssign),
 
                 // bitwise
-                (Terms.Text( "^=" ), ExclusiveOrAssign),
-                (Terms.Text( "&=" ), AndAssign),
-                (Terms.Text( "|=" ), OrAssign),
-                (Terms.Text( "<<=" ), LeftShiftAssign),
-                (Terms.Text( ">>=" ), RightShiftAssign)
+                (Terms.Text( "^=" ), InPlace( ExclusiveOrAssign, ExclusiveOr )),
+                (Terms.Text( "&=" ), InPlace( AndAssign, And )),
+                (Terms.Text( "|=" ), InPlace( OrAssign, Or )),
+                (Terms.Text( "<<=" ), InPlace( LeftShiftAssign, LeftShift )),
+                (Terms.Text( ">>=" ), InPlace( RightShiftAssign, RightShift ))
             )
             .Named( "expression" );
     }
@@ -459,16 +460,133 @@ public partial class XsParser
         return type;
     }
 
-    [MethodImpl( MethodImplOptions.AggressiveInlining )]
-    private static BinaryExpression CoalesceAssign( Expression left, Expression right )
+    // The expression tree Add has no operator for string, so "+" names the method that joins
+    // text, as the C# compiler does. When either side is a string, the other can be any value.
+
+    private static readonly MethodInfo ConcatStrings = typeof( string ).GetMethod( nameof( string.Concat ), [typeof( string ), typeof( string )] )!;
+    private static readonly MethodInfo ConcatObjects = typeof( string ).GetMethod( nameof( string.Concat ), [typeof( object ), typeof( object )] )!;
+
+    private static BinaryExpression AddOrConcat( Expression left, Expression right )
     {
-        return Assign( left, Coalesce( left, right ) );
+        if ( !IsConcat( left, right ) )
+            return Add( left, right );
+
+        return left.Type == typeof( string ) && right.Type == typeof( string )
+            ? Add( left, right, ConcatStrings )
+            : Add( Box( left ), Box( right ), ConcatObjects );
+    }
+
+    private static Expression AddOrConcatAssign( Expression left, Expression right )
+    {
+        // The target has to be able to hold the text
+        if ( !IsConcat( left, right ) || !left.Type.IsAssignableFrom( typeof( string ) ) )
+            return InPlace( AddAssign, Add )( left, right );
+
+        // AddAssign needs a target of the type that joining gives
+        if ( left.Type != typeof( string ) || IsInStruct( left ) )
+            return AssignOnce( left, target => AddOrConcat( target, right ) );
+
+        return right.Type == typeof( string )
+            ? AddAssign( left, right, ConcatStrings )
+            : AddAssign( left, Box( right ), ConcatObjects );
+    }
+
+    private static bool IsConcat( Expression left, Expression right )
+    {
+        if ( left.Type != typeof( string ) && right.Type != typeof( string ) )
+            return false;
+
+        if ( left.Type == typeof( void ) || right.Type == typeof( void ) )
+            return false;
+
+        // A type can define its own "+" with a string
+        return !HasOperator( left.Type ) && !HasOperator( right.Type );
+
+        bool HasOperator( Type type ) => type.GetMethod( "op_Addition", [left.Type, right.Type] ) != null;
+    }
+
+    private static Expression Box( Expression value ) => value.Type.IsValueType ? Convert( value, typeof( object ) ) : value;
+
+    [MethodImpl( MethodImplOptions.AggressiveInlining )]
+    private static Expression CoalesceAssign( Expression left, Expression right )
+    {
+        return AssignOnce( left, target => Coalesce( target, right ) );
     }
 
     [MethodImpl( MethodImplOptions.AggressiveInlining )]
-    private static BinaryExpression SafePowerAssign( Expression left, Expression right )
+    private static Expression SafePowerAssign( Expression left, Expression right )
     {
-        return Assign( left, SafePower( left, right ) );
+        return AssignOnce( left, target => SafePower( target, right ) );
+    }
+
+    // A compound assignment node works on a copy of a struct, so p.X += 1 would leave p as it
+    // was. The assignment is written out for a member of a struct.
+
+    private static Func<Expression, Expression, Expression> InPlace(
+        Func<Expression, Expression, Expression> assign,
+        Func<Expression, Expression, Expression> operation )
+    {
+        return ( left, right ) => IsInStruct( left )
+            ? AssignOnce( left, target => operation( target, right ) )
+            : assign( left, right );
+    }
+
+    private static bool IsInStruct( Expression target )
+    {
+        var instance = target switch
+        {
+            MemberExpression member => member.Expression,
+            IndexExpression index => index.Object,
+            _ => null
+        };
+
+        return instance is { Type.IsValueType: true };
+    }
+
+    // Reads the target and assigns to it, working out what it refers to once: a[n++] ??= x
+    // moves n one step.
+
+    private static Expression AssignOnce( Expression left, Func<Expression, Expression> value )
+    {
+        var variables = new List<ParameterExpression>();
+        var body = new List<Expression>();
+
+        var target = HoldTarget( left );
+        var assign = Assign( target, value( target ) );
+
+        return variables.Count == 0 ? assign : Block( variables, [.. body, assign] );
+
+        Expression HoldTarget( Expression expression )
+        {
+            switch ( expression )
+            {
+                case MemberExpression { Expression: not null } member:
+                    return member.Update( HoldObject( member.Expression ) );
+
+                case IndexExpression index:
+                    var instance = index.Object == null ? null : HoldObject( index.Object );
+                    return index.Update( instance!, index.Arguments.Select( Hold ).ToArray() );
+
+                default:
+                    return expression;
+            }
+        }
+
+        // Holding a struct would assign to a copy of it
+        Expression HoldObject( Expression expression ) =>
+            expression.Type.IsValueType ? HoldTarget( expression ) : Hold( expression );
+
+        Expression Hold( Expression expression )
+        {
+            if ( expression is ParameterExpression or ConstantExpression )
+                return expression;
+
+            var variable = Variable( expression.Type );
+            variables.Add( variable );
+            body.Add( Assign( variable, expression ) );
+
+            return variable;
+        }
     }
 
     private static Expression SafePower( Expression left, Expression right )

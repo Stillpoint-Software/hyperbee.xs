@@ -23,7 +23,9 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
         var precedence = XsPrecedence.Of( node );
         var rightAssociative = precedence is XsPrecedence.Assignment or XsPrecedence.Coalesce or XsPrecedence.Power;
 
-        WriteOperand( node.Left, rightAssociative ? precedence + 1 : precedence );
+        var (left, right) = ConcatOperands( node );
+
+        WriteOperand( left, rightAssociative ? precedence + 1 : precedence );
 
         switch ( node.NodeType )
         {
@@ -131,9 +133,27 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
                 break;
         }
 
-        WriteOperand( node.Right, rightAssociative ? precedence : precedence + 1 );
+        WriteOperand( right, rightAssociative ? precedence : precedence + 1 );
 
         return node;
+    }
+
+    // Joining text boxes a value that is not text. XS does that itself when it reads "a" + 1, so
+    // the cast is left out, as long as the other side is still text.
+    private static (Expression Left, Expression Right) ConcatOperands( BinaryExpression node )
+    {
+        if ( node.Method?.DeclaringType != typeof( string ) || node.Method.Name != nameof( string.Concat ) )
+            return (node.Left, node.Right);
+
+        if ( node.Left.Type == typeof( string ) )
+            return (node.Left, Unbox( node.Right ));
+
+        return node.Right.Type == typeof( string ) ? (Unbox( node.Left ), node.Right) : (node.Left, node.Right);
+
+        static Expression Unbox( Expression value ) =>
+            value is UnaryExpression { NodeType: ExpressionType.Convert } convert && convert.Type == typeof( object ) && convert.Operand.Type.IsValueType
+                ? convert.Operand
+                : value;
     }
 
     // Writes an expression inside a larger one, in parentheses when it binds less tightly than
@@ -470,7 +490,11 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
 
         writer.Write( "new " );
 
-        writer.WriteConstructorInfo( node.Constructor );
+        // A struct need not have a constructor.
+        if ( node.Constructor == null )
+            writer.WriteType( node.Type );
+        else
+            writer.WriteConstructorInfo( node.Constructor );
 
         writer.Write( "(" );
 

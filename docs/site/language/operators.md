@@ -20,6 +20,7 @@ var isFalse = !?(true);
 
 ```
 var sum = x + y;       // Addition
+var text = "n = " + x; // Joins text when either side is a string
 var diff = x - y;      // Subtraction
 var product = x * y;   // Multiplication
 var quotient = x / y;  // Division
@@ -76,6 +77,7 @@ var result = a ?? b;        // 'a' if not null, otherwise 'b'
 ```
 var x = 10;     // Simple assignment
 x += 5;         // Addition assignment
+s += "more";    // Appends text to a string
 x -= 3;         // Subtraction assignment
 x *= 2;         // Multiplication assignment
 x /= 4;         // Division assignment

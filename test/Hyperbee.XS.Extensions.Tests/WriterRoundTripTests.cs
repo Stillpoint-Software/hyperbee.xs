@@ -57,6 +57,15 @@ public class WriterRoundTripTests
     [DataRow( "var t = 0; for ( var i = 0; i < 3; i++ ) { var j = 0; while ( true ) { j++; if ( j == 3 ) { break; } t++; } } t;" )]
 
     // Text
+    [DataRow( "\"a\" + \"b\";" )]
+    [DataRow( "\"a\" + 1 + 2;" )]
+    [DataRow( "1 + 2 + \"a\";" )]
+    [DataRow( "\"a\" + ( 1 + 2 );" )]
+    [DataRow( "var s = \"a\"; s += \"b\"; s += 1; s;" )]
+    [DataRow( "var n = 0; var a = new string[] { null as string }; a[n++] ??= \"q\"; a[0] + n;" )]
+    [DataRow( "`{ \"a\" + 1 }b`;" )]
+    [DataRow( "new Guid().ToString();" )]
+    [DataRow( "async { var s = \"a\"; s += await Task.FromResult( 1 ); s + \"b\"; };" )]
     [DataRow( "`hello`;" )]
     [DataRow( "var x = 5; `{x} and {x}`;" )]
 

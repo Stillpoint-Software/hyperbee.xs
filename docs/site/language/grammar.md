@@ -106,8 +106,9 @@ Escape           = '\' ( 'n' | 't' | 'r' | '0' | '\' | '"' | "'" | 'u' HexDigit4
 - **A raw string** opens with three or more quotes and closes with the same number. Its body
   may hold shorter runs of quotes, which is how one raw string can contain another.
 - **No verbatim strings.** `@"..."` is a syntax error. Use a raw string.
-- **No string concatenation.** `+` is not defined for `string`; use an interpolated string
-  (section 7.2) or `string.Concat`.
+- **`+` joins text**, as in C#. When either side is a `string`, the other can be any value:
+  `"a" + 1` is `"a1"`, and `null` adds nothing. It groups to the left, so `1 + 2 + "a"` is
+  `"3a"`. `+=` appends to a variable, property or indexer that can hold a `string`.
 
 ```xs
 var c = 'x';

@@ -35,6 +35,9 @@ var b = 1.5d * (2 as double);
 var c = (1 as long) + 2l;
 ```
 
+Joining text is the exception. When either side of `+` is a `string`, the other can be any value,
+so `"total: " + 5` works.
+
 The same holds elsewhere:
 
 1. Null-coalescing (`??`) has the type of its left operand. `var x = null; x ?? 5;` is an
