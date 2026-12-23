@@ -5,9 +5,9 @@
   <ItemGroup>
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
     <PackageVersion Include="Hyperbee.Collections" Version="2.8.4" />
-    <PackageVersion Include="Hyperbee.Expressions" Version="1.7.11-g1b4ac19cf5" />
-    <PackageVersion Include="Hyperbee.Expressions.Compiler" Version="1.7.6-g2721411381" />
-    <PackageVersion Include="Hyperbee.Expressions.Lab" Version="1.7.11-g1b4ac19cf5" />
+    <PackageVersion Include="Hyperbee.Expressions" Version="1.7.11-g6c26f10a05" />
+    <PackageVersion Include="Hyperbee.Expressions.Compiler" Version="1.7.6-g9e9fdcc56e" />
+    <PackageVersion Include="Hyperbee.Expressions.Lab" Version="1.7.11-g6c26f10a05" />
     <PackageVersion Include="Nerdbank.GitVersioning" Version="3.10.94">
       <PrivateAssets>all</PrivateAssets>
     </PackageVersion>
