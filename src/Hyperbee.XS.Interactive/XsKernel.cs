@@ -1,4 +1,5 @@
 ﻿using System.Globalization;
+using System.Reflection;
 using Hyperbee.Collections;
 using Hyperbee.XS.Core;
 using Microsoft.DotNet.Interactive;
@@ -35,7 +36,8 @@ public class XsKernel : XsBaseKernel,
         }
         catch ( Exception ex )
         {
-            context.Fail( command, message: ex.Message );
+            // An error that the script throws arrives inside a TargetInvocationException
+            context.Fail( command, message: (ex as TargetInvocationException)?.InnerException?.Message ?? ex.Message );
         }
 
         return Task.CompletedTask;

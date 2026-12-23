@@ -2,6 +2,7 @@
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Reflection.Emit;  // For PersistedAssemblyBuilder
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 
@@ -23,6 +24,7 @@ internal static class Script
         string outputMethodName = null,
         XsConfig config = null )
     {
+        outputAssemblyName ??= Path.GetFileNameWithoutExtension( outputFile );
         outputModuleName ??= "DynamicModule";
         outputClassName ??= "DynamicClass";
         outputMethodName ??= "DynamicMethod";
@@ -40,7 +42,7 @@ internal static class Script
                 ctx.Status( "Building Types..." );
 
                 var currentFramework = FrameworkLocator.GetCurrentFramework();
-                var frameworkPath = FrameworkLocator.GetFrameworkPath( currentFramework );
+                var frameworkPath = FrameworkLocator.GetFrameworkPath();
                 var resolver = new PathAssemblyResolver( Directory.GetFiles( frameworkPath, "*.dll" ) );
 
                 AnsiConsole.MarkupInterpolated( $"[purple]Using:[/] {currentFramework} ([grey]{frameworkPath}[/])\n" );
@@ -75,8 +77,7 @@ internal static class Script
 
                 // Get an ILGenerator and emit a body for the expression
                 var il = methodBuilder.GetILGenerator();
-                var delegateType = typeof( Func<> ).MakeGenericType( expression.Type );
-                var lambda = Expression.Lambda( delegateType, expression );
+                var lambda = Expression.Lambda( expression );
 
                 ctx.Status( "Compiling to IL..." );
 
@@ -87,22 +88,48 @@ internal static class Script
 
                 ctx.Status( "Saving..." );
 
-                // Save the assembly to a DLL file
-                assemblyBuilder.Save( outputFile );
+                using var assembly = new MemoryStream();
+                assemblyBuilder.Save( assembly );
+
+                ctx.Status( "Checking..." );
+                Verify( assembly, outputClassName, outputMethodName );
+
+                File.WriteAllBytes( outputFile, assembly.ToArray() );
             } );
 
         return "Success";
     }
 
+    // Some expressions can't be saved: a list initializer or an async block gives a file that
+    // fails when it runs. Compiling the method finds that without running the script.
+
+    private static void Verify( MemoryStream assembly, string className, string methodName )
+    {
+        var context = new AssemblyLoadContext( "xs compile", isCollectible: true );
+
+        try
+        {
+            assembly.Position = 0;
+
+            var method = context.LoadFromStream( assembly )
+                .GetType( className, throwOnError: true )!
+                .GetMethod( methodName, BindingFlags.Public | BindingFlags.Static )!;
+
+            RuntimeHelpers.PrepareMethod( method.MethodHandle );
+        }
+        catch ( Exception ex )
+        {
+            throw new NotSupportedException( $"This script can't be compiled to a file. {ex.Message}", ex );
+        }
+        finally
+        {
+            context.Unload();
+        }
+    }
+
     public static class FrameworkLocator
     {
-        private static readonly string DotNetRoot = Path.Combine( Environment.GetFolderPath( Environment.SpecialFolder.ProgramFiles ), "dotnet" );
-
-        public static string GetFrameworkPath( string version )
-        {
-            var frameworkPath = Path.Combine( DotNetRoot, "shared", "Microsoft.NETCore.App", version );
-            return Directory.Exists( frameworkPath ) ? frameworkPath : null;
-        }
+        public static string GetFrameworkPath() => RuntimeEnvironment.GetRuntimeDirectory();
 
         public static string GetCurrentFramework()
         {
@@ -113,14 +140,17 @@ internal static class Script
     }
 
 
+    // An error that the script throws arrives inside a TargetInvocationException
+
+    internal static string ErrorMessage( Exception ex ) => (ex as TargetInvocationException)?.InnerException?.Message ?? ex.Message;
+
     internal static string Execute( string script, XsConfig config = null )
     {
         var parser = new XsParser( config );
 
         var expression = parser.Parse( script );
 
-        var delegateType = typeof( Func<> ).MakeGenericType( expression.Type );
-        var lambda = Expression.Lambda( delegateType, expression );
+        var lambda = Expression.Lambda( expression );
         var compiled = lambda.Compile();
         var result = compiled.DynamicInvoke();
 

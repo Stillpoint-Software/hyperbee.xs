@@ -31,7 +31,7 @@ xs run file ./script.xs
 
 ### Compile
 ```
-xs compile -s "1 + 1" -o "output.dll"
+xs compile ./script.xs -o "output.dll"
 ```
 
 ### Repl

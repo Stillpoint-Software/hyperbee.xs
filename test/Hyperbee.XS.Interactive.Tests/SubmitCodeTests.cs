@@ -53,6 +53,30 @@ public class SubmitCodeTests
         AssertSuccess( events );
         Assert.IsTrue( events.OfType<DisplayedValueProduced>().Any( x => (x.Value as string) == "123" ) );
     }
+
+    [TestMethod]
+    [DataRow( "xs", "3" )]
+    [DataRow( "xs-show", "var expression = " )]
+    public async Task SubmitCode_ShouldAcceptEnumerableAndYield( string kernel, string expected )
+    {
+        using var events = _kernel.KernelEvents.ToSubscribedList();
+
+        await _kernel.SubmitCodeAsync( $"#!{kernel}\n\nvar t = 0; foreach( var x in enumerable {{ yield 1; yield 2; break; }} ) {{ t += x; }} t;" );
+
+        AssertSuccess( events );
+        Assert.IsTrue( events.OfType<DisplayedValueProduced>().Any( x => ((string) x.Value).Contains( expected ) ) );
+    }
+
+    [TestMethod]
+    public async Task SubmitCode_ShouldReportTheErrorThatTheScriptThrows()
+    {
+        using var events = _kernel.KernelEvents.ToSubscribedList();
+
+        await _kernel.SubmitCodeAsync( "#!xs\n\nthrow new Exception( \"from the script\" );" );
+
+        Assert.AreEqual( "from the script", events.OfType<CommandFailed>().First().Message );
+    }
+
     [TestMethod]
     public async Task SubmitCode_WithCommand_ShouldAddPackage()
     {
