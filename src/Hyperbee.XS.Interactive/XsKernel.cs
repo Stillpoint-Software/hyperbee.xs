@@ -24,13 +24,15 @@ public class XsKernel : XsBaseKernel,
         KernelInfo.Description = "Compile and run Expression Script";
     }
 
-    Task IKernelCommandHandler<SubmitCode>.HandleAsync( SubmitCode command, KernelInvocationContext context )
+    async Task IKernelCommandHandler<SubmitCode>.HandleAsync( SubmitCode command, KernelInvocationContext context )
     {
         try
         {
             var result = Parser.Value
                 .ParseWithState( command.Code, Scope, State )
                 .InvokeWithState( Scope );
+
+            result = await StateExtensions.WaitForResultAsync( result );
 
             (result?.ToString() ?? "null").Display( PlainTextFormatter.MimeType );
         }
@@ -39,8 +41,6 @@ public class XsKernel : XsBaseKernel,
             // An error that the script throws arrives inside a TargetInvocationException
             context.Fail( command, message: (ex as TargetInvocationException)?.InnerException?.Message ?? ex.Message );
         }
-
-        return Task.CompletedTask;
     }
 
     Task IKernelCommandHandler<RequestValue>.HandleAsync( RequestValue command, KernelInvocationContext context )

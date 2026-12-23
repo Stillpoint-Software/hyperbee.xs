@@ -65,6 +65,11 @@ public class CliTests
     [DataRow( "await async { 7; };", "7" )]
     [DataRow( "var t = 0; foreach( var x in enumerable { yield 1; yield 2; } ) { t += x; } t;", "3" )]
     [DataRow( "enumerable { yield 1; break; yield 2; }.Count();", "1" )]
+    [DataRow( "async { await Task.Delay( 20 ); 7; };", "7" )] // waits for the block
+    [DataRow( "async { 7; };", "7" )]
+    [DataRow( "async { await Task.Delay( 1 ); };", "null" )]
+    [DataRow( "Task.CompletedTask;", "null" )]
+    [DataRow( "Task.FromResult( 7 );", "7" )]
     [DataRow( "var i = 0; while( i < 3 ) { i++; }", "null" )] // no result
     public void Script_ShouldRun( string script, string expected ) => Assert.AreEqual( expected, Script.Execute( script, Config() ) );
 
@@ -90,6 +95,22 @@ public class CliTests
 
         Assert.AreEqual( 0, new ReplCommand().Execute( null, new ReplCommand.Settings(), default ) );
         Assert.Contains( "Error: from [the] script", _console.Output );
+    }
+
+    [TestMethod]
+    public void AsyncBlock_ShouldReportItsResultAndItsError_EverywhereItRuns()
+    {
+        const string Fails = "async { await Task.Delay( 1 ); throw new Exception( \"from [the] block\" ); };";
+
+        Assert.AreEqual( 1, Run( Fails ) );
+        Assert.Contains( "Error executing script: from [the] block", _console.Output );
+
+        foreach ( var line in new[] { "async { await Task.Delay( 1 ); 71; };", "run", Fails, "run", "exit" } )
+            _console.Input.PushTextWithEnter( line );
+
+        Assert.AreEqual( 0, new ReplCommand().Execute( null, new ReplCommand.Settings(), default ) );
+        Assert.Contains( "│ 71 ", _console.Output );
+        Assert.Contains( "Error: from [the] block", _console.Output );
     }
 
     [TestMethod]

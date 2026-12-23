@@ -70,9 +70,11 @@ internal class ReplCommand : Command<ReplCommand.Settings>
                 {
                     var parser = new XsParser( xsConfig );
 
-                    var result = parser
+                    var value = parser
                         .ParseWithState( script, scope, values )
-                        .InvokeWithState( scope )?.ToString() ?? "null";
+                        .InvokeWithState( scope );
+
+                    var result = StateExtensions.WaitForResultAsync( value ).GetAwaiter().GetResult()?.ToString() ?? "null";
 
                     AnsiConsole.MarkupInterpolated( $"[green]Result:[/]\n" );
                     AnsiConsole.Write( new Panel( new Text( result ) )

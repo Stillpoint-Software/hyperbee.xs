@@ -1,4 +1,8 @@
-﻿using Microsoft.DotNet.Interactive;
+﻿using Hyperbee.Xs.Extensions;
+using Hyperbee.Xs.Interactive.Extensions;
+using Hyperbee.XS.Core;
+using Hyperbee.XS.Core.Writer;
+using Microsoft.DotNet.Interactive;
 using Microsoft.DotNet.Interactive.Commands;
 using Microsoft.DotNet.Interactive.CSharp;
 using Microsoft.DotNet.Interactive.Events;
@@ -65,6 +69,30 @@ public class SubmitCodeTests
 
         AssertSuccess( events );
         Assert.IsTrue( events.OfType<DisplayedValueProduced>().Any( x => ((string) x.Value).Contains( expected ) ) );
+    }
+
+    [TestMethod]
+    [DataRow( "async { await Task.Delay( 20 ); 7; };", "7" )]
+    [DataRow( "async { await Task.Delay( 1 ); };", "null" )]
+    public async Task SubmitCode_ShouldWaitForAnAsyncBlock( string script, string expected )
+    {
+        using var events = _kernel.KernelEvents.ToSubscribedList();
+
+        await _kernel.SubmitCodeAsync( $"#!xs\n\n{script}" );
+
+        AssertSuccess( events );
+        Assert.IsTrue( events.OfType<DisplayedValueProduced>().Any( x => (x.Value as string) == expected ) );
+    }
+
+    [TestMethod]
+    public void DisplayExtension_ShouldLeaveDirectives_ToTheExtensionThatWritesThem()
+    {
+        const string Directive = "#package Humanizer.Core";
+
+        var config = new XsVisitorConfig( Writers: [new DisplayParseExtension(), new PackageParseExtension()] );
+        var text = XsExpressionExtensions.Directive( Directive ).ToXS( config );
+
+        Assert.Contains( Directive, text );
     }
 
     [TestMethod]

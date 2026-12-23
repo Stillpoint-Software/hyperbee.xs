@@ -8,6 +8,7 @@ using System.Runtime.Loader;
 
 using Hyperbee.Expressions.Compiler;
 using Hyperbee.XS;
+using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Writer;
 using Spectre.Console;
 
@@ -173,7 +174,7 @@ internal static class Script
 
         var lambda = Expression.Lambda( expression );
         var compiled = HyperbeeCompiler.Compile( lambda );
-        var result = compiled.DynamicInvoke();
+        var result = StateExtensions.WaitForResultAsync( compiled.DynamicInvoke() ).GetAwaiter().GetResult();
 
         return result?.ToString() ?? "null";
     }

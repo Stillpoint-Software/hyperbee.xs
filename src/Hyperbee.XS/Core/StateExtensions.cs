@@ -30,6 +30,28 @@ public static class StateExtensions
         return result;
     }
 
+    /// <summary>
+    /// Waits for the result of a script that ends in an <c>async</c> block, and returns what the
+    /// block returned, or null when it returned nothing. Any other result is returned as it is.
+    /// </summary>
+    public static async Task<object> WaitForResultAsync( object result )
+    {
+        if ( result is not Task task )
+            return result;
+
+        await task.ConfigureAwait( false );
+
+        // A task with no result can still be a Task<T>, over a type that is private to .NET
+
+        for ( var type = task.GetType(); type != null; type = type.BaseType )
+        {
+            if ( type.IsGenericType && type.GetGenericTypeDefinition() == typeof( Task<> ) )
+                return type.GetGenericArguments()[0].IsVisible ? type.GetProperty( "Result" )!.GetValue( task ) : null;
+        }
+
+        return null;
+    }
+
     private static BlockExpression WithState(
         this Expression userExpression,
         ParseScope scope,
