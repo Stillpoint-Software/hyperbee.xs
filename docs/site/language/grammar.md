@@ -204,9 +204,9 @@ Tightest first. Operators on one row share a level.
 
 | Level | Operators | Associativity | Differs from C# |
 |---|---|---|---|
-| Primary | `x.y` `f(x)` `a[i]` | left | |
+| Primary | `x.y` `f(x)` `a[i]` `x++` `x--` | left | |
 | Cast | `as?` `as` `is` | left | binds tighter than unary, so `!b is bool` is `!(b is bool)` |
-| Unary | `?` `!?` `!` `-` `~` `++x` `--x` `x++` `x--` | right | `?` and `!?` are XS-only; there is no unary `+` |
+| Unary | `?` `!?` `!` `-` `~` `++x` `--x` | right | `?` and `!?` are XS-only; there is no unary `+` |
 | Exponent | `**` | right | XS-only |
 | Multiplicative | `*` `/` `%` | left | |
 | Additive | `+` `-` | left | |
@@ -251,10 +251,9 @@ Additive       = Multiplicative { ( '+' | '-' ) Multiplicative } ;
 Multiplicative = Exponent { ( '*' | '/' | '%' ) Exponent } ;
 Exponent       = Unary [ '**' Exponent ] ;
 
-Unary          = UnaryOp Unary | Prefix | Postfix | Cast ;
+Unary          = UnaryOp Unary | Prefix | Cast ;
 UnaryOp        = '?' | '!?' | '!' | '-' | '~' ;
-Prefix         = ( '++' | '--' ) Variable ;
-Postfix        = Variable ( '++' | '--' ) ;
+Prefix         = ( '++' | '--' ) Accessor ;               (* a variable, member or indexer *)
 
 Cast           = Accessor { ( 'as?' | 'as' | 'is' ) Accessor } ;   (* right side must name a type *)
 
@@ -265,7 +264,7 @@ AssignOp       = '=' | '+=' | '-=' | '*=' | '/=' | '%=' | '**=' | '??='
 ### 5.3 Primary expressions
 
 ```ebnf
-Accessor   = Primary { MemberSuffix | InvokeSuffix | IndexSuffix } ;
+Accessor   = Primary { MemberSuffix | InvokeSuffix | IndexSuffix | '++' | '--' } ;
 
 Primary    = Variable
            | Literal
@@ -510,7 +509,7 @@ a backtick is a syntax error.
 - **Declare before use.** `Variable` matches only a name already declared in an enclosing
   scope. Redeclaring a name in the same scope fails with "Key already exists".
 - **A block may shadow an outer variable.** `var x = 1; { var x = 2; } x;` is `1`.
-- **`++` and `--` apply only to a variable**, never to a member or an indexer.
+- **`++` and `--` need a target that can be assigned**: a variable, a member or an indexer.
 - **The right side of `as`, `as?` and `is` must be a type.** Any other expression fails with
   "The right-side of a cast operator requires a Type".
 - **No implicit numeric conversion.** `1.5D * 2` fails because `Multiply` is not defined for

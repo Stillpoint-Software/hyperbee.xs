@@ -191,7 +191,7 @@ public partial class XsParser
 
         var lambdaExpression = LambdaParser( typeConstant, expression );
 
-        var primaryExpression = OneOf(
+        var accessorExpression = OneOf(
             variable,
             literal,
             identifier,
@@ -203,66 +203,47 @@ public partial class XsParser
         .LeftAssociative( // accessors
             left => MemberAccessParser( left, expression ),
             left => LambdaInvokeParser( left, expression ),
-            left => IndexerAccessParser( left, expression )
+            left => IndexerAccessParser( left, expression ),
+            PostfixParser
         )
-        .LeftAssociative( // casting
+        .Named( "accessor" );
+
+        var primaryExpression = accessorExpression.LeftAssociative( // casting
             (Terms.Text( "as?" ), ( left, right ) => TypeAs( left, CastToType( right, nullable: true ) )),
             (Terms.Text( "as" ), ( left, right ) => Convert( left, CastToType( right ) )),
             (Terms.Text( "is" ), ( left, right ) => TypeIs( left, CastToType( right ) ))
         )
         .Named( "primary" );
 
-        // Prefix and Postfix Expressions
+        // Prefix Expressions
 
         var prefixExpression = OneOf(
                 Terms.Text( "++" ),
                 Terms.Text( "--" )
             )
-            .And( variable )
+            .And( accessorExpression )
             .Then<Expression>( static parts =>
             {
-                var (op, variable) = parts;
+                var (op, target) = parts;
 
                 return op switch
                 {
-                    "++" => PreIncrementAssign( variable ),
-                    "--" => PreDecrementAssign( variable ),
+                    "++" => Step( target, increment: true, prefix: true ),
+                    "--" => Step( target, increment: false, prefix: true ),
                     _ => throw new InvalidOperationException( $"Unsupported prefix operator: {op}." )
                 };
             } ).Named( "prefix" );
-
-        var postfixExpression = variable
-            .And(
-                OneOf(
-                    Terms.Text( "++" ),
-                    Terms.Text( "--" )
-                )
-            )
-            .Then<Expression>( static parts =>
-            {
-                var (variable, op) = parts;
-
-                return op switch
-                {
-                    "++" => PostIncrementAssign( variable ),
-                    "--" => PostDecrementAssign( variable ),
-                    _ => throw new InvalidOperationException( $"Unsupported postfix operator: {op}." )
-                };
-            } )
-            .RequireTermination( require: true )
-            .Named( "postfix" );
 
         // Unary Expressions
 
         var unaryExpression = OneOf(
             prefixExpression,
-            postfixExpression,
             primaryExpression
         ).Unary(
             (Terms.Text( "?" ), IsTrue),
             (Terms.Text( "!?" ), IsFalse),
             (Terms.Text( "!" ), Not),
-            (Terms.Text( "-" ), Negate),
+            (Terms.Text( "-" ).AndSkip( Not( Literals.Char( '-' ) ) ), Negate), // "--" is the prefix operator
             (Terms.Text( "~" ), OnesComplement)
         ).Named( "unary" );
 
@@ -347,6 +328,25 @@ public partial class XsParser
     }
 
     // Helper parsers
+
+    // Only a target that can be assigned takes a postfix operator. Anything else leaves it for the
+    // next statement, as in "if ( a ) { b; } ++c;".
+
+    private static readonly Parser<Expression> NoPostfix = Terms.Text( "++" ).When( static ( _, _ ) => false ).Then<Expression>( static _ => null );
+
+    private static Parser<Expression> PostfixParser( Expression target )
+    {
+        if ( !IsTarget( target ) )
+            return NoPostfix;
+
+        return OneOf(
+                Terms.Text( "++" ),
+                Terms.Text( "--" )
+            )
+            .Then( op => Step( target, increment: op == "++", prefix: false ) )
+            .RequireTermination( require: true )
+            .Named( "postfix" );
+    }
 
     private static Parser<IReadOnlyList<Expression>> ArgsParser( Parser<Expression> expression )
     {
@@ -531,6 +531,38 @@ public partial class XsParser
             : assign( left, right );
     }
 
+    private static bool IsTarget( Expression expression ) =>
+        expression is ParameterExpression or MemberExpression or IndexExpression;
+
+    private static Expression Step( Expression target, bool increment, bool prefix )
+    {
+        if ( !IsTarget( target ) )
+            throw new SyntaxException( "The operand of ++ or -- must be a variable, a member or an indexer." );
+
+        if ( !IsInStruct( target ) )
+        {
+            return (increment, prefix) switch
+            {
+                (true, true ) => PreIncrementAssign( target ),
+                (false, true ) => PreDecrementAssign( target ),
+                (true, false ) => PostIncrementAssign( target ),
+                (false, false ) => PostDecrementAssign( target )
+            };
+        }
+
+        return AssignOnce( target, Next, givePrevious: !prefix );
+
+        Expression Next( Expression value )
+        {
+            // A type of its own can define "++" and "--"
+            if ( !value.Type.IsPrimitive && value.Type != typeof( decimal ) )
+                return increment ? Increment( value ) : Decrement( value );
+
+            var one = Constant( System.Convert.ChangeType( 1, value.Type ) );
+            return increment ? Add( value, one ) : Subtract( value, one );
+        }
+    }
+
     private static bool IsInStruct( Expression target )
     {
         var instance = target switch
@@ -546,12 +578,21 @@ public partial class XsParser
     // Reads the target and assigns to it, working out what it refers to once: a[n++] ??= x
     // moves n one step.
 
-    private static Expression AssignOnce( Expression left, Func<Expression, Expression> value )
+    private static Expression AssignOnce( Expression left, Func<Expression, Expression> value, bool givePrevious = false )
     {
         var variables = new List<ParameterExpression>();
         var body = new List<Expression>();
 
         var target = HoldTarget( left );
+
+        if ( givePrevious )
+        {
+            var previous = Variable( target.Type );
+            variables.Add( previous );
+
+            return Block( variables, [.. body, Assign( previous, target ), Assign( target, value( previous ) ), previous] );
+        }
+
         var assign = Assign( target, value( target ) );
 
         return variables.Count == 0 ? assign : Block( variables, [.. body, assign] );

@@ -64,6 +64,8 @@ var postinc = x++;           // Post-increment
 var postdec = x--;           // Post-decrement
 var preinc = ++x;            // Pre-increment
 var predec = --x;            // Pre-decrement
+
+a[0]++;                      // An array element, indexer, field or property works too
 ```
 
 ## Null Coalescing
@@ -98,9 +100,9 @@ Binary operators follow C# precedence. Tightest first:
 
 | Level | Operators | Associativity |
 |---|---|---|
-| 1 | `.` `[]` call | left |
+| 1 | `.` `[]` call, postfix `++` `--` | left |
 | 2 | `as` `as?` `is` | left |
-| 3 | `++` `--` (prefix and postfix), `?` `!?` `!` `-` `~` | prefix |
+| 3 | prefix `++` `--`, `?` `!?` `!` `-` `~` | prefix |
 | 4 | `**` | right |
 | 5 | `*` `/` `%` | left |
 | 6 | `+` `-` | left |
