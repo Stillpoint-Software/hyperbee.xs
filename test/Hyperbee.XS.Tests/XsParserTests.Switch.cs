@@ -8,7 +8,7 @@ public class XsParserSwitchTests
     public static XsParser Xs { get; } = new();
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithSwitchCaseOnly( CompilerType compiler )
@@ -40,7 +40,7 @@ public class XsParserSwitchTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithSwitchDefaultOnly( CompilerType compiler )
@@ -69,7 +69,7 @@ public class XsParserSwitchTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithSwitchCasesAndDefault( CompilerType compiler )
@@ -104,7 +104,7 @@ public class XsParserSwitchTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithSwitchFallthroughToDefault( CompilerType compiler )
@@ -142,7 +142,7 @@ public class XsParserSwitchTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithSwitchMultipleCaseLabels( CompilerType compiler )
@@ -175,7 +175,7 @@ public class XsParserSwitchTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithSwitchNestedSwitchStatements( CompilerType compiler )

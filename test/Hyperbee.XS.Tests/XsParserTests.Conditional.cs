@@ -8,7 +8,7 @@ public class XsParserConditionalTests
     public static XsParser Xs { get; } = new();
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithoutBraces( CompilerType compiler )
@@ -32,7 +32,7 @@ public class XsParserConditionalTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithConditional( CompilerType compiler )
@@ -58,7 +58,7 @@ public class XsParserConditionalTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithConditionalAndNoElse( CompilerType compiler )
@@ -82,7 +82,7 @@ public class XsParserConditionalTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithConditionalVariable( CompilerType compiler )
@@ -109,7 +109,7 @@ public class XsParserConditionalTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithConditionalAssignment( CompilerType compiler )
@@ -136,7 +136,7 @@ public class XsParserConditionalTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldFail_WithMissingSemicolon( CompilerType compiler )
@@ -156,7 +156,7 @@ public class XsParserConditionalTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldFail_WithUnmatchedBraces( CompilerType compiler )
@@ -178,7 +178,7 @@ public class XsParserConditionalTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldFail_WithInvalidCondition( CompilerType compiler )
@@ -199,7 +199,7 @@ public class XsParserConditionalTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldFail_WithInvalidElse( CompilerType compiler )

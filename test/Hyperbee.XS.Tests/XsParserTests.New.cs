@@ -8,7 +8,7 @@ public class XsParserNewTests
     public static XsParser Xs { get; set; } = new( TestInitializer.XsConfig );
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithNewExpression( CompilerType compiler )
@@ -29,7 +29,7 @@ public class XsParserNewTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithNewAndProperty( CompilerType compiler )
@@ -56,7 +56,7 @@ public class XsParserNewTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithNewArray( CompilerType compiler )
@@ -75,7 +75,7 @@ public class XsParserNewTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithNewMultiDimensionalArray( CompilerType compiler )
@@ -94,7 +94,7 @@ public class XsParserNewTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithNewArrayInit( CompilerType compiler )
@@ -115,7 +115,7 @@ public class XsParserNewTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithExplicitJaggedArraySyntax( CompilerType compiler )
@@ -140,7 +140,7 @@ public class XsParserNewTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithNewListInit( CompilerType compiler )
@@ -161,7 +161,7 @@ public class XsParserNewTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithNewJaggedArray( CompilerType compiler )
@@ -193,7 +193,7 @@ public class XsParserNewTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithGeneric( CompilerType compiler )
@@ -212,7 +212,7 @@ public class XsParserNewTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithDefaultValue( CompilerType compiler )
@@ -232,7 +232,7 @@ public class XsParserNewTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithDefaultReference( CompilerType compiler )
@@ -252,7 +252,7 @@ public class XsParserNewTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldFail_WithDefaultInvalid( CompilerType compiler )
@@ -270,7 +270,7 @@ public class XsParserNewTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldFail_WithInvalidImport( CompilerType compiler )
@@ -287,7 +287,7 @@ public class XsParserNewTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldFail_WithInvalidImportMissingIdentifier( CompilerType compiler )

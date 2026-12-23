@@ -1,9 +1,13 @@
-﻿using System.Reflection;
+﻿using System.Linq.Expressions;
+using System.Reflection;
 using System.Runtime.Loader;
 using Hyperbee.Xs.Cli.Commands;
 using Hyperbee.XS;
+using Hyperbee.XS.Core;
+using Parlot.Fluent;
 using Spectre.Console;
 using Spectre.Console.Testing;
+using static Parlot.Fluent.Parsers;
 
 namespace Hyperbee.XS.Cli.Tests;
 
@@ -111,14 +115,63 @@ public class CliTests
     }
 
     [TestMethod]
-    [DataRow( "new List<int>() { 1, 2 };" )]
-    [DataRow( "async { 7; };" )]
-    [DataRow( Loop )]
-    public void Compile_ShouldNotWriteAFileThatFails( string script )
+    [DataRow( Loop, 6 )]
+    [DataRow( "var i = 0; while( i < 3 ) { i++; } i;", 3 )]
+    [DataRow( "var i = 0; while( i < 3 ) { i++; }", null )] // no result
+    [DataRow( "new List<int>() { 1, 2 }.Count;", 2 )]
+    [DataRow( "var t = 0; foreach( var x in new List<int>() { 1, 2, 3 } ) { t += x; } t;", 6 )]
+    [DataRow( "await async { 7; };", 7 )]
+    [DataRow( "await async { var t = 0; for( var i = 0; i < 4; i++ ) { t += await Task.FromResult( i ); } t; };", 6 )]
+    [DataRow( "enumerable { yield 1; yield 2; }.Sum();", 3 )]
+    [DataRow( "var n = 3; enumerable { for( var i = 0; i < n; i++ ) { yield i; } }.Sum();", 3 )]
+    [DataRow( "var k = 2; var f = ( int x ) => x + k; k = 5; f( 1 );", 6 )]
+    [DataRow( "1 + try { throw new Exception( \"a\" ); 1; } catch( Exception e ) { e.Message.Length; };", 2 )]
+    [DataRow( "12.50M.ToString();", "12.50" )]
+    [DataRow( "DayOfWeek.Friday.ToString();", "Friday" )]
+    [DataRow( "int.MaxValue;", int.MaxValue )]
+    [DataRow( "( 5 as object ) as? int;", 5 )]
+    public void Compile_ShouldSaveWhatRunRuns( string script, object expected )
     {
-        Assert.AreEqual( 1, Compile( script ) );
-        Assert.Contains( "This script can't be compiled to a file.", _console.Output );
-        Assert.IsFalse( File.Exists( Path.Combine( _folder, "out.dll" ) ) );
+        Assert.AreEqual( 0, Compile( script ), _console.Output );
+        Assert.AreEqual( expected, Invoke( "out.dll" ) );
+        Assert.AreEqual( expected?.ToString() ?? "null", Script.Execute( script, Config() ) );
+    }
+
+    [TestMethod]
+    public async Task Compile_ShouldSaveAScriptThatReturnsATaskOrASequence()
+    {
+        // The result has a generic type, which the saved method must declare
+
+        Assert.AreEqual( 0, Compile( "async { await Task.Delay( 1 ); 7; };" ), _console.Output );
+        Assert.AreEqual( 7, await (Task<int>) Invoke( "out.dll" ) );
+
+        Assert.AreEqual( 0, Compile( "enumerable { yield 1; yield 2; };" ), _console.Output );
+        CollectionAssert.AreEqual( new[] { 1, 2 }, ((IEnumerable<int>) Invoke( "out.dll" )).ToArray() );
+
+        Assert.AreEqual( 0, Compile( "new List<int>() { 1, 2 };" ), _console.Output );
+        CollectionAssert.AreEqual( new[] { 1, 2 }, (List<int>) Invoke( "out.dll" ) );
+    }
+
+    [TestMethod]
+    [DataRow( "async { 7; };", true )]
+    [DataRow( "enumerable { yield 1; };", true )]
+    [DataRow( Loop, false )]
+    public void Compile_ShouldSayWhatTheFileNeeds( string script, bool needsExpressions )
+    {
+        Assert.AreEqual( 0, Compile( script ), _console.Output );
+        Assert.AreEqual( needsExpressions, _console.Output.Contains( "Needs when it runs: Hyperbee.Expressions" ), _console.Output );
+    }
+
+    [TestMethod]
+    public void Compile_ShouldNotWriteAFile_ForAnObjectThatIsOnlyInMemory()
+    {
+        var config = new XsConfig( TypeResolver.Create( typeof( object ).Assembly ) ) { Extensions = [new InMemoryConstant()] };
+        var file = Path.Combine( _folder, "out.dll" );
+
+        var error = Assert.ThrowsExactly<NotSupportedException>( () => Script.Compile( "inmemory;", null, file, config: config ) );
+
+        Assert.Contains( "This script can't be compiled to a file. A constant of type", error.Message );
+        Assert.IsFalse( File.Exists( file ) );
     }
 
     [TestMethod]
@@ -131,4 +184,13 @@ public class CliTests
         Assert.Contains( "Error: Invalid expression.", _console.Output );
         Assert.Contains( "│ 3 ", _console.Output );
     }
+}
+
+public class InMemoryConstant : IParseExtension
+{
+    public ExtensionType Type => ExtensionType.Expression;
+    public string Key => "inmemory";
+
+    public Parser<Expression> CreateParser( ExtensionBinder binder ) =>
+        Always().AndSkip( Terms.Char( ';' ) ).Then<Expression>( static ( _, _ ) => Expression.Constant( new List<int>() ) );
 }

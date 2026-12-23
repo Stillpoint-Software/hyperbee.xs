@@ -8,7 +8,7 @@ public class XsParserIndexTests
     public static XsParser Xs { get; set; } = new( TestInitializer.XsConfig );
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithIndexResult( CompilerType compiler )
@@ -28,7 +28,7 @@ public class XsParserIndexTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithMultiDimensionalIndexResult( CompilerType compiler )
@@ -48,7 +48,7 @@ public class XsParserIndexTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithIndexChaining( CompilerType compiler )
@@ -67,7 +67,7 @@ public class XsParserIndexTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithMethodChainingIndexResult( CompilerType compiler )
@@ -87,7 +87,7 @@ public class XsParserIndexTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldFail_WithUnclosedBracket( CompilerType compiler )

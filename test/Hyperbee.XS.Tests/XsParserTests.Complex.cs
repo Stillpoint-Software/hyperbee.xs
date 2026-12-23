@@ -9,7 +9,7 @@ public class XsParserComplexTests
     public static XsParser Xs { get; set; } = new( TestInitializer.XsConfig );
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldDemonstrateAllLanguageFeatures( CompilerType compiler )

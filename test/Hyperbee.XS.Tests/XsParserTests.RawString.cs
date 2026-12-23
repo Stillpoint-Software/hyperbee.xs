@@ -8,7 +8,7 @@ public class XsParserRawStringTests
     public static XsParser Xs { get; set; } = new( TestInitializer.XsConfig );
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Parse_ShouldSucceed_WithRawStringLiteral( CompilerType compiler )
@@ -28,7 +28,7 @@ public class XsParserRawStringTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Parse_ShouldSucceed_WithSingleRawString( CompilerType compiler )
@@ -48,7 +48,7 @@ public class XsParserRawStringTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Parse_ShouldSucceed_WithRawStringWithRawString( CompilerType compiler )

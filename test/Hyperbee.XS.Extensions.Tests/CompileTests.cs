@@ -1,4 +1,4 @@
-﻿using FastExpressionCompiler;
+﻿using Hyperbee.Expressions.Compiler;
 using Hyperbee.XS.Core;
 
 namespace Hyperbee.XS.Extensions.Tests;
@@ -102,7 +102,7 @@ public class CompileTests
     [TestMethod]
     public void ParseLambda_ShouldWorkWithAnotherCompiler()
     {
-        var run = Xs.ParseLambda<Func<int, int>>( "x + 1;", ["x"] ).CompileFast();
+        var run = HyperbeeCompiler.Compile( Xs.ParseLambda<Func<int, int>>( "x + 1;", ["x"] ) );
 
         Assert.AreEqual( 42, run( 41 ) );
     }

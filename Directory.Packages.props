@@ -4,11 +4,10 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
-    <PackageVersion Include="FastExpressionCompiler" Version="6.0.0" />
     <PackageVersion Include="Hyperbee.Collections" Version="2.8.4" />
-    <PackageVersion Include="Hyperbee.Expressions" Version="1.7.11" />
-    <PackageVersion Include="Hyperbee.Expressions.Compiler" Version="1.7.6" />
-    <PackageVersion Include="Hyperbee.Expressions.Lab" Version="1.7.11" />
+    <PackageVersion Include="Hyperbee.Expressions" Version="1.7.11-g3310c4cc75" />
+    <PackageVersion Include="Hyperbee.Expressions.Compiler" Version="1.7.6-g8069e74eae" />
+    <PackageVersion Include="Hyperbee.Expressions.Lab" Version="1.7.11-g3310c4cc75" />
     <PackageVersion Include="Nerdbank.GitVersioning" Version="3.10.94">
       <PrivateAssets>all</PrivateAssets>
     </PackageVersion>

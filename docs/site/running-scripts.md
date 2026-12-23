@@ -57,7 +57,7 @@ An extension that repeats code of its own calls `context.WithInterruptCheck( bod
 
 ```csharp
 var lambda = parser.ParseLambda<Func<int, int>>( "x + 1;", ["x"] );
-var run = lambda.CompileFast(); // FastExpressionCompiler
+var run = HyperbeeCompiler.Compile( lambda ); // Hyperbee.Expressions.Compiler
 ```
 
 ## Cancelling a parse

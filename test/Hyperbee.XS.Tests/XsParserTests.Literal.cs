@@ -1,5 +1,4 @@
 ﻿using System.Linq.Expressions;
-using FastExpressionCompiler;
 
 using Hyperbee.XS.Core.Writer;
 using static System.Linq.Expressions.Expression;
@@ -12,7 +11,7 @@ public class XsParserLiteralTests
     public static XsParser Xs { get; } = new();
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Parse_ShouldSucceed_WithStringLiteralDefault( CompilerType compiler )
@@ -28,7 +27,7 @@ public class XsParserLiteralTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Parse_ShouldSucceed_WithCharLiteralDefault( CompilerType compiler )
@@ -43,7 +42,7 @@ public class XsParserLiteralTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Parse_ShouldSucceed_WithIntegerLiteralDefault( CompilerType compiler )
@@ -58,7 +57,7 @@ public class XsParserLiteralTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Parse_ShouldSucceed_WithIntegerLiteral( CompilerType compiler )
@@ -73,7 +72,7 @@ public class XsParserLiteralTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Parse_ShouldSucceed_WithLongLiteral( CompilerType compiler )
@@ -88,7 +87,7 @@ public class XsParserLiteralTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Parse_ShouldSucceed_WithFloatLiteral( CompilerType compiler )
@@ -103,7 +102,7 @@ public class XsParserLiteralTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Parse_ShouldSucceed_WithDoubleLiteral( CompilerType compiler )
@@ -118,7 +117,7 @@ public class XsParserLiteralTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Parse_ShouldSucceed_WithDoubleLiteralResult( CompilerType compiler )
@@ -133,7 +132,7 @@ public class XsParserLiteralTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Parse_ShouldSucceed_WithLiteralMethodCallChaining( CompilerType compiler )
@@ -148,7 +147,7 @@ public class XsParserLiteralTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Parse_ShouldSucceed_WithLiteralGroupingMethodCallChaining( CompilerType compiler )
@@ -163,7 +162,7 @@ public class XsParserLiteralTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Parse_ShouldSucceed_WithLongAsForcedInt( CompilerType compiler )
@@ -178,7 +177,7 @@ public class XsParserLiteralTests
     }
 
     [TestMethod]
-    //[DataRow( CompilerType.Fast )]  // Issue: https://github.com/dadhi/FastExpressionCompiler/pull/456
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Parse_ShouldSucceed_WithLongAsLong( CompilerType compiler )
@@ -193,7 +192,7 @@ public class XsParserLiteralTests
     }
 
     [TestMethod]
-    //[DataRow( CompilerType.Fast )]  // Issue: https://github.com/dadhi/FastExpressionCompiler/pull/456
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Parse_ShouldSucceed_WithLongAsInt( CompilerType compiler )
@@ -208,7 +207,7 @@ public class XsParserLiteralTests
     }
 
     [TestMethod]
-    //[DataRow( CompilerType.Fast )]  // Issue: https://github.com/dadhi/FastExpressionCompiler/pull/456
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Parse_ShouldSucceed_WithLongAsIntFallback( CompilerType compiler )
@@ -223,7 +222,7 @@ public class XsParserLiteralTests
     }
 
     [TestMethod]
-    //[DataRow( CompilerType.Fast )]  // Issue: https://github.com/dadhi/FastExpressionCompiler/pull/456
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Parse_ShouldSucceed_WithLongIsLong( CompilerType compiler )
@@ -238,7 +237,7 @@ public class XsParserLiteralTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldFail_WithUnclosedString( CompilerType compiler )
@@ -255,7 +254,7 @@ public class XsParserLiteralTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldFail_WithUnclosedParenthesis( CompilerType compiler )
@@ -272,7 +271,7 @@ public class XsParserLiteralTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldFail_WithInvalidCharacter( CompilerType compiler )
@@ -299,7 +298,7 @@ public class XsParserLiteralTests
     }
 
     public static IEnumerable<object[]> Decimals =>
-        from compiler in new[] { CompilerType.Fast, CompilerType.System, CompilerType.Interpret }
+        from compiler in new[] { CompilerType.Hyperbee, CompilerType.System, CompilerType.Interpret }
         from test in new (string Script, string Expected)[]
         {
             ("12.50M;", "12.50"),

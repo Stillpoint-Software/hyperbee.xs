@@ -1,6 +1,6 @@
 ﻿using System.Linq.Expressions;
 using System.Reflection;
-using FastExpressionCompiler;
+using Hyperbee.Expressions.Compiler;
 using Hyperbee.XS.Core;
 using TestContext = Microsoft.VisualStudio.TestTools.UnitTesting.TestContext;
 
@@ -11,10 +11,8 @@ public static class TestInitializer
 {
     public static XsConfig XsConfig { get; set; }
 
-    // Qualified: FastExpressionCompiler 6.0.0 added its own TestContext, which
-    // collides with the MSTest type brought in by the implicit global using.
     [AssemblyInitialize]
-    public static void Initialize( Microsoft.VisualStudio.TestTools.UnitTesting.TestContext _ )
+    public static void Initialize( TestContext _ )
     {
         var typeResolver = TypeResolver.Create( Assembly.GetExecutingAssembly() );
 
@@ -24,7 +22,7 @@ public static class TestInitializer
 
 public enum CompilerType
 {
-    Fast,
+    Hyperbee,
     System,
     Interpret
 }
@@ -35,7 +33,7 @@ public static class TestExtensions
     {
         return compilerType switch
         {
-            CompilerType.Fast => expression.CompileFast(),
+            CompilerType.Hyperbee => HyperbeeCompiler.Compile( expression ),
             CompilerType.System => expression.Compile(),
             CompilerType.Interpret => expression.Compile( preferInterpretation: true ),
             _ => throw new ArgumentOutOfRangeException( nameof( compilerType ), compilerType, null )
@@ -47,7 +45,7 @@ public static class TestExtensions
     {
         return compilerType switch
         {
-            CompilerType.Fast => expression.CompileFast(),
+            CompilerType.Hyperbee => HyperbeeCompiler.Compile( expression ),
             CompilerType.System => expression.Compile(),
             CompilerType.Interpret => expression.Compile( preferInterpretation: true ),
             _ => throw new ArgumentOutOfRangeException( nameof( compilerType ) )
