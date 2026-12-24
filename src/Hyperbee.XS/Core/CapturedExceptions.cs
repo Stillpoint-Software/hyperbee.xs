@@ -2,8 +2,9 @@
 
 namespace Hyperbee.XS.Core;
 
-// The interpreter of .NET loses the variable of a catch that a lambda uses: the lambda reads null,
-// and a condition that does so is false. An ordinary variable works, so the exception is copied to one.
+// The interpreter of .NET makes no box for the variable of a catch that a lambda uses, so storing the
+// exception throws a NullReferenceException, and a condition is false. The variable of a block has a
+// box, so the exception is copied to one.
 
 internal static class CapturedExceptions
 {
