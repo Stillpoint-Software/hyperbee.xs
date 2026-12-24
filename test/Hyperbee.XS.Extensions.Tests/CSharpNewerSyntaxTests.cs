@@ -30,6 +30,10 @@ public class CSharpNewerSyntaxTests
     [DataRow( "a1", "var x = 1;", "var x = \"a\" + x;", "x;" )]
     [DataRow( "11", "var x = 1;", "Func<int, int> f = x => x + 1;", "f( 10 );" )]
     [DataRow( "1", "var x = 1;", "{ var y = 5; y; }", "x;" )]
+    [DataRow( "5", "int a, b;", "b = 5;", "a + b;" )]
+    [DataRow( "2 1", "int a, b = 1;", "`{a + 2} {b}`;" )]
+    [DataRow( "12", "var r = 0;", "try { throw new Exception( \"12\" ); } catch ( Exception e ) when ( int.TryParse( e.Message, out var n ) ) { r = n; }", "r;" )]
+    [DataRow( "3", "var i = 0;", "for ( ; ; ) { i++; if ( i == 3 ) break; }", "i;" )]
     public void Prompt_ShouldKeepVariables( string expected, params string[] scripts )
     {
         var scope = new ParseScope();
@@ -61,6 +65,11 @@ public class CSharpNewerSyntaxTests
     [DataRow( "object o = 42;\nif ( o is int n )\n    n;\nelse\n    0;", "1|2|3" )]
     [DataRow( "var x = 1;\nvar f = ( int x ) => {\n    return x + 40;\n};\nf( 2 );", "1|2|5|3" )]
     [DataRow( "using var m = new System.IO.MemoryStream();\nm.WriteByte( 1 );\n42;", "1|2|3" )]
+    [DataRow( "int a, b;\na = 40;\nb = 2;\n`{a + b}`.Length + 40;", "1|2|3|4" )]
+    [DataRow( "var x = 0;\ntry {\n    throw new Exception( \"a\" );\n} catch ( Exception e ) when ( e.Message == \"a\" ) {\n    x = 42;\n}\nx;", "1|2|2|3|4|5|7" )]
+    [DataRow( "var x = 0;\ntry {\n    throw new Exception( \"a\" );\n} catch ( Exception e ) {\n    x = 42;\n}\nx;", "1|2|2|3|4|5|7" )]
+    [DataRow( "var x = 41;\nfor ( ; ; ) {\n    x++;\n    break;\n}\nx;", "1|2|2|3|4|6" )]
+    [DataRow( "var x = 41;\nfor ( var i = 0; i < 9; i++ ) {\n    x++;\n    break;\n}\nx;", "1|2|2|3|4|6" )]
     public void Debugger_ShouldStopOnceOnEachStatement( string script, string lines )
     {
         var hits = new List<int>();
