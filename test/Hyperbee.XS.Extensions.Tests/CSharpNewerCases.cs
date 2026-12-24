@@ -81,6 +81,17 @@ internal static class CSharpNewerCases
         ("object v = 5; var r = 0; switch ( v ) { case 5: r = 1; break; case \"a\": r = 2; break; }", "r"), ("object v = \"a\"; var r = 0; switch ( v ) { case 5: r = 1; break; case \"a\": r = 2; break; }", "r"), ("int x = 5; int y = 0; switch ( x ) { case > 3: { int z = x; y = z; } break; }", "y"), ("int i = 0; var r = 0; switch ( i++ ) { case > 3: r = 1; break; case 1: r = 2; break; case < 1: r = 3; break; }", "r * 10 + i"),
     ];
 
+    // A variable without a value has to be given one before C# lets it be read
+
+    public static readonly (string Setup, string Result)[] Declarations =
+    [
+        ("int x, y; x = 1; y = 2;", "x + y"), ("int x, y = 2; x = 1;", "x + y"), ("int x = 1, y; y = 2;", "x + y"), ("int x, y, z; x = 1; y = 2; z = 3;", "x * 100 + y * 10 + z"), ("int x , y ; x = y = 4;", "x + y"),
+        ("string a, b; a = \"q\"; b = a + \"r\";", "a + b"), ("int? a, b; a = 1; b = null;", "a ?? b"), ("int[] a, b; a = new int[] { 1 }; b = a;", "b.Length"), ("int[] a, b = { 1, 2 }; a = b;", "a.Length"), ("int[,] a, b; a = new int[2, 3]; b = a;", "b.Length"),
+        ("List<int> a, b; a = new List<int> { 1 }; b = a;", "b.Count"), ("Dictionary<string, int> a, b; a = new Dictionary<string, int>(); b = a;", "b.Count"), ("System.IO.MemoryStream a, b; a = null; b = a;", "b == null"), ("long a, b = 5; a = b;", "a + b"),
+        ("Func<int, int> f, g; f = x => x + 1; g = f;", "g( 1 )"), ("var t = 0; { int x, y; x = 1; y = 2; t = x + y; }", "t"), ("var t = 0; for ( int i = 0, n; i < 3; i++ ) { n = i; t += n; }", "t"), ("Func<int> f = () => { int x, y; x = 1; y = 2; return x + y; };", "f()"),
+        ("int a = 1; int b = 5; int c = 3;", "Math.Max( a < b ? 1 : 0, c )"), ("int.TryParse( \"5\", out int n );", "n"), ("Func<int, int, int> f = ( int x, int y ) => x + y;", "f( 1, 2 )"), ("const int a = 1, b = 2;", "a + b"),
+    ];
+
     public static readonly (string Setup, string Result)[] ThrowAndUsing =
     [
         ("string s = null;", "s ?? throw new ArgumentException( \"a\" )"), ("string s = \"a\";", "s ?? throw new ArgumentException( \"a\" )"), ("int? x = 5;", "x ?? throw new ArgumentException( \"a\" )"), ("int? x = null;", "x ?? throw new ArgumentException( \"a\" )"), ("int x = 5;", "x > 3 ? x : throw new ArgumentException( \"a\" )"), ("int x = 5;", "x > 9 ? x : throw new ArgumentException( \"a\" )"), ("int x = 5;", "x > 9 ? throw new ArgumentException( \"a\" ) : x"),

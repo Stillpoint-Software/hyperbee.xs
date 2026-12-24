@@ -1,10 +1,9 @@
 ﻿using System.Collections.ObjectModel;
 using System.Linq.Expressions;
-using System.Runtime.CompilerServices;
-using System.Text.RegularExpressions;
 using Hyperbee.Expressions;
 using Hyperbee.XS;
 using Hyperbee.XS.Core;
+using Hyperbee.XS.Core.Parsers;
 using Hyperbee.XS.Core.Writer;
 using Parlot;
 using Parlot.Fluent;
@@ -21,17 +20,7 @@ public class StringFormatParseExtension : IParseExtension, IExpressionWriter, IX
 
     public Parser<Expression> CreateParser( ExtensionBinder binder )
     {
-        return SkipWhiteSpace( new BacktickLiteral() )
-            .Then<Expression>( static ( ctx, value ) =>
-            {
-                var (format, arguments) = StringFormatHelper.PrepareFormat(
-                    value.ToString(),
-                    ctx.Scope().Variables.EnumerateValues()
-                );
-
-                return ExpressionExtensions.StringFormat( format, arguments );
-
-            } ).Named( "format" );
+        return SkipWhiteSpace( new BacktickStringParser( binder.ExpressionParser ) );
     }
 
     public bool CanWrite( Expression node )
@@ -63,104 +52,88 @@ public class StringFormatParseExtension : IParseExtension, IExpressionWriter, IX
 
         using var writer = context.GetWriter();
 
+        if ( stringFormatExpression.Format is not ConstantExpression { Value: string format } )
+            throw new NotSupportedException( "XS has no text form for a format that is not a constant." );
+
         writer.Write( "`" );
-        writer.Write( StringFormatHelper.RevertFormat( stringFormatExpression.Format, stringFormatExpression.Arguments, writer.GetParameterName ) );
+        WriteFormat( writer, format, stringFormatExpression.Arguments );
         writer.Write( "`" );
     }
+
+    private static void WriteFormat( XsWriter writer, string format, IReadOnlyList<Expression> values )
+    {
+        // Without values the text is not a format, so its braces are text
+
+        if ( values.Count == 0 )
+            format = format.Replace( "{", "{{" ).Replace( "}", "}}" );
+
+        for ( var i = 0; i < format.Length; i++ )
+        {
+            var current = format[i];
+
+            if ( current is not ('{' or '}') )
+            {
+                writer.Write( Escape( current ) );
+            }
+            else if ( i + 1 < format.Length && format[i + 1] == current )
+            {
+                writer.Write( new string( current, 2 ) );
+                i++;
+            }
+            else
+            {
+                var end = format.IndexOf( '}', i );
+                var item = end < 0 ? "" : format.Substring( i + 1, end - i - 1 );
+                var digits = item.TakeWhile( char.IsDigit ).Count();
+
+                if ( !int.TryParse( item[..digits], out var index ) || index >= values.Count )
+                    throw new NotSupportedException( $"XS has no text form for the format \"{format}\"." );
+
+                // "{{" would be text
+                writer.Write( values[index] is BlockExpression ? "{ " : "{" );
+                writer.WriteExpression( values[index] );
+                writer.Write( item[digits..] );
+                writer.Write( "}" );
+                i = end;
+            }
+        }
+    }
+
+    private static string Escape( char character ) => character switch
+    {
+        '`' => "\\`",
+        '\\' => "\\\\",
+        '\n' => "\\n",
+        '\r' => "\\r",
+        '\t' => "\\t",
+        _ when char.IsControl( character ) => $"\\u{(int) character:x4}",
+        _ => character.ToString()
+    };
 }
 
-internal class BacktickLiteral : Parser<TextSpan>
+internal sealed class BacktickStringParser( Parser<Expression> expression ) : Parser<Expression>
 {
-    public override bool Parse( ParseContext context, ref ParseResult<TextSpan> result )
+    public override bool Parse( ParseContext context, ref ParseResult<Expression> result )
     {
         context.EnterParser( this );
 
         var start = context.Scanner.Cursor.Offset;
 
-        var success = UnsafeScannerHelper.ReadQuotedString( context.Scanner, '`' );
-
-        var end = context.Scanner.Cursor.Offset;
-
-        if ( success )
+        if ( !context.Scanner.ReadChar( '`' ) )
         {
-            // Remove quotes
-            var decoded = Character.DecodeString( new TextSpan( context.Scanner.Buffer, start + 1, end - start - 2 ) );
-            result.Set( start, end, decoded );
+            context.ExitParser( this );
+            return false;
         }
+
+        var (format, values) = FormatText.Read( context, expression, '`' );
+
+        // Without a value, the text is used as it is
+        if ( values.Count == 0 )
+            format = string.Format( format );
+
+        result.Set( start, context.Scanner.Cursor.Offset, ExpressionExtensions.StringFormat( Constant( format ), [.. values] ) );
 
         context.ExitParser( this );
-        return success;
-    }
-
-    public class UnsafeScannerHelper
-    {
-        // Parlot supports quoting strings with other characters. This reached
-        // Scanner.ReadQuotedString( char, out ReadOnlySpan<char> ) through
-        // [UnsafeAccessor], a .NET 8 runtime feature with no netstandard2.1
-        // equivalent: an attribute shim would compile to an extern method with no
-        // body and fail at run time. That overload is public in Parlot 1.3.6, so the
-        // indirection is not needed on any target and a direct call replaces it.
-        public static bool ReadQuotedString( Scanner scanner, char quoteChar )
-        {
-            return scanner.ReadQuotedString( quoteChar, out _ );
-        }
-    }
-}
-
-internal static partial class StringFormatHelper
-{
-    // [GeneratedRegex] is a .NET 7 source generator and emits nothing for
-    // netstandard2.1, so that target falls back to one compiled Regex built once.
-    // The pattern is identical, so matching behavior is the same; only the one-time
-    // construction cost differs.
-#if NETSTANDARD
-    private static readonly Regex CompiledNamedPlaceholderRegex =
-        new( @"\{(?<name>[a-zA-Z_][a-zA-Z0-9_]*)\}", RegexOptions.Compiled | RegexOptions.CultureInvariant );
-
-    private static Regex NamedPlaceholderRegex() => CompiledNamedPlaceholderRegex;
-#else
-    [GeneratedRegex( @"\{(?<name>[a-zA-Z_][a-zA-Z0-9_]*)\}" )]
-    private static partial Regex NamedPlaceholderRegex();
-#endif
-
-    public static (Expression template, ParameterExpression[] usedParameters) PrepareFormat( string format, IEnumerable<ParameterExpression> parameters )
-    {
-        var keyParameters = parameters.ToDictionary( x => x.Name );
-        var usedParameters = new List<ParameterExpression>();
-        var indexMap = new Dictionary<string, int>();
-        var indexCounter = 0;
-
-        string updateFormat = NamedPlaceholderRegex().Replace( format, match =>
-        {
-            var name = match.Groups["name"].Value;
-
-            if ( !keyParameters.TryGetValue( name, out var parameter ) )
-                throw new ArgumentException( $"The placeholder '{name}' is not a valid variable.", nameof( parameters ) );
-
-            if ( !indexMap.TryGetValue( name, out int index ) )
-            {
-                index = indexCounter++;
-                indexMap[name] = index;
-                usedParameters.Add( parameter );
-            }
-
-            return $"{{{index}}}";
-        } );
-
-        return (Constant( updateFormat ), [.. usedParameters]);
-    }
-
-    public static string RevertFormat( Expression format, IReadOnlyList<Expression> parameters, Func<ParameterExpression, string> getName )
-    {
-        var formatString = (string) ((ConstantExpression) format).Value;
-        var args = parameters.OfType<ParameterExpression>().Select( getName ).ToArray();
-
-        // convert a string from "Hello {name}" to "Hello {0}"
-        for ( var i = 0; i < args.Length; i++ )
-        {
-            formatString = formatString.Replace( $"{{{i}}}", $"{{{args[i]}}}" );
-        }
-
-        return formatString;
+        return true;
     }
 }

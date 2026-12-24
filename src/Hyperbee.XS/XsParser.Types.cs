@@ -14,6 +14,8 @@ namespace Hyperbee.XS;
 
 public partial class XsParser
 {
+    private const string InvalidConstant = "Invalid constant: expected a type, a name and a value.";
+
     // int x = 5, y = 6
 
     private static Parser<Expression> TypedDeclarationParser( Parser<Expression> expression, bool constant = false )
@@ -21,7 +23,7 @@ public partial class XsParser
         var value = Terms.Char( '=' ).SkipAnd( expression.ElseInvalidExpression() );
         var elements = Terms.Char( '=' ).SkipAnd( ArrayElementsParser( expression ) );
 
-        return TypedName( constant ? ["="] : ["=", ";"] )
+        return TypedName( constant ? ["="] : ["=", ";", ","] )
             .Then( ( ctx, declared ) =>
             {
                 var (type, name) = declared;
@@ -42,7 +44,7 @@ public partial class XsParser
                     if ( constant )
                         Constants.Add( variable, variable );
 
-                } while ( TryReadNext( ctx, out name ) );
+                } while ( TryReadNext( ctx, constant, out name ) );
 
                 if ( assignments.Count == 1 )
                     return assignments[0];
@@ -68,7 +70,7 @@ public partial class XsParser
                 : Default( type );
         }
 
-        static bool TryReadNext( ParseContext ctx, out string name )
+        static bool TryReadNext( ParseContext ctx, bool constant, out string name )
         {
             var cursor = ctx.Scanner.Cursor;
             var start = cursor.Position;
@@ -84,6 +86,9 @@ public partial class XsParser
                     name = identifier.ToString();
                     ctx.SkipWhiteSpace();
 
+                    if ( constant && cursor.Current != '=' )
+                        throw new SyntaxException( InvalidConstant, cursor );
+
                     if ( cursor.Current is '=' or ',' or ';' )
                         return true;
                 }
@@ -97,7 +102,7 @@ public partial class XsParser
 
     private static KeywordParserPair<Expression> ConstantDeclarationParser( Parser<Expression> expression )
     {
-        return new( "const", TypedDeclarationParser( expression, constant: true ).ElseError( "Invalid constant: expected a type, a name and a value." ) );
+        return new( "const", TypedDeclarationParser( expression, constant: true ).ElseError( InvalidConstant ) );
     }
 
     // typeof( int ). A type constant is the type itself, whose static members a script can use, so
