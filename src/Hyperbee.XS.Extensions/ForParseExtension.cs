@@ -69,8 +69,12 @@ public class ForParseExtension : IParseExtension, IExpressionWriter, IXsWriter
 
         var variables = new ReadOnlyCollection<ParameterExpression>( forExpression.Variables.ToList() );
 
-        writer.WriteParamExpressions( variables, firstArgument: true );
-        writer.Write( ",\n" );
+        if ( variables.Count > 0 )
+        {
+            writer.WriteParamExpressions( variables, firstArgument: true );
+            writer.Write( ",\n" );
+        }
+
         writer.WriteExpression( forExpression.Initialization );
         writer.Write( ",\n" );
         writer.WriteExpression( forExpression.Test );

@@ -55,6 +55,7 @@ public class WriterRoundTripTests
     [DataRow( "async { var r = 0; try { throw new Exception( \"a\" ); } catch ( Exception e ) when ( e.Message == \"a\" ) { r = await Task.FromResult( 5 ); } r; };" )]
 
     // Loops that jump
+    [DataRow( "var i = 0; var t = 0; for ( i = 1; i < 5; i++ ) { t += i; } t;" )]
     [DataRow( "var i = 0; for ( ; ; ) { i++; if ( i == 5 ) break; } i;" )]
     [DataRow( "var i = 0; for ( ; i < 5; ) { i++; } i;" )]
     [DataRow( "var t = 0; for ( var i = 0; ; i++ ) { if ( i == 4 ) break; t += i; } t;" )]
