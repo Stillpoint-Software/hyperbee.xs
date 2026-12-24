@@ -22,6 +22,14 @@ internal class ReplCommand : Command<ReplCommand.Settings>
 
         var prompt = new TextPrompt<string>( "[cyan]>[/]" );
 
+        // Without a person to answer, every prompt fails, and the loop below would not end
+
+        if ( !AnsiConsole.Profile.Capabilities.Interactive )
+        {
+            AnsiConsole.MarkupInterpolated( $"[red]Error: The interactive session needs a terminal. Use 'xs run' for a script.[/]\n" );
+            return 1;
+        }
+
         var values = new Dictionary<string, object>();
         var scope = new ParseScope();
         scope.EnterScope( FrameType.Method );

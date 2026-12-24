@@ -228,6 +228,33 @@ public class CliTests
     }
 
     [TestMethod]
+    [Timeout( 30_000 )]
+    public void Repl_ShouldStop_WhenThereIsNoTerminal()
+    {
+        // It repeated an error without end
+
+        _console.Profile.Capabilities.Interactive = false;
+
+        Assert.AreEqual( 1, new ReplCommand().Execute( null, new ReplCommand.Settings(), default ) );
+        Assert.Contains( "needs a terminal", _console.Output );
+    }
+
+    [TestMethod]
+    [DataRow( "var r = 0; try { throw new Exception( \"abc\" ); } catch ( Exception e ) { Func<int> f = () => e.Message.Length; r = f() + 480; } r;", "483" )]
+    [DataRow( "var r = 0; try { throw new Exception( \"a\" ); } catch ( Exception e ) when ( new[] { \"a\" }.Contains( e.Message ) ) { r = 484; } r;", "484" )]
+    [DataRow( "int a, b; a = 480; b = 5; `<{a + b}>`;", "<485>" )]
+    [DataRow( "var i = 480; for ( ; ; ) { i++; if ( i == 486 ) break; } i;", "486" )]
+    public void Repl_ShouldRunTheNewSyntax( string script, string expected )
+    {
+        _console.Input.PushTextWithEnter( script );
+        _console.Input.PushTextWithEnter( "run" );
+        _console.Input.PushTextWithEnter( "exit" );
+
+        Assert.AreEqual( 0, new ReplCommand().Execute( null, new ReplCommand.Settings(), default ) );
+        Assert.Contains( $"│ {expected} ", _console.Output );
+    }
+
+    [TestMethod]
     public void Repl_ShouldCarryOn_AfterAnErrorWithBrackets()
     {
         foreach ( var line in new[] { "var a = [/x];", "run", "1 + 2;", "run", "exit" } )
