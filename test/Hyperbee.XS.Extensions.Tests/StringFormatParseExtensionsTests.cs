@@ -89,6 +89,12 @@ public class StringFormatParseExtensionTests
     [DataRow( "var x = 5; `{ if ( x > 3 ) { \"high\"; } else { \"low\"; } }`;", "high" )]
     [DataRow( "var x = 1; `a\\`{x}\\``;", "a`1`" )]
     [DataRow( "$\"a\\\"{1}\\\"\";", "a\"1\"" )]
+    [DataRow( "var x = 1; `\\r\\u0001{x}\\u0085é😀`;", "\r\u00011\u0085é😀" )]
+    [DataRow( "`{ 1 , 3 }|{ 2 :D2}`;", "  1|02" )]
+    [DataRow( "`{DateTime.MinValue:yyyy-MM-dd}`;", "0001-01-01" )]
+    [DataRow( "`{\"a\"}{\"b\"}{\"c\"}{\"d\"}{\"e\"}{\"f\"}{\"g\"}{\"h\"}{\"i\"}{\"j\"}{\"k\"}{\"l\"}`;", "abcdefghijkl" )]
+    [DataRow( "var x = 1; { var x = 2; `{x}`; } + `{x}`;", "21" )]
+    [DataRow( "var e = enumerable { for ( var i = 0; i < 3; i++ ) { yield `<{i + 1}>`; } }; string.Concat( e );", "<1><2><3>" )]
     public void Hole_ShouldHoldAnExpression( string script, string expected )
     {
         var tree = Xs.Parse( script );
@@ -131,6 +137,60 @@ public class StringFormatParseExtensionTests
         var text = Xs.Parse( "var x = 1; `{{a}} {x} {x + 1,5:D2}\\t\\\\`;" ).ToXS( WriterConfig );
 
         Assert.Contains( @"`{{a}} {x} {x + 1,5:D2}\t\\`", text );
+    }
+
+    [TestMethod]
+    public void WrongHole_ShouldPointAtTheMistake()
+    {
+        var error = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( "var x = 1;\n`ab {x 5}`;" ) );
+
+        Assert.AreEqual( 2, error.Line );
+        Assert.AreEqual( 8, error.Column );
+    }
+
+    // Trees that a host makes, which no script gives
+
+    [TestMethod]
+    [DataRow( "a {0", 1 )]
+    [DataRow( "a {x}", 1 )]
+    [DataRow( "a {}", 1 )]
+    [DataRow( "a {1}", 1 )]
+    [DataRow( "a }", 1 )]
+    public void ToXS_ShouldRefuse_AFormatThatIsWrong( string format, int count )
+    {
+        var values = Enumerable.Range( 0, count ).Select( value => (System.Linq.Expressions.Expression) Constant( value ) ).ToArray();
+        var tree = Hyperbee.Expressions.ExpressionExtensions.StringFormat( Constant( format ), values );
+
+        Assert.ThrowsExactly<NotSupportedException>( () => tree.ToXS( WriterConfig ) );
+    }
+
+    [TestMethod]
+    public void ToXS_ShouldRefuse_AFormatThatIsNotAConstant()
+    {
+        var format = Variable( typeof( string ), "format" );
+
+        Assert.ThrowsExactly<NotSupportedException>( () => Hyperbee.Expressions.ExpressionExtensions.StringFormat( format, [Constant( 1 )] ).ToXS( WriterConfig ) );
+        Assert.ThrowsExactly<NotSupportedException>( () => Hyperbee.Expressions.ExpressionExtensions.StringFormat( Constant( null, typeof( string ) ), [Constant( 1 )] ).ToXS( WriterConfig ) );
+    }
+
+    [TestMethod]
+    [DataRow( "{1} {0} {1}", "2 1 2" )] // out of order, and used twice
+    [DataRow( "{{0}} {0}", "{0} 1" )]
+    [DataRow( "none", "none" )]
+    public void ToXS_ShouldWriteAFormatOfTheHost( string format, string expected )
+    {
+        var tree = Hyperbee.Expressions.ExpressionExtensions.StringFormat( Constant( format ), [Constant( 1 ), Constant( 2 )] );
+
+        Assert.AreEqual( expected, Run( ParseBack( tree.ToXS( WriterConfig ) ), lambda => lambda.Compile()() ) );
+    }
+
+    [TestMethod]
+    public void ToXS_ShouldKeepBraces_OfTextWithoutValues()
+    {
+        var tree = Hyperbee.Expressions.ExpressionExtensions.StringFormat( Constant( "{0} {" ), Array.Empty<System.Linq.Expressions.Expression>() );
+
+        Assert.AreEqual( "{0} {", Run( tree, lambda => lambda.Compile()() ) );
+        Assert.AreEqual( "{0} {", Run( ParseBack( tree.ToXS( WriterConfig ) ), lambda => lambda.Compile()() ) );
     }
 
     private static object Run( System.Linq.Expressions.Expression tree, Func<System.Linq.Expressions.Expression<Func<object>>, object> run ) =>

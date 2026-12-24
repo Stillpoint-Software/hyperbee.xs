@@ -82,7 +82,7 @@ public class StringFormatParseExtension : IParseExtension, IExpressionWriter, IX
             }
             else
             {
-                var end = format.IndexOf( '}', i );
+                var end = current == '{' ? format.IndexOf( '}', i ) : -1;
                 var item = end < 0 ? "" : format.Substring( i + 1, end - i - 1 );
                 var digits = item.TakeWhile( char.IsDigit ).Count();
 
