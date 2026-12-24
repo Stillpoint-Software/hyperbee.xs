@@ -79,10 +79,10 @@ public class CSharpNewerSyntaxTests
     [DataRow( "var x = 1;\nvar f = ( int x ) => {\n    return x + 40;\n};\nf( 2 );", "1|2|5|3" )]
     [DataRow( "using var m = new System.IO.MemoryStream();\nm.WriteByte( 1 );\n42;", "1|2|3" )]
     [DataRow( "int a, b;\na = 40;\nb = 2;\n`{a + b}`.Length + 40;", "1|2|3|4" )]
-    [DataRow( "var x = 0;\ntry {\n    throw new Exception( \"a\" );\n} catch ( Exception e ) when ( e.Message == \"a\" ) {\n    x = 42;\n}\nx;", "1|2|2|3|4|5|7" )]
-    [DataRow( "var x = 0;\ntry {\n    throw new Exception( \"a\" );\n} catch ( Exception e ) {\n    x = 42;\n}\nx;", "1|2|2|3|4|5|7" )]
-    [DataRow( "var x = 41;\nfor ( ; ; ) {\n    x++;\n    break;\n}\nx;", "1|2|2|3|4|6" )]
-    [DataRow( "var x = 41;\nfor ( var i = 0; i < 9; i++ ) {\n    x++;\n    break;\n}\nx;", "1|2|2|3|4|6" )]
+    [DataRow( "var x = 0;\ntry {\n    throw new Exception( \"a\" );\n} catch ( Exception e ) when ( e.Message == \"a\" ) {\n    x = 42;\n}\nx;", "1|2|3|4|5|7" )]
+    [DataRow( "var x = 0;\ntry {\n    throw new Exception( \"a\" );\n} catch ( Exception e ) {\n    x = 42;\n}\nx;", "1|2|3|4|5|7" )]
+    [DataRow( "var x = 41;\nfor ( ; ; ) {\n    x++;\n    break;\n}\nx;", "1|2|3|4|6" )]
+    [DataRow( "var x = 41;\nfor ( var i = 0; i < 9; i++ ) {\n    x++;\n    break;\n}\nx;", "1|2|3|4|6" )]
     public void Debugger_ShouldStopOnceOnEachStatement( string script, string lines )
     {
         var hits = new List<int>();

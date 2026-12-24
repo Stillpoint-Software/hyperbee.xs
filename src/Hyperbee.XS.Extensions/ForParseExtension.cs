@@ -29,7 +29,7 @@ public class ForParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                 Between(
                     Terms.Char( '(' ),
                     XsParsers.OneOrDefault( expression ).AndSkip( Terms.Char( ';' ) )
-                            .And( XsParsers.OneOrDefault( expression ) ).AndSkip( Terms.Char( ';' ) )
+                            .And( XsParsers.OneOrDefault( XsParsers.Condition( expression ) ) ).AndSkip( Terms.Char( ';' ) )
                             .And( XsParsers.OneOrDefault( Separated( Terms.Char( ',' ), expression ).Then( static steps => steps.Count == 1 ? steps[0] : Expression.Block( steps ) ) ) ),
                     Terms.Char( ')' )
                 )

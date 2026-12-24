@@ -1,0 +1,231 @@
+﻿using Hyperbee.XS.Core;
+
+namespace Hyperbee.XS.Extensions.Tests;
+
+// What can never run, or would be ignored, is refused at the place where it stands.
+
+[TestClass]
+public class RefusedCodeTests
+{
+    public static XsParser Xs { get; set; } = new( TestInitializer.XsConfig );
+
+    // "^" marks the place that the error has to show, and is not part of the script
+
+    [TestMethod]
+    // A type that can't be thrown
+    [DataRow( "try { 1; } catch ( ^int x ) { 2; }", "'System.Int32' is not an exception" )]
+    [DataRow( "try { 1; } catch ( ^int ) { 2; }", "'System.Int32' is not an exception" )]
+    [DataRow( "try { 1; } catch ( ^string ) { 2; }", "'System.String' is not an exception" )]
+    [DataRow( "try { 1; } catch ( ^object o ) { 2; }", "'System.Object' is not an exception" )]
+    [DataRow( "try { 1; } catch ( ^string s ) when ( s.Length > 1 ) { 2; }", "'System.String' is not an exception" )]
+    [DataRow( "try { 1; } catch ( ^int ) when ( true ) { 2; }", "'System.Int32' is not an exception" )]
+    [DataRow( "try { 1; } catch ( ^IDisposable d ) { 2; }", "'System.IDisposable' is not an exception" )]
+    [DataRow( "try { 1; } catch ( ^List<Exception> l ) { 2; }", "is not an exception" )]
+    [DataRow( "try { 1; } catch ( ArgumentException ) { 2; } catch (\n  ^int x ) { 3; }", "'System.Int32' is not an exception" )]
+    [DataRow( "async { try { 1; } catch ( ^int x ) { 2; } };", "'System.Int32' is not an exception" )]
+    [DataRow( "enumerable { try { 1; } catch ( ^int x ) { 2; } yield 1; };", "'System.Int32' is not an exception" )]
+    // A catch after one that takes the same exceptions
+    [DataRow( "try { 1; } catch ( Exception ) { 2; } ^catch ( ArgumentException ) { 3; }", "This catch never runs" )]
+    [DataRow( "try { 1; } catch { 2; } ^catch ( ArgumentException ) { 3; }", "This catch never runs" )]
+    [DataRow( "try { 1; } catch { 2; } ^catch { 3; }", "This catch never runs" )]
+    [DataRow( "try { 1; } catch ( ArgumentException ) { 2; } ^catch ( ArgumentException e ) when ( e.Message == \"a\" ) { 3; }", "This catch never runs" )]
+    [DataRow( "try { 1; } catch ( ArgumentException ) { 2; } catch ( InvalidOperationException ) { 3; }\n^catch ( ArgumentNullException ) { 4; }", "This catch never runs" )]
+    [DataRow( "try ^{ 1; }", "A try needs a catch or a finally" )]
+    // A value that an earlier case takes
+    [DataRow( "switch ( 1 ) { case 1: 5; break; ^case 1: 6; break; }", "This case never runs" )]
+    [DataRow( "switch ( 1 ) { case 1: ^case 1: 6; break; }", "This case never runs" )]
+    [DataRow( "switch ( 1L ) { case 1: 5; break; ^case 1L: 6; break; }", "This case never runs" )]
+    [DataRow( "switch ( 2 ) { case 1 + 1: 5; break; ^case 2: 6; break; }", "This case never runs" )]
+    [DataRow( "switch ( -1 ) { case -1: 5; break; ^case -1: 6; break; }", "This case never runs" )]
+    [DataRow( "switch ( \"a\" ) { case \"a\": 5; break; case \"b\": 6; break; ^case \"a\": 7; break; }", "This case never runs" )]
+    [DataRow( "switch ( DayOfWeek.Friday ) { case DayOfWeek.Friday: 5; break; ^case DayOfWeek.Friday: 6; break; }", "This case never runs" )]
+    [DataRow( "string s = null; switch ( s ) { case null: 5; break; ^case null: 6; break; }", "This case never runs" )]
+    [DataRow( "switch ( 1 ) { case 1 or 2: 5; break; ^case 2: 6; break; }", "This case never runs" )]
+    [DataRow( "switch ( 1 ) { case 1: 5; break; case 2: 6; break; ^case 1 or 2: 7; break; }", "This case never runs" )]
+    [DataRow( "switch ( 1 ) { case var x: 5; break; ^case 2: 6; break; }", "This case never runs" )]
+    [DataRow( "object o = \"a\"; switch ( o ) { case string s: 5; break; ^case string t: 6; break; }", "This case never runs" )]
+    [DataRow( "object o = \"a\"; switch ( o ) { case Exception s: 5; break; ^case ArgumentException t: 6; break; }", "This case never runs" )]
+    [DataRow( "object o = \"a\"; switch ( o ) { case string s: 5; break; ^case \"a\": 6; break; }", "This case never runs" )]
+    [DataRow( "1 switch { 1 => 1, ^1 => 3, _ => 4 };", "This case never runs" )]
+    [DataRow( "1 switch { _ => 1, ^2 => 3 };", "This case never runs" )]
+    [DataRow( "1 switch { _ => 1, ^_ => 3 };", "This case never runs" )]
+    [DataRow( "1 switch { var x => x, ^_ => 3 };", "This case never runs" )]
+    [DataRow( "object o = 1; o switch { string => 1, ^string { Length: 1 } => 2, _ => 3 };", "This case never runs" )]
+    [DataRow( "1 switch { 1 => 1,\n  ^1 when true => 3, _ => 4 };", "This case never runs" )]
+    [DataRow( "object o = 1; o switch { { } => 1, ^string => 2, _ => 3 };", "This case never runs" )]
+    [DataRow( "1 switch { { } => 1, ^_ => 3 };", "This case never runs" )]
+    [DataRow( "typeof( string ) switch { object => 1, ^string => 2, _ => 3 };", "This case never runs" )]
+    [DataRow( "5 switch { > 1 => 1, ^> 5 => 2, _ => 3 };", "This case never runs" )]
+    [DataRow( "5 switch { >= 1 => 1, ^> 1 => 2, _ => 3 };", "This case never runs" )]
+    [DataRow( "5 switch { > 1 => 1, ^>= 2 => 2, _ => 3 };", "This case never runs" )]
+    [DataRow( "5 switch { < 10 => 1, ^<= 9 => 2, _ => 3 };", "This case never runs" )]
+    [DataRow( "5 switch { <= 10 => 1, ^10 => 2, _ => 3 };", "This case never runs" )]
+    [DataRow( "5L switch { > 1 => 1, ^7 => 2, _ => 3 };", "This case never runs" )]
+    [DataRow( "5 switch { not 5 => 1, ^not 5 => 2, _ => 3 };", "This case never runs" )]
+    [DataRow( "5 switch { > 1 and < 9 => 1, ^> 3 and < 5 => 2, _ => 3 };", "This case never runs" )]
+    [DataRow( "switch ( 5 ) { case > 1: 1; break; ^case 3: 2; break; }", "This case never runs" )]
+    [DataRow( "switch ( 'a' ) { ^case 97: 1; break; }", "can't be compared" )]
+    // Jumps that can't go there
+    [DataRow( "goto ^x; try { x: 5; } catch { 1; }", "can't enter a try" )]
+    [DataRow( "goto ^x; try { 1; } catch { x: 5; }", "can't enter a catch" )]
+    [DataRow( "goto ^x; try { 1; } finally { x: 5; }", "can't enter a finally" )]
+    [DataRow( "try { goto ^x; } catch { x: 5; }", "can't enter a catch" )]
+    [DataRow( "try { 1; } finally { goto ^x; } x: 5;", "can't leave a finally" )]
+    [DataRow( "try { 1; } finally { ^return 5; } 6;", "can't leave a finally" )]
+    [DataRow( "while ( true ) { try { 1; } finally { ^break; } }", "can't leave a finally" )]
+    [DataRow( "while ( true ) { try { 1; } finally { ^continue; } }", "can't leave a finally" )]
+    [DataRow( "goto ^x; using ( var m = new System.IO.MemoryStream() ) { x: 5; }", "can't enter a try, a using" )]
+    [DataRow( "goto ^x; using var m = new System.IO.MemoryStream(); x: 7;", "can't enter a try, a using" )]
+    [DataRow( "goto ^x; foreach ( var i in new[] { 1 } ) { x: 5; }", "a foreach" )]
+    [DataRow( "goto ^x; enumerable { x: yield 1; };", "can't enter an enumerable" )]
+    [DataRow( "x: 1; enumerable { goto ^x; yield 1; };", "can't leave an enumerable" )]
+    [DataRow( "async { goto ^x; try { await Task.Delay( 1 ); x: 5; } catch { 1; } 6; };", "can't enter a try" )]
+    // Out of place
+    [DataRow( "^yield 1;", "'yield' needs an enumerable block" )]
+    [DataRow( "async { ^yield 1; };", "'yield' needs an enumerable block" )]
+    [DataRow( "enumerable { var f = ( int x ) => { ^yield x; }; yield 1; };", "'yield' needs an enumerable block" )]
+    [DataRow( "enumerable { var f = () => { ^break; }; yield 1; };", "Invalid use of 'break'" )]
+    [DataRow( "^throw;", "'throw;' needs a catch around it" )]
+    [DataRow( "try { ^throw; } catch { 1; }", "'throw;' needs a catch around it" )]
+    [DataRow( "try { 1; } catch { var f = () => { ^throw; }; }", "'throw;' needs a catch around it" )]
+    [DataRow( "try { 1; } catch { 2; } finally { ^throw; }", "'throw;' needs a catch around it" )]
+    [DataRow( "goto ^nowhere;", "The label 'nowhere' does not exist" )]
+    [DataRow( "1;\nif ( true ) { goto ^nowhere; }", "The label 'nowhere' does not exist" )]
+    [DataRow( "here: 1; var f = () => { goto ^here; };", "The label 'here' does not exist" )]
+    [DataRow( "async { goto ^here; }; here: 1;", "The label 'here' does not exist" )]
+    [DataRow( "here: 1; ^here: 2;", "The label 'here' is already declared" )]
+    // A name twice
+    [DataRow( "int a, ^a;", "The name 'a' is already declared" )]
+    [DataRow( "int a = 1, b = a, ^a = 2;", "The name 'a' is already declared" )]
+    [DataRow( "var a = 1;\nvar ^a = a + 1;", "The name 'a' is already declared" )]
+    [DataRow( "var a = 1; int ^a = 2;", "The name 'a' is already declared" )]
+    [DataRow( "const int a = 1, ^a = 2;", "The name 'a' is already declared" )]
+    [DataRow( "var f = ( int a, int ^a ) => a;", "The name 'a' is already declared" )]
+    [DataRow( "Func<int, int, int> f = ( a, ^a ) => a;", "The name 'a' is already declared" )]
+    [DataRow( "var a = 1; int.TryParse( \"1\", out var ^a );", "The name 'a' is already declared" )]
+    [DataRow( "var a = 1; object o = 1; o is int ^a;", "The name 'a' is already declared" )]
+    [DataRow( "var a = 1; using var ^a = new System.IO.MemoryStream();", "The name 'a' is already declared" )]
+    // A condition that is not true or false
+    [DataRow( "var x = 5; for ( ; ^x; ) { }", "A condition needs a 'bool', but this is a 'System.Int32'" )]
+    [DataRow( "for ( var i = 0; ^i + 1; i++ ) { }", "A condition needs a 'bool'" )]
+    [DataRow( "var x = 5; while ( ^x ) { }", "A condition needs a 'bool'" )]
+    [DataRow( "var x = 5; do { } while ( ^x );", "A condition needs a 'bool'" )]
+    [DataRow( "var x = 5; if ( ^x ) { 1; }", "A condition needs a 'bool'" )]
+    [DataRow( "if ( ^\"a\" ) { 1; } else { 2; }", "but this is a 'System.String'" )]
+    [DataRow( "bool? x = true; if ( ^x ) { 1; }", "A condition needs a 'bool'" )]
+    [DataRow( "var x = 5; x ^? 1 : 2;", "A condition needs a 'bool'" )]
+    // What .NET refuses
+    [DataRow( "^5 = 6;", "must be writeable" )]
+    [DataRow( "1;\n  ^5 = 6;", "must be writeable" )]
+    [DataRow( "^\"a\" = \"b\";", "must be writeable" )]
+    [DataRow( "^Math.PI = 3;", "" )]
+    [DataRow( "^\"abc\".Length = 5;", "" )]
+    [DataRow( "var x = 5; x.^Foo;", "'Foo' not found" )]
+    [DataRow( "var x = 5; x\n  .^Foo( 1 );", "'Foo'" )]
+    [DataRow( "1 + 2 * \"abc\".^Nope;", "'Nope' not found" )]
+    [DataRow( "Math.^Abs;", "Abs" )]
+    [DataRow( "Math.^Abs( \"a\" );", "Abs" )]
+    [DataRow( "^\"a\" as List<int>;", "" )]
+    [DataRow( "^\"a\" - 1;", "" )]
+    [DataRow( "Math.Abs( ^\"a\" - 1 );", "" )]
+    [DataRow( "^break;", "outside of a loop or switch" )]
+    [DataRow( "if ( true ) { ^continue; }", "outside of a loop" )]
+    [DataRow( "^throw \"a\";", "Expected an exception type" )]
+    [DataRow( "^foreach ( var x in 5 ) { x; }", "is not a collection" )]
+    [DataRow( "1; ^using ( var x = 5 ) { x; }", "" )]
+    [DataRow( "switch ( 1 ) { ^case \"a\": 5; break; }", "can't be compared" )]
+    [DataRow( "enumerable { ^return 5; yield 1; };", "can't have a 'return'" )]
+    [DataRow( "if ( true ) { return 1; }\n^\"a\";", "Mismatched return types" )]
+    [DataRow( "var f = () => { if ( true ) { return 1; } ^return \"a\"; };", "Mismatched return types" )]
+    [DataRow( "^new List<int>( \"a\", 1 );", "constructor" )]
+    [DataRow( "^new List<int> { \"a\" };", "Add" )]
+    // Too large
+    [DataRow( "^1e999;", "The number 1e999 is too large" )]
+    [DataRow( "1 + ^1e999;", "The number 1e999 is too large" )]
+    [DataRow( "^1e40F;", "The number 1e40 is too large" )]
+    [DataRow( "^1e999D;", "too large" )]
+    [DataRow( "^99999999999999999999999999999999M;", "too large" )]
+    [DataRow( "^99999999999999999999;", "too large" )]
+    [DataRow( "debug( ^5 ); 5;", "A condition needs a 'bool'" )]
+    // await in a condition of a catch
+    [DataRow( "async { try { 1; } catch when ( ^await Task.FromResult( true ) ) { 5; } };", "'await' can't be used in the condition of a catch" )]
+    [DataRow( "async { try { 1; } catch ( Exception e ) when ( e.Message == \"a\" && ^await Task.FromResult( true ) ) { 5; } };", "'await' can't be used in the condition of a catch" )]
+    public void Script_ShouldBeRefused_AtTheMistake( string marked, string message )
+    {
+        var offset = marked.IndexOf( '^' );
+        var script = marked.Remove( offset, 1 );
+        var before = marked[..offset];
+
+        var error = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( script ), script );
+
+        Assert.Contains( message, error.Message );
+        Assert.AreEqual( offset, error.Offset, $"The place in: {marked}" );
+        Assert.AreEqual( before.Count( c => c == '\n' ) + 1, error.Line );
+        Assert.AreEqual( offset - (before.LastIndexOf( '\n' ) + 1) + 1, error.Column );
+    }
+
+    [TestMethod]
+    [DataRow( "var r = 0; try { throw new ArgumentNullException( \"a\" ); } catch ( ArgumentNullException ) { r = 1; } catch ( ArgumentException ) { r = 2; } catch ( Exception ) { r = 3; } r;", 1 )]
+    [DataRow( "var r = 0; try { throw new ArgumentException( \"a\" ); } catch ( ArgumentException ) when ( false ) { r = 1; } catch ( ArgumentException ) { r = 2; } catch { r = 3; } r;", 2 )]
+    [DataRow( "var r = 0; try { throw new SpecialHostException( \"ab\" ); } catch ( HostException e ) { r = e.Message.Length; } r;", 2 )]
+    [DataRow( "var r = 0; try { throw new SpecialHostException( \"ab\" ); } catch ( SpecialHostException e ) when ( e.Message == \"ab\" ) { r = 5; } catch ( HostException ) { r = 6; } r;", 5 )]
+    [DataRow( "var r = 0; try { try { throw new Exception( \"a\" ); } catch { if ( true ) { throw; } } } catch { r = 5; } r;", 5 )]
+    [DataRow( "switch ( 2 ) { case 1: case 2: 5; break; default: 6; break; } 7;", 7 )]
+    [DataRow( "var r = 0; switch ( 3 ) { case 1: r = 1; break; case 2: r = 2; break; case 1 + 2: r = 3; break; } r;", 3 )]
+    [DataRow( "object o = 1; o switch { int n when n > 5 => 1, int => 2, _ => 3 };", 2 )]
+    [DataRow( "object o = 1L; o switch { 1 => 1, 1L => 2, _ => 3 };", 2 )]
+    [DataRow( "object o = \"ab\"; o switch { string { Length: 1 } => 1, string => 2, _ => 3 };", 2 )]
+    [DataRow( "object o = null; o switch { string s => 1, null => 2, _ => 3 };", 2 )]
+    [DataRow( "string s = null; s switch { string t => 1, _ => 2 };", 2 )]
+    [DataRow( "string s = null; s switch { { } => 1, null => 2 };", 2 )]
+    [DataRow( "var a = 5; var b = 6; 6 switch { > 7 => 1, > 5 => 2, _ => 3 };", 2 )]
+    [DataRow( "enumerable { if ( true ) { foreach ( var x in new[] { 1, 2 } ) { yield x; } } }.Sum();", 3 )]
+    [DataRow( "enumerable { yield 1; break; }.Sum();", 1 )]
+    [DataRow( "(int) enumerable { yield 1L; yield 2; }.Sum();", 3 )]
+    [DataRow( "enumerable { yield \"a\"; yield null; }.Count();", 2 )]
+    [DataRow( "var f = () => { return enumerable { yield 1; yield 2; }; }; f().Sum();", 3 )]
+    [DataRow( "enumerable { var f = () => { return 5; }; yield f(); }.Sum();", 5 )]
+    [DataRow( "enumerable { foreach ( var x in enumerable { yield \"a\"; } ) { yield x.Length; } yield 2; }.Sum();", 3 )]
+    [DataRow( "$\"{5,3}\".Length;", 3 )]
+    [DataRow( "$\"{5, -4:N1}\".Length;", 4 )]
+    [DataRow( "var r = 0; switch ( typeof( string ) ) { case object: r = 1; break; case string: r = 2; break; } r;", 2 )]
+    [DataRow( "5 switch { > 7 => 1, >= 7 => 2, 5 => 3, > 4 => 4, not 5 => 5, _ => 6 };", 3 )]
+    [DataRow( "5 switch { > 1 and < 5 => 1, > 1 => 2, _ => 3 };", 2 )]
+    [DataRow( "double.NaN switch { < 5.0 => 1, double.NaN => 2, _ => 3 };", 2 )]
+    [DataRow( "object o = 5L; o switch { > 1 => 1, 5L => 2, _ => 3 };", 2 )]
+    [DataRow( "true switch { true => 1, false => 2, _ => 3 };", 1 )]
+    [DataRow( "try { goto x; } finally { 1; } x: 5;", 5 )]
+    [DataRow( "try { 1; } finally { goto x; 5; x: 6; } 7;", 7 )]
+    [DataRow( "while ( true ) { try { 1; } finally { while ( true ) { break; } } break; } 6;", 6 )]
+    [DataRow( "while ( true ) { try { break; } catch { break; } finally { 1; } } 6;", 6 )]
+    [DataRow( "try { 1; } finally { var f = () => { return 5; }; f(); } 7;", 7 )]
+    [DataRow( "again: using ( var m = new System.IO.MemoryStream() ) { if ( m.Length > 0 ) { goto again; } goto x; } x: 7;", 7 )]
+    [DataRow( "{ using var m = new System.IO.MemoryStream(); } goto x; 5; x: 7;", 7 )]
+    [DataRow( "goto x; try { 1; } catch { 2; } finally { 3; } x: 7;", 7 )]
+    [DataRow( "goto x; foreach ( var i in new[] { 1 } ) { i; } x: 7;", 7 )]
+    [DataRow( "goto a; while ( true ) { a: break; } 7;", 7 )]
+    [DataRow( "async { try { await Task.Delay( 1 ); } finally { return 5; } 6; }.Result;", 5 )]
+    [DataRow( "async { while ( true ) { try { await Task.Delay( 1 ); } finally { break; } } 6; }.Result;", 6 )]
+    [DataRow( "async { goto x; try { await Task.Delay( 1 ); } catch { x: 5; } 6; }.Result;", 6 )]
+    [DataRow( "enumerable { try { yield 1; } finally { goto x; } yield 5; x: yield 2; }.Sum();", 3 )]
+    [DataRow( "var i = 0; again: i++; if ( i < 3 ) { goto again; } i;", 3 )]
+    [DataRow( "var i = 0; goto end; i = 5; end: i;", 0 )]
+    [DataRow( "var f = () => { var i = 0; again: i++; if ( i < 3 ) { goto again; } return i; }; again: f();", 3 )]
+    [DataRow( "var a = 1; { var a = 2; } a;", 1 )]
+    [DataRow( "Func<int, int, int> f = ( _, _ ) => 1; f( 1, 2 );", 1 )]
+    [DataRow( "var r = 0; { int a = 1; r += a; } { int a = 2; r += a; } r;", 3 )]
+    [DataRow( "var r = 0; try { throw new Exception( \"a\" ); } catch when ( await Task.FromResult( true ) ) { r = 5; } r;", 5 )]
+    [DataRow( "object o = \"ab\"; o switch { { } => 1, _ => 2 };", 1 )]
+    [DataRow( "var r = 0; try { throw new Exception( \"a\" ); } catch when ( new[] { 1 }.Any( x => x == 1 ) ) { r = 5; } r;", 5 )]
+    public void Script_ShouldStillRun( string script, int expected )
+    {
+        var tree = Xs.Parse( script );
+        var lambda = System.Linq.Expressions.Expression.Lambda<Func<int>>( tree );
+
+        Assert.AreEqual( expected, lambda.Compile()() );
+    }
+}
+
+public class HostException( string message ) : Exception( message );
+
+public sealed class SpecialHostException( string message ) : HostException( message );

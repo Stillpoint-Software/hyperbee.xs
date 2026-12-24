@@ -24,7 +24,7 @@ public class WhileParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                 static ctx => ctx.EnterScope( FrameType.Block ), // for the variables of the condition
                 Between(
                     Terms.Char( '(' ),
-                    expression,
+                    XsParsers.Condition( expression ),
                     Terms.Char( ')' )
                 )
                 .And( LoopFrame.Body( statement ) )

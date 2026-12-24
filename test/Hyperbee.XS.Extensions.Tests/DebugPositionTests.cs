@@ -60,6 +60,25 @@ public class DebugPositionTests
     }
 
     [TestMethod]
+    [DataRow( "var x = 0;\nif ( x == 0 ) {\n    x = 5;\n} else {\n    x = 6;\n}\nx;", "1|2|3|7" )]
+    [DataRow( "var x = 1;\nif ( x == 0 ) {\n    x = 5;\n} else {\n    x = 6;\n}\nx;", "1|2|4|5|7" )]
+    [DataRow( "var x = 0;\nwhile ( x < 2 ) {\n    x++;\n}\nx;", "1|2|3|3|5" )]
+    [DataRow( "var x = 0;\nforeach ( var y in new[] { 1, 2 } ) {\n    x = y;\n}\nx;", "1|2|3|3|5" )]
+    [DataRow( "var x = 0;\ntry {\n    x = 1;\n} finally {\n    x = 2;\n}\nx;", "1|2|3|4|5|7" )]
+    [DataRow( "var x = 0; {\n    x = 1;\n}\nx;", "1|1|2|4" )]
+    [DataRow( "{ { 1; } }\n2;", "1|1|2" )]
+    public void Block_ShouldNotBreakAgain_OnTheLineOfItsStatement( string script, string lines )
+    {
+        Assert.AreEqual( lines, string.Join( "|", Run( script ).Select( x => x.Line ) ) );
+    }
+
+    [TestMethod]
+    public void Breakpoint_ShouldHitOnce_OnTheFirstLineOfATry()
+    {
+        Assert.HasCount( 1, Run( "var x = 0;\ntry {\n    x = 1;\n} finally { x = 2; }\nx;", breakpoints: [new( 2 )] ) );
+    }
+
+    [TestMethod]
     public void Return_ShouldBreak_WithTheVariablesInScope()
     {
         var hits = Run( "var x = 42;\nreturn x;", out var result );

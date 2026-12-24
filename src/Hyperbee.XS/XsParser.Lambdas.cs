@@ -69,6 +69,7 @@ public partial class XsParser
                         var name = paramName.ToString()!;
                         var parameter = Parameter( type, name );
 
+                        ctx.ThrowIfDeclared( name, paramName.Offset + name.Length );
                         scope.Variables.Add( name, parameter );
 
                         return parameter;

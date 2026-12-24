@@ -72,8 +72,18 @@ public class LeftAssociativeParser<T> : Parser<T>, ISeekable
                 var rightParser = factory( leftResult );
                 var rightResult = new ParseResult<T>();
 
-                if ( !rightParser.Parse( context, ref rightResult ) )
-                    continue;
+                var cursor = context.Scanner.Cursor;
+                var before = cursor.Offset;
+
+                try
+                {
+                    if ( !rightParser.Parse( context, ref rightResult ) )
+                        continue;
+                }
+                catch ( Exception exception ) when ( ScriptError.IsMistake( exception ) )
+                {
+                    throw ScriptError.At( context, FirstWord( cursor.Buffer, before ), exception );
+                }
 
                 leftResult = rightResult.Value;
                 matched = true;
@@ -87,6 +97,15 @@ public class LeftAssociativeParser<T> : Parser<T>, ISeekable
         result.Set( start, context.Scanner.Cursor.Position.Offset, leftResult );
         context.ExitParser( this );
         return true;
+    }
+
+    // The member of ".Name" or "?.Name", or else where the part starts
+    private static int FirstWord( string text, int offset )
+    {
+        while ( offset < text.Length && (char.IsWhiteSpace( text[offset] ) || text[offset] is '.' or '?') )
+            offset++;
+
+        return offset;
     }
 }
 

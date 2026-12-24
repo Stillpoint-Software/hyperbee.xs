@@ -1,4 +1,5 @@
-﻿using System.Linq.Expressions;
+﻿using System.Globalization;
+using System.Linq.Expressions;
 using System.Text;
 using Parlot;
 using Parlot.Fluent;
@@ -101,11 +102,19 @@ public static class FormatText
 
             if ( cursor.Current is ',' or ':' )
             {
+                var at = cursor.Offset;
+                var begin = format.Length;
+
                 while ( !cursor.Eof && cursor.Current != '}' && cursor.Current != quote )
                 {
                     format.Append( cursor.Current );
                     cursor.Advance();
                 }
+
+                var width = format.ToString( begin, format.Length - begin ).Split( ':' )[0];
+
+                if ( width.Length > 0 && !int.TryParse( width[1..], NumberStyles.AllowLeadingSign | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite, CultureInfo.InvariantCulture, out _ ) )
+                    throw new SyntaxException( "The width of a value in a string has to be a number.", cursor, at );
             }
 
             if ( cursor.Eof || cursor.Current != '}' )

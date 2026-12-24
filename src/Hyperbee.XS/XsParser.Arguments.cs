@@ -76,6 +76,9 @@ public partial class XsParser
 
             if ( keyword == "out" && TryReadDeclaration( context, out var type, out var name ) )
             {
+                if ( name != "_" )
+                    context.ThrowIfDeclared( name );
+
                 return new ByRefArgumentExpression( keyword, type, argumentType =>
                 {
                     var variable = Variable( argumentType, name );
@@ -262,7 +265,10 @@ public partial class XsParser
                 {
                     // ( _, _ ) => 1 ignores both
                     if ( parameter.Name != "_" || parameters.Length == 1 )
+                    {
+                        context.ThrowIfDeclared( parameter.Name!, start.Offset );
                         scope.Variables.Add( parameter.Name!, parameter );
+                    }
                 }
 
                 var body = new ParseResult<Expression>();
@@ -304,6 +310,8 @@ public partial class XsParser
 
     private static LambdaExpression CreateLambda( ParseContext context, Expression body, ParameterExpression[] parameters )
     {
+        context.ThrowIfJumpFails();
+
         var returnLabel = context.Scope().Frame.ReturnLabel;
 
         if ( returnLabel != null )

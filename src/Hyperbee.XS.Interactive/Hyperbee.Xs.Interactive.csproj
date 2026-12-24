@@ -27,6 +27,11 @@
     <PackageReleaseNotes>https://github.com/Stillpoint-Software/Hyperbee.XS/releases/latest</PackageReleaseNotes>
     <RootNamespace>$(MSBuildProjectName.Replace(" ", "_"))</RootNamespace>
 
+    <!--
+      NU5100: .NET Interactive loads the extension from interactive-extensions/dotnet, not from lib.
+      NU5104: Microsoft.DotNet.Interactive has only prerelease versions.
+    -->
+    <NoWarn>$(NoWarn);NU5100;NU5104</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -44,9 +49,9 @@
     <None Remove="bin\Debug\net*/Hyperbee.Xs.Interactive.dll" />
   </ItemGroup>
 
+  <!-- A notebook loads this one file on every runtime, so it is the build for the oldest one. -->
   <ItemGroup>
     <None Include="$(OutputPath)/net10.0/Hyperbee.Xs.Interactive.dll" Pack="true" PackagePath="interactive-extensions/dotnet" />
-    <None Include="$(OutputPath)/net11.0/Hyperbee.Xs.Interactive.dll" Pack="true" PackagePath="interactive-extensions/dotnet" />
   </ItemGroup>
 
   <ItemGroup>

@@ -197,7 +197,7 @@ public class AsyncParseExtensionTests
     [TestMethod]
     public void Return_ShouldThrow_WhenTheTypesDiffer()
     {
-        var ex = Assert.Throws<InvalidOperationException>( () => Xs.Parse( "async { await Task.Delay( 1 ); if ( true ) { return 7; } \"text\"; }" ) );
+        var ex = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( "async { await Task.Delay( 1 ); if ( true ) { return 7; } \"text\"; }" ) );
 
         StringAssert.Contains( ex.Message, "Mismatched return types" );
     }

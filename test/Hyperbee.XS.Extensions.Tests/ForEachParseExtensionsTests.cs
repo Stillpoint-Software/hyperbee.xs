@@ -68,9 +68,10 @@ public class ForEachParseExtensionTests
     [TestMethod]
     public void Parse_ShouldSayWhatIsWrong_WhenItIsNotACollection()
     {
-        var ex = Assert.ThrowsExactly<InvalidOperationException>( () => Xs.Parse( "foreach ( var item in 42 ) { item; }" ) );
+        var ex = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( "foreach ( var item in 42 ) { item; }" ) );
 
         StringAssert.Contains( ex.Message, "System.Int32 is not a collection" );
+        Assert.IsInstanceOfType<InvalidOperationException>( ex.InnerException );
     }
 
     private static T Run<T>( string script ) => Lambda<Func<T>>( Xs.Parse( script ) ).Compile()();

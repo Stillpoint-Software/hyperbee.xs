@@ -46,14 +46,24 @@ public sealed class DebuggableParser : Parser<Expression>, ISeekable
 
         xsContext.StatementPosition = position;
 
-        if ( !_parser.Parse( context, ref result ) )
+        var outer = xsContext.OuterStatement;
+        xsContext.OuterStatement = position;
+
+        var isMatch = _parser.Parse( context, ref result );
+        xsContext.OuterStatement = outer;
+
+        if ( !isMatch )
         {
             cursor.ResetPosition( start );
             context.ExitParser( this );
             return false;
         }
 
-        if ( xsContext.Debugger.BreakMode == BreakMode.Statements )
+        // The block of "try {" is on a line where the debugger just stopped
+
+        var isSameLine = outer.Line == position.Line && cursor.Buffer[position.Offset] == '{';
+
+        if ( xsContext.Debugger.BreakMode == BreakMode.Statements && !isSameLine )
         {
             var rest = result.Value as RestOfBlockExpression;
             var debugBreak = XsParsersHelper.DebugBreak( xsContext, position, rest?.Variables ?? [] );

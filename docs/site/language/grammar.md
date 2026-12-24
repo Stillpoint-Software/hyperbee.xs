@@ -630,7 +630,7 @@ the extension.
 ## 8. Constraints the grammar does not express
 
 - **Declare before use.** `Variable` matches only a name already declared in an enclosing
-  scope. Redeclaring a name in the same scope fails with "Key already exists".
+  scope. Redeclaring a name in the same scope fails with "The name 'x' is already declared".
 - **A block may shadow an outer variable.** `var x = 1; { var x = 2; } x;` is `1`.
 - **`++` and `--` need a target that can be assigned**: a variable, a member or an indexer.
 - **The right side of `as` and `as?` must be a type.** Any other expression fails with
@@ -640,7 +640,19 @@ the extension.
 - **Chained comparison does not work.** `1 < 2 < 3` compares a `bool` with an `int` and fails.
 - **`break` needs an enclosing loop or `switch`, and `continue` a loop.** Neither can leave a
   lambda.
-- **`throw` takes an `Exception`.** Any other type fails with "Invalid throw argument".
+- **`throw` takes an `Exception`.** Any other type fails with "Invalid throw argument". `throw;`
+  needs a `catch` around it.
+- **`catch` takes an `Exception` type.** `catch ( int x )` fails with "is not an exception".
+- **A `catch` or a `case` that can never run is an error**, because the ones before it take
+  everything that it matches. Cases are not added up, so `_` after `true` and `false` is accepted.
+- **A condition must be a `bool`**, in `if`, `while`, `do`, `for`, `when` and `? :`.
+- **`goto` needs a label in the same script, lambda or `async` block**, and a label stands there once.
+- **A jump can't enter a `try`, `using`, `foreach` or `enumerable` block.** It can leave all but the
+  last. It can't enter a `catch`, or enter or leave a `finally`, unless an `async` or `enumerable`
+  block waits or yields there.
+- **`yield` needs an `enumerable` block**, which can't have a `return`. Its items take the type of
+  the first one.
+- **In an `async` block, the condition of a `catch` can't use `await`.**
 - **An `if` has a value only when its branches have a common type.** `if ( c ) 1; else 2.5;` is a
   `double`. Without a common type the `if` still runs, and using its value is an error.
 - **`x is T` is `false` when it can never be true**, such as `5 is string`. C# refuses to compile it.

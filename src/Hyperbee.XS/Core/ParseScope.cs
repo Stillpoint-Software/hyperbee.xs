@@ -29,6 +29,8 @@ public class ParseScope
         var frame = _frames.Pop();
         Variables.Pop();
 
+        frame.LeaveScope();
+
         // What nothing in the scope declared is left to the scope around it
         if ( frame.FrameType != FrameType.Method )
             frame.Parent?.Undeclared.AddRange( frame.Undeclared );
@@ -92,6 +94,29 @@ public class Frame
 
     public LabelTarget BreakLabel { get; }
     internal int BreakCount { get; set; } // how many jump to the break label
+    internal bool IsCatch { get; set; } // where "throw;" works
+    internal bool IsCatchCondition { get; set; }
+    internal int LastStatement { get; set; } // where the last one starts
+
+    /// <summary>
+    /// True for the frame of an async block, where a condition of a catch can't wait.
+    /// </summary>
+    public bool IsAsync { get; set; }
+
+    /// <summary>
+    /// True for the frame of an enumerable block, which gives its items with yield.
+    /// </summary>
+    public bool IsEnumerable { get; set; }
+
+    /// <summary>
+    /// The type of the items of an enumerable block, once it is known.
+    /// </summary>
+    public Type YieldType { get; set; }
+
+    internal Dictionary<string, (int Offset, JumpRegion Region)> DeclaredLabels { get; } = [];
+    internal List<(string Name, int Offset, JumpRegion Region, bool IsResumable)> Jumps { get; } = [];
+    private JumpRegion Region { get; set; } // of a method: what is being read
+    private readonly JumpRegion _outerRegion;
     internal Expression SwitchValue { get; set; } // what the patterns of a switch are tested on
     internal List<ParameterExpression> Undeclared { get; } = [];
     internal List<ParameterExpression> Declared { get; } = [];
@@ -106,6 +131,66 @@ public class Frame
         Parent = parent;
         BreakLabel = breakLabel;
         ContinueLabel = continueLabel;
+        _outerRegion = frameType == FrameType.Method ? null : FindMethod()?.Region;
+    }
+
+    /// <summary>
+    /// Says that the rest of the current scope is in a region that jumps can't enter or leave freely.
+    /// </summary>
+    public void EnterRegion( JumpRegionKind kind )
+    {
+        if ( FindMethod() is { } method )
+            method.Region = new JumpRegion( kind, method.Region );
+    }
+
+    /// <summary>
+    /// Ends the last region, when its scope goes on.
+    /// </summary>
+    public void LeaveRegion()
+    {
+        if ( FindMethod() is { } method )
+            method.Region = method.Region?.Outer;
+    }
+
+    internal void LeaveScope()
+    {
+        if ( FrameType != FrameType.Method && FindMethod() is { } method )
+            method.Region = _outerRegion;
+    }
+
+    private Frame FindMethod()
+    {
+        var frame = this;
+
+        while ( frame != null && frame.FrameType != FrameType.Method )
+            frame = frame.Parent;
+
+        return frame;
+    }
+
+    private bool IsResumable => InMethod().Any( frame => frame.IsAsync || frame.IsEnumerable );
+
+    internal void AddJump( string label, int offset ) => Method.Jumps.Add( (label, offset, Method.Region, IsResumable) );
+
+    /// <summary>
+    /// What is wrong with a jump to the end of the nearest loop or switch, or null.
+    /// </summary>
+    internal string FindBreakMistake() =>
+        FindStatementFrame() is { } target ? JumpRegion.FindMistake( Method.Region, target._outerRegion, IsResumable ) : null;
+
+    internal string FindReturnMistake() => JumpRegion.FindMistake( Method.Region, null, IsResumable );
+
+    /// <summary>
+    /// Adds a label, or returns false when it stands somewhere else already. The same place can be
+    /// read more than once.
+    /// </summary>
+    internal bool TryAddLabel( string label, int offset )
+    {
+        if ( Method.DeclaredLabels.TryGetValue( label, out var known ) && known.Offset != offset )
+            return false;
+
+        Method.DeclaredLabels[label] = (offset, Method.Region);
+        return true;
     }
 
     /// <summary>
@@ -115,7 +200,24 @@ public class Frame
     {
         ReturnLabel = null;
         Labels.Clear();
+        DeclaredLabels.Clear();
+        Jumps.Clear();
+        Region = null;
         Undeclared.Clear();
+    }
+
+    /// <summary>
+    /// This frame and the ones around it, up to the lambda or the script that they are in.
+    /// </summary>
+    internal IEnumerable<Frame> InMethod()
+    {
+        for ( var frame = this; frame != null; frame = frame.Parent )
+        {
+            yield return frame;
+
+            if ( frame.FrameType == FrameType.Method )
+                yield break;
+        }
     }
 
     public LabelTarget ResolveBreakLabel()
@@ -169,6 +271,8 @@ public class Frame
 
         return currentFrame.ReturnLabel;
     }
+
+    internal Frame Method => GetEnclosingFrame( FrameType.Method );
 
     private Frame GetEnclosingFrame( FrameType frameType )
     {

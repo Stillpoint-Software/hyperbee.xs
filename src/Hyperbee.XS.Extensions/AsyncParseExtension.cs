@@ -23,6 +23,7 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
             {
                 // The block runs on its own, so a return ends it and not what is around it.
                 ctx.EnterScope( FrameType.Method );
+                ctx.Scope().Frame.IsAsync = true;
             },
             Between(
                 // This is basically a block, but we need the parts
@@ -32,6 +33,7 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
             ).Named( "async block" )
             .Then<Expression>( static ( ctx, parts ) =>
             {
+                ctx.ThrowIfJumpFails();
                 parts = RestOfBlockExpression.Compose( parts );
 
                 var vars = new System.Collections.ObjectModel.ReadOnlyCollection<ParameterExpression>(

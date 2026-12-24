@@ -129,11 +129,15 @@ public partial class XsParser
                 config.Extensions.Statements( ExtensionType.Terminated, expression, statement )
             );
 
-        statement.Parser = OneOf(
+        statement.Parser = Located( OneOf(
             terminatedStatements.Debuggable(),
             expressionStatement,
             LabelParser()
-        ).Named( "statement" );
+        ).WithScriptErrors() ).Then( static ( ctx, located ) =>
+        {
+            ctx.Scope().Frame.LastStatement = located.Offset;
+            return located.Value;
+        } ).Named( "statement" );
 
         // Create the final parser
 
@@ -333,16 +337,16 @@ public partial class XsParser
             )
             .And( // conditional
                 OneOrDefault(
-                    Terms.Char( '?' )
-                        .SkipAnd( expression )
+                    Located( Terms.Char( '?' ) )
+                        .And( expression )
                         .AndSkip( Terms.Char( ':' ) )
                         .And( expression )
                 )
             )
-            .Then<Expression>( static parts =>
+            .Then<Expression>( static ( ctx, parts ) =>
             {
-                var (test, (left, right)) = parts;
-                return left == null ? test : Choose( test, left, right );
+                var (test, ((_, offset), left, right)) = parts;
+                return left == null ? test : Choose( ToCondition( ctx, test, offset ), left, right );
             } )
             .RightAssociative( // assignment
                 (Terms.Text( "=" ), AssignValue),
@@ -361,6 +365,7 @@ public partial class XsParser
                 (Terms.Text( "<<=" ), CompoundAssign( ExpressionType.LeftShift, LeftShiftAssign )),
                 (Terms.Text( ">>=" ), CompoundAssign( ExpressionType.RightShift, RightShiftAssign ))
             )
+            .WithScriptErrors()
             .Named( "expression" );
     }
 
@@ -419,7 +424,17 @@ public partial class XsParser
             parser.Then( ( ctx, parts ) =>
             {
                 var (directives, body) = parts;
-                return ctx.WithInterruptCheck( ConvertToSingleExpression( ctx, [.. directives, .. body] ) );
+
+                ctx.ThrowIfJumpFails();
+
+                try
+                {
+                    return ctx.WithInterruptCheck( ConvertToSingleExpression( ctx, [.. directives, .. body] ) );
+                }
+                catch ( Exception exception ) when ( ScriptError.IsMistake( exception ) )
+                {
+                    throw ScriptError.At( ctx, ctx.Scope().Frame.LastStatement, exception );
+                }
             } ),
             static ctx =>
             {

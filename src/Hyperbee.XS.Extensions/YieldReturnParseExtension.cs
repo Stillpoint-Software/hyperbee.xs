@@ -1,6 +1,9 @@
 ﻿using System.Linq.Expressions;
 using Hyperbee.Expressions;
+using Hyperbee.Xs.Extensions.Internal;
+using Hyperbee.XS;
 using Hyperbee.XS.Core;
+using Hyperbee.XS.Core.Parsers;
 using Hyperbee.XS.Core.Writer;
 using Parlot.Fluent;
 
@@ -15,8 +18,24 @@ public class YieldReturnParseExtension : IParseExtension, IExpressionWriter, IXs
     {
         var (expression, _) = binder;
 
-        return expression
-            .Then<Expression>( static parts => ExpressionExtensions.YieldReturn( parts ) )
+        return Always()
+            .Then( static ( ctx, _ ) =>
+            {
+                LoopFrame.GetEnumerable( ctx );
+                return true;
+            } )
+            .SkipAnd( expression )
+            .Then<Expression>( static ( ctx, value ) =>
+            {
+                // The items take their type from the first one
+
+                var frame = LoopFrame.GetEnumerable( ctx );
+                var type = frame.YieldType ??= value.Type;
+
+                return XsParsers.TryConvert( value, type, out var item )
+                    ? ExpressionExtensions.YieldReturn( item )
+                    : throw new SyntaxException( $"The items of this enumerable are of type '{type}', but this one is a '{value.Type}'." );
+            } )
             .Named( "yield" );
     }
 

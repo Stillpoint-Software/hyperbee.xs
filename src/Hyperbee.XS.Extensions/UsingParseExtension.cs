@@ -24,6 +24,11 @@ public class UsingParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                 Terms.Text( "var" ).SkipAnd( Terms.Identifier() ).Then( static name => (Type: (Type) null, Name: name.ToString()) ),
                 XsParsers.TypedName( "=" )
             )
+            .Then( static ( ctx, named ) =>
+            {
+                ctx.ThrowIfDeclared( named.Name );
+                return named;
+            } )
             .AndSkip( Terms.Text( "=" ) )
             .And( expression )
             .Then( static ( ctx, parts ) =>
@@ -45,8 +50,9 @@ public class UsingParseExtension : IParseExtension, IExpressionWriter, IXsWriter
         // using var x = ...; holds x until the block ends
 
         var declaration = resource
-            .Then<Expression>( static parts =>
+            .Then<Expression>( static ( ctx, parts ) =>
             {
+                ctx.Scope().Frame.EnterRegion( JumpRegionKind.Try );
                 ParseScope.SetReadOnly( parts.Variable );
                 return new UsingDeclaration( parts.Variable, parts.Disposable );
             } )
@@ -54,7 +60,11 @@ public class UsingParseExtension : IParseExtension, IExpressionWriter, IXsWriter
 
         var block =
             XsParsers.Bounded(
-                static ctx => ctx.EnterScope( FrameType.Block ),
+                static ctx =>
+                {
+                    ctx.EnterScope( FrameType.Block );
+                    ctx.Scope().Frame.EnterRegion( JumpRegionKind.Try );
+                },
                 Between( Terms.Char( '(' ), resource, Terms.Char( ')' ) )
                     .And( statement )
                     .Then<Expression>( static parts =>

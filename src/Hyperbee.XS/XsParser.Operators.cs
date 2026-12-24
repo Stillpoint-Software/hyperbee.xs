@@ -363,8 +363,6 @@ public partial class XsParser
 
     private static Expression Choose( Expression test, Expression left, Expression right )
     {
-        test = ConvertOrKeep( test, typeof( bool ) );
-
         if ( IsThrow( left ) && IsThrow( right ) || HasNoValue( left ) || HasNoValue( right ) )
             throw new SyntaxException( Message() );
 

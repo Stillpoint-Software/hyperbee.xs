@@ -37,6 +37,7 @@ public partial class XsParser
                 {
                     // Declared before its value, so that a lambda can call itself
                     var variable = Variable( type, name );
+                    ctx.ThrowIfDeclared( name );
                     ctx.Scope().Variables.Add( name, variable );
 
                     assignments.Add( Assign( variable, ParseValue( ctx, type ) ) );

@@ -1,0 +1,63 @@
+﻿using System.Linq.Expressions;
+using Parlot;
+using Parlot.Fluent;
+using Parlot.Rewriting;
+
+namespace Hyperbee.XS.Core.Parsers;
+
+// Reads what another parser reads, and keeps where it starts, for an error that is found later.
+
+internal sealed class LocatedParser<T>( Parser<T> parser ) : Parser<(T Value, int Offset)>, ISeekable
+{
+    public bool CanSeek => SeekHints.Of( parser ).CanSeek;
+    public char[] ExpectedChars => SeekHints.Of( parser ).ExpectedChars;
+    public bool SkipWhitespace => SeekHints.Of( parser ).SkipWhitespace;
+
+    public override bool Parse( ParseContext context, ref ParseResult<(T Value, int Offset)> result )
+    {
+        context.EnterParser( this );
+
+        var cursor = context.Scanner.Cursor;
+        var start = cursor.Position;
+
+        context.SkipWhiteSpace();
+
+        var offset = cursor.Offset;
+        var inner = new ParseResult<T>();
+        var isMatch = parser.Parse( context, ref inner );
+
+        if ( isMatch )
+            result.Set( offset, cursor.Offset, (inner.Value, offset) );
+        else
+            cursor.ResetPosition( start );
+
+        context.ExitParser( this );
+        return isMatch;
+    }
+}
+
+public static partial class XsParsers
+{
+    internal static Parser<(T Value, int Offset)> Located<T>( Parser<T> parser ) => new LocatedParser<T>( parser );
+
+    /// <summary>
+    /// Reads an expression that is true or false, such as the condition of a loop.
+    /// </summary>
+    public static Parser<Expression> Condition( Parser<Expression> expression ) =>
+        Located( expression ).Then( static ( ctx, located ) => ToCondition( ctx, located.Value, located.Offset ) );
+
+    /// <summary>
+    /// Converts a value where the language does it on its own, such as an <c>int</c> to a <c>long</c>.
+    /// </summary>
+    public static bool TryConvert( Expression value, Type type, out Expression converted ) =>
+        ImplicitConversion.TryConvert( value, type, out converted );
+
+    internal static Expression ToCondition( ParseContext context, Expression value, int offset )
+    {
+        TargetTypedExpression.ThrowIfNoTarget( value );
+
+        return ImplicitConversion.TryConvert( value, typeof( bool ), out var condition )
+            ? condition
+            : throw new SyntaxException( $"A condition needs a 'bool', but this is a '{value.Type}'.", context.Scanner.Cursor, offset );
+    }
+}

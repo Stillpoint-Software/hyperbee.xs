@@ -7,7 +7,7 @@ nav_order: 9
 
 # Goto and Labels
 
-A label is a name with a `:`, and marks the statement after it. `goto` continues there. It can jump forward or backward.
+A label is a name with a `:`, and marks the statement after it. `goto` continues there. It can jump forward or backward, but not out of a lambda or an `async` block. It can't jump into a `try`, `using`, `foreach` or `enumerable` block, or out of a `finally`. A `goto` to a label that does not exist is a syntax error, and so is the same label twice.
 
 ## Usage
 

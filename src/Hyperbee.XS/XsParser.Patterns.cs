@@ -178,6 +178,8 @@ public partial class XsParser
 
     private static Expression Declare( ParseContext context, string name, Expression value )
     {
+        context.ThrowIfDeclared( name );
+
         var variable = Variable( value.Type, name );
         context.Scope().AddFromExpression( name, variable );
         return Block( Assign( variable, value ), True );
@@ -481,7 +483,7 @@ public partial class XsParser
 
     private sealed class SwitchExpressionParser( Expression left, PatternReader patterns, Parser<Expression> expression ) : Parser<Expression>
     {
-        private sealed record Arm( Expression Test, IReadOnlyList<ParameterExpression> Variables, Expression Value );
+        private sealed record Arm( Expression Test, IReadOnlyList<ParameterExpression> Variables, Expression Value, Reach Reach );
 
         public override bool Parse( ParseContext context, ref ParseResult<Expression> result )
         {
@@ -518,6 +520,8 @@ public partial class XsParser
             if ( arms.Count == 0 )
                 throw new SyntaxException( "A switch needs at least one arm.", cursor );
 
+            ThrowIfNeverRuns( context, left.Type, [.. arms.Select( arm => arm.Reach )] );
+
             var values = arms.Select( arm => arm.Value ).ToArray();
             var type = FindCommonType( values );
 
@@ -541,7 +545,7 @@ public partial class XsParser
 
                 for ( var i = arms.Count - 1; i >= 0; i-- )
                 {
-                    var (test, variables, _) = arms[i];
+                    var (test, variables, _, _) = arms[i];
 
                     body = test == True ? converted[i] : Condition( test, converted[i], body!, target );
 
@@ -564,9 +568,12 @@ public partial class XsParser
 
             context.EnterScope( FrameType.Block );
 
-            var test = patterns.Read( context ).Build( context, held ).Test;
+            var offset = cursor.Offset;
+            var pattern = patterns.Read( context );
+            var test = pattern.Build( context, held ).Test;
+            var hasGuard = TryReadWord( context, "when" );
 
-            if ( TryReadWord( context, "when" ) )
+            if ( hasGuard )
                 test = Both( test, ReadGuard( context, expression ) );
 
             context.SkipWhiteSpace();
@@ -585,7 +592,7 @@ public partial class XsParser
             var variables = context.Scope().TakeVariables();
             context.ExitScope();
 
-            return new Arm( test, variables, value.Value );
+            return new Arm( test, variables, value.Value, new Reach( pattern, hasGuard, offset ) );
         }
 
         // What C# throws, where the library has it

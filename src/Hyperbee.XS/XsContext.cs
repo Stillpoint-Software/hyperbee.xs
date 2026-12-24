@@ -1,6 +1,7 @@
 ﻿using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using Hyperbee.Collections;
 using Hyperbee.XS.Core;
 using Parlot;
 using Parlot.Fluent;
@@ -57,6 +58,7 @@ public class XsContext : ParseContext
     /// Where the statement being parsed starts. Set only when there is a debugger.
     /// </summary>
     public TextPosition StatementPosition { get; internal set; }
+    internal TextPosition OuterStatement { get; set; } // the statement that is being read
 
     // Where the "=>" of the switch arm being parsed is, so that "when ready => 1" is no lambda.
     internal int ArmArrow { get; set; } = -1;
@@ -150,6 +152,71 @@ public static class XsContextExtensions
         scope = null;
         resolver = null;
         frame = null;
+    }
+
+    /// <summary>
+    /// Refuses a name that the current scope already has. The name is the last one before the
+    /// offset, or before the cursor.
+    /// </summary>
+    public static void ThrowIfDeclared( this ParseContext context, string name, int? before = null )
+    {
+        if ( !context.Scope().Variables.EnumerateKeys( LinkedNode.Current ).Contains( name ) )
+            return;
+
+        var cursor = context.Scanner.Cursor;
+
+        throw new SyntaxException( $"The name '{name}' is already declared.", cursor, FindWord( cursor, name, before ?? cursor.Offset ) );
+    }
+
+    /// <summary>
+    /// Refuses <c>await</c> in the condition of a catch of an async block, where .NET can't wait.
+    /// </summary>
+    public static void ThrowIfCatchCondition( this ParseContext context, string keyword )
+    {
+        var cursor = context.Scanner.Cursor;
+
+        var frame = context.Scope().Frame;
+
+        if ( frame.Method.IsAsync && frame.InMethod().Any( outer => outer.IsCatchCondition ) )
+            throw new SyntaxException( $"'{keyword}' can't be used in the condition of a catch in an async block.", cursor, FindWord( cursor, keyword, cursor.Offset ) );
+    }
+
+    /// <summary>
+    /// Refuses a <c>goto</c> to a label that the script or lambda, which ends here, does not have,
+    /// or where a jump can't go.
+    /// </summary>
+    public static void ThrowIfJumpFails( this ParseContext context )
+    {
+        var method = context.Scope().Frame.Method;
+
+        foreach ( var (name, offset, region, isResumable) in method.Jumps )
+        {
+            var mistake = method.DeclaredLabels.TryGetValue( name, out var label )
+                ? JumpRegion.FindMistake( region, label.Region, isResumable )
+                : $"The label '{name}' does not exist.";
+
+            if ( mistake != null )
+                throw new SyntaxException( mistake, context.Scanner.Cursor, offset );
+        }
+    }
+
+    // Where a word that was just read starts
+
+    internal static int FindWord( Cursor cursor, string word, int before )
+    {
+        var text = cursor.Buffer;
+
+        for ( var end = before; end >= word.Length; end-- )
+        {
+            var at = end - word.Length;
+
+            if ( string.CompareOrdinal( text, at, word, 0, word.Length ) == 0 &&
+                 (at == 0 || !Character.IsIdentifierPart( text[at - 1] )) &&
+                 (end == text.Length || !Character.IsIdentifierPart( text[end] )) )
+                return at;
+        }
+
+        return before;
     }
 
     [MethodImpl( MethodImplOptions.AggressiveInlining )]
