@@ -207,6 +207,7 @@ public class RefusedCodeTests
     [DataRow( "5 switch { < 5 => 1, <= 5 => 2, _ => 3 };", 2 )]
     [DataRow( "3 switch { not > 1 => 1, not > 5 => 2, _ => 3 };", 2 )]
     [DataRow( "int? n = null; n switch { int => 1, null => 2 };", 2 )]
+    [DataRow( "int? n = null; n switch { object => 1, null => 2 };", 2 )]
     [DataRow( "const int k = 5; const int m = 6; 6 switch { k => 1, m => 2, _ => 3 };", 2 )]
     [DataRow( "( { a: 5; } ) + Math.Abs( { b: 1; } );", 6 )]
     [DataRow( "true switch { true => 1, false => 2, _ => 3 };", 1 )]
