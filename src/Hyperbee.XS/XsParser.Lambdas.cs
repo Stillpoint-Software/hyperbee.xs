@@ -86,8 +86,11 @@ public partial class XsParser
                 Terms.Char( ')' )
             )
             .Named( "invoke" )
-            .Then<Expression>( args => Invoke( targetExpression, TypeResolver.ConvertArguments( targetExpression.Type.GetMethod( "Invoke" ), args ) )
-        );
+            .Then<Expression>( args =>
+            {
+                TargetTypedExpression.ThrowIfNoTarget( targetExpression );
+                return Invoke( targetExpression, TypeResolver.ConvertArguments( targetExpression.Type.GetMethod( "Invoke" ), args ) );
+            } );
     }
 }
 

@@ -270,10 +270,20 @@ public partial class XsParser
                 if ( !expression.Parse( context, ref body ) )
                     throw new SyntaxException( "Invalid lambda body.", cursor );
 
+                var last = context.ExpressionEnd;
                 context.SkipWhiteSpace();
 
                 if ( cursor.Offset != end )
+                {
+                    // Up to the end of a statement, the lambda was the end of the one before
+                    if ( end == cursor.Buffer.Length || cursor.Buffer[end] is ';' or '}' )
+                    {
+                        cursor.ResetPosition( last );
+                        throw new SyntaxException( InvalidTerminationMessage, cursor );
+                    }
+
                     throw new SyntaxException( "Unexpected text in the body of a lambda.", cursor );
+                }
 
                 return CreateLambda( context, body.Value, parameters );
             }

@@ -123,7 +123,7 @@ public class XsParserConditionalTests
             else
             { 
                 "goodBye";
-            }
+            };
             result;
             """ );
 

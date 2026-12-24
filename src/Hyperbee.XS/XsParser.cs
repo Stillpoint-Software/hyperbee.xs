@@ -196,7 +196,7 @@ public partial class XsParser
             )
             .Add(
                 config.Extensions.Statements( ExtensionType.Expression, expression, statement )
-            ).RequireTermination( false );
+            ).WithBody();
 
         // Primary Expressions
 
@@ -381,7 +381,6 @@ public partial class XsParser
                 Terms.Text( "--" )
             )
             .Then( op => Step( target, increment: op == "++", prefix: false ) )
-            .RequireTermination( require: true )
             .Named( "postfix" );
     }
 

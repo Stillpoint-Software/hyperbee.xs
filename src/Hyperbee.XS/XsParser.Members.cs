@@ -1,4 +1,5 @@
 ﻿using System.Linq.Expressions;
+using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
 using Parlot.Fluent;
 using static Hyperbee.XS.Core.Parsers.XsParsers;
@@ -22,6 +23,7 @@ public partial class XsParser
             {
                 var (_, resolver) = ctx;
 
+                TargetTypedExpression.ThrowIfNoTarget( targetExpression );
                 return resolver.RewriteIndexerExpression( targetExpression, indexes );
             }
         );
@@ -58,6 +60,8 @@ public partial class XsParser
                 var (memberName, (typeArgs, args)) = parts;
 
                 var name = memberName.ToString()!;
+
+                TargetTypedExpression.ThrowIfNoTarget( targetExpression );
 
                 if ( targetExpression.Type == typeof( void ) )
                     throw new SyntaxException( $"The expression before '.{name}' has no value.", ctx.Scanner.Cursor );

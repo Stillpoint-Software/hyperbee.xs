@@ -121,13 +121,12 @@ public partial class XsParser
                 ZeroOrMany( statement ),
                 CloseBrace
             )
-            .Then( ConvertToSingleExpression )
-            .RequireTermination( false ),
+            .Then( ConvertToSingleExpression ),
             static ctx =>
             {
                 ctx.ExitScope();
             }
-        ).Named( "block" );
+        ).Named( "block" ).WithBody();
     }
 
     private static KeywordParserPair<Expression> ConditionalParser( Parser<Expression> expression, Deferred<Expression> statement )
@@ -205,6 +204,7 @@ public partial class XsParser
 
                 return Assign( variable, right );
             } )
+            .RequireTermination( require: true )
             .Named( "declaration" )
         );
     }
@@ -723,7 +723,7 @@ public partial class XsParser
                 return NewArrayBounds( type, arguments.Select( bound => ImplicitConversion.ConvertOrKeep( bound, typeof( int ) ) ) );
             } );
 
-        return new( "new", OneOf( inferredArray, typedObject ) );
+        return new( "new", OneOf( inferredArray, typedObject ).RequireTermination( require: true ) );
     }
 
     // What an initializer gives a member, a key, or the Add method

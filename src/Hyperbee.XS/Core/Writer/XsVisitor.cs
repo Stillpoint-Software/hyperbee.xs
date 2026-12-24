@@ -148,10 +148,6 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
 
         WriteOperand( right, rightAssociative ? precedence : precedence + 1 );
 
-        // Unlike "var", a typed declaration needs its ';' after a '}' too
-        if ( isTyped )
-            context.SkipTerminated = false;
-
         return node;
     }
 

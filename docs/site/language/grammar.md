@@ -137,18 +137,20 @@ NullLiteral    = 'null' ;
 
 ### 2.6 Statement termination
 
-An expression statement ends with one or more `;`. The `;` becomes optional after a keyword
-expression (section 5.5) or a block, because the parser clears its termination requirement
-when either one finishes. A postfix `++` or `--` sets the requirement again.
+A statement ends with one or more `;`. Only a statement that is a block, or that ends with its
+own body, needs none: `if`, `switch`, `try`, `loop`, `while`, `for`, `foreach`, `using ( ... )`,
+`async` and `enumerable`.
+
+When one of these is only part of a statement, the statement still needs its `;`. So do a
+lambda with a block body, an initializer, a `switch` expression and `do ... while ( ... )`.
 
 ```xs
 var a = 1;;
-var b = if ( a == 1 ) { 2; } else { 3; }
-b++;
+var b = if ( a == 1 ) { 2; } else { 3; };
+if ( b == 2 ) { b++; }
+var f = ( int x ) => { return x + b; };
+f( 1 );
 ```
-
-This is permissive by accident rather than by design: `var x = 1 var y = 2;` parses as two
-declarations. Write the `;` anyway. See [Known defects](#9-known-defects).
 
 ## 3. Script structure
 
@@ -184,7 +186,7 @@ TerminatedStmt  = 'break' ';'
                 | 'throw' [ Expression ] ';'
                 | ExtensionTerminated ;
 
-ExpressionStmt  = Expression { ';' } ;              (* see 2.6 for when ';' is required *)
+ExpressionStmt  = Expression { ';' } ;              (* see 2.6 for when ';' can be left out *)
 LabelStmt       = Identifier ':' ;
 ```
 
@@ -660,10 +662,7 @@ XS does not have this C# yet. Each is a syntax error today.
 
 ## 9. Known defects
 
-Writing this page against the parser found this. It is observed behaviour at the time of
-writing, not intended syntax.
-
-- **The `;` is optional more often than intended** (section 2.6).
+None are known.
 
 ## 10. Keywords
 

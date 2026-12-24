@@ -123,6 +123,11 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
         var start = output.Length;
 
         WriteExpression( node );
+
+        // A '}' ends the statement only when it closes the body of the whole statement
+        if ( !IsStatementForm( node, output, start ) )
+            context.SkipTerminated = false;
+
         WriteTerminated();
 
         // After a '}', the parser takes a '(' or a '-' as more of the statement before it.
@@ -131,6 +136,23 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
             output.Insert( start, "{\n" );
             Write( "}\n" );
             context.SkipTerminated = false;
+        }
+
+        static bool IsStatementForm( Expression node, StringBuilder output, int start ) => node switch
+        {
+            BlockExpression { Variables.Count: 0, Expressions: [var only] } => IsStatementForm( only, output, start ),
+            LabelExpression { DefaultValue: { } value and not DefaultExpression } => IsStatementForm( value, output, start ),
+            ConditionalExpression => StartsWith( output, start, "if" ), // and not "a ? b : c"
+            _ when node.NodeType == ExpressionType.Extension => !StartsWith( output, start, "await" ),
+            _ => node is BlockExpression or GotoExpression or LabelExpression or LoopExpression or SwitchExpression or TryExpression
+        };
+
+        static bool StartsWith( StringBuilder output, int start, string word )
+        {
+            while ( start < output.Length && char.IsWhiteSpace( output[start] ) )
+                start++;
+
+            return start + word.Length <= output.Length && output.ToString( start, word.Length ) == word;
         }
 
         static bool EndsWithBrace( StringBuilder output, int end )

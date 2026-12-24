@@ -57,6 +57,7 @@ public class JsonParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                             : JsonPath( json, select );
                     }
                 )
+                .RequireTermination( require: true )
                 .Named( "json" );
     }
 

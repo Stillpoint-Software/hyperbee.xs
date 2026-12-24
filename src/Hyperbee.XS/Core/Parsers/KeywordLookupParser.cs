@@ -83,7 +83,11 @@ public sealed class KeywordLookupParser<T> : Parser<T>, ISeekable
             {
                 if ( parsers[i].Parse( context, ref result ) )
                 {
+                    var end = cursor.Position;
+
                     context.SkipWhiteSpace();
+                    (context as XsContext)?.SetKeywordEnd( end );
+
                     context.ExitParser( this );
                     return true;
                 }
