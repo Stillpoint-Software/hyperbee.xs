@@ -1,4 +1,5 @@
-﻿using Hyperbee.XS.Core.Writer;
+﻿using System.Linq.Expressions;
+using Hyperbee.XS.Core.Writer;
 using static System.Linq.Expressions.Expression;
 
 namespace Hyperbee.XS.Tests;
@@ -357,5 +358,35 @@ public class XsParserTryCatchTests
             ex;
             """
         ) );
+    }
+
+    [TestMethod]
+    public void Compile_ShouldDeclareTheException_OnlyInItsCatch()
+    {
+        var tree = Xs.Parse( "try { throw new Exception( \"a\" ); } catch ( Exception e ) when ( e.Message == \"a\" ) { 1; }" );
+
+        var finder = new VariableFinder();
+        finder.Visit( tree );
+
+        Assert.IsEmpty( finder.Names );
+        Assert.AreEqual( 1, finder.Catches );
+    }
+
+    private sealed class VariableFinder : System.Linq.Expressions.ExpressionVisitor
+    {
+        public List<string> Names { get; } = [];
+        public int Catches { get; private set; }
+
+        protected override Expression VisitBlock( BlockExpression node )
+        {
+            Names.AddRange( node.Variables.Select( variable => variable.Name ) );
+            return base.VisitBlock( node );
+        }
+
+        protected override CatchBlock VisitCatchBlock( CatchBlock node )
+        {
+            Catches++;
+            return base.VisitCatchBlock( node );
+        }
     }
 }
