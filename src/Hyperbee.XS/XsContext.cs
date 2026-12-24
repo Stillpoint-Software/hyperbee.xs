@@ -262,7 +262,7 @@ public static class XsContextExtensions
             : null;
     }
 
-    private static SyntaxException FindUnknownType( this ParseContext context )
+    internal static SyntaxException FindUnknownType( this ParseContext context )
     {
         var cursor = context.Scanner.Cursor;
         var start = cursor.Position;

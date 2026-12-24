@@ -652,6 +652,11 @@ the extension.
   last. It can't enter a `catch`, or enter or leave a `finally`, unless the `try` waits or yields in
   an `async` or `enumerable` block. It can never enter or leave the condition of a `catch`.
 - **A jump can't enter a value**, as in `goto a; x = { a: 5; };`. It can leave one.
+- **A `switch` has one `default`**, and it is the last part.
+- **An array with values needs no size.** `new int[2] { 1 }` fails, because the two don't match. A size
+  that is given has to be a constant.
+- **A backslash in text starts an escape**: `\0` `\a` `\b` `\f` `\n` `\r` `\t` `\v` `\'` `\"` `\\`, `\x` with one to
+  four digits, or `\u` with four. Any other, as in `"\d"`, is a syntax error. Write `"\\d"` or `@"\d"`.
 - **A format must be one that the type of the value has**, when that is a type of .NET. `$"{5:Q}"`
   is a syntax error.
 - **`yield` needs an `enumerable` block**, which can't have a `return`. Its items take the type of

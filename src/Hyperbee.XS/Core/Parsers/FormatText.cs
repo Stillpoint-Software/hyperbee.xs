@@ -44,6 +44,9 @@ public static class FormatText
 
             if ( current == '\\' && !verbatim )
             {
+                if ( cursor.PeekNext() != quote && cursor.PeekNext() != '\0' && TextMistake.EndOfEscape( cursor.Buffer, cursor.Offset ) < 0 )
+                    throw TextMistake.UnknownEscape( cursor, cursor.Offset );
+
                 cursor.Advance();
 
                 if ( cursor.Current != quote )

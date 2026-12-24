@@ -79,6 +79,7 @@ public partial class XsParser
     private static Parser<Expression> LabelParser()
     {
         return Terms.Identifier()
+            .When( static ( _, name ) => MissingNameParser.CanBeLabel( name.ToString() ) )
             .AndSkip( Terms.Char( ':' ) )
             .AndSkip( Literals.WhiteSpace( includeNewLines: true ) )
             .Then<Expression>( static ( ctx, labelName ) =>
@@ -122,14 +123,6 @@ public partial class XsParser
         if ( !MissingNameParser.IsKeyword( config, word ) )
             return new SyntaxException( "Invalid syntax: expected ':'.", cursor );
 
-        if ( word == "new" )
-        {
-            var type = new ParseResult<Type>();
-
-            if ( !TypeRuntime().Parse( context, ref type ) )
-                return context.FindMistake( InvalidTypeMessage );
-        }
-
         var form = word switch
         {
             "for" => "for ( start; condition; step ) ...",
@@ -142,7 +135,6 @@ public partial class XsParser
             "enumerable" => "enumerable { ... }",
             "goto" => "goto label;",
             "var" => "var name = value;",
-            "new" => "new Type( ... ), new Type[size] or new Type { ... }",
             "typeof" => "typeof( Type )",
             "nameof" => "nameof( name )",
             _ => null
@@ -404,7 +396,15 @@ public partial class XsParser
                     OpenBrace,
                     ZeroOrMany( Case( expression, statement, patterns ) )
                         .And( OneOrDefault( Default( statement ) ) ),
-                    CloseBrace
+                    Always().Then( static ( ctx, _ ) =>
+                    {
+                        ctx.SkipWhiteSpace();
+
+                        if ( IsWord( ctx, "case" ) || IsWord( ctx, "default" ) )
+                            throw new SyntaxException( "A switch can have one 'default', and it has to be the last part.", ctx.Scanner.Cursor );
+
+                        return true;
+                    } ).SkipAnd( CloseBrace )
                 )
             )
             .Then( static ( ctx, parts ) =>
@@ -425,7 +425,7 @@ public partial class XsParser
 
         static Parser<Section> Case( Parser<Expression> expression, Deferred<Expression> statement, PatternReader patterns )
         {
-            return Located( Terms.Text( "case" ) )
+            return Located( Word( "case" ) )
                 .And( new CaseLabelParser( expression, patterns ) )
                 .AndSkip( Colon )
                 .And(
@@ -450,16 +450,29 @@ public partial class XsParser
 
         static Parser<Expression> Default( Deferred<Expression> statement )
         {
-            return Terms.Text( "default" )
+            return Word( "default" )
                 .SkipAnd( Colon )
-                .SkipAnd( ZeroOrMany( statement ) )
+                .SkipAnd( ZeroOrMany( BreakOn( EndCase(), statement ) ) )
                 .Then( CaseBody )
                 .Named( "default case" );
         }
 
-        static Parser<string> EndCase()
+        // "default( int )" is a value, and not the end
+
+        static Parser<bool> EndCase() =>
+            Always().When( static ( ctx, _ ) => IsWord( ctx, "case" ) || IsWord( ctx, "default" ) && !StartsWithCall( ctx ) ).Then( true );
+
+        static bool IsWord( ParseContext ctx, string expected ) => TryPeekWord( ctx, out var word ) && word == expected;
+
+        static bool StartsWithCall( ParseContext ctx )
         {
-            return Terms.Text( "case" ).Or( Terms.Text( "default" ) ).Or( Terms.Text( "}" ) );
+            var cursor = ctx.Scanner.Cursor;
+            var start = cursor.Position;
+
+            var isCall = TryReadWord( ctx, "default" ) && TryReadChar( ctx, '(' );
+
+            cursor.ResetPosition( start );
+            return isCall;
         }
 
         static Expression CaseBody( ParseContext ctx, IReadOnlyList<Expression> statements )
@@ -877,6 +890,8 @@ public partial class XsParser
             .Then( static elements => NewArray( elements ) );
 
         var typedObject = TypeRuntime( TypeSuffix.New )
+            .Or( Always().Then<Type>( static ( ctx, _ ) => throw ctx.FindUnknownType() ??
+                new SyntaxException( "Invalid syntax: expected 'new Type( ... ), new Type[size] or new Type { ... }'.", ctx.Scanner.Cursor ) ) )
             .And(
                 OneOf(
                         objectConstructor,
@@ -898,7 +913,10 @@ public partial class XsParser
                     type = type.MakeArrayType();
 
                 if ( initial != null )
+                {
+                    ThrowIfNotSize( arguments, initial.Count );
                     return NewInitializedArray( type, initial );
+                }
 
                 if ( arguments.Count == 0 )
                 {
@@ -914,6 +932,23 @@ public partial class XsParser
 
     // What an initializer gives a member, a key, or the Add method
     private sealed record Initializer( string Member, IReadOnlyList<Expression> Keys, IReadOnlyList<Expression> Values );
+
+    // An array with values has their number, so XS can't use a size that says something else
+
+    private static void ThrowIfNotSize( IReadOnlyList<Expression> sizes, int count )
+    {
+        if ( sizes.Count == 0 )
+            return;
+
+        if ( sizes.Count > 1 )
+            throw new InvalidOperationException( "An array with more than one dimension can't have an initializer." );
+
+        if ( (IsConstant( sizes[0] ) ? Evaluate( ImplicitConversion.ConvertOrKeep( sizes[0], typeof( int ) ) ) : null) is not int size )
+            throw new InvalidOperationException( "An array with values needs no size, and one that is given has to be a constant." );
+
+        if ( size != count )
+            throw new InvalidOperationException( $"The size of the array is {size}, but the number of its values is {count}." );
+    }
 
     private static Expression NewInitializedArray( Type elementType, IReadOnlyList<Initializer> initial )
     {

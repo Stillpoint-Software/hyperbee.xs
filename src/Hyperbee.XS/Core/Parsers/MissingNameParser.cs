@@ -6,7 +6,7 @@ using Parlot.Rewriting;
 namespace Hyperbee.XS.Core.Parsers;
 
 // The last thing to try where a value starts. It never matches. It keeps the name that no other
-// parser knew, so that an error can show it.
+// parser knew, so that an error can show it. Text that no other parser could read is a mistake.
 
 internal sealed class MissingNameParser( XsConfig config ) : Parser<Expression>, ISeekable
 {
@@ -17,7 +17,7 @@ internal sealed class MissingNameParser( XsConfig config ) : Parser<Expression>,
     ];
 
     public bool CanSeek => true;
-    public char[] ExpectedChars => SeekHints.IdentifierStart;
+    public char[] ExpectedChars { get; } = [.. SeekHints.IdentifierStart, '"', '\''];
     public bool SkipWhitespace => true;
 
     public override bool Parse( ParseContext context, ref ParseResult<Expression> result )
@@ -30,6 +30,9 @@ internal sealed class MissingNameParser( XsConfig config ) : Parser<Expression>,
         context.SkipWhiteSpace();
 
         var offset = cursor.Offset;
+
+        if ( TextMistake.Find( cursor, offset ) is { } mistake )
+            throw mistake;
 
         if ( context is XsContext xs && offset >= xs.Missing.Start )
         {
@@ -82,6 +85,11 @@ internal sealed class MissingNameParser( XsConfig config ) : Parser<Expression>,
 
         return end;
     }
+
+    // Some words mean something only after a value, so a label can have them as a name
+
+    internal static bool CanBeLabel( string word ) =>
+        word is "as" or "in" or "is" or "out" or "ref" or "when" || word is not ("true" or "false" or "null") && !Keywords.Contains( word );
 
     internal static bool IsKeyword( XsConfig config, string word ) => Keywords.Contains( word ) || config.Extensions.Any( extension => extension.Key == word );
 }

@@ -456,7 +456,7 @@ public partial class XsParser
             ctx.SkipWhiteSpace();
 
             if ( cursor.Eof == false )
-                throw ctx.FindMistake( cursor.Current is '"' or '\'' or '`' ? "This text has no closing quote." : $"Invalid syntax at '{cursor.Current}'." );
+                throw ctx.FindMistake( cursor.Current == '`' ? "This text has no closing quote." : $"Invalid syntax at '{cursor.Current}'." );
         }
     }
 

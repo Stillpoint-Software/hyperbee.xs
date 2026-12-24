@@ -218,19 +218,19 @@ public partial class XsParser
             first.GetType() == second.GetType()
                 ? first.CompareTo( second )
                 : null;
+    }
 
-        static object Evaluate( Expression constant )
-        {
-            if ( constant is ConstantExpression { Value: var value } )
-                return value;
+    private static object Evaluate( Expression constant )
+    {
+        if ( constant is ConstantExpression { Value: var value } )
+            return value;
 
-            // A const variable has the value that it was declared with
+        // A const variable has the value that it was declared with
 
-            if ( new ConstantValues().Visit( constant ) is var known && !IsConstant( known ) )
-                return null;
+        if ( new ConstantValues().Visit( constant ) is var known && !IsConstant( known ) )
+            return null;
 
-            return Lambda<Func<object>>( Convert( known, typeof( object ) ) ).Compile( preferInterpretation: true )();
-        }
+        return Lambda<Func<object>>( Convert( known, typeof( object ) ) ).Compile( preferInterpretation: true )();
     }
 
     private sealed class ConstantValues : ExpressionVisitor
