@@ -11,7 +11,7 @@ Casting is used to convert a value from one type to another. XS supports direct 
 
 ## Usage
 
-```
+```xs
 var value = 42L;
 var cast = (int) value;
 var same = value as int;
@@ -21,8 +21,11 @@ var safeCast = value as? int;
 
 `is` can also name the value it finds, or test it further, as in C#:
 
-```
+```xs
+object value = 42L;
 if ( value is long n and > 10 ) { n; }
 ```
 
-`as` differs from C#: it converts, and fails when it can't, the way `(int) value` does. `as?` is the one that gives `null`.
+See [Pattern Matching](pattern-matching.md) for every pattern.
+
+`as` converts, and fails when it can't, the way `(int) value` does. `as?` gives `null` instead.

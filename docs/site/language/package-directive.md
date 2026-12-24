@@ -2,7 +2,7 @@
 layout: default
 title: Package
 parent: Language
-nav_order: 14
+nav_order: 18
 ---
 
 # Package
@@ -13,7 +13,7 @@ This construct requires the `Hyperbee.XS.Extensions` package. It is not availabl
 
 ## Usage
 
-```
+```xs
 package Humanizer.Core:"2.14.1";
 using Humanizer;
 
@@ -23,7 +23,7 @@ number.ToWords();
 
 The version is optional. Without one, or with `"latest"`, XS takes the newest stable version:
 
-```
+```xs
 package Humanizer.Core;
 ```
 
@@ -38,7 +38,7 @@ Packages are installed in NuGet's global packages folder, which other .NET tools
 
 ## Sources
 
-Packages come from nuget.org unless the script or the host adds a source. Added sources are searched first, newest first, and a package's dependencies can come from any of them. For an unversioned package, the newest version is taken from the first source that has the package, even if a later source has a higher one.
+Packages come from nuget.org unless the script or the host adds a source. A script adds one with the [`source`](source-directive.md) directive, where the host allows it. Added sources are searched first, newest first, and a package's dependencies can come from any of them. For an unversioned package, the newest version is taken from the first source that has the package, even if a later source has a higher one.
 
 A host adds sources through `ReferenceManager`, including ones that need a login:
 

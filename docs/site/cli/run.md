@@ -30,6 +30,8 @@ The `run` command is used to execute a file or script.
 | `file`   | Run a file and see the results            |
 | `script` | Run a script and see the results          |
 
+The standard extensions are available, except `debug`, `inject` and `config`.
+
 ## Examples
 
 ### Example Run File
@@ -57,12 +59,13 @@ xs run script [script]
 ### Example Show Expression Tree
 
 ```
-xs run script "5+5;" -s
+xs run script "5 + 5;" -s
 ```
 
 > This outputs the code for a C# expression tree instead of running the script
 > ```
 > using System;
+> using System.Collections.Generic;
 > using System.Linq.Expressions;
 >
 > var expression = Expression.Add(

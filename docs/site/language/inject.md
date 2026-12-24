@@ -2,7 +2,7 @@
 layout: default
 title: Inject
 parent: Language
-nav_order: 9
+nav_order: 10
 ---
 
 # Inject (dependency injection)
@@ -10,31 +10,45 @@ nav_order: 9
 The `inject` construct is used to retrieve a service from the service provider by type with an optional key.
 
 This construct requires the `Hyperbee.XS.Extensions` package.
-
+The `xs` command line tool and the notebook kernel do not include it.
 
 ## Usage
 
 With a type:
 
-```
+```xs
 var service = inject<IService>;
 ```
 
 Or with a key:
 
-```
+```xs
 var service = inject<IService>::key;
 ```
 
-> Note: `inject` is only allowed when using the `lambda.Compile( serviceProvider )` that takes an IServicesProvider as an argument.
-> ```csharp
-> var host = Host
->     .CreateDefaultBuilder()
->     .ConfigureServices( ( _, services ) =>
->     {
->         services.AddKeyedSingleton<IService>( "key", ( _, _ ) => new Service( " And Universe!" ) );
->     } )
->     .Build();
-> 
-> host.Services;  // IServiceProvider
-> ```
+## Host setup
+
+The host gives the parser the assembly that has the service's type, and compiles the script with an `IServiceProvider`. `Compile( serviceProvider )` is an extension method in the `Hyperbee.Expressions` namespace.
+
+```csharp
+var host = Host
+    .CreateDefaultBuilder()
+    .ConfigureServices( ( _, services ) =>
+    {
+        services.AddSingleton<IService, Service>();
+        services.AddKeyedSingleton<IService, Service>( "key" );
+    } )
+    .Build();
+
+var config = new XsConfig( TypeResolver.Create( typeof( IService ).Assembly ) )
+{
+    Extensions = [.. XsExtensions.Extensions()]
+};
+var parser = new XsParser( config );
+
+var expression = parser.Parse( "inject<IService>::key;" );
+var lambda = Expression.Lambda<Func<IService>>( expression );
+
+var run = lambda.Compile( host.Services );
+var service = run();
+```

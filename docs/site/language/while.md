@@ -2,7 +2,7 @@
 layout: default
 title: While
 parent: Language
-nav_order: 23
+nav_order: 30
 ---
 
 # While Loop
@@ -13,9 +13,10 @@ This construct requires the `Hyperbee.XS.Extensions` package.
 
 ## Usage
 
-```
+```xs
 var x = 0;
-while (x < 42) {
+while ( x < 42 ) {
     x++;
 }
+x; // 42
 ```

@@ -2,31 +2,29 @@
 layout: default
 title: Tuples
 parent: Language
-nav_order: 18
+nav_order: 24
 ---
 
 # Tuples
 
-XS has no tuple syntax. `( a, b )` is a syntax error, because parentheses only group a single
-expression. Use the .NET tuple types instead: they hold several values in one variable, which is
-useful for returning more than one value or grouping related values.
+A tuple holds several values in one variable, which is useful for returning more than one value or
+grouping related values. XS uses the .NET tuple types. Parentheses only group an expression, so
+`( a, b )` is not a tuple.
 
 ## Usage
 
 Create a tuple with `Tuple.Create`, or construct `Tuple<...>` or `ValueTuple<...>` with `new`:
 
-```
+```xs
 var tuple = Tuple.Create( 42, "Hitchhiker's Guide", true );
 var pair = new ValueTuple<int, string>( 42, "Hitchhiker's Guide" );
 ```
 
-Read the elements through the `Item1`, `Item2`, ... properties:
+Read the elements through the `Item1`, `Item2`, ... members:
 
-```
+```xs
 var tuple = new Tuple<int, string, bool>( 42, "Hitchhiker's Guide", true );
 var first = tuple.Item1;  // 42
 var second = tuple.Item2; // "Hitchhiker's Guide"
 var third = tuple.Item3;  // true
 ```
-
-There is no deconstruction. `var ( a, b ) = tuple;` does not parse; read each `Item` instead.

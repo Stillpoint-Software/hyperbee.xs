@@ -2,7 +2,7 @@
 layout: default
 title: Type System
 parent: Language
-nav_order: 19
+nav_order: 25
 ---
 
 # Type System
@@ -32,7 +32,7 @@ Add `?` for the nullable form of a value type: `int? x = null;`.
 
 XS converts values where C# does, by the same rules:
 
-```
+```xs
 var a = 1 + 2l;              // long
 var b = 12.50m * 2;          // decimal
 var c = 1.5 * 2;             // double

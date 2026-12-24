@@ -7,23 +7,34 @@ nav_order: 4
 
 # Conditionals
 
-The `if` statement is used to perform different actions based on different test conditions. 
+The `if` statement is used to perform different actions based on different test conditions.
 
 ## Usage
 
-```
-if (x == 42) {
-    "The answer to everything.";
+```xs
+var x = 42;
+if ( x == 42 ) {
+    x = 0;
 } else {
-    "Just a number.";
-};
+    x++;
+}
 ```
 
-```
-var result = if (x == 42) {
+An `if` is also an expression, and its value is that of the branch that ran. It needs a `;` when it is only part of a statement, as here:
+
+```xs
+var x = 42;
+var result = if ( x == 42 ) {
     "The answer to everything.";
 } else {
     "Just a number.";
 };
 result;
+```
+
+The branches need a common type for the `if` to have a value. For a short choice, use `? :`:
+
+```xs
+var x = 42;
+var size = x > 9 ? "big" : "small";
 ```

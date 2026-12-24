@@ -2,7 +2,7 @@
 layout: default
 title: Method Calls
 parent: Language
-nav_order: 12
+nav_order: 15
 ---
 
 # Method Calls
@@ -11,20 +11,26 @@ Method calls are used to invoke methods on objects. You can pass arguments to th
 
 ## Usage
 
+```xs
+var title = "Hitchhiker's Guide";
+var result = title.Substring( 0, 10 ).ToUpper();
+result; // "HITCHHIKER"
 ```
-var myObject = new MyClass();
-var result = myObject.MyMethod(42, "Hitchhiker's Guide");
-result;
+
+A static method is called on its type:
+
+```xs
+Math.Max( 42, 10 );
 ```
 
 ## Out and ref
 
 `out var` declares the variable that a method fills in. `out _` ignores it, and `ref` passes a variable that the method can change.
 
-```
+```xs
 var number = int.TryParse( "42", out var n ) ? n : -1;
 System.Threading.Interlocked.Increment( ref number );
-number;
+number; // 43
 ```
 
-The type arguments of a generic method are inferred from its arguments. Name them when the arguments don't show them, as in `list.OfType<string>()`.
+The type arguments of a generic method are inferred from its arguments. See [Generics](generics.md).

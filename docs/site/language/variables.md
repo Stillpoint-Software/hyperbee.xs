@@ -2,17 +2,17 @@
 layout: default
 title: Variables
 parent: Language
-nav_order: 22
+nav_order: 29
 ---
 
 # Variables
 
-Variables in XS are used to store data that can be referenced and manipulated in a program. 
+Variables in XS are used to store data that can be referenced and manipulated in a program.
 Declare a variable with `var` or with its type.
 
 ## Usage
 
-```
+```xs
 var answer = 42;
 var question = "What is the meaning of life, the universe, and everything?";
 var result = `The answer to '{question}' is {answer}.`;
@@ -20,7 +20,7 @@ var result = `The answer to '{question}' is {answer}.`;
 result; // XS returns the last evaluated expression
 ```
 
-```
+```xs
 int count = 5;
 long total = count;            // converted, as in C#
 int? missing = null;

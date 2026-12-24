@@ -1,0 +1,49 @@
+---
+layout: default
+title: Blocks and Scope
+parent: Language
+nav_order: 2
+---
+
+# Blocks and Scope
+
+## Statements
+
+A statement ends with `;`. Only one that is a block, or that ends with its own body, needs none, such as `if ( x ) { ... }` or `while ( x ) { ... }`. A newline never ends a statement.
+
+## Blocks
+
+`{ }` groups statements. A block is an expression too, and its value is that of its last statement:
+
+```xs
+var area = {
+    var width = 6;
+    width * 7;
+};
+area; // 42
+```
+
+A variable belongs to the block that declares it. A block can declare a variable with the name of one outside it, and the outer one keeps its value:
+
+```xs
+var x = 1;
+{
+    var x = 2;
+    x++;
+}
+x; // 1
+```
+
+A name can be declared once in each block, and must be declared before it is used.
+
+## The value of a script
+
+The value of a script is that of its last statement. `return` ends the script early:
+
+```xs
+var x = 42;
+if ( x > 10 ) return "big";
+"small";
+```
+
+Every `return` has to give the same type as the last statement. In a [lambda](lambdas.md) or an [`async` block](async-await.md), `return` ends only that.

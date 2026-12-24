@@ -2,7 +2,7 @@
 layout: default
 title: Grammar
 parent: Language
-nav_order: 25
+nav_order: 32
 ---
 
 # Grammar
@@ -12,7 +12,7 @@ accepts, not a design for one: where this page and the parser disagree, one of t
 defect. The other Language pages explain what each construct means and how to use it.
 
 XS reads like C#, so this page explains a construct in prose only where XS differs from C#.
-Every `xs` example on this page is parsed by a test, so an example that stops parsing fails the
+Every `xs` example on this page is run by a test, so an example that stops working fails the
 build. See [Verification](#11-verification).
 
 ## 1. Notation
@@ -544,7 +544,7 @@ a keyword, except a literal extension, which has none.
 |---|---|---|---|
 | `Directive` | the directive lookup | `ExtensionDirective` (section 3) | the extension reads its own `;` |
 | `Literal` | the literal choice | `ExtensionLiteral` (section 5.3) | as for any expression |
-| `Expression` | the keyword expressions | `ExtensionExpr` (section 5.5) | `;` optional after it, as section 2.6 says |
+| `Expression` | the keyword expressions | `ExtensionExpr` (section 5.5) | `;` after it, unless it ends with its own body (section 2.6) |
 | `Terminated` | the terminated statements | `ExtensionTerminated` (section 4) | the extension reads its own `;` |
 
 An extension may register a keyword the core already uses. The lookup tries the extension's
@@ -577,7 +577,7 @@ YieldBreakStmt = 'break' ';' ;                       (* only where the nearest b
 PackageDir     = 'package' QualifiedId [ ':' StringLiteral ] ';' ;   (* not in netstandard2.1 *)
 
 (* Literal extensions *)
-FormatLiteral  = '`' { FormatChar | '{' Expression '}' } '`' ;
+FormatLiteral  = '`' { FormatChar | '{' Identifier '}' } '`' ;
 ```
 
 - **`PackageSourceParseExtension`** (`source "url";`) ships in the package but is not in the
@@ -619,9 +619,9 @@ var message = `total = {total}`;
 
 ### 7.2 Interpolated strings
 
-A backtick string is the `StringFormatParseExtension` literal. Each `{ ... }` holds an
-expression over the variables in scope, and the result is a `string`. Without the extension,
-a backtick is a syntax error.
+A backtick string is the `StringFormatParseExtension` literal. Each `{ ... }` holds the name of a
+variable in scope, and the result is a `string`. Use `$"..."` (section 2.4) for any other
+expression. Without the extension, a backtick is a syntax error.
 
 ## 8. Constraints the grammar does not express
 
@@ -692,7 +692,7 @@ The standard extensions add these:
 
 ## 11. Verification
 
-`GrammarDocTests` in `test/Hyperbee.XS.Extensions.Tests` reads this page and parses each
-fenced `xs` block with the standard extensions loaded. A block that stops parsing fails the
-test, so the examples here cannot drift from the parser. The test checks parsing only; it does
-not run the examples.
+`DocSampleTests` in `test/Hyperbee.XS.Extensions.Tests` reads the pages of this documentation and
+runs each fenced `xs` block with the standard extensions loaded. A block that stops working fails
+the test, so the examples cannot drift from the parser. The test does not check the `ebnf` blocks
+or the values that comments give.

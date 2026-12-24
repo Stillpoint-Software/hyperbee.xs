@@ -48,7 +48,7 @@ To install `Hyperbee.XS.Interactive` for a notebook using the `#r`:
 | `#!whos`    | List all variables in the current context |
 | `#!import`  | Enables adding custom extensions          |
 
-### Build-in Extensions
+### Built-in Extensions
 
 | Code               | Description                               |
 |--------------------|-------------------------------------------|
@@ -61,20 +61,20 @@ To install `Hyperbee.XS.Interactive` for a notebook using the `#r`:
 
 #### Adding External Packages
 
-```
+```xs
 #!xs
 
 package Humanizer.Core;
 using Humanizer;
 
-var x = 1+5;
+var x = 1 + 5;
 
 x.ToWords();
 ```
 
 #### Displaying Values
 
-```
+```xs
 #!xs
 
 using System.Collections.Generic;
@@ -93,15 +93,16 @@ display( 5.ToString() );
 > ```
 
 #### Showing Expression Trees
-```
+```xs
 #!xs-show
 
-if( true ) 1+5; else 0;
+if ( true ) 1 + 5; else 0;
 ```
 
 > Cell Output:
 > ```
 > using System;
+> using System.Collections.Generic;
 > using System.Linq.Expressions;
 > 
 > var expression = Expression.Condition(
@@ -119,9 +120,11 @@ if( true ) 1+5; else 0;
 
 CSharp Kernel:
 ```csharp
+#!csharp
 var simple = "hello";
 
-class Person {
+class Person
+{
     public string Name { get; set; }
     public int Age { get; set; }
 }
@@ -130,12 +133,12 @@ var complex = new Person { Name = "John", Age = 30 };
 ```
 
 Shared with XS Kernel:
-```
+```xs
 #!xs
 #!share --from csharp --name "simple" --as "xSimple"
 #!share --from csharp --name "complex" --as "xComplex"
 
-display(xSimple);
+display( xSimple );
 xComplex.Name;
 ```
 
@@ -149,18 +152,18 @@ xComplex.Name;
 #### Using Custom Extensions From NuGet
 
 Add the custom extension's NuGet to the XS kernel:
-```
+```xs
 #!xs
 package CustomNuget.RepeatExpression;
 ```
 
-Enable the extension using the `#!with` magic command:
-```
+Enable the extension using the `#!import` magic command:
+```xs
 #!xs
-#!with --extension "RepeatExpression"
+#!import --extension "RepeatExpression"
 
-repeat(5) {
-    display("Hello");
+repeat ( 5 ) {
+    display( "Hello" );
 }
 ```
 
@@ -169,6 +172,16 @@ repeat(5) {
 Create an implementation of the `IParseExtension` in a .NET Kernel:
 
 ```csharp
+#!csharp
+#r "nuget:Parlot"
+
+using System.Linq.Expressions;
+using Hyperbee.XS;
+using Hyperbee.XS.Core;
+using Parlot.Fluent;
+using static System.Linq.Expressions.Expression;
+using static Parlot.Fluent.Parsers;
+
 public class AnswerToEverythingParseExtension : IParseExtension
 {
     public ExtensionType Type => ExtensionType.Expression;
@@ -187,13 +200,13 @@ var answer = new AnswerToEverythingParseExtension();
 ```
 
 Enable the extension using the `#!import` magic command:
-```
+```xs
 #!xs
 #!import --from csharp --name answer
 ```
 
 Use the custom extension in the XS kernel:
-```
+```xs
 #!xs
 answer;
 ```
