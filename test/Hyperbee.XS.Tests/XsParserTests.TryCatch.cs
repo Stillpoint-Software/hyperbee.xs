@@ -1,4 +1,5 @@
-﻿using Hyperbee.XS.Core.Writer;
+﻿using System.Linq.Expressions;
+using Hyperbee.XS.Core.Writer;
 using static System.Linq.Expressions.Expression;
 
 namespace Hyperbee.XS.Tests;
@@ -7,6 +8,19 @@ namespace Hyperbee.XS.Tests;
 public class XsParserTryCatchTests
 {
     public static XsParser Xs { get; } = new();
+
+    [TestMethod]
+    [DataRow( "var elsewhere = 1; if ( true ) { 1; } elsewhere = 5; elsewhere;" )]
+    [DataRow( "var else1 = 1; if ( false ) { 1; } else1 = 5; else1;" )]
+    [DataRow( "var finallyDone = 1; try { 1; } catch ( Exception ) { 2; } finallyDone = 5; finallyDone;" )]
+    [DataRow( "var catcher = 1; try { 1; } catch ( Exception ) { 2; } catcher = 5; catcher;" )]
+    [DataRow( "var catch_ = 1; try { 1; } finally { 2; } catch_ = 5; catch_;" )]
+    [DataRow( "var r = 0; if ( false ) { 1; } else{ r = 5; } r;" )]
+    [DataRow( "var r = 0; try{ throw new Exception(); }catch( Exception ){ r = 4; }finally{ r++; } r;" )]
+    public void Parse_ShouldReadAName_ThatStartsWithAKeyword( string script )
+    {
+        Assert.AreEqual( 5, Lambda<Func<int>>( Xs.Parse( script ) ).Compile()() );
+    }
 
     [TestMethod]
     [DataRow( CompilerType.Hyperbee )]
@@ -344,5 +358,35 @@ public class XsParserTryCatchTests
             ex;
             """
         ) );
+    }
+
+    [TestMethod]
+    public void Compile_ShouldDeclareTheException_OnlyInItsCatch()
+    {
+        var tree = Xs.Parse( "try { throw new Exception( \"a\" ); } catch ( Exception e ) when ( e.Message == \"a\" ) { 1; }" );
+
+        var finder = new VariableFinder();
+        finder.Visit( tree );
+
+        Assert.IsEmpty( finder.Names );
+        Assert.AreEqual( 1, finder.Catches );
+    }
+
+    private sealed class VariableFinder : System.Linq.Expressions.ExpressionVisitor
+    {
+        public List<string> Names { get; } = [];
+        public int Catches { get; private set; }
+
+        protected override Expression VisitBlock( BlockExpression node )
+        {
+            Names.AddRange( node.Variables.Select( variable => variable.Name ) );
+            return base.VisitBlock( node );
+        }
+
+        protected override CatchBlock VisitCatchBlock( CatchBlock node )
+        {
+            Catches++;
+            return base.VisitCatchBlock( node );
+        }
     }
 }

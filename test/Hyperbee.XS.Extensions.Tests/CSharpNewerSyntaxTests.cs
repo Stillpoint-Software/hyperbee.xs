@@ -30,6 +30,23 @@ public class CSharpNewerSyntaxTests
     [DataRow( "a1", "var x = 1;", "var x = \"a\" + x;", "x;" )]
     [DataRow( "11", "var x = 1;", "Func<int, int> f = x => x + 1;", "f( 10 );" )]
     [DataRow( "1", "var x = 1;", "{ var y = 5; y; }", "x;" )]
+    [DataRow( "5", "int a, b;", "b = 5;", "a + b;" )]
+    [DataRow( "2 1", "int a, b = 1;", "`{a + 2} {b}`;" )]
+    [DataRow( "12", "var r = 0;", "try { throw new Exception( \"12\" ); } catch ( Exception e ) when ( int.TryParse( e.Message, out var n ) ) { r = n; }", "r;" )]
+    [DataRow( "3", "var i = 0;", "for ( ; ; ) { i++; if ( i == 3 ) break; }", "i;" )]
+    // A lambda that uses the exception, which the interpreter of .NET loses
+    [DataRow( "3", "var r = 0;", "try { throw new Exception( \"abc\" ); } catch ( Exception e ) { Func<int> f = () => e.Message.Length; r = f(); }", "r;" )]
+    [DataRow( "5", "var r = 0;", "try { throw new Exception( \"a\" ); } catch ( Exception e ) when ( new[] { \"a\", \"b\" }.Any( x => x == e.Message ) ) { r = 5; }", "r;" )]
+    [DataRow( "2", "var r = 0;", "try { throw new Exception( \"a\" ); } catch ( Exception e ) when ( new[] { \"b\" }.Any( x => x == e.Message ) ) { r = 1; } catch { r = 2; }", "r;" )]
+    [DataRow( "1", "var r = 0;", "try { throw new Exception( \"a\" ); } catch ( Exception e ) when ( e.Message == \"a\" ) { Func<int> f = () => e.Message.Length; r = f(); }", "r;" )]
+    [DataRow( "2", "var r = 0;", "try { throw new Exception( \"a\" ); } catch ( Exception e ) { e = new Exception( \"ab\" ); Func<int> f = () => e.Message.Length; r = f(); }", "r;" )]
+    [DataRow( "3", "var r = 0;", "try { throw new Exception( \"a\" ); } catch ( Exception e ) { try { throw new Exception( \"ab\" ); } catch ( Exception i ) { Func<int> f = () => e.Message.Length + i.Message.Length; r = f(); } }", "r;" )]
+    [DataRow( "1 2 3", "var l = new List<Func<int>>();", "for ( var i = 1; i < 4; i++ ) { try { throw new Exception( new string( 'a', i ) ); } catch ( Exception e ) { l.Add( () => e.Message.Length ); } }", "string.Join( \" \", l.Select( f => f() ) );" )]
+    [DataRow( "7", "var f = ( int n ) => { try { throw new Exception( \"ab\" ); } catch ( Exception e ) { Func<int> g = () => e.Message.Length + n; return g(); } };", "f( 5 );" )]
+    [DataRow( "1", "var r = 0;", "try { try { throw new Exception( \"a\" ); } catch ( Exception e ) { Func<int> f = () => e.Message.Length; r = f(); throw; } } catch { }", "r;" )]
+    [DataRow( "3", "var t = async { var r = 0; try { throw new Exception( \"abc\" ); } catch ( Exception e ) { Func<int> f = () => e.Message.Length; r = await Task.FromResult( f() ); } r; };", "t.Result;" )]
+    [DataRow( "5", "var t = async { var r = 0; try { throw new Exception( \"a\" ); } catch ( Exception e ) when ( new[] { \"a\" }.Contains( e.Message ) ) { r = await Task.FromResult( 5 ); } r; };", "t.Result;" )]
+    [DataRow( "3", "var q = enumerable { var n = 0; try { throw new Exception( \"abc\" ); } catch ( Exception e ) { Func<int> f = () => e.Message.Length; n = f(); } yield n; };", "q.First();" )]
     public void Prompt_ShouldKeepVariables( string expected, params string[] scripts )
     {
         var scope = new ParseScope();
@@ -61,6 +78,11 @@ public class CSharpNewerSyntaxTests
     [DataRow( "object o = 42;\nif ( o is int n )\n    n;\nelse\n    0;", "1|2|3" )]
     [DataRow( "var x = 1;\nvar f = ( int x ) => {\n    return x + 40;\n};\nf( 2 );", "1|2|5|3" )]
     [DataRow( "using var m = new System.IO.MemoryStream();\nm.WriteByte( 1 );\n42;", "1|2|3" )]
+    [DataRow( "int a, b;\na = 40;\nb = 2;\n`{a + b}`.Length + 40;", "1|2|3|4" )]
+    [DataRow( "var x = 0;\ntry {\n    throw new Exception( \"a\" );\n} catch ( Exception e ) when ( e.Message == \"a\" ) {\n    x = 42;\n}\nx;", "1|2|2|3|4|5|7" )]
+    [DataRow( "var x = 0;\ntry {\n    throw new Exception( \"a\" );\n} catch ( Exception e ) {\n    x = 42;\n}\nx;", "1|2|2|3|4|5|7" )]
+    [DataRow( "var x = 41;\nfor ( ; ; ) {\n    x++;\n    break;\n}\nx;", "1|2|2|3|4|6" )]
+    [DataRow( "var x = 41;\nfor ( var i = 0; i < 9; i++ ) {\n    x++;\n    break;\n}\nx;", "1|2|2|3|4|6" )]
     public void Debugger_ShouldStopOnceOnEachStatement( string script, string lines )
     {
         var hits = new List<int>();

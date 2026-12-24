@@ -20,9 +20,12 @@ var line = $"{count,5} at {price:F2}"; // a width and a format, as in C#
 var path = $@"C:\data\{count}";
 ```
 
-A backtick string takes the names of variables, and nothing else in braces. Use `$"..."` for an expression, a width or a format.
+A backtick string follows the same rules, and can hold quotes without an escape:
 
 ```xs
 var value = 42;
 var answer = `The answer to life, the universe, and everything is {value}.`;
+var next = `After "{value}" comes {value + 1,5:D3}.`;
 ```
+
+In both forms, write a brace in the text twice: `{{` and `}}`. In a backtick string, `` \` `` is a backtick.

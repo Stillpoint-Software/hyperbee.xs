@@ -1,5 +1,4 @@
 ﻿using System.Linq.Expressions;
-using System.Text;
 using Parlot;
 using Parlot.Fluent;
 using Parlot.Rewriting;
@@ -43,107 +42,18 @@ internal sealed class InterpolatedStringParser : Parser<Expression>, ISeekable
 
         cursor.Advance( prefix );
 
-        var verbatim = prefix == 3;
-        var format = new StringBuilder();
-        var text = new StringBuilder();
-        var values = new List<Expression>();
-
-        while ( true )
-        {
-            if ( cursor.Eof )
-                throw new SyntaxException( "The string has no closing quote.", cursor );
-
-            var current = cursor.Current;
-
-            if ( current == '"' )
-            {
-                cursor.Advance();
-
-                if ( !verbatim || cursor.Eof || cursor.Current != '"' )
-                    break;
-
-                text.Append( '"' );
-                cursor.Advance();
-                continue;
-            }
-
-            if ( current == '\\' && !verbatim )
-            {
-                text.Append( current );
-                cursor.Advance();
-                text.Append( cursor.Current );
-                cursor.Advance();
-                continue;
-            }
-
-            if ( current is '{' or '}' && cursor.PeekNext() == current )
-            {
-                text.Append( current );
-                cursor.Advance( 2 );
-                continue;
-            }
-
-            if ( current == '}' )
-                throw new SyntaxException( "A '}' in the text of an interpolated string is written '}}'.", cursor );
-
-            if ( current == '{' )
-            {
-                cursor.Advance();
-                AddText();
-                AddHole();
-                continue;
-            }
-
-            text.Append( current );
-            cursor.Advance();
-        }
-
-        AddText();
+        var (format, values) = FormatText.Read( context, _expression, '"', verbatim: prefix == 3 );
 
         // Without a hole there is nothing to format
         Expression value = values.Count == 0
-            ? Constant( string.Format( format.ToString() ) )
-            : Call( FormatMethod, Constant( format.ToString() ), NewArrayInit( typeof( object ), values ) );
+            ? Constant( string.Format( format ) )
+            : Call( FormatMethod, Constant( format ), NewArrayInit( typeof( object ), values.Select( BoxValue ) ) );
 
         result.Set( start.Offset, cursor.Offset, value );
         context.ExitParser( this );
         return true;
 
-        void AddText()
-        {
-            var decoded = verbatim ? text.ToString() : Character.DecodeString( new TextSpan( text.ToString() ) ).ToString();
-
-            format.Append( decoded!.Replace( "{", "{{" ).Replace( "}", "}}" ) );
-            text.Clear();
-        }
-
-        void AddHole()
-        {
-            var hole = new ParseResult<Expression>();
-
-            if ( !_expression.Parse( context, ref hole ) || hole.Value.Type == typeof( void ) )
-                throw new SyntaxException( "A hole in an interpolated string needs a value.", cursor );
-
-            format.Append( '{' ).Append( values.Count );
-            values.Add( hole.Value.Type.IsValueType ? Convert( hole.Value, typeof( object ) ) : hole.Value );
-
-            context.SkipWhiteSpace();
-
-            if ( cursor.Current is ',' or ':' )
-            {
-                while ( !cursor.Eof && cursor.Current is not ('}' or '"') )
-                {
-                    format.Append( cursor.Current );
-                    cursor.Advance();
-                }
-            }
-
-            if ( cursor.Eof || cursor.Current != '}' )
-                throw new SyntaxException( "A hole in an interpolated string has no closing '}'.", cursor );
-
-            format.Append( '}' );
-            cursor.Advance();
-        }
+        static Expression BoxValue( Expression value ) => value.Type.IsValueType ? Convert( value, typeof( object ) ) : value;
     }
 
     private static readonly System.Reflection.MethodInfo FormatMethod =

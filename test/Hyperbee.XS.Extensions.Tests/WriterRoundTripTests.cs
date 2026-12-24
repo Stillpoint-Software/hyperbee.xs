@@ -49,7 +49,16 @@ public class WriterRoundTripTests
     [DataRow( "var e = 1; var r = 0; try { throw new Exception( \"a\" ); } catch ( Exception e ) { r = e.Message.Length; } r + e;" )]
     [DataRow( "try { throw new Exception( \"a\" ); } catch ( Exception ) { 5; }" )]
 
+    [DataRow( "try { throw new Exception( \"a\" ); } catch { 5; }" )]
+    [DataRow( "try { throw new Exception( \"abc\" ); } catch ( Exception e ) when ( e.Message == \"x\" ) { 1; } catch ( Exception e ) when ( e.Message.Length == 3 ) { 2; }" )]
+    [DataRow( "var r = 0; try { throw new Exception( \"12\" ); } catch ( Exception e ) when ( int.TryParse( e.Message, out var n ) ) { r = n; } r;" )]
+    [DataRow( "async { var r = 0; try { throw new Exception( \"a\" ); } catch ( Exception e ) when ( e.Message == \"a\" ) { r = await Task.FromResult( 5 ); } r; };" )]
+
     // Loops that jump
+    [DataRow( "var i = 0; var t = 0; for ( i = 1; i < 5; i++ ) { t += i; } t;" )]
+    [DataRow( "var i = 0; for ( ; ; ) { i++; if ( i == 5 ) break; } i;" )]
+    [DataRow( "var i = 0; for ( ; i < 5; ) { i++; } i;" )]
+    [DataRow( "var t = 0; for ( var i = 0; ; i++ ) { if ( i == 4 ) break; t += i; } t;" )]
     [DataRow( "var x = 0; while ( true ) { x++; if ( x == 5 ) { break; } } x;" )]
     [DataRow( "var x = 0; var t = 0; while ( x < 5 ) { x++; if ( x == 2 ) { continue; } t += x; } t;" )]
     [DataRow( "var t = 0; for ( var i = 0; i < 9; i++ ) { if ( i == 1 ) { continue; } if ( i == 5 ) { break; } t += i; } t;" )]
@@ -72,6 +81,8 @@ public class WriterRoundTripTests
     [DataRow( "async { var s = \"a\"; s += await Task.FromResult( 1 ); s + \"b\"; };" )]
     [DataRow( "`hello`;" )]
     [DataRow( "var x = 5; `{x} and {x}`;" )]
+    [DataRow( "var x = 5; `{x + 1,4:D2} {{x}} {( x > 3 ? \"high\" : \"low\" )}\\t\\\\`;" )]
+    [DataRow( "`{{x}} \\` \\\"`;" )]
 
     // Async and enumerable
     [DataRow( "async { 7; };" )]

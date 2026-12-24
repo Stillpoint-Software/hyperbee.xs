@@ -129,6 +129,10 @@ public partial class XsParser
         ).Named( "block" ).WithBody();
     }
 
+    // A keyword that goes on with a statement, and is not the start of a name such as "elsewhere"
+    private static Parser<string> Word( string word ) =>
+        Terms.Text( word ).When( static ( ctx, _ ) => !Character.IsIdentifierPart( ctx.Scanner.Cursor.Current ) );
+
     private static KeywordParserPair<Expression> ConditionalParser( Parser<Expression> expression, Deferred<Expression> statement )
     {
         return new( "if",
@@ -140,7 +144,7 @@ public partial class XsParser
             .And( statement )
             .And(
                 OneOrDefault(
-                    Terms.Text( "else" )
+                    Word( "else" )
                     .SkipAnd( statement.ElseInvalidStatement() )
                 )
             )
@@ -255,7 +259,7 @@ public partial class XsParser
 
         return new( "do",
             body
-            .AndSkip( Terms.Text( "while" ).ElseError( "Invalid do: expected 'while'." ) )
+            .AndSkip( Word( "while" ).ElseError( "Invalid do: expected 'while'." ) )
             .And(
                 Between( OpenParen, expression, CloseParen )
                     .ElseError( "Invalid do: expected a condition in parentheses." )
@@ -542,53 +546,59 @@ public partial class XsParser
         }
     }
 
-    private static KeywordParserPair<Expression> TryCatchParser( Deferred<Expression> statement )
+    private static KeywordParserPair<Expression> TryCatchParser( Parser<Expression> expression, Deferred<Expression> statement )
     {
-        return new( "try",
-            statement
-            .And(
-                ZeroOrMany(
-                    Terms.Text( "catch" )
-                    .SkipAnd(
-                        // The catch variable lives in a scope of its own, so the
-                        // catch body can use it and nothing after the catch can.
-                        Bounded(
-                            static ctx =>
-                            {
-                                ctx.EnterScope( FrameType.Block );
-                            },
-                            Between(
-                                OpenParen,
-                                TypeRuntime().ElseError( "Unknown type." ).And( OneOrDefault( Terms.Identifier() ) ),
-                                CloseParen
-                            )
-                            .Then( static ( ctx, parts ) =>
-                            {
-                                var (scope, _) = ctx;
-                                var (type, variableName) = parts;
-
-                                if ( variableName.Length == 0 )
-                                    return Parameter( type );
-
-                                var name = variableName.ToString()!;
-                                var parameter = Parameter( type, name );
-
-                                scope.Variables.Add( name, parameter );
-
-                                return parameter;
-                            } )
-                            .And( statement.ElseInvalidStatement() ),
-                            static ctx =>
-                            {
-                                ctx.ExitScope();
-                            }
-                        )
-                    )
-                )
+        // The catch variable lives in a scope of its own, so the condition and the
+        // body can use it and nothing after the catch can.
+        var catchClause = Bounded(
+            static ctx =>
+            {
+                ctx.EnterScope( FrameType.Block );
+            },
+            OneOrDefault(
+                Terms.Char( '(' )
+                    .SkipAnd( TypeRuntime().ElseError( "Unknown type." ) )
+                    .And( OneOrDefault( Terms.Identifier() ) )
+                    .AndSkip( CloseParen )
             )
+            .Then( static ( ctx, parts ) =>
+            {
+                var (type, variableName) = parts;
+
+                // Without a type it takes every exception
+                if ( variableName.Length == 0 )
+                    return (Type: type ?? typeof( Exception ), Variable: null);
+
+                var name = variableName.ToString()!;
+                var parameter = Parameter( type, name );
+
+                ctx.Scope().Variables.Add( name, parameter );
+
+                return (Type: type, Variable: parameter);
+            } )
             .And(
                 OneOrDefault(
-                    Terms.Text( "finally" )
+                    Word( "when" ).Then( ( ctx, _ ) => ReadCatchCondition( ctx, expression ) )
+                )
+            )
+            .And( statement.ElseInvalidStatement() )
+            .Then( static ( ctx, parts ) =>
+            {
+                var (exception, condition, body) = parts;
+                return new CatchClause( exception.Type, exception.Variable, condition, body, [.. ctx.Scope().TakeVariables().Where( variable => variable != exception.Variable )] );
+            } ),
+            static ctx =>
+            {
+                ctx.ExitScope();
+            }
+        );
+
+        return new( "try",
+            statement
+            .And( ZeroOrMany( Word( "catch" ).SkipAnd( catchClause ) ) )
+            .And(
+                OneOrDefault(
+                    Word( "finally" )
                     .SkipAnd( statement.ElseInvalidStatement() )
                 )
             )
@@ -599,27 +609,46 @@ public partial class XsParser
                 var tryType = tryParts?.Type ?? typeof( void );
 
                 // Parts that give different types, or no value, make it a statement
-                if ( catchParts.Any( part => !HasTryType( part.Item2, tryType ) ) )
+                if ( catchParts.Any( part => !HasTryType( part.Body, tryType ) ) )
                     tryType = typeof( void );
 
-                var catchBlocks = catchParts.Select( part =>
-                {
-                    var (exceptionVariable, catchBody) = part;
+                var catchBlocks = catchParts.Select( part => MakeCatchBlock(
+                    part.Type,
+                    part.Variable,
+                    // Checked here so that a script cannot catch the interrupt and carry on.
+                    Block( tryType, ctx.WithInterruptCheck( ImplicitConversion.IsThrow( part.Body ) ? ImplicitConversion.GiveType( part.Body, tryType ) : part.Body ) ),
+                    part.Condition
+                ) ).ToArray();
 
-                    return Catch(
-                        exceptionVariable,
-                        // Checked here so that a script cannot catch the interrupt and carry on.
-                        Block( tryType, ctx.WithInterruptCheck( ImplicitConversion.IsThrow( catchBody ) ? ImplicitConversion.GiveType( catchBody, tryType ) : catchBody ) )
-                    );
-                } ).ToArray();
+                var tryCatch = MakeTry( tryType, tryParts!, finallyParts, fault: null, catchBlocks );
 
-                return MakeTry( tryType, tryParts!, finallyParts, fault: null, catchBlocks );
+                // A condition and its body share the variables that the condition declares
+                var variables = catchParts.SelectMany( part => part.Variables ).ToArray();
+
+                return variables.Length == 0 ? tryCatch : Block( tryType, variables, tryCatch );
             } )
             .Named( "try" )
         );
 
         static bool HasTryType( Expression body, Type type ) =>
             body.Type == type || ImplicitConversion.IsThrow( body ) || !type.IsValueType && !body.Type.IsValueType && type.IsAssignableFrom( body.Type );
+    }
+
+    private sealed record CatchClause( Type Type, ParameterExpression Variable, Expression Condition, Expression Body, ParameterExpression[] Variables );
+
+    // when ( e.Message == "a" )
+
+    private static Expression ReadCatchCondition( ParseContext context, Parser<Expression> expression )
+    {
+        if ( !TryReadChar( context, '(' ) )
+            throw new SyntaxException( "'when' needs a condition in parentheses.", context.Scanner.Cursor );
+
+        var condition = ReadGuard( context, expression );
+
+        if ( !TryReadChar( context, ')' ) )
+            throw new SyntaxException( "'when' needs a condition in parentheses.", context.Scanner.Cursor );
+
+        return condition;
     }
 
     private static KeywordParserPair<Expression> NewParser( Parser<Expression> expression )

@@ -1,0 +1,118 @@
+﻿using System.Linq.Expressions;
+using System.Text;
+using Parlot;
+using Parlot.Fluent;
+
+namespace Hyperbee.XS.Core.Parsers;
+
+/// <summary>
+/// Reads text with holes, such as {name,10:N2}. Each hole is parsed as an expression, so it can
+/// hold a string of its own.
+/// </summary>
+public static class FormatText
+{
+    /// <summary>
+    /// Reads from after the opening quote to the end of the closing one.
+    /// </summary>
+    /// <returns>A format for String.Format, with a value for each of its items.</returns>
+    public static (string Format, IReadOnlyList<Expression> Values) Read( ParseContext context, Parser<Expression> expression, char quote, bool verbatim = false )
+    {
+        var cursor = context.Scanner.Cursor;
+        var format = new StringBuilder();
+        var text = new StringBuilder();
+        var values = new List<Expression>();
+
+        while ( true )
+        {
+            if ( cursor.Eof )
+                throw new SyntaxException( "The string has no closing quote.", cursor );
+
+            var current = cursor.Current;
+
+            if ( current == quote )
+            {
+                cursor.Advance();
+
+                if ( !verbatim || cursor.Eof || cursor.Current != quote )
+                    break;
+
+                text.Append( quote );
+                cursor.Advance();
+                continue;
+            }
+
+            if ( current == '\\' && !verbatim )
+            {
+                cursor.Advance();
+
+                if ( cursor.Current != quote )
+                    text.Append( current );
+
+                text.Append( cursor.Current );
+                cursor.Advance();
+                continue;
+            }
+
+            if ( current is '{' or '}' && cursor.PeekNext() == current )
+            {
+                text.Append( current );
+                cursor.Advance( 2 );
+                continue;
+            }
+
+            if ( current == '}' )
+                throw new SyntaxException( "A '}' in the text of an interpolated string is written '}}'.", cursor );
+
+            if ( current == '{' )
+            {
+                cursor.Advance();
+                AddText();
+                AddHole();
+                continue;
+            }
+
+            text.Append( current );
+            cursor.Advance();
+        }
+
+        AddText();
+
+        return (format.ToString(), values);
+
+        void AddText()
+        {
+            var decoded = verbatim ? text.ToString() : Character.DecodeString( new TextSpan( text.ToString() ) ).ToString();
+
+            format.Append( decoded!.Replace( "{", "{{" ).Replace( "}", "}}" ) );
+            text.Clear();
+        }
+
+        void AddHole()
+        {
+            var hole = new ParseResult<Expression>();
+
+            if ( !expression.Parse( context, ref hole ) || hole.Value.Type == typeof( void ) )
+                throw new SyntaxException( "A hole in an interpolated string needs a value.", cursor );
+
+            format.Append( '{' ).Append( values.Count );
+            values.Add( hole.Value );
+
+            context.SkipWhiteSpace();
+
+            if ( cursor.Current is ',' or ':' )
+            {
+                while ( !cursor.Eof && cursor.Current != '}' && cursor.Current != quote )
+                {
+                    format.Append( cursor.Current );
+                    cursor.Advance();
+                }
+            }
+
+            if ( cursor.Eof || cursor.Current != '}' )
+                throw new SyntaxException( "A hole in an interpolated string has no closing '}'.", cursor );
+
+            format.Append( '}' );
+            cursor.Advance();
+        }
+    }
+}

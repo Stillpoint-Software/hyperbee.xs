@@ -160,6 +160,16 @@ public class CliTests
     [DataRow( "DayOfWeek.Friday.ToString();", "Friday" )]
     [DataRow( "int.MaxValue;", int.MaxValue )]
     [DataRow( "( 5 as object ) as? int;", 5 )]
+    [DataRow( "int a, b; a = 3; b = 4; a * b;", 12 )]
+    [DataRow( "var x = 1; `{x + 1} {x,3:D2} {{x}}`;", "2  01 {x}" )]
+    [DataRow( "var r = 0; try { throw new Exception( \"a\" ); } catch { r = 5; } r;", 5 )]
+    [DataRow( "var r = 0; try { throw new Exception( \"abc\" ); } catch ( Exception e ) when ( e.Message == \"x\" ) { r = 1; } catch ( Exception e ) when ( e.Message.Length == 3 ) { r = 2; } r;", 2 )]
+    [DataRow( "var r = 0; try { throw new Exception( \"12\" ); } catch ( Exception e ) when ( int.TryParse( e.Message, out var n ) ) { r = n; } r;", 12 )]
+    [DataRow( "await async { var r = 0; try { throw new Exception( \"a\" ); } catch ( Exception e ) when ( e.Message == \"a\" ) { r = await Task.FromResult( 5 ); } r; };", 5 )]
+    [DataRow( "var i = 0; for ( ; ; ) { i++; if ( i == 4 ) break; } i;", 4 )]
+    [DataRow( "var r = 0; try { throw new Exception( \"a\" ); } catch ( Exception e ) when ( new[] { \"a\", \"b\" }.Any( x => x == e.Message ) ) { r = 5; } r;", 5 )]
+    [DataRow( "var r = 0; try { throw new Exception( \"abc\" ); } catch ( Exception e ) { Func<int> f = () => e.Message.Length; r = f(); } r;", 3 )]
+    [DataRow( "enumerable { for ( var i = 1; ; i++ ) { if ( i > 3 ) break; yield i; } }.Sum();", 6 )]
     public void Compile_ShouldSaveWhatRunRuns( string script, object expected )
     {
         Assert.AreEqual( 0, Compile( script ), _console.Output );
@@ -215,6 +225,33 @@ public class CliTests
         Assert.Contains( "│ [1, 2] ", _console.Output );
         Assert.Contains( "│ list │ [1, 2] ", _console.Output );
         Assert.Contains( "│ text │ [/x] ", _console.Output );
+    }
+
+    [TestMethod]
+    [Timeout( 30_000 )]
+    public void Repl_ShouldStop_WhenThereIsNoTerminal()
+    {
+        // It repeated an error without end
+
+        _console.Profile.Capabilities.Interactive = false;
+
+        Assert.AreEqual( 1, new ReplCommand().Execute( null, new ReplCommand.Settings(), default ) );
+        Assert.Contains( "needs a terminal", _console.Output );
+    }
+
+    [TestMethod]
+    [DataRow( "var r = 0; try { throw new Exception( \"abc\" ); } catch ( Exception e ) { Func<int> f = () => e.Message.Length; r = f() + 480; } r;", "483" )]
+    [DataRow( "var r = 0; try { throw new Exception( \"a\" ); } catch ( Exception e ) when ( new[] { \"a\" }.Contains( e.Message ) ) { r = 484; } r;", "484" )]
+    [DataRow( "int a, b; a = 480; b = 5; `<{a + b}>`;", "<485>" )]
+    [DataRow( "var i = 480; for ( ; ; ) { i++; if ( i == 486 ) break; } i;", "486" )]
+    public void Repl_ShouldRunTheNewSyntax( string script, string expected )
+    {
+        _console.Input.PushTextWithEnter( script );
+        _console.Input.PushTextWithEnter( "run" );
+        _console.Input.PushTextWithEnter( "exit" );
+
+        Assert.AreEqual( 0, new ReplCommand().Execute( null, new ReplCommand.Settings(), default ) );
+        Assert.Contains( $"│ {expected} ", _console.Output );
     }
 
     [TestMethod]

@@ -428,7 +428,7 @@ LoopExpr    = 'loop' Block ;
 DoExpr      = 'do' Statement 'while' '(' Expression ')' ;
 
 TryExpr     = 'try' Statement { Catch } [ 'finally' Statement ] ;
-Catch       = 'catch' '(' Identifier [ Identifier ] ')' Statement ;
+Catch       = 'catch' [ '(' TypeName [ Identifier ] ')' ] [ 'when' '(' Expression ')' ] Statement ;
 
 NewExpr     = 'new' ( TypeName ( ObjectCtor | ArrayCtor ) | '[' ']' Elements ) ;
 ObjectCtor  = '(' [ Arguments ] ')' [ Initializer ] | Initializer ;
@@ -453,8 +453,9 @@ NameOfExpr  = 'nameof' '(' QualifiedId ')' ;
 - **A typed declaration converts its value** the way C# does, so `long x = 5;` is a `long`.
   Without a value the variable has its type's default. A `const` can't change.
 - **`loop` repeats until `break`**, `goto` or `return` leaves it. There is no loop condition.
-- **`catch` names a type and an optional variable.** The type is resolved like any type name.
-  The variable is in scope in the catch body and nowhere else.
+- **`catch` can name a type and a variable.** The type is resolved like any type name, and without
+  one the `catch` takes every exception. The variable is in scope in the `when` condition and the
+  catch body, and nowhere else. The `catch` is skipped when its condition is `false`.
 - **An initializer after `new T( ... )` or `new T`** sets members, sets keys, or calls `Add`. One
   initializer does one of these. After `new T[]` it supplies the array elements, and `new T[n]`
   gives bounds. Jagged arrays repeat `[]`.
@@ -558,7 +559,7 @@ narrows a keyword instead of replacing it. Yield-break works this way (section 7
 ```ebnf
 (* Expression extensions *)
 WhileExpr      = 'while' '(' Expression ')' Statement ;
-ForExpr        = 'for' '(' Expression ';' Expression ';' Expression { ',' Expression } ')' Statement ;
+ForExpr        = 'for' '(' [ Expression ] ';' [ Expression ] ';' [ Expression { ',' Expression } ] ')' Statement ;
 ForEachExpr    = 'foreach' '(' ( 'var' | TypeName ) Identifier 'in' Expression ')' Statement ;
 UsingExpr      = 'using' '(' ( 'var' | TypeName ) Identifier '=' Expression ')' Statement
                | 'using' ( 'var' | TypeName ) Identifier '=' Expression ';' ;
@@ -577,13 +578,14 @@ YieldBreakStmt = 'break' ';' ;                       (* only where the nearest b
 PackageDir     = 'package' QualifiedId [ ':' StringLiteral ] ';' ;   (* not in netstandard2.1 *)
 
 (* Literal extensions *)
-FormatLiteral  = '`' { FormatChar | '{' Identifier '}' } '`' ;
+FormatLiteral  = '`' { FormatChar | Escape | '\`' | '{{' | '}}' | Hole } '`' ;     (* Hole is in section 2.4 *)
 ```
 
 - **`PackageSourceParseExtension`** (`source "url";`) ships in the package but is not in the
   standard set. Add it to `XsConfig.Extensions` to use it.
-- **`for` needs all three parts.** Its initializer is a declaration, which is an expression, and
-  its last part can hold several: `i++, j--`.
+- **Each part of a `for` can be left out.** Without a condition it repeats until something leaves it.
+  Its initializer is a declaration, which is an expression, and its last part can hold several:
+  `i++, j--`.
 - **`using var x = ...;`** closes `x` when its block ends, whichever way that happens. Several close
   in reverse order. The variable can't be assigned again. At the end of a script, or of a command in
   the interactive session, it closes too.
@@ -610,7 +612,7 @@ var items = enumerable {
     yield 2;
     break;
 };
-var message = `total = {total}`;
+var message = `total = {total}, next = {total + 1}`;
 {
     using var stream = new System.IO.MemoryStream();
     stream.WriteByte( 1 );
@@ -619,9 +621,11 @@ var message = `total = {total}`;
 
 ### 7.2 Interpolated strings
 
-A backtick string is the `StringFormatParseExtension` literal. Each `{ ... }` holds the name of a
-variable in scope, and the result is a `string`. Use `$"..."` (section 2.4) for any other
-expression. Without the extension, a backtick is a syntax error.
+A backtick string is the `StringFormatParseExtension` literal. It follows the
+rules of `$"..."` (section 2.4): each `{ ... }` holds an expression, with an optional width and
+format, and the result is a `string`. A brace in the text is written twice, and `` \` `` is a
+backtick. A single brace without its match is a syntax error, and so is a backtick string without
+the extension.
 
 ## 8. Constraints the grammar does not express
 
@@ -678,6 +682,7 @@ variable can shadow it. For example, after `var if = 5;`, the name `if` is the v
 | `var` `const` `if` `else` `switch` `case` `default` `loop` `do` `while` `try` `catch` `finally` `new` `typeof` `nameof` | expression | 5.5 |
 | `as` `as?` `is` `switch` | after an operand | 5.1 |
 | `and` `or` `not` `when` `_` | in a pattern | 5.2 |
+| `when` | after `catch` and its type | 5.5 |
 | `out` `ref` `in` | start of an argument, before a name | 5.3 |
 | `true` `false` `null` | literal | 2.5 |
 | `int` `long` `string` and the other built-in type names | type name | 6 |

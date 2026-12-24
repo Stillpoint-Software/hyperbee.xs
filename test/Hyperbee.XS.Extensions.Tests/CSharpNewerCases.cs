@@ -81,6 +81,47 @@ internal static class CSharpNewerCases
         ("object v = 5; var r = 0; switch ( v ) { case 5: r = 1; break; case \"a\": r = 2; break; }", "r"), ("object v = \"a\"; var r = 0; switch ( v ) { case 5: r = 1; break; case \"a\": r = 2; break; }", "r"), ("int x = 5; int y = 0; switch ( x ) { case > 3: { int z = x; y = z; } break; }", "y"), ("int i = 0; var r = 0; switch ( i++ ) { case > 3: r = 1; break; case 1: r = 2; break; case < 1: r = 3; break; }", "r * 10 + i"),
     ];
 
+    // A variable without a value has to be given one before C# lets it be read
+
+    public static readonly (string Setup, string Result)[] Declarations =
+    [
+        ("int x, y; x = 1; y = 2;", "x + y"), ("int x, y = 2; x = 1;", "x + y"), ("int x = 1, y; y = 2;", "x + y"), ("int x, y, z; x = 1; y = 2; z = 3;", "x * 100 + y * 10 + z"), ("int x , y ; x = y = 4;", "x + y"),
+        ("string a, b; a = \"q\"; b = a + \"r\";", "a + b"), ("int? a, b; a = 1; b = null;", "a ?? b"), ("int[] a, b; a = new int[] { 1 }; b = a;", "b.Length"), ("int[] a, b = { 1, 2 }; a = b;", "a.Length"), ("int[,] a, b; a = new int[2, 3]; b = a;", "b.Length"),
+        ("List<int> a, b; a = new List<int> { 1 }; b = a;", "b.Count"), ("Dictionary<string, int> a, b; a = new Dictionary<string, int>(); b = a;", "b.Count"), ("System.IO.MemoryStream a, b; a = null; b = a;", "b == null"), ("long a, b = 5; a = b;", "a + b"),
+        ("Func<int, int> f, g; f = x => x + 1; g = f;", "g( 1 )"), ("var t = 0; { int x, y; x = 1; y = 2; t = x + y; }", "t"), ("var t = 0; for ( int i = 0, n; i < 3; i++ ) { n = i; t += n; }", "t"), ("Func<int> f = () => { int x, y; x = 1; y = 2; return x + y; };", "f()"),
+        ("int a = 1; int b = 5; int c = 3;", "Math.Max( a < b ? 1 : 0, c )"), ("int.TryParse( \"5\", out int n );", "n"), ("Func<int, int, int> f = ( int x, int y ) => x + y;", "f( 1, 2 )"), ("const int a = 1, b = 2;", "a + b"),
+    ];
+
+    public static readonly (string Setup, string Result)[] Catches =
+    [
+        ("var r = 0; try { throw new Exception(); } catch { r = 5; }", "r"), ("var r = 0; try { r = 1; } catch { r = 5; }", "r"), ("var r = 0; try { throw new Exception(); } catch { r = 5; } finally { r += 1; }", "r"),
+        ("var r = 0; try { throw new ArgumentException(); } catch ( InvalidOperationException ) { r = 1; } catch { r = 2; }", "r"), ("var r = 0; try { throw new InvalidOperationException(); } catch ( InvalidOperationException ) { r = 1; } catch { r = 2; }", "r"),
+        ("var r = 0; try { try { throw new ArgumentException( \"abc\" ); } catch { r = 1; throw; } } catch ( ArgumentException e ) { r += e.Message.Length; }", "r"), ("var r = 0; for ( var i = 0; i < 5; i++ ) { try { if ( i == 3 ) break; throw new Exception(); } catch { continue; } }", "r"),
+        ("Func<int> f = () => { try { throw new Exception(); } catch { return 5; } };", "f()"),
+
+        ("var r = 0; try { throw new Exception( \"abc\" ); } catch ( Exception e ) when ( e.Message == \"abc\" ) { r = e.Message.Length; }", "r"), ("var r = 0; try { throw new Exception( \"abc\" ); } catch ( Exception e ) when ( e.Message == \"x\" ) { r = 1; } catch ( Exception ) { r = 2; }", "r"),
+        ("var r = 0; try { throw new Exception( \"abc\" ); } catch ( Exception e ) when ( e.Message == \"x\" ) { r = 1; } catch { r = 2; }", "r"), ("var r = 0; Func<int> f = () => { try { throw new ArgumentException(); } catch ( Exception ) when ( r == 1 ) { return 1; } };", "f()"),
+        ("var r = 0; var n = 7; try { throw new Exception(); } catch ( Exception ) when ( n > 5 ) { r = n; }", "r"), ("var r = 0; var n = 7; try { throw new Exception(); } catch when ( n > 9 ) { r = 1; } catch when ( n > 5 ) { r = 2; }", "r"),
+        ("var r = 0; try { throw new ArgumentException( \"abc\" ); } catch ( InvalidOperationException e ) when ( e.Message.Length > 0 ) { r = 1; } catch ( ArgumentException e ) when ( e.Message.Length == 3 && r == 0 ) { r = 2; } finally { r += 10; }", "r"),
+        ("var r = 0; try { throw new Exception( \"a\", new ArgumentException( \"abc\" ) ); } catch ( Exception e ) when ( e.InnerException is ArgumentException inner ) { r = inner.Message.Length; }", "r"), ("var r = 0; try { throw new Exception( \"a\", new ArgumentException( \"abc\" ) ); } catch ( Exception e ) when ( e.InnerException is ArgumentException { Message: { Length: 3 } } ) { r = 3; }", "r"),
+        ("var r = 0; try { throw new Exception( \"12\" ); } catch ( Exception e ) when ( int.TryParse( e.Message, out var n ) ) { r = n; }", "r"), ("var r = 0; string s = null; try { throw new Exception(); } catch ( Exception ) when ( s.Length > 0 ) { r = 1; } catch { r = 2; }", "r"),
+        ("var log = \"\"; Func<string, bool> say = s => { log += s; return true; }; try { try { throw new Exception(); } finally { say( \"finally \" ); } } catch when ( say( \"when \" ) ) { say( \"catch\" ); }", "log"),
+        ("var r = 0; for ( var i = 0; i < 4; i++ ) { try { throw new Exception(); } catch when ( i % 2 == 0 ) { r += 1; } catch { r += 10; } }", "r"), ("var e = 5; try { throw new Exception( \"abc\" ); } catch ( Exception x ) when ( x.Message.Length < e ) { e = x.Message.Length; }", "e"),
+        ("var t = 0; foreach ( var s in new[] { \"1\", \"x\", \"3\" } ) { try { t += int.Parse( s ); } catch ( FormatException ) when ( t > 0 ) { t += 100; } }", "t"), ("var r = 0; try { try { throw new ArgumentException(); } catch ( ArgumentException ) when ( false ) { r = 1; } } catch ( Exception ) { r = 2; }", "r"),
+        ("var r = 0; try { throw new Exception( \"a\", new Exception( \"b\" ) ); } catch ( Exception e ) when ( e.InnerException is { Message: var a } ) { r = a.Length; } catch ( Exception e ) when ( e.Message is string a ) { r = 10 + a.Length; }", "r"), ("var e = 1; try { throw new Exception( \"abc\" ); } catch ( Exception x ) when ( x.Message.Length == 3 ) { e += x.Message.Length; }", "e"),
+        ("Func<int, string> f = n => { try { if ( n == 1 ) throw new ArgumentException(); if ( n == 2 ) throw new InvalidOperationException(); return \"none\"; } catch ( ArgumentException ) when ( n > 5 ) { return \"no\"; } catch ( ArgumentException ) { return \"argument\"; } catch { return \"other\"; } };", "f( 0 ) + f( 1 ) + f( 2 )"),
+        ("var l = new List<int>(); Action<int> add = n => { try { if ( n % 2 == 0 ) throw new Exception(); l.Add( n ); } catch when ( n > 2 ) { l.Add( -n ); } catch { l.Add( 0 ); } }; for ( var i = 1; i < 5; i++ ) add( i );", "l"),
+        ("var r = 0; try { try { throw new Exception( \"a\" ); } catch ( Exception e ) when ( e.Message == \"a\" ) { throw new ArgumentException( \"b\", e ); } } catch ( ArgumentException e ) when ( e.InnerException != null ) { r = 5; }", "r"), ("var r = 0; try { throw new Exception(); } catch when ( r == 0 ) { r = 1; } finally { r += 5; }", "r"),
+    ];
+
+    public static readonly (string Setup, string Result)[] ForParts =
+    [
+        ("var i = 0; for ( ; ; ) { i++; if ( i == 5 ) break; }", "i"), ("var i = 0; for (;;) { i++; if ( i == 5 ) break; }", "i"), ("var i = 0; for ( ; i < 5; ) { i++; }", "i"), ("var i = 0; for ( ; i < 5; i++ ) { }", "i"), ("var t = 0; for ( var i = 0; i < 5; ) { t += i; i++; }", "t"),
+        ("var t = 0; for ( var i = 0; ; i++ ) { if ( i == 4 ) break; t += i; }", "t"), ("var t = 0; for ( var i = 0; ; ) { if ( i == 4 ) break; t += i++; }", "t"), ("var i = 0; for ( ; ; i++ ) { if ( i == 4 ) break; }", "i"), ("int i; for ( i = 0; ; ) { if ( ++i > 3 ) break; }", "i"),
+        ("var i = 0; var t = 0; for ( ; ; ) { i++; if ( i == 2 ) continue; if ( i > 4 ) break; t += i; }", "t"), ("var t = 0; for ( ; ; ) { for ( ; ; ) { t++; break; } if ( t == 3 ) break; }", "t"), ("Func<int> f = () => { for ( ; ; ) { return 5; } };", "f()"), ("Func<int> f = () => { var i = 0; for ( ; ; ) { if ( i++ == 5 ) return i; } };", "f()"),
+        ("var i = 0; var t = 0; for ( ; i < 3; i++, t += 2 ) { }", "t"), ("var i = 0; for ( ; i < 5; ) i++;", "i"), ("var i = 0; try { for ( ; ; ) { if ( ++i == 3 ) throw new Exception(); } } catch { i += 10; }", "i"),
+    ];
+
     public static readonly (string Setup, string Result)[] ThrowAndUsing =
     [
         ("string s = null;", "s ?? throw new ArgumentException( \"a\" )"), ("string s = \"a\";", "s ?? throw new ArgumentException( \"a\" )"), ("int? x = 5;", "x ?? throw new ArgumentException( \"a\" )"), ("int? x = null;", "x ?? throw new ArgumentException( \"a\" )"), ("int x = 5;", "x > 3 ? x : throw new ArgumentException( \"a\" )"), ("int x = 5;", "x > 9 ? x : throw new ArgumentException( \"a\" )"), ("int x = 5;", "x > 9 ? throw new ArgumentException( \"a\" ) : x"),

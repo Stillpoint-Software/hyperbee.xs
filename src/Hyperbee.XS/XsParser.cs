@@ -191,7 +191,7 @@ public partial class XsParser
                 ConditionalParser( expression, statement ),
                 LoopParser( blockExpression ),
                 DoParser( expression, statement ),
-                TryCatchParser( statement ),
+                TryCatchParser( expression, statement ),
                 SwitchParser( expression, statement, patterns )
             )
             .Add(

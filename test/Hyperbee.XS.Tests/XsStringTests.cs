@@ -78,17 +78,27 @@ public class XsStringTests
     }
 
     [TestMethod]
-    public void ToXS_ShouldThrow_ForACatchFilter()
+    [DataRow( "try { 1; } catch ( Exception e ) when ( e.Message == \"a\" ) { 2; }", "catch (Exception e) when (" )]
+    [DataRow( "try { 1; } catch ( Exception ) when ( true ) { 2; }", "catch (Exception) when (true)" )]
+    [DataRow( "try { 1; } catch when ( true ) { 2; }", "catch (Exception) when (true)" )]
+    [DataRow( "try { 1; } catch { 2; }", "catch (Exception)" )]
+    public void ToXS_ShouldWriteACatchFilter( string script, string expected )
+    {
+        var text = Xs.Parse( script ).ToXS();
+
+        Assert.Contains( expected, text );
+        Assert.AreEqual( text, Xs.Parse( text ).ToXS() );
+    }
+
+    [TestMethod]
+    public void ToXS_ShouldWriteACatchFilter_InAnExpression()
     {
         // Leaving the filter out would write a clause that catches more than this one does
 
-        var filtered = TryCatch( Constant( 1 ), Catch( typeof( Exception ), Constant( 2 ), Constant( false ) ) );
+        var filtered = TryCatch( Call( typeof( int ), "Parse", null, Constant( "a" ) ), Catch( typeof( Exception ), Constant( 2 ), Constant( false ) ), Catch( typeof( Exception ), Constant( 40 ) ) );
+        var text = Block( Add( Constant( 2 ), filtered ) ).ToXS();
 
-        foreach ( var expression in new Expression[] { filtered, Block( Add( Constant( 1 ), filtered ), Constant( 3 ) ) } )
-        {
-            var error = Assert.ThrowsExactly<NotSupportedException>( () => expression.ToXS() );
-            StringAssert.Contains( error.Message, "catch clause with a filter" );
-        }
+        Assert.AreEqual( 42, Lambda<Func<int>>( Xs.Parse( text ) ).Compile()(), text );
     }
 
     [TestMethod]
