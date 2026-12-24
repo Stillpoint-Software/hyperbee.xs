@@ -33,7 +33,7 @@ public class YieldReturnParseExtension : IParseExtension, IExpressionWriter, IXs
                 var type = frame.YieldType ??= value.Type;
 
                 return XsParsers.TryConvert( value, type, out var item )
-                    ? ExpressionExtensions.YieldReturn( item )
+                    ? ctx.WithWait( ExpressionExtensions.YieldReturn( item ), WaitKind.Yield )
                     : throw new SyntaxException( $"The items of this enumerable are of type '{type}', but this one is a '{value.Type}'." );
             } )
             .Named( "yield" );

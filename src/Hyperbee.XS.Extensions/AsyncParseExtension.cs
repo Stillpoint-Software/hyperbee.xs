@@ -35,6 +35,7 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
             {
                 ctx.ThrowIfJumpFails();
                 parts = RestOfBlockExpression.Compose( parts );
+                ctx.ThrowIfJumpEntersValue( [.. parts] );
 
                 var vars = new System.Collections.ObjectModel.ReadOnlyCollection<ParameterExpression>(
                     [.. ctx.Scope().TakeVariables()]
@@ -48,7 +49,9 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
             {
                 ctx.ExitScope();
             }
-        ).Named( "async" );
+        )
+        .Then<Expression>( static ( ctx, block ) => ctx.WithWait( block, WaitKind.AsyncBlock ) )
+        .Named( "async" );
     }
 
     // Gives a return somewhere to go. A block that ends without one has the value of its last

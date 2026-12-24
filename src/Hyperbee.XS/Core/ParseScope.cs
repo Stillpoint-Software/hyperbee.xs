@@ -114,8 +114,9 @@ public class Frame
     public Type YieldType { get; set; }
 
     internal Dictionary<string, (int Offset, JumpRegion Region)> DeclaredLabels { get; } = [];
-    internal List<(string Name, int Offset, JumpRegion Region, bool IsResumable)> Jumps { get; } = [];
+    internal List<Jump> Jumps { get; } = [];
     private JumpRegion Region { get; set; } // of a method: what is being read
+    private JumpRegion LastRegion { get; set; } // of a method: what was read before that
     private readonly JumpRegion _outerRegion;
     internal Expression SwitchValue { get; set; } // what the patterns of a switch are tested on
     internal List<ParameterExpression> Undeclared { get; } = [];
@@ -139,8 +140,16 @@ public class Frame
     /// </summary>
     public void EnterRegion( JumpRegionKind kind )
     {
-        if ( FindMethod() is { } method )
-            method.Region = new JumpRegion( kind, method.Region );
+        if ( FindMethod() is not { } method )
+            return;
+
+        // A catch and a finally belong to the try that was just read
+
+        var statement = kind is JumpRegionKind.Catch or JumpRegionKind.Finally && method.LastRegion is { } last && ReferenceEquals( last.Outer, method.Region )
+            ? last.Statement
+            : new JumpStatement( InAsync, InEnumerable );
+
+        method.Region = new JumpRegion( kind, method.Region, statement );
     }
 
     /// <summary>
@@ -148,14 +157,31 @@ public class Frame
     /// </summary>
     public void LeaveRegion()
     {
-        if ( FindMethod() is { } method )
-            method.Region = method.Region?.Outer;
+        if ( FindMethod() is { Region: not null } method )
+            (method.LastRegion, method.Region) = (method.Region, method.Region.Outer);
+    }
+
+    /// <summary>
+    /// Says that the code being read waits here, which changes where jumps can go around it.
+    /// </summary>
+    internal void AddWait( WaitKind kind )
+    {
+        // An async block waits for what is in it. A lambda does not.
+
+        for ( var method = FindMethod(); method != null; method = method.IsAsync ? method.Parent?.FindMethod() : null )
+        {
+            for ( var region = method.Region; region != null; region = region.Outer )
+                region.Statement.AddWait( kind );
+        }
     }
 
     internal void LeaveScope()
     {
-        if ( FrameType != FrameType.Method && FindMethod() is { } method )
-            method.Region = _outerRegion;
+        if ( FrameType == FrameType.Method || FindMethod() is not { } method )
+            return;
+
+        while ( method.Region != null && !ReferenceEquals( method.Region, _outerRegion ) )
+            LeaveRegion();
     }
 
     private Frame FindMethod()
@@ -168,17 +194,17 @@ public class Frame
         return frame;
     }
 
-    private bool IsResumable => InMethod().Any( frame => frame.IsAsync || frame.IsEnumerable );
+    private Frame Resumable => InMethod().FirstOrDefault( frame => frame.IsAsync || frame.IsEnumerable );
+    internal bool InAsync => Resumable is { IsEnumerable: false };
+    internal bool InEnumerable => Resumable is { IsEnumerable: true };
 
-    internal void AddJump( string label, int offset ) => Method.Jumps.Add( (label, offset, Method.Region, IsResumable) );
+    // Jumps are checked at the end, because a label or an await can follow
 
-    /// <summary>
-    /// What is wrong with a jump to the end of the nearest loop or switch, or null.
-    /// </summary>
-    internal string FindBreakMistake() =>
-        FindStatementFrame() is { } target ? JumpRegion.FindMistake( Method.Region, target._outerRegion, IsResumable ) : null;
+    internal void AddGoto( string label, int offset, Expression jump ) => Method.Jumps.Add( new( offset, Method.Region, null, label, jump ) );
 
-    internal string FindReturnMistake() => JumpRegion.FindMistake( Method.Region, null, IsResumable );
+    internal void AddBreak( int offset ) => Method.Jumps.Add( new( offset, Method.Region, FindStatementFrame()?._outerRegion ) );
+
+    internal void AddReturn( int offset ) => Method.Jumps.Add( new( offset, Method.Region, null ) );
 
     /// <summary>
     /// Adds a label, or returns false when it stands somewhere else already. The same place can be
@@ -203,6 +229,7 @@ public class Frame
         DeclaredLabels.Clear();
         Jumps.Clear();
         Region = null;
+        LastRegion = null;
         Undeclared.Clear();
     }
 

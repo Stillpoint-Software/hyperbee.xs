@@ -66,6 +66,9 @@ public partial class XsParser
                 if ( targetExpression.Type == typeof( void ) )
                     throw new SyntaxException( $"The expression before '.{name}' has no value.", ctx.Scanner.Cursor );
 
+                if ( args == null && ctx.StartsWith( "(" ) )
+                    throw ctx.FindMistake( $"The arguments of '{name}' are not valid." );
+
                 var (_, resolver) = ctx;
 
                 return resolver.RewriteMemberExpression( targetExpression, name, typeArgs, args );

@@ -51,6 +51,19 @@ public class XsParserGrammarTests
             string.Join( "\n  ", findings.Select( finding => $"{finding.Rule.Id}: {finding.Message}" ) ) );
     }
 
+    // A parser that wraps another asks it what it starts with. When each level of operators asks the
+    // next one several times, a parser takes seconds to make instead of milliseconds.
+    [TestMethod]
+    public void Constructor_ShouldNotAskEachLevelAgainAndAgain()
+    {
+        _ = new XsParser();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        new XsParser().Parse( "1 + 2;" );
+
+        Assert.IsLessThan( 2000, watch.ElapsedMilliseconds );
+    }
+
     // Without this, Analyze_ShouldReportNoCorrectnessFindings would also pass if
     // the analyzer stopped detecting anything. This is the operator bug in three
     // lines: "<" is declared first, so the "<=" alternative is never reached.

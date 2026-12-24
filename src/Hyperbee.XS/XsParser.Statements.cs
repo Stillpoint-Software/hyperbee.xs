@@ -26,9 +26,7 @@ public partial class XsParser
                 if ( breakLabel == null )
                     throw ErrorAt( ctx, "break", "Invalid use of 'break' outside of a loop or switch." );
 
-                if ( frame.FindBreakMistake() is { } mistake )
-                    throw ErrorAt( ctx, "break", mistake );
-
+                frame.AddBreak( KeywordOffset( ctx, "break" ) );
                 return Break( breakLabel );
             } )
             .AndSkip( Terminator )
@@ -46,9 +44,7 @@ public partial class XsParser
                 if ( continueLabel == null )
                     throw ErrorAt( ctx, "continue", "Invalid use of 'continue' outside of a loop." );
 
-                if ( frame.FindBreakMistake() is { } mistake )
-                    throw ErrorAt( ctx, "continue", mistake );
-
+                frame.AddBreak( KeywordOffset( ctx, "continue" ) );
                 return Continue( continueLabel );
             } )
             .AndSkip( Terminator )
@@ -56,11 +52,11 @@ public partial class XsParser
     }
 
     // An error at a keyword that was just read
-    private static SyntaxException ErrorAt( ParseContext context, string keyword, string message )
-    {
-        var cursor = context.Scanner.Cursor;
-        return new SyntaxException( message, cursor, XsContextExtensions.FindWord( cursor, keyword, cursor.Offset ) );
-    }
+    private static SyntaxException ErrorAt( ParseContext context, string keyword, string message ) =>
+        new( message, context.Scanner.Cursor, KeywordOffset( context, keyword ) );
+
+    private static int KeywordOffset( ParseContext context, string keyword ) =>
+        XsContextExtensions.FindWord( context.Scanner.Cursor, keyword, context.Scanner.Cursor.Offset );
 
     private static KeywordParserPair<Expression> GotoParser()
     {
@@ -71,17 +67,19 @@ public partial class XsParser
                 var (_, _, frame) = ctx;
                 var name = labelName.ToString();
 
-                frame.AddJump( name, labelName.Offset );
-                return ctx.WithInterruptCheck( Goto( frame.GetOrCreateLabel( name ) ) );
+                var jump = Goto( frame.GetOrCreateLabel( name ) );
+                frame.AddGoto( name, labelName.Offset, jump );
+
+                return ctx.WithInterruptCheck( jump );
             } )
             .AndSkip( Terminator )
         );
     }
 
-    private static Parser<Expression> LabelParser()
+    private static Parser<Expression> LabelParser( XsConfig config )
     {
         return Terms.Identifier()
-            .AndSkip( Colon )
+            .AndSkip( Always().Then( ( ctx, _ ) => TryReadChar( ctx, ':' ) ? ':' : throw FindStatementMistake( ctx, config ) ) )
             .AndSkip( Literals.WhiteSpace( includeNewLines: true ) )
             .Then<Expression>( static ( ctx, labelName ) =>
             {
@@ -97,19 +95,73 @@ public partial class XsParser
         );
     }
 
+    // Nothing else reads a statement that starts with a name, so it is either a label or a mistake
+
+    private static SyntaxException FindStatementMistake( ParseContext context, XsConfig config )
+    {
+        if ( context.FindMissing() is { } missing )
+            return missing;
+
+        var cursor = context.Scanner.Cursor;
+        var text = cursor.Buffer;
+        var end = cursor.Offset;
+
+        while ( end > 0 && char.IsWhiteSpace( text[end - 1] ) )
+            end--;
+
+        var start = end;
+
+        while ( start > 0 && Character.IsIdentifierPart( text[start - 1] ) )
+            start--;
+
+        var word = text[start..end];
+
+        if ( !MissingNameParser.IsKeyword( config, word ) )
+            return new SyntaxException( "Invalid syntax: expected ':'.", cursor );
+
+        if ( word == "new" )
+        {
+            var type = new ParseResult<Type>();
+
+            if ( !TypeRuntime().Parse( context, ref type ) )
+                return context.FindMistake( InvalidTypeMessage );
+        }
+
+        var form = word switch
+        {
+            "for" => "for ( start; condition; step ) ...",
+            "foreach" => "foreach ( var item in items ) ...",
+            "while" => "while ( condition ) ...",
+            "using" => "using ( var name = value ) ...",
+            "switch" => "switch ( value ) { case ...: ... }",
+            "loop" => "loop { ... }",
+            "async" => "async { ... }",
+            "enumerable" => "enumerable { ... }",
+            "goto" => "goto label;",
+            "var" => "var name = value;",
+            "new" => "new Type( ... ), new Type[size] or new Type { ... }",
+            "typeof" => "typeof( Type )",
+            "nameof" => "nameof( name )",
+            _ => null
+        };
+
+        return new SyntaxException( form == null ? $"Invalid syntax after '{word}'." : $"Invalid syntax: expected '{form}'.", cursor );
+    }
+
     private static KeywordParserPair<Expression> ReturnParser( Parser<Expression> expression )
     {
         return new( "return",
-            OneOrDefault( expression )
-            .Then<Expression>( static ( ctx, returnValue ) =>
+            Always().Then( static ( ctx, _ ) => KeywordOffset( ctx, "return" ) )
+            .And( OneOrDefault( expression ) )
+            .Then<Expression>( static ( ctx, parts ) =>
             {
+                var (offset, returnValue) = parts;
                 var (_, _, frame) = ctx;
 
                 if ( frame.InMethod().Any( outer => outer.IsEnumerable ) )
                     throw new SyntaxException( "An enumerable block gives its items with 'yield' and ends with 'break', so it can't have a 'return'." );
 
-                if ( frame.FindReturnMistake() is { } mistake )
-                    throw new SyntaxException( mistake );
+                frame.AddReturn( offset );
 
                 var returnType = returnValue?.Type ?? typeof( void );
                 var returnLabel = frame.GetOrCreateReturnLabel( returnType );
@@ -130,6 +182,9 @@ public partial class XsParser
             {
                 if ( exception != null )
                     return Throw( ThrowIfNoException( exception ) );
+
+                if ( !ctx.StartsWith( ";" ) )
+                    throw ctx.FindMistake( InvalidExpressionMessage );
 
                 if ( !ctx.Scope().Frame.InMethod().Any( frame => frame.IsCatch ) )
                     throw ErrorAt( ctx, "throw", "'throw;' needs a catch around it." );
@@ -618,7 +673,7 @@ public partial class XsParser
             },
             OneOrDefault(
                 Terms.Char( '(' )
-                    .SkipAnd( Located( TypeRuntime().ElseError( "Unknown type." ) ).Then( ExceptionType ) )
+                    .SkipAnd( Located( TypeRuntime().ElseError( UnknownTypeMessage ) ).Then( ExceptionType ) )
                     .And( OneOrDefault( Terms.Identifier() ) )
                     .AndSkip( CloseParen )
             )
@@ -678,7 +733,7 @@ public partial class XsParser
                 if ( catchParts.Any( part => !HasTryType( part.Body, tryType ) ) )
                     tryType = typeof( void );
 
-                var catchBlocks = catchParts.Select( part => MakeCatchBlock(
+                var catchBlocks = catchParts.Select( part => CapturedExceptions.MakeCatch(
                     part.Type,
                     part.Variable,
                     // Checked here so that a script cannot catch the interrupt and carry on.
@@ -737,7 +792,11 @@ public partial class XsParser
         var frame = context.Scope().Frame;
 
         frame.IsCatchCondition = true;
+        frame.EnterRegion( JumpRegionKind.Condition );
+
         var condition = ReadGuard( context, expression );
+
+        frame.LeaveRegion();
         frame.IsCatchCondition = false;
 
         if ( !TryReadChar( context, ')' ) )

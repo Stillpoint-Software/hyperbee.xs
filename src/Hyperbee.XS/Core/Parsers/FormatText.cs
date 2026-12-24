@@ -93,7 +93,7 @@ public static class FormatText
             var hole = new ParseResult<Expression>();
 
             if ( !expression.Parse( context, ref hole ) || hole.Value.Type == typeof( void ) )
-                throw new SyntaxException( "A hole in an interpolated string needs a value.", cursor );
+                throw context.FindMistake( "A hole in an interpolated string needs a value." );
 
             format.Append( '{' ).Append( values.Count );
             values.Add( hole.Value );
@@ -119,6 +119,9 @@ public static class FormatText
                 if ( options.Length > width.Length + 1 && (hole.Value.Type == typeof( string ) || hole.Value.Type == typeof( bool )) )
                     throw new SyntaxException( $"A '{hole.Value.Type}' has no format. A brace in the text is written twice.", cursor, at + width.Length );
 
+                if ( options.Length > width.Length + 1 && !IsFormat( hole.Value.Type, options[(width.Length + 1)..] ) )
+                    throw new SyntaxException( $"A '{hole.Value.Type}' has no format '{options[(width.Length + 1)..]}'.", cursor, at + width.Length + 1 );
+
                 if ( width.Length > 0 && !int.TryParse( width[1..], NumberStyles.AllowLeadingSign | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite, CultureInfo.InvariantCulture, out _ ) )
                     throw new SyntaxException( "The width of a value in a string has to be a number.", cursor, at );
             }
@@ -128,6 +131,40 @@ public static class FormatText
 
             format.Append( '}' );
             cursor.Advance();
+        }
+    }
+
+    // The types of .NET refuse a format that they don't have, whatever the value is. Another type can
+    // have its own formats, so that one is tried when the script runs.
+
+    private static bool IsFormat( Type type, string format )
+    {
+        type = Nullable.GetUnderlyingType( type ) ?? type;
+
+        if ( !type.IsEnum && (!type.IsValueType || type.Assembly != typeof( int ).Assembly) )
+            return true;
+
+        if ( Activator.CreateInstance( type ) is not IFormattable value )
+            return true;
+
+        // "N1000000" would make a text of that length. The number has no more than nine digits.
+
+        if ( format.Length > 3 && char.IsLetter( format[0] ) && format[1..].All( char.IsDigit ) )
+        {
+            if ( format[1..].TrimStart( '0' ).Length > 9 )
+                return false;
+
+            format = format[..2];
+        }
+
+        try
+        {
+            _ = value.ToString( format, CultureInfo.InvariantCulture );
+            return true;
+        }
+        catch ( FormatException )
+        {
+            return false;
         }
     }
 }

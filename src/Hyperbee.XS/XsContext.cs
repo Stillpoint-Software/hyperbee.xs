@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using Hyperbee.Collections;
 using Hyperbee.XS.Core;
+using Hyperbee.XS.Core.Parsers;
 using Parlot;
 using Parlot.Fluent;
 
@@ -27,6 +28,9 @@ public class XsContext : ParseContext
     }
 
     private int _terminationOffset = -1;
+
+    // What the last expression that did not parse lacks: a name that exists, or a value after an operator
+    internal (string Message, int Start, int End) Missing { get; set; } = (null, -1, -1);
 
     // Where the last block, or keyword form that ends with its body, starts and ends
     internal (int Start, int End) Body { get; set; } = (-1, -1);
@@ -189,15 +193,88 @@ public static class XsContextExtensions
     {
         var method = context.Scope().Frame.Method;
 
-        foreach ( var (name, offset, region, isResumable) in method.Jumps )
+        foreach ( var jump in method.Jumps )
         {
-            var mistake = method.DeclaredLabels.TryGetValue( name, out var label )
-                ? JumpRegion.FindMistake( region, label.Region, isResumable )
-                : $"The label '{name}' does not exist.";
+            var label = (Offset: 0, Region: jump.To);
+
+            var mistake = jump.Label == null || method.DeclaredLabels.TryGetValue( jump.Label, out label )
+                ? JumpRegion.FindMistake( jump.From, label.Region )
+                : $"The label '{jump.Label}' does not exist.";
 
             if ( mistake != null )
-                throw new SyntaxException( mistake, context.Scanner.Cursor, offset );
+                throw new SyntaxException( mistake, context.Scanner.Cursor, jump.Offset );
         }
+    }
+
+    /// <summary>
+    /// Refuses a <c>goto</c> to a label inside a value, such as <c>goto a; x = { a: 5; };</c>.
+    /// </summary>
+    /// <param name="context">The context.</param>
+    /// <param name="code">The expressions of the script, the lambda or the block that ends here.</param>
+    public static void ThrowIfJumpEntersValue( this ParseContext context, params Expression[] code )
+    {
+        var frame = context.Scope().Frame;
+        var method = frame.Method;
+
+        if ( method.DeclaredLabels.Count == 0 || method.Jumps.All( jump => jump.Goto == null ) )
+            return;
+
+        if ( ValueJumps.Find( code, method.Jumps, frame.InAsync, frame.InEnumerable ) is { } mistake )
+            throw new SyntaxException( $"A jump can't enter a value, and the label '{mistake.Label}' is inside one.", context.Scanner.Cursor, mistake.Offset );
+    }
+
+    /// <summary>
+    /// Tells the parser that an expression waits, or runs on its own. An extension with an expression
+    /// like <c>await</c> or <c>yield</c> calls this, because jumps around it can go to other places.
+    /// </summary>
+    public static T WithWait<T>( this ParseContext context, T expression, WaitKind kind ) where T : Expression
+    {
+        ValueJumps.SetKind( expression, kind );
+
+        if ( kind != WaitKind.EnumerableBlock )
+            context.Scope().Frame.AddWait( kind );
+
+        return expression;
+    }
+
+    // A parser that finds nothing it knows only says where it stopped. What it tried last says more,
+    // when that is at the same place or after it.
+
+    internal static SyntaxException FindMistake( this ParseContext context, string message )
+    {
+        var cursor = context.Scanner.Cursor;
+
+        return context.FindMissing() ?? (message is XsParser.InvalidTypeMessage or XsParser.UnknownTypeMessage && context.FindUnknownType() is { } mistake
+            ? mistake
+            : new SyntaxException( message, cursor ));
+    }
+
+    /// <summary>
+    /// The name that does not exist, or the operator without a value, that stopped the parser here.
+    /// </summary>
+    internal static SyntaxException FindMissing( this ParseContext context )
+    {
+        var cursor = context.Scanner.Cursor;
+        var (message, start, end) = context is XsContext xsContext ? xsContext.Missing : default;
+
+        return message != null && (end >= cursor.Offset || string.IsNullOrWhiteSpace( cursor.Buffer[end..cursor.Offset] ))
+            ? new SyntaxException( message, cursor, start )
+            : null;
+    }
+
+    private static SyntaxException FindUnknownType( this ParseContext context )
+    {
+        var cursor = context.Scanner.Cursor;
+        var start = cursor.Position;
+
+        context.SkipWhiteSpace();
+
+        var offset = cursor.Offset;
+        var end = MissingNameParser.ReadName( context );
+
+        cursor.ResetPosition( start );
+
+        return end > offset ? new SyntaxException( $"The type '{cursor.Buffer[offset..end]}' does not exist.", cursor, offset ) : null;
     }
 
     // Where a word that was just read starts

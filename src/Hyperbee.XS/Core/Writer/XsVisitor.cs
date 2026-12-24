@@ -790,23 +790,23 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
 
         writer.WriteType( node.Test );
 
-        var exception = node.Variable;
+        var (exception, body, filter) = CapturedExceptions.Read( node );
 
         if ( exception != null )
             writer.Write( $" {writer.GetParameterName( exception )}" );
 
         writer.Write( ")" );
 
-        if ( node.Filter != null )
+        if ( filter != null )
         {
             writer.Write( " when (" );
-            writer.WriteExpression( node.Filter );
+            writer.WriteExpression( filter );
             writer.Write( ")" );
         }
 
         writer.Write( "\n" );
 
-        writer.WriteBody( node.Body );
+        writer.WriteBody( body );
 
         return node;
     }

@@ -1,6 +1,8 @@
 ﻿using System.Diagnostics;
 using System.Linq.Expressions;
+using Hyperbee.Xs.Extensions;
 using Hyperbee.XS.Core;
+using Hyperbee.XS.Core.Writer;
 
 namespace Hyperbee.XS.Extensions.Tests;
 
@@ -58,6 +60,31 @@ public class CSharpNewerSyntaxTests
             result = Xs.ParseWithState( script, scope, state ).InvokeWithState( scope );
 
         Assert.AreEqual( expected, result?.ToString() );
+    }
+
+    // A host can compile the expression itself, with the interpreter of .NET
+
+    [TestMethod]
+    [DataRow( "var r = 0; try { throw new Exception( \"abc\" ); } catch ( Exception e ) { Func<int> f = () => e.Message.Length; r = f(); } r;", 3 )]
+    [DataRow( "var r = 0; try { throw new Exception( \"a\" ); } catch ( Exception e ) when ( new[] { \"a\" }.Any( x => x == e.Message ) ) { r = 5; } r;", 5 )]
+    [DataRow( "var r = 0; try { throw new Exception( \"a\" ); } catch ( Exception e ) when ( new[] { \"a\" }.Any( x => x == e.Message ) ) { r = e.Message.Length; } r;", 1 )]
+    [DataRow( "var r = 0; try { throw new Exception( \"a\" ); } catch ( Exception e ) { e = new Exception( \"ab\" ); Func<int> f = () => e.Message.Length; r = f(); } r;", 2 )]
+    [DataRow( "try { throw new Exception( \"abc\" ); 1; } catch ( Exception e ) { Func<int> f = () => e.Message.Length; f(); };", 3 )]
+    [DataRow( "var r = 0; try { try { throw new Exception( \"ab\" ); } catch ( Exception e ) { Func<int> f = () => e.Message.Length; r = f(); throw; } } catch { } r;", 2 )]
+    [DataRow( "async { var r = 0; try { throw new Exception( \"abc\" ); } catch ( Exception e ) { Func<int> f = () => e.Message.Length; r = await Task.FromResult( f() ); } r; }.Result;", 3 )]
+    public void Interpreter_ShouldKeepTheException_ThatALambdaUses( string script, int expected )
+    {
+        var expression = Xs.Parse( script );
+
+        Assert.AreEqual( expected, System.Linq.Expressions.Expression.Lambda<Func<int>>( expression ).Compile( preferInterpretation: true )() );
+        Assert.AreEqual( expected, System.Linq.Expressions.Expression.Lambda<Func<int>>( expression ).Compile()() );
+
+        // It is written as the script had it
+
+        var text = expression.ToXS( new XsVisitorConfig( "  ", [.. XsExtensions.Extensions().OfType<IXsWriter>()] ) );
+
+        Assert.DoesNotContain( "e = e", text );
+        Assert.AreEqual( expected, System.Linq.Expressions.Expression.Lambda<Func<int>>( Xs.Parse( text ) ).Compile( preferInterpretation: true )() );
     }
 
     [TestMethod]

@@ -285,7 +285,7 @@ public partial class XsParser
                     if ( end == cursor.Buffer.Length || cursor.Buffer[end] is ';' or '}' )
                     {
                         cursor.ResetPosition( last );
-                        throw new SyntaxException( InvalidTerminationMessage, cursor );
+                        throw context.FindMistake( InvalidTerminationMessage );
                     }
 
                     throw new SyntaxException( "Unexpected text in the body of a lambda.", cursor );
@@ -311,6 +311,7 @@ public partial class XsParser
     private static LambdaExpression CreateLambda( ParseContext context, Expression body, ParameterExpression[] parameters )
     {
         context.ThrowIfJumpFails();
+        context.ThrowIfJumpEntersValue( body );
 
         var returnLabel = context.Scope().Frame.ReturnLabel;
 

@@ -362,7 +362,7 @@ public partial class XsParser
 
             return operand.Parse( context, ref value )
                 ? new ConstantPattern( value.Value )
-                : throw new SyntaxException( "Invalid pattern.", context.Scanner.Cursor );
+                : throw context.FindMistake( "Invalid pattern." );
         }
 
         private List<(string[], Pattern)> ReadMembers( ParseContext context )

@@ -25,7 +25,7 @@ public class AwaitParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                 return true;
             } )
             .SkipAnd( expression )
-            .Then<Expression>( static parts => ExpressionExtensions.Await( parts ) )
+            .Then<Expression>( static ( ctx, parts ) => ctx.WithWait( ExpressionExtensions.Await( parts ), WaitKind.Await ) )
             .RequireTermination( require: true )
             .Named( "await" );
     }

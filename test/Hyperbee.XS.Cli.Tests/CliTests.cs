@@ -288,6 +288,21 @@ public class CliTests
     }
 
     [TestMethod]
+    public void Options_ShouldAllHaveHelp()
+    {
+        var options = typeof( ReplCommand ).Assembly.GetTypes()
+            .Where( type => type.IsAssignableTo( typeof( Spectre.Console.Cli.CommandSettings ) ) )
+            .SelectMany( type => type.GetProperties() )
+            .Where( property => property.GetCustomAttributes( true ).Any( attribute => attribute is Spectre.Console.Cli.CommandOptionAttribute or Spectre.Console.Cli.CommandArgumentAttribute ) )
+            .ToArray();
+
+        Assert.IsGreaterThan( 5, options.Length );
+
+        foreach ( var option in options )
+            Assert.IsNotNull( Attribute.GetCustomAttribute( option, typeof( System.ComponentModel.DescriptionAttribute ) ), option.Name );
+    }
+
+    [TestMethod]
     public void Repl_ShouldCarryOn_AfterAnErrorWithBrackets()
     {
         foreach ( var line in new[] { "var a = [/x];", "run", "1 + 2;", "run", "exit" } )

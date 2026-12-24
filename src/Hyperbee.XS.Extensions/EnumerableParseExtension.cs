@@ -30,6 +30,7 @@ public class EnumerableParseExtension : IParseExtension, IExpressionWriter, IXsW
             .Then<Expression>( static ( ctx, parts ) =>
             {
                 parts = RestOfBlockExpression.Compose( parts );
+                ctx.ThrowIfJumpEntersValue( [.. parts] );
 
                 var vars = new System.Collections.ObjectModel.ReadOnlyCollection<ParameterExpression>(
                     [.. ctx.Scope().TakeVariables()]
@@ -45,7 +46,7 @@ public class EnumerableParseExtension : IParseExtension, IExpressionWriter, IXsW
                 if ( block == null || block.EnumerableType == typeof( void ) )
                     throw new SyntaxException( "An enumerable block needs at least one yield.", ctx.Scanner.Cursor );
 
-                return block;
+                return ctx.WithWait( block, WaitKind.EnumerableBlock );
             } ),
             static ctx =>
             {
