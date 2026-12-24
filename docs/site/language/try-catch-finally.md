@@ -26,7 +26,35 @@ try {
 message; // "An error occurred."
 ```
 
-A `catch` names the type of the exception. The variable is optional. `throw;` in a `catch` throws the same exception again.
+A `catch` can name the type of the exception, and a variable for it. Without a type, it takes every exception. `throw;` in a `catch` throws the same exception again.
+
+```xs
+var number = 0;
+try {
+    number = int.Parse( "towel" );
+} catch {
+    number = 42;
+}
+number; // 42
+```
+
+## When
+
+`when` adds a condition. If it is `false`, the `catch` is skipped and the next one is tried:
+
+```xs
+var message = "";
+try {
+    throw new ArgumentException( "No towel" );
+} catch ( ArgumentException e ) when ( e.Message == "No tea" ) {
+    message = "tea";
+} catch ( ArgumentException e ) when ( e.Message == "No towel" ) {
+    message = "towel";
+}
+message; // "towel"
+```
+
+The condition can't use `await`.
 
 ## Throw as a value
 

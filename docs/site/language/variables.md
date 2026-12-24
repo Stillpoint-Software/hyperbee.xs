@@ -26,5 +26,6 @@ long total = count;            // converted, as in C#
 int? missing = null;
 int[] primes = { 2, 3, 5 };
 int x = 1, y = 2;
+int width, height;             // 0 until they are set
 const int limit = 10;          // can't change
 ```
