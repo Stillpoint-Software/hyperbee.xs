@@ -53,6 +53,8 @@ public class CSharpSyntaxErrorTests
     [DataRow( "try { 1; } catch ( Exception ) when ( 5 ) { 2; }", "'when' needs a condition" )]
     [DataRow( "try { 1; } catch ( Exception ) when ( true { 2; }", "'when' needs a condition" )]
     [DataRow( "try { 1; } catch ( Exception ) when ( missing ) { 2; }", null )]
+    [DataRow( "var x = 1; `{x:D2`; var y = `a}`;", "no closing '}'" )]
+    [DataRow( "var x = 1; $\"{x:D2\"; var y = $\"a}\";", "no closing '}'" )]
     [DataRow( "try { 1; } catch when { 2; }", "'when' needs a condition" )]
     [DataRow( "try { 1; } catch ( NoSuchType ) { 2; }", "Unknown type" )]
     [DataRow( "try { 1; } catch ( Exception e ) when ( e.Missing ) { 2; }", "Missing" )]
