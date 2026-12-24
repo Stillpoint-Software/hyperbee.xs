@@ -129,6 +129,12 @@ public class CSharpSyntaxTests
     public void Declarations_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpNewerCases.Declarations );
 
     [TestMethod]
+    public void Catches_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpNewerCases.Catches );
+
+    [TestMethod]
+    public void ForParts_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpNewerCases.ForParts );
+
+    [TestMethod]
     public void ThrowAndUsing_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpNewerCases.ThrowAndUsing );
 
     private static void ShouldMatchCSharp( (string Setup, string Result)[] cases )

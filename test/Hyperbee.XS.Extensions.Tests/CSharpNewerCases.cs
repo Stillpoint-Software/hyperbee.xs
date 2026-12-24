@@ -92,6 +92,32 @@ internal static class CSharpNewerCases
         ("int a = 1; int b = 5; int c = 3;", "Math.Max( a < b ? 1 : 0, c )"), ("int.TryParse( \"5\", out int n );", "n"), ("Func<int, int, int> f = ( int x, int y ) => x + y;", "f( 1, 2 )"), ("const int a = 1, b = 2;", "a + b"),
     ];
 
+    public static readonly (string Setup, string Result)[] Catches =
+    [
+        ("var r = 0; try { throw new Exception(); } catch { r = 5; }", "r"), ("var r = 0; try { r = 1; } catch { r = 5; }", "r"), ("var r = 0; try { throw new Exception(); } catch { r = 5; } finally { r += 1; }", "r"),
+        ("var r = 0; try { throw new ArgumentException(); } catch ( InvalidOperationException ) { r = 1; } catch { r = 2; }", "r"), ("var r = 0; try { throw new InvalidOperationException(); } catch ( InvalidOperationException ) { r = 1; } catch { r = 2; }", "r"),
+        ("var r = 0; try { try { throw new ArgumentException( \"abc\" ); } catch { r = 1; throw; } } catch ( ArgumentException e ) { r += e.Message.Length; }", "r"), ("var r = 0; for ( var i = 0; i < 5; i++ ) { try { if ( i == 3 ) break; throw new Exception(); } catch { continue; } }", "r"),
+        ("Func<int> f = () => { try { throw new Exception(); } catch { return 5; } };", "f()"),
+
+        ("var r = 0; try { throw new Exception( \"abc\" ); } catch ( Exception e ) when ( e.Message == \"abc\" ) { r = e.Message.Length; }", "r"), ("var r = 0; try { throw new Exception( \"abc\" ); } catch ( Exception e ) when ( e.Message == \"x\" ) { r = 1; } catch ( Exception ) { r = 2; }", "r"),
+        ("var r = 0; try { throw new Exception( \"abc\" ); } catch ( Exception e ) when ( e.Message == \"x\" ) { r = 1; } catch { r = 2; }", "r"), ("var r = 0; Func<int> f = () => { try { throw new ArgumentException(); } catch ( Exception ) when ( r == 1 ) { return 1; } };", "f()"),
+        ("var r = 0; var n = 7; try { throw new Exception(); } catch ( Exception ) when ( n > 5 ) { r = n; }", "r"), ("var r = 0; var n = 7; try { throw new Exception(); } catch when ( n > 9 ) { r = 1; } catch when ( n > 5 ) { r = 2; }", "r"),
+        ("var r = 0; try { throw new ArgumentException( \"abc\" ); } catch ( InvalidOperationException e ) when ( e.Message.Length > 0 ) { r = 1; } catch ( ArgumentException e ) when ( e.Message.Length == 3 && r == 0 ) { r = 2; } finally { r += 10; }", "r"),
+        ("var r = 0; try { throw new Exception( \"a\", new ArgumentException( \"abc\" ) ); } catch ( Exception e ) when ( e.InnerException is ArgumentException inner ) { r = inner.Message.Length; }", "r"), ("var r = 0; try { throw new Exception( \"a\", new ArgumentException( \"abc\" ) ); } catch ( Exception e ) when ( e.InnerException is ArgumentException { Message: { Length: 3 } } ) { r = 3; }", "r"),
+        ("var r = 0; try { throw new Exception( \"12\" ); } catch ( Exception e ) when ( int.TryParse( e.Message, out var n ) ) { r = n; }", "r"), ("var r = 0; string s = null; try { throw new Exception(); } catch ( Exception ) when ( s.Length > 0 ) { r = 1; } catch { r = 2; }", "r"),
+        ("var log = \"\"; Func<string, bool> say = s => { log += s; return true; }; try { try { throw new Exception(); } finally { say( \"finally \" ); } } catch when ( say( \"when \" ) ) { say( \"catch\" ); }", "log"),
+        ("var r = 0; for ( var i = 0; i < 4; i++ ) { try { throw new Exception(); } catch when ( i % 2 == 0 ) { r += 1; } catch { r += 10; } }", "r"), ("var e = 5; try { throw new Exception( \"abc\" ); } catch ( Exception x ) when ( x.Message.Length < e ) { e = x.Message.Length; }", "e"),
+        ("var t = 0; foreach ( var s in new[] { \"1\", \"x\", \"3\" } ) { try { t += int.Parse( s ); } catch ( FormatException ) when ( t > 0 ) { t += 100; } }", "t"), ("var r = 0; try { try { throw new ArgumentException(); } catch ( ArgumentException ) when ( false ) { r = 1; } } catch ( Exception ) { r = 2; }", "r"),
+    ];
+
+    public static readonly (string Setup, string Result)[] ForParts =
+    [
+        ("var i = 0; for ( ; ; ) { i++; if ( i == 5 ) break; }", "i"), ("var i = 0; for (;;) { i++; if ( i == 5 ) break; }", "i"), ("var i = 0; for ( ; i < 5; ) { i++; }", "i"), ("var i = 0; for ( ; i < 5; i++ ) { }", "i"), ("var t = 0; for ( var i = 0; i < 5; ) { t += i; i++; }", "t"),
+        ("var t = 0; for ( var i = 0; ; i++ ) { if ( i == 4 ) break; t += i; }", "t"), ("var t = 0; for ( var i = 0; ; ) { if ( i == 4 ) break; t += i++; }", "t"), ("var i = 0; for ( ; ; i++ ) { if ( i == 4 ) break; }", "i"), ("int i; for ( i = 0; ; ) { if ( ++i > 3 ) break; }", "i"),
+        ("var i = 0; var t = 0; for ( ; ; ) { i++; if ( i == 2 ) continue; if ( i > 4 ) break; t += i; }", "t"), ("var t = 0; for ( ; ; ) { for ( ; ; ) { t++; break; } if ( t == 3 ) break; }", "t"), ("Func<int> f = () => { for ( ; ; ) { return 5; } };", "f()"), ("Func<int> f = () => { var i = 0; for ( ; ; ) { if ( i++ == 5 ) return i; } };", "f()"),
+        ("var i = 0; var t = 0; for ( ; i < 3; i++, t += 2 ) { }", "t"), ("var i = 0; for ( ; i < 5; ) i++;", "i"), ("var i = 0; try { for ( ; ; ) { if ( ++i == 3 ) throw new Exception(); } } catch { i += 10; }", "i"),
+    ];
+
     public static readonly (string Setup, string Result)[] ThrowAndUsing =
     [
         ("string s = null;", "s ?? throw new ArgumentException( \"a\" )"), ("string s = \"a\";", "s ?? throw new ArgumentException( \"a\" )"), ("int? x = 5;", "x ?? throw new ArgumentException( \"a\" )"), ("int? x = null;", "x ?? throw new ArgumentException( \"a\" )"), ("int x = 5;", "x > 3 ? x : throw new ArgumentException( \"a\" )"), ("int x = 5;", "x > 9 ? x : throw new ArgumentException( \"a\" )"), ("int x = 5;", "x > 9 ? throw new ArgumentException( \"a\" ) : x"),

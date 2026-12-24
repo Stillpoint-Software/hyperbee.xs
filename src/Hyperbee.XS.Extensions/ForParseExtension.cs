@@ -28,9 +28,9 @@ public class ForParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                 },
                 Between(
                     Terms.Char( '(' ),
-                    expression.AndSkip( Terms.Char( ';' ) )
-                            .And( expression ).AndSkip( Terms.Char( ';' ) )
-                            .And( Separated( Terms.Char( ',' ), expression ).Then( static steps => steps.Count == 1 ? steps[0] : Expression.Block( steps ) ) ),
+                    XsParsers.OneOrDefault( expression ).AndSkip( Terms.Char( ';' ) )
+                            .And( XsParsers.OneOrDefault( expression ) ).AndSkip( Terms.Char( ';' ) )
+                            .And( XsParsers.OneOrDefault( Separated( Terms.Char( ',' ), expression ).Then( static steps => steps.Count == 1 ? steps[0] : Expression.Block( steps ) ) ) ),
                     Terms.Char( ')' )
                 )
                 .And( LoopFrame.Body( statement ) )
@@ -41,7 +41,12 @@ public class ForParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                     // Call ToArray to ensure the variables remain in scope for reduce.
                     var variables = ctx.Scope().TakeVariables().ToArray();
 
-                    return ExpressionExtensions.For( variables, initialization, test, iteration, body, breakLabel, continueLabel );
+                    return ExpressionExtensions.For(
+                        variables,
+                        initialization ?? Expression.Empty(),
+                        test ?? Expression.Constant( true ),
+                        iteration ?? Expression.Empty(),
+                        body, breakLabel, continueLabel );
                 } ),
                 static ctx =>
                 {
@@ -86,17 +91,26 @@ public class ForParseExtension : IParseExtension, IExpressionWriter, IXsWriter
         writer.Write( "for( ", indent: true );
         WriteInitialization();
         writer.Write( "; " );
-        writer.WriteExpression( forExpression.Test );
+        WriteTest();
         writer.Write( "; " );
         WriteIteration();
         writer.Write( ")\n" );
         writer.WriteBody( forExpression.Body );
         return;
 
+        void WriteTest()
+        {
+            if ( forExpression.Test is not ConstantExpression { Value: true } )
+                writer.WriteExpression( forExpression.Test );
+        }
+
         // i++, n--
 
         void WriteIteration()
         {
+            if ( IsEmpty( forExpression.Iteration ) )
+                return;
+
             if ( forExpression.Iteration is not BlockExpression { Variables.Count: 0 } block )
             {
                 writer.WriteExpression( forExpression.Iteration );
@@ -116,6 +130,9 @@ public class ForParseExtension : IParseExtension, IExpressionWriter, IXsWriter
 
         void WriteInitialization()
         {
+            if ( IsEmpty( forExpression.Initialization ) )
+                return;
+
             if ( forExpression.Initialization is not BlockExpression { Variables.Count: 0 } block ||
                  !block.Expressions.All( item => item is BinaryExpression { NodeType: ExpressionType.Assign, Left: ParameterExpression } && item.Type == block.Type ) )
             {
@@ -135,5 +152,7 @@ public class ForParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                 writer.WriteExpression( assign.Right );
             }
         }
+
+        static bool IsEmpty( Expression expression ) => expression is DefaultExpression && expression.Type == typeof( void );
     }
 }
