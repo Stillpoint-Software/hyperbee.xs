@@ -9,6 +9,19 @@ public class XsParserTryCatchTests
     public static XsParser Xs { get; } = new();
 
     [TestMethod]
+    [DataRow( "var elsewhere = 1; if ( true ) { 1; } elsewhere = 5; elsewhere;" )]
+    [DataRow( "var else1 = 1; if ( false ) { 1; } else1 = 5; else1;" )]
+    [DataRow( "var finallyDone = 1; try { 1; } catch ( Exception ) { 2; } finallyDone = 5; finallyDone;" )]
+    [DataRow( "var catcher = 1; try { 1; } catch ( Exception ) { 2; } catcher = 5; catcher;" )]
+    [DataRow( "var catch_ = 1; try { 1; } finally { 2; } catch_ = 5; catch_;" )]
+    [DataRow( "var r = 0; if ( false ) { 1; } else{ r = 5; } r;" )]
+    [DataRow( "var r = 0; try{ throw new Exception(); }catch( Exception ){ r = 4; }finally{ r++; } r;" )]
+    public void Parse_ShouldReadAName_ThatStartsWithAKeyword( string script )
+    {
+        Assert.AreEqual( 5, Lambda<Func<int>>( Xs.Parse( script ) ).Compile()() );
+    }
+
+    [TestMethod]
     [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]

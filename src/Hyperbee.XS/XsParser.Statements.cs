@@ -129,6 +129,10 @@ public partial class XsParser
         ).Named( "block" ).WithBody();
     }
 
+    // A keyword that goes on with a statement, and is not the start of a name such as "elsewhere"
+    private static Parser<string> Word( string word ) =>
+        Terms.Text( word ).When( static ( ctx, _ ) => !Character.IsIdentifierPart( ctx.Scanner.Cursor.Current ) );
+
     private static KeywordParserPair<Expression> ConditionalParser( Parser<Expression> expression, Deferred<Expression> statement )
     {
         return new( "if",
@@ -140,7 +144,7 @@ public partial class XsParser
             .And( statement )
             .And(
                 OneOrDefault(
-                    Terms.Text( "else" )
+                    Word( "else" )
                     .SkipAnd( statement.ElseInvalidStatement() )
                 )
             )
@@ -255,7 +259,7 @@ public partial class XsParser
 
         return new( "do",
             body
-            .AndSkip( Terms.Text( "while" ).ElseError( "Invalid do: expected 'while'." ) )
+            .AndSkip( Word( "while" ).ElseError( "Invalid do: expected 'while'." ) )
             .And(
                 Between( OpenParen, expression, CloseParen )
                     .ElseError( "Invalid do: expected a condition in parentheses." )
@@ -548,7 +552,7 @@ public partial class XsParser
             statement
             .And(
                 ZeroOrMany(
-                    Terms.Text( "catch" )
+                    Word( "catch" )
                     .SkipAnd(
                         // The catch variable lives in a scope of its own, so the
                         // catch body can use it and nothing after the catch can.
@@ -588,7 +592,7 @@ public partial class XsParser
             )
             .And(
                 OneOrDefault(
-                    Terms.Text( "finally" )
+                    Word( "finally" )
                     .SkipAnd( statement.ElseInvalidStatement() )
                 )
             )
