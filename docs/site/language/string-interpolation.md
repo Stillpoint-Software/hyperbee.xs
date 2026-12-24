@@ -29,3 +29,5 @@ var next = `After "{value}" comes {value + 1,5:D3}.`;
 ```
 
 In both forms, write a brace in the text twice: `{{` and `}}`. In a backtick string, `` \` `` is a backtick.
+
+Text and a `bool` have no formats, so a format on one is a syntax error. This also finds JSON with single braces, as in `` `{ "k": 1 }` ``. Write `` `{{ "k": 1 }}` ``.
