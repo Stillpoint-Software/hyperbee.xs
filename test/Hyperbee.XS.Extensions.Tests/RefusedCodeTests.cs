@@ -1,4 +1,6 @@
 ﻿using Hyperbee.XS.Core;
+using Parlot.Fluent;
+using static Parlot.Fluent.Parsers;
 
 namespace Hyperbee.XS.Extensions.Tests;
 
@@ -65,7 +67,12 @@ public class RefusedCodeTests
     [DataRow( "5 switch { > 1 and < 9 => 1, ^> 3 and < 5 => 2, _ => 3 };", "This case never runs" )]
     [DataRow( "switch ( 5 ) { case > 1: 1; break; ^case 3: 2; break; }", "This case never runs" )]
     [DataRow( "switch ( 'a' ) { ^case 97: 1; break; }", "can't be compared" )]
+    [DataRow( "5 switch { >= 5 => 1, ^5 => 2, _ => 3 };", "This case never runs" )]
+    [DataRow( "5 switch { not > 5 => 1, ^not > 1 => 2, _ => 3 };", "This case never runs" )]
+    [DataRow( "const int k = 5; 5 switch { k => 1, ^k => 2, _ => 3 };", "This case never runs" )]
     // Jumps that can't go there
+    [DataRow( "async { goto ^x; enumerable { x: yield 1; }; 5; };", "can't enter an enumerable" )]
+    [DataRow( "^break /* breaks, xbreak */;", "outside of a loop or switch" )]
     [DataRow( "goto ^x; try { x: 5; } catch { 1; }", "can't enter a try" )]
     [DataRow( "goto ^x; try { 1; } catch { x: 5; }", "can't enter a catch" )]
     [DataRow( "goto ^x; try { 1; } finally { x: 5; }", "can't enter a finally" )]
@@ -195,6 +202,13 @@ public class RefusedCodeTests
     [DataRow( "5 switch { > 1 and < 5 => 1, > 1 => 2, _ => 3 };", 2 )]
     [DataRow( "double.NaN switch { < 5.0 => 1, double.NaN => 2, _ => 3 };", 2 )]
     [DataRow( "object o = 5L; o switch { > 1 => 1, 5L => 2, _ => 3 };", 2 )]
+    [DataRow( "5 switch { > 5 => 1, 5 => 2, _ => 3 };", 2 )]
+    [DataRow( "5 switch { < 5 => 1, 5 => 2, _ => 3 };", 2 )]
+    [DataRow( "5 switch { < 5 => 1, <= 5 => 2, _ => 3 };", 2 )]
+    [DataRow( "3 switch { not > 1 => 1, not > 5 => 2, _ => 3 };", 2 )]
+    [DataRow( "int? n = null; n switch { int => 1, null => 2 };", 2 )]
+    [DataRow( "const int k = 5; const int m = 6; 6 switch { k => 1, m => 2, _ => 3 };", 2 )]
+    [DataRow( "( { a: 5; } ) + Math.Abs( { b: 1; } );", 6 )]
     [DataRow( "true switch { true => 1, false => 2, _ => 3 };", 1 )]
     [DataRow( "try { goto x; } finally { 1; } x: 5;", 5 )]
     [DataRow( "try { 1; } finally { goto x; 5; x: 6; } 7;", 7 )]
@@ -225,6 +239,62 @@ public class RefusedCodeTests
         var lambda = System.Linq.Expressions.Expression.Lambda<Func<int>>( tree );
 
         Assert.AreEqual( expected, lambda.Compile()() );
+    }
+
+    [TestMethod]
+    [DataRow( "goto nowhere;", "7;" )]
+    [DataRow( "here: 1;", "7; here: 7;" )]
+    [DataRow( "try 1; finally 5 = 6;", "return 7;" )]
+    [DataRow( "using var m = new System.IO.MemoryStream();", "goto x; x: 7;" )]
+    public void Prompt_ShouldStartOver_WithEachScript( string first, string second )
+    {
+        var scope = new ParseScope();
+        scope.EnterScope( FrameType.Method );
+        var state = new Dictionary<string, object>();
+
+        try
+        {
+            Xs.ParseWithState( first, scope, state );
+        }
+        catch ( SyntaxException )
+        {
+            // Some of these have a mistake
+        }
+
+        Assert.AreEqual( 7, Xs.ParseWithState( second, scope, state ).InvokeWithState( scope ) );
+    }
+
+    [TestMethod]
+    [DataRow( typeof( ObjectDisposedException ), false )]
+    [DataRow( typeof( OperationCanceledException ), false )]
+    [DataRow( typeof( HostException ), false )]
+    [DataRow( typeof( NotSupportedException ), true )]
+    [DataRow( typeof( FormatException ), true )]
+    public void ErrorOfAnExtension_ShouldShowThePlace_OnlyForAMistake( Type type, bool isMistake )
+    {
+        var thrown = (Exception) Activator.CreateInstance( type, "from the host" )!;
+        var parser = new XsParser( new XsConfig { Extensions = [new FailingExtension( thrown )] } );
+
+        var error = Assert.Throws<Exception>( () => parser.Parse( "1;\n  fail;" ) );
+
+        if ( !isMistake )
+        {
+            Assert.AreSame( thrown, error );
+            return;
+        }
+
+        var syntax = Assert.IsInstanceOfType<SyntaxException>( error );
+        Assert.AreSame( thrown, syntax.InnerException );
+        Assert.AreEqual( (2, 3), (syntax.Line, syntax.Column) );
+    }
+
+    private sealed class FailingExtension( Exception exception ) : IParseExtension
+    {
+        public ExtensionType Type => ExtensionType.Expression;
+        public string Key => "fail";
+
+        public Parser<System.Linq.Expressions.Expression> CreateParser( ExtensionBinder binder ) =>
+            Always().Then<System.Linq.Expressions.Expression>( _ => throw exception );
     }
 }
 
