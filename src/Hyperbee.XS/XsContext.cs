@@ -16,7 +16,40 @@ public class XsContext : ParseContext
 
     public List<string> Namespaces { get; } = [];
 
-    public bool RequireTermination { get; set; } = true;
+    /// <summary>
+    /// Whether the expression that ends here needs a ';' to be a statement.
+    /// </summary>
+    public bool RequireTermination
+    {
+        get => _terminationOffset == Scanner.Cursor.Offset;
+        set => _terminationOffset = value ? Scanner.Cursor.Offset : -1;
+    }
+
+    private int _terminationOffset = -1;
+
+    // Where the last block, or keyword form that ends with its body, starts and ends
+    internal (int Start, int End) Body { get; set; } = (-1, -1);
+
+    // Where the last keyword form ends, and where the white space and comments after it end
+    private (TextPosition End, int Next) _keyword = (default, -1);
+
+    internal void SetKeywordEnd( TextPosition end )
+    {
+        // A form that ends with another one ends where that does
+        if ( _keyword.Next != end.Offset )
+            _keyword.End = end;
+
+        _keyword.Next = Scanner.Cursor.Offset;
+
+        if ( _terminationOffset == end.Offset )
+            _terminationOffset = _keyword.Next;
+    }
+
+    /// <summary>
+    /// Where the expression that was just parsed ends, without what was skipped after it.
+    /// </summary>
+    internal TextPosition ExpressionEnd =>
+        _keyword.Next == Scanner.Cursor.Offset ? _keyword.End : Scanner.Cursor.Position;
 
     public XsDebugger Debugger { get; init; }
 
@@ -24,6 +57,9 @@ public class XsContext : ParseContext
     /// Where the statement being parsed starts. Set only when there is a debugger.
     /// </summary>
     public TextPosition StatementPosition { get; internal set; }
+
+    // Where the "=>" of the switch arm being parsed is, so that "when ready => 1" is no lambda.
+    internal int ArmArrow { get; set; } = -1;
 
     // The token an interruptible script checks. Null when the script is not interruptible.
     internal ParameterExpression Interrupt { get; init; }

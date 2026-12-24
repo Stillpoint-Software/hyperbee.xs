@@ -1,0 +1,239 @@
+﻿using System.Linq.Expressions;
+using System.Reflection;
+using System.Runtime.Loader;
+using Hyperbee.Xs.Cli.Commands;
+using Hyperbee.XS;
+using Hyperbee.XS.Core;
+using Parlot.Fluent;
+using Spectre.Console;
+using Spectre.Console.Testing;
+using static Parlot.Fluent.Parsers;
+
+namespace Hyperbee.XS.Cli.Tests;
+
+[TestClass]
+[DoNotParallelize] // the commands write to one shared console
+public class CliTests
+{
+    private const string Loop = "var t = 0; for( var i = 0; i < 4; i++ ) { t += i; } t;";
+
+    private TestConsole _console;
+    private string _folder;
+
+    [TestInitialize]
+    public void Initialize()
+    {
+        _console = new TestConsole().Interactive();
+        _console.Profile.Width = 200;
+        AnsiConsole.Console = _console;
+        _folder = Directory.CreateTempSubdirectory( "xs-cli-" ).FullName;
+    }
+
+    [TestCleanup]
+    public void Cleanup() => Directory.Delete( _folder, recursive: true );
+
+    private static XsConfig Config() => new RunSettings().CreateConfig();
+
+    private static int Run( string script ) => new RunScriptCommand().Execute( null, new RunScriptCommand.Settings { Script = script, Show = false }, default );
+
+    private int Compile( string script, string assemblyName = null, bool withOutput = true )
+    {
+        var file = Path.Combine( _folder, "script.xs" );
+        File.WriteAllText( file, script );
+
+        return new CompileCommand().Execute( null, new CompileCommand.Settings
+        {
+            ScriptFile = file,
+            AssemblyName = assemblyName,
+            Output = withOutput ? Path.Combine( _folder, "out.dll" ) : null
+        }, default );
+    }
+
+    private object Invoke( string file )
+    {
+        var context = new AssemblyLoadContext( "test", isCollectible: true );
+        using var stream = new MemoryStream( File.ReadAllBytes( Path.Combine( _folder, file ) ) );
+
+        return context.LoadFromStream( stream ).GetType( "DynamicClass", true )!
+            .GetMethod( "DynamicMethod", BindingFlags.Public | BindingFlags.Static )!.Invoke( null, null );
+    }
+
+    [TestMethod]
+    [DataRow( "1 + 2;", "3" )]
+    [DataRow( "12.50M;", "12.50" )]
+    [DataRow( "\"a\" + \"b\" + 1;", "ab1" )]
+    [DataRow( Loop, "6" )]
+    [DataRow( "await async { 7; };", "7" )]
+    [DataRow( "var t = 0; foreach( var x in enumerable { yield 1; yield 2; } ) { t += x; } t;", "3" )]
+    [DataRow( "enumerable { yield 1; break; yield 2; }.Count();", "1" )]
+    [DataRow( "async { await Task.Delay( 20 ); 7; };", "7" )] // waits for the block
+    [DataRow( "async { 7; };", "7" )]
+    [DataRow( "async { await Task.Delay( 1 ); };", "null" )]
+    [DataRow( "Task.CompletedTask;", "null" )]
+    [DataRow( "Task.FromResult( 7 );", "7" )]
+    [DataRow( "var i = 0; while( i < 3 ) { i++; }", "null" )] // no result
+    [DataRow( "new List<int>() { 1, 2, 3 };", "[1, 2, 3]" )]
+    [DataRow( "enumerable { yield 1; yield 2; };", "[1, 2]" )]
+    [DataRow( "new string[] { \"a\", null };", "[\"a\", null]" )]
+    [DataRow( "new List<int>();", "[]" )]
+    [DataRow( "\"abc\";", "abc" )]
+    [DataRow( "Enumerable.Range( 0, 1000 ).Take( 101 ).Count();", "101" )]
+    public void Script_ShouldRun( string script, string expected ) => Assert.AreEqual( expected, Script.Execute( script, Config() ) );
+
+    [TestMethod]
+    public void Run_ShouldSayWhatIsMissing_ForAnEnumerableWithNoYield()
+    {
+        Assert.AreEqual( 1, Run( "enumerable { 7; };" ) );
+        Assert.Contains( "An enumerable block needs at least one yield.", _console.Output );
+    }
+
+    [TestMethod]
+    public void Run_ShouldShowTheErrorThatTheScriptThrows()
+    {
+        Assert.AreEqual( 1, Run( "throw new Exception( \"from [the] script\" );" ) );
+        Assert.Contains( "Error executing script: from [the] script", _console.Output );
+    }
+
+    [TestMethod]
+    public void Repl_ShouldShowTheErrorThatTheScriptThrows()
+    {
+        foreach ( var line in new[] { "throw new Exception( \"from [the] script\" );", "run", "exit" } )
+            _console.Input.PushTextWithEnter( line );
+
+        Assert.AreEqual( 0, new ReplCommand().Execute( null, new ReplCommand.Settings(), default ) );
+        Assert.Contains( "Error: from [the] script", _console.Output );
+    }
+
+    [TestMethod]
+    public void AsyncBlock_ShouldReportItsResultAndItsError_EverywhereItRuns()
+    {
+        const string Fails = "async { await Task.Delay( 1 ); throw new Exception( \"from [the] block\" ); };";
+
+        Assert.AreEqual( 1, Run( Fails ) );
+        Assert.Contains( "Error executing script: from [the] block", _console.Output );
+
+        foreach ( var line in new[] { "async { await Task.Delay( 1 ); 71; };", "run", Fails, "run", "exit" } )
+            _console.Input.PushTextWithEnter( line );
+
+        Assert.AreEqual( 0, new ReplCommand().Execute( null, new ReplCommand.Settings(), default ) );
+        Assert.Contains( "│ 71 ", _console.Output );
+        Assert.Contains( "Error: from [the] block", _console.Output );
+    }
+
+    [TestMethod]
+    [DataRow( "enumerable { yield 1; };" )]
+    [DataRow( "var i = 0; while( i < 3 ) { i++; }" )]
+    public void Script_ShouldShow( string script ) => Assert.Contains( "var expression = ", Script.Show( script, Config() ) );
+
+    [TestMethod]
+    [DataRow( null )]
+    [DataRow( "Named" )]
+    public void Compile_ShouldWriteAFileThatRuns( string assemblyName )
+    {
+        Assert.AreEqual( 0, Compile( "1 + 2;", assemblyName ), _console.Output );
+        Assert.AreEqual( 3, Invoke( "out.dll" ) );
+        Assert.AreEqual( assemblyName ?? "out", AssemblyName.GetAssemblyName( Path.Combine( _folder, "out.dll" ) ).Name );
+    }
+
+    [TestMethod]
+    public void Compile_ShouldNameTheFileAfterTheScript_WithNoOutput()
+    {
+        Assert.AreEqual( 0, Compile( "1 + 2;", withOutput: false ), _console.Output );
+        Assert.AreEqual( 3, Invoke( "script.dll" ) );
+    }
+
+    [TestMethod]
+    [DataRow( Loop, 6 )]
+    [DataRow( "var i = 0; while( i < 3 ) { i++; } i;", 3 )]
+    [DataRow( "var i = 0; while( i < 3 ) { i++; }", null )] // no result
+    [DataRow( "new List<int>() { 1, 2 }.Count;", 2 )]
+    [DataRow( "var t = 0; foreach( var x in new List<int>() { 1, 2, 3 } ) { t += x; } t;", 6 )]
+    [DataRow( "await async { 7; };", 7 )]
+    [DataRow( "await async { var t = 0; for( var i = 0; i < 4; i++ ) { t += await Task.FromResult( i ); } t; };", 6 )]
+    [DataRow( "enumerable { yield 1; yield 2; }.Sum();", 3 )]
+    [DataRow( "var n = 3; enumerable { for( var i = 0; i < n; i++ ) { yield i; } }.Sum();", 3 )]
+    [DataRow( "var k = 2; var f = ( int x ) => x + k; k = 5; f( 1 );", 6 )]
+    [DataRow( "1 + try { throw new Exception( \"a\" ); 1; } catch( Exception e ) { e.Message.Length; };", 2 )]
+    [DataRow( "12.50M.ToString();", "12.50" )]
+    [DataRow( "\"a\" + \"b\" + 1;", "ab1" )]
+    [DataRow( "var s = \"a\"; s += \"b\"; s += 1; s;", "ab1" )]
+    [DataRow( "DayOfWeek.Friday.ToString();", "Friday" )]
+    [DataRow( "int.MaxValue;", int.MaxValue )]
+    [DataRow( "( 5 as object ) as? int;", 5 )]
+    public void Compile_ShouldSaveWhatRunRuns( string script, object expected )
+    {
+        Assert.AreEqual( 0, Compile( script ), _console.Output );
+        Assert.AreEqual( expected, Invoke( "out.dll" ) );
+        Assert.AreEqual( expected?.ToString() ?? "null", Script.Execute( script, Config() ) );
+    }
+
+    [TestMethod]
+    public async Task Compile_ShouldSaveAScriptThatReturnsATaskOrASequence()
+    {
+        // The result has a generic type, which the saved method must declare
+
+        Assert.AreEqual( 0, Compile( "async { await Task.Delay( 1 ); 7; };" ), _console.Output );
+        Assert.AreEqual( 7, await (Task<int>) Invoke( "out.dll" ) );
+
+        Assert.AreEqual( 0, Compile( "enumerable { yield 1; yield 2; };" ), _console.Output );
+        CollectionAssert.AreEqual( new[] { 1, 2 }, ((IEnumerable<int>) Invoke( "out.dll" )).ToArray() );
+
+        Assert.AreEqual( 0, Compile( "new List<int>() { 1, 2 };" ), _console.Output );
+        CollectionAssert.AreEqual( new[] { 1, 2 }, (List<int>) Invoke( "out.dll" ) );
+    }
+
+    [TestMethod]
+    [DataRow( "async { 7; };", true )]
+    [DataRow( "enumerable { yield 1; };", true )]
+    [DataRow( Loop, false )]
+    public void Compile_ShouldSayWhatTheFileNeeds( string script, bool needsExpressions )
+    {
+        Assert.AreEqual( 0, Compile( script ), _console.Output );
+        Assert.AreEqual( needsExpressions, _console.Output.Contains( "Needs when it runs: Hyperbee.Expressions" ), _console.Output );
+    }
+
+    [TestMethod]
+    public void Compile_ShouldNotWriteAFile_ForAnObjectThatIsOnlyInMemory()
+    {
+        var config = new XsConfig( TypeResolver.Create( typeof( object ).Assembly ) ) { Extensions = [new InMemoryConstant()] };
+        var file = Path.Combine( _folder, "out.dll" );
+
+        var error = Assert.ThrowsExactly<NotSupportedException>( () => Script.Compile( "inmemory;", null, file, config: config ) );
+
+        Assert.Contains( "This script can't be compiled to a file. A constant of type", error.Message );
+        Assert.IsFalse( File.Exists( file ) );
+    }
+
+    [TestMethod]
+    public void Repl_ShouldShowTheItemsOfAList()
+    {
+        foreach ( var line in new[] { "return 5;", "run", "var text = \"[/x]\"; var list = new List<int>() { 1, 2 }; list;", "run", "print", "exit" } )
+            _console.Input.PushTextWithEnter( line );
+
+        Assert.AreEqual( 0, new ReplCommand().Execute( null, new ReplCommand.Settings(), default ) );
+        Assert.DoesNotContain( "Mismatched return types", _console.Output );
+        Assert.Contains( "│ [1, 2] ", _console.Output );
+        Assert.Contains( "│ list │ [1, 2] ", _console.Output );
+        Assert.Contains( "│ text │ [/x] ", _console.Output );
+    }
+
+    [TestMethod]
+    public void Repl_ShouldCarryOn_AfterAnErrorWithBrackets()
+    {
+        foreach ( var line in new[] { "var a = [/x];", "run", "1 + 2;", "run", "exit" } )
+            _console.Input.PushTextWithEnter( line );
+
+        Assert.AreEqual( 0, new ReplCommand().Execute( null, new ReplCommand.Settings(), default ) );
+        Assert.Contains( "Error: Invalid expression.", _console.Output );
+        Assert.Contains( "│ 3 ", _console.Output );
+    }
+}
+
+public class InMemoryConstant : IParseExtension
+{
+    public ExtensionType Type => ExtensionType.Expression;
+    public string Key => "inmemory";
+
+    public Parser<Expression> CreateParser( ExtensionBinder binder ) =>
+        Always().AndSkip( Terms.Char( ';' ) ).Then<Expression>( static ( _, _ ) => Expression.Constant( new List<int>() ) );
+}

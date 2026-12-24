@@ -9,7 +9,7 @@ public class XsParserReturnTests
     public static XsParser Xs { get; } = new();
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithVoidReturn( CompilerType compiler )
@@ -31,7 +31,7 @@ public class XsParserReturnTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithIntReturn( CompilerType compiler )
@@ -55,7 +55,7 @@ public class XsParserReturnTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldFail_WithVoidAndIntReturnTypeMismatch( CompilerType compiler )
@@ -81,7 +81,7 @@ public class XsParserReturnTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldFail_WithMixedReturnTypes( CompilerType compiler )
@@ -107,7 +107,7 @@ public class XsParserReturnTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithMatchingNestedReturns( CompilerType compiler )
@@ -134,7 +134,7 @@ public class XsParserReturnTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithReturnInLoop( CompilerType compiler )
@@ -159,7 +159,7 @@ public class XsParserReturnTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithReturnInSwitch( CompilerType compiler )
@@ -188,7 +188,7 @@ public class XsParserReturnTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithVoidReturnInSwitch( CompilerType compiler )
@@ -215,7 +215,7 @@ public class XsParserReturnTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithReturnAsOnlyStatement( CompilerType compiler )
@@ -231,7 +231,7 @@ public class XsParserReturnTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithVoidReturnAsOnlyStatement( CompilerType compiler )
@@ -270,7 +270,7 @@ public class XsParserReturnTests
     }
 
     public static IEnumerable<object[]> FinalValues =>
-        from compiler in new[] { CompilerType.Fast, CompilerType.System, CompilerType.Interpret }
+        from compiler in new[] { CompilerType.Hyperbee, CompilerType.System, CompilerType.Interpret }
         from test in new (string Script, int Expected)[]
         {
             ("if ( false ) { return 1; } 5;", 5),

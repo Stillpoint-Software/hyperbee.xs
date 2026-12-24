@@ -8,7 +8,7 @@ public class XsParserMethodTests
     public static XsParser Xs { get; set; } = new( TestInitializer.XsConfig );
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithMethodCall( CompilerType compiler )
@@ -28,7 +28,7 @@ public class XsParserMethodTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithMethodCallArgs( CompilerType compiler )
@@ -48,7 +48,7 @@ public class XsParserMethodTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithGenericMethodCall( CompilerType compiler )
@@ -68,7 +68,7 @@ public class XsParserMethodTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithGenericMethodCallTypeInference( CompilerType compiler )
@@ -88,7 +88,7 @@ public class XsParserMethodTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithMethodCallChaining( CompilerType compiler )
@@ -108,7 +108,7 @@ public class XsParserMethodTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithMethodCallPropertyChaining( CompilerType compiler )
@@ -128,7 +128,7 @@ public class XsParserMethodTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithStaticMethodCallArgs( CompilerType compiler )
@@ -147,7 +147,7 @@ public class XsParserMethodTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithExtensionMethods( CompilerType compiler )
@@ -167,7 +167,7 @@ public class XsParserMethodTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithStaticOverloadThatHasParameterlessSibling( CompilerType compiler )
@@ -242,7 +242,7 @@ public class XsParserMethodTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithStaticGenericMethodCall( CompilerType compiler )
@@ -261,7 +261,7 @@ public class XsParserMethodTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithStaticGenericMethodCall_MultipleTypeArgs( CompilerType compiler )
@@ -280,7 +280,7 @@ public class XsParserMethodTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithFullyQualifiedStaticGenericMethodCall( CompilerType compiler )
@@ -317,7 +317,7 @@ public class XsParserMethodTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithStaticPropertyAndReadOnlyFieldAccess( CompilerType compiler )
@@ -337,7 +337,7 @@ public class XsParserMethodTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithInferredGenericCallsOnDifferentTypes( CompilerType compiler )
@@ -363,7 +363,7 @@ public class XsParserMethodTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_WithGenericArgumentInferredThroughInterface( CompilerType compiler )

@@ -51,6 +51,9 @@ internal class RunSettings : CommandSettings
                 new AwaitParseExtension(),
                 //new DebugParseExtension(),
                 new PackageParseExtension(),
+                new EnumerableParseExtension(),
+                new YieldBreakParseExtension(),
+                new YieldReturnParseExtension(),
                 ..extensions ?? []
             ]
         };

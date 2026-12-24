@@ -24,7 +24,7 @@ public class RawStringParser : Parser<TextSpan>, ISeekable
         var cursor = scanner.Cursor;
         var start = cursor.Position;
 
-        scanner.SkipWhiteSpaceOrNewLine();
+        context.SkipWhiteSpace();
 
         var delimiterLength = 0;
 

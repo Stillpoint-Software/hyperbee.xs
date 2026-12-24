@@ -27,30 +27,7 @@ public partial class XsParser
             // what lets the 'primary' choice skip the lambda on any other char.
             .Lookup( skipWhiteSpace: true, '(' )
             .AndSkip( Terms.Text( "=>" ) )
-            .And(
-                expression
-                .Then( static ( ctx, body ) =>
-                {
-                    var (_, _, frame) = ctx;
-                    var returnLabel = frame.ReturnLabel;
-
-                    if ( returnLabel == null )
-                        return body;
-
-                    if ( returnLabel.Type == typeof( void ) || !HasFinalValue( body ) )
-                    {
-                        return Block(
-                            body,
-                            Label( returnLabel, Default( returnLabel.Type ) )
-                        );
-                    }
-
-                    if ( returnLabel.Type != body.Type )
-                        throw new InvalidOperationException( $"Mismatched return types: Expected {returnLabel.Type}, found {body.Type}." );
-
-                    return Block( Label( returnLabel, body ) );
-                } )
-            )
+            .And( expression )
             .Named( "lambda" )
             .Then<Expression>( static ( ctx, parts ) =>
             {
@@ -58,7 +35,7 @@ public partial class XsParser
 
                 try
                 {
-                    return Lambda( ctx.WithInterruptCheck( body ), parameters );
+                    return CreateLambda( ctx, body, parameters );
                 }
                 finally
                 {
@@ -77,7 +54,7 @@ public partial class XsParser
                 .Named( "parameters" )
                 .Then( static ( ctx, parts ) =>
                 {
-                    var (scope, resolver) = ctx;
+                    var (scope, _) = ctx;
                     scope.EnterScope( FrameType.Method );
 
                     if ( parts == null )
@@ -87,8 +64,7 @@ public partial class XsParser
                     {
                         var (typeName, paramName) = p;
 
-                        var type = resolver.ResolveType( typeName.ToString() )
-                                   ?? throw new InvalidOperationException( $"Unknown type: {typeName}." );
+                        var type = (Type) ((ConstantExpression) typeName).Value;
 
                         var name = paramName.ToString()!;
                         var parameter = Parameter( type, name );
@@ -110,8 +86,11 @@ public partial class XsParser
                 Terms.Char( ')' )
             )
             .Named( "invoke" )
-            .Then<Expression>( args => Invoke( targetExpression, args )
-        );
+            .Then<Expression>( args =>
+            {
+                TargetTypedExpression.ThrowIfNoTarget( targetExpression );
+                return Invoke( targetExpression, TypeResolver.ConvertArguments( targetExpression.Type.GetMethod( "Invoke" ), args ) );
+            } );
     }
 }
 

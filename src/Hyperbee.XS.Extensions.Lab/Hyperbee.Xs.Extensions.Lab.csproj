@@ -41,6 +41,8 @@
     <None Include="README.md" Pack="true" PackagePath="\" />
     <PackageReference Include="Hyperbee.Collections" />
     <PackageReference Include="Hyperbee.Expressions" />
+    <!-- Hyperbee.Json brings this in. Named here so that it is a version with the fixes in 1.7.6. -->
+    <PackageReference Include="Hyperbee.Expressions.Compiler" />
     <PackageReference Include="Hyperbee.Expressions.Lab" />
     <PackageReference Include="Parlot" />
     <PackageReference Include="PolySharp" PrivateAssets="all" />

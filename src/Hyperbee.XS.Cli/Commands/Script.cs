@@ -2,10 +2,13 @@
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Reflection.Emit;  // For PersistedAssemblyBuilder
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 
+using Hyperbee.Expressions.Compiler;
 using Hyperbee.XS;
+using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Writer;
 using Spectre.Console;
 
@@ -23,6 +26,7 @@ internal static class Script
         string outputMethodName = null,
         XsConfig config = null )
     {
+        outputAssemblyName ??= Path.GetFileNameWithoutExtension( outputFile );
         outputModuleName ??= "DynamicModule";
         outputClassName ??= "DynamicClass";
         outputMethodName ??= "DynamicMethod";
@@ -40,19 +44,15 @@ internal static class Script
                 ctx.Status( "Building Types..." );
 
                 var currentFramework = FrameworkLocator.GetCurrentFramework();
-                var frameworkPath = FrameworkLocator.GetFrameworkPath( currentFramework );
-                var resolver = new PathAssemblyResolver( Directory.GetFiles( frameworkPath, "*.dll" ) );
+                var frameworkPath = FrameworkLocator.GetFrameworkPath();
 
                 AnsiConsole.MarkupInterpolated( $"[purple]Using:[/] {currentFramework} ([grey]{frameworkPath}[/])\n" );
-
-                using MetadataLoadContext context = new MetadataLoadContext( resolver );
-                var coreAssembly = context.CoreAssembly;
 
                 // Create the PersistedAssemblyBuilder
                 // See: https://learn.microsoft.com/en-us/dotnet/fundamentals/runtime-libraries/system-reflection-emit-persistedassemblybuilder
                 var assemblyBuilder = new PersistedAssemblyBuilder(
                     new AssemblyName( outputAssemblyName ),
-                    coreAssembly
+                    typeof( object ).Assembly
                 );
 
                 // Define a dynamic module
@@ -62,47 +62,96 @@ internal static class Script
                 var typeBuilder = moduleBuilder.DefineType(
                     outputClassName,
                     TypeAttributes.Public | TypeAttributes.Class | TypeAttributes.Abstract | TypeAttributes.Sealed,
-                    coreAssembly.GetType( typeof( object ).FullName )
+                    typeof( object )
                 );
 
                 // Define a public method (that has no parameters)
                 var methodBuilder = typeBuilder.DefineMethod(
                     outputMethodName,
                     MethodAttributes.Public | MethodAttributes.Static,
-                    coreAssembly.GetType( expression.Type.FullName ), // expression.Type,
+                    expression.Type,
                     Type.EmptyTypes
                 );
 
-                // Get an ILGenerator and emit a body for the expression
-                var il = methodBuilder.GetILGenerator();
-                var delegateType = typeof( Func<> ).MakeGenericType( expression.Type );
-                var lambda = Expression.Lambda( delegateType, expression );
-
                 ctx.Status( "Compiling to IL..." );
 
-                FastExpressionCompiler.ExpressionCompiler.CompileFastToIL( lambda, il );
+                try
+                {
+                    HyperbeeCompiler.CompileToMethod( Expression.Lambda( expression ), methodBuilder );
+                }
+                catch ( NotSupportedException ex )
+                {
+                    throw new NotSupportedException( $"This script can't be compiled to a file. {ex.Message}", ex );
+                }
 
                 // Create the type
                 typeBuilder.CreateType();
 
                 ctx.Status( "Saving..." );
 
-                // Save the assembly to a DLL file
-                assemblyBuilder.Save( outputFile );
+                using var assembly = new MemoryStream();
+                assemblyBuilder.Save( assembly );
+
+                ctx.Status( "Checking..." );
+                var needs = Verify( assembly, frameworkPath );
+
+                File.WriteAllBytes( outputFile, assembly.ToArray() );
+
+                if ( needs.Length > 0 )
+                    AnsiConsole.MarkupInterpolated( $"[purple]Needs when it runs:[/] {string.Join( ", ", needs )}\n" );
             } );
 
         return "Success";
     }
 
+    // Compiles every method in the file without running the script, so a file that would fail
+    // is never written. Returns the assemblies that the file needs beyond .NET itself.
+
+    private static string[] Verify( MemoryStream assembly, string frameworkPath )
+    {
+        const BindingFlags Declared = BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+
+        var context = new AssemblyLoadContext( "xs compile", isCollectible: true );
+
+        // A reference or package that the script loaded is already in memory
+        context.Resolving += ( _, name ) => AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault( loaded => loaded.GetName().Name == name.Name );
+
+        try
+        {
+            assembly.Position = 0;
+
+            var saved = context.LoadFromStream( assembly );
+
+            foreach ( var type in saved.GetTypes() )
+            {
+                foreach ( var method in type.GetMethods( Declared ).Cast<MethodBase>().Concat( type.GetConstructors( Declared ) ) )
+                {
+                    if ( !method.IsAbstract )
+                        RuntimeHelpers.PrepareMethod( method.MethodHandle );
+                }
+            }
+
+            return
+            [
+                .. saved.GetReferencedAssemblies()
+                    .Select( reference => reference.Name )
+                    .Where( name => !File.Exists( Path.Combine( frameworkPath, $"{name}.dll" ) ) )
+                    .Order()
+            ];
+        }
+        catch ( Exception ex )
+        {
+            throw new NotSupportedException( $"This script can't be compiled to a file. {ex.Message}", ex );
+        }
+        finally
+        {
+            context.Unload();
+        }
+    }
+
     public static class FrameworkLocator
     {
-        private static readonly string DotNetRoot = Path.Combine( Environment.GetFolderPath( Environment.SpecialFolder.ProgramFiles ), "dotnet" );
-
-        public static string GetFrameworkPath( string version )
-        {
-            var frameworkPath = Path.Combine( DotNetRoot, "shared", "Microsoft.NETCore.App", version );
-            return Directory.Exists( frameworkPath ) ? frameworkPath : null;
-        }
+        public static string GetFrameworkPath() => RuntimeEnvironment.GetRuntimeDirectory();
 
         public static string GetCurrentFramework()
         {
@@ -113,18 +162,21 @@ internal static class Script
     }
 
 
+    // An error that the script throws arrives inside a TargetInvocationException
+
+    internal static string ErrorMessage( Exception ex ) => (ex as TargetInvocationException)?.InnerException?.Message ?? ex.Message;
+
     internal static string Execute( string script, XsConfig config = null )
     {
         var parser = new XsParser( config );
 
         var expression = parser.Parse( script );
 
-        var delegateType = typeof( Func<> ).MakeGenericType( expression.Type );
-        var lambda = Expression.Lambda( delegateType, expression );
-        var compiled = lambda.Compile();
-        var result = compiled.DynamicInvoke();
+        var lambda = Expression.Lambda( expression );
+        var compiled = HyperbeeCompiler.Compile( lambda );
+        var result = StateExtensions.WaitForResultAsync( compiled.DynamicInvoke() ).GetAwaiter().GetResult();
 
-        return result?.ToString() ?? "null";
+        return StateExtensions.Describe( result );
     }
 
     internal static string Show( string script, XsConfig config = null )

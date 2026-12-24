@@ -26,8 +26,55 @@ public class ParseScope
     [MethodImpl( MethodImplOptions.AggressiveInlining )]
     public virtual void ExitScope()
     {
-        _frames.Pop();
+        var frame = _frames.Pop();
         Variables.Pop();
+
+        // What nothing in the scope declared is left to the scope around it
+        if ( frame.FrameType != FrameType.Method )
+            frame.Parent?.Undeclared.AddRange( frame.Undeclared );
+    }
+
+    /// <summary>
+    /// Adds a variable that an expression introduces, such as "out var x" or "is int x".
+    /// </summary>
+    /// <remarks>
+    /// The name belongs to the current scope. When that scope has no block of its own to declare the
+    /// variable, as with the condition of a loop, the nearest one around it does.
+    /// </remarks>
+    public void AddFromExpression( string name, ParameterExpression variable )
+    {
+        Variables.Add( name, variable );
+        Frame.Undeclared.Add( variable );
+    }
+
+    /// <summary>
+    /// Adds a variable that the expression using it declares itself, as "using var" does.
+    /// </summary>
+    public void AddDeclared( string name, ParameterExpression variable )
+    {
+        Variables.Add( name, variable );
+        Frame.Declared.Add( variable );
+    }
+
+    private static readonly ConditionalWeakTable<ParameterExpression, object> ReadOnly = new();
+
+    internal bool IsDeclared( ParameterExpression variable ) => _frames.Count > 0 && Frame.Declared.Contains( variable );
+
+    /// <summary>
+    /// Stops a script from assigning to a variable again.
+    /// </summary>
+    public static void SetReadOnly( ParameterExpression variable ) => ReadOnly.GetValue( variable, static _ => new object() );
+
+    internal static bool IsReadOnly( ParameterExpression variable ) => ReadOnly.TryGetValue( variable, out _ );
+
+    /// <summary>
+    /// The variables that a block for the current scope has to declare.
+    /// </summary>
+    public IReadOnlyList<ParameterExpression> TakeVariables()
+    {
+        var variables = Variables.EnumerateValues( LinkedNode.Current ).Union( Frame.Undeclared ).Except( Frame.Declared ).ToArray();
+        Frame.Undeclared.Clear();
+        return variables;
     }
 }
 
@@ -44,6 +91,10 @@ public class Frame
     public Frame Parent { get; }
 
     public LabelTarget BreakLabel { get; }
+    internal int BreakCount { get; set; } // how many jump to the break label
+    internal Expression SwitchValue { get; set; } // what the patterns of a switch are tested on
+    internal List<ParameterExpression> Undeclared { get; } = [];
+    internal List<ParameterExpression> Declared { get; } = [];
     public LabelTarget ContinueLabel { get; }
     public LabelTarget ReturnLabel { get; private set; }
 
@@ -57,18 +108,43 @@ public class Frame
         ContinueLabel = continueLabel;
     }
 
+    /// <summary>
+    /// Forgets what belonged to the script before, when scripts are parsed into one scope.
+    /// </summary>
+    internal void StartScript()
+    {
+        ReturnLabel = null;
+        Labels.Clear();
+        Undeclared.Clear();
+    }
+
     public LabelTarget ResolveBreakLabel()
     {
-        var currentFrame = GetEnclosingFrame( FrameType.Statement );
+        var currentFrame = FindStatementFrame();
 
-        return currentFrame.BreakLabel;
+        if ( currentFrame != null )
+            currentFrame.BreakCount++;
+
+        return currentFrame?.BreakLabel;
     }
 
     public LabelTarget ResolveContinueLabel()
     {
-        var currentFrame = GetEnclosingFrame( FrameType.Statement );
+        return FindStatementFrame()?.ContinueLabel;
+    }
 
-        return currentFrame.ContinueLabel;
+    /// <summary>
+    /// The nearest loop or switch, or null. A lambda can't jump out to a loop around it.
+    /// </summary>
+    private Frame FindStatementFrame()
+    {
+        for ( var frame = this; frame != null && frame.FrameType != FrameType.Method; frame = frame.Parent )
+        {
+            if ( frame.FrameType == FrameType.Statement )
+                return frame;
+        }
+
+        return null;
     }
 
     public LabelTarget GetOrCreateLabel( string labelName )

@@ -1,6 +1,7 @@
 ﻿using System.Linq.Expressions;
 using Hyperbee.Expressions;
 using Hyperbee.XS.Core;
+using Hyperbee.XS.Core.Parsers;
 using Hyperbee.XS.Core.Writer;
 using Parlot.Fluent;
 
@@ -18,6 +19,7 @@ public class AwaitParseExtension : IParseExtension, IExpressionWriter, IXsWriter
 
         return expression
             .Then<Expression>( static parts => ExpressionExtensions.Await( parts ) )
+            .RequireTermination( require: true )
             .Named( "await" );
     }
 

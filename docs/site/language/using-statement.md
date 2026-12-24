@@ -18,3 +18,10 @@ using (var resource = new Resource()) {
     resource.DoSomething();
 }
 ```
+
+`using var` needs no block of its own. It closes the resource when the block around it ends, or when the script does:
+
+```
+using var resource = new Resource();
+resource.DoSomething();
+```

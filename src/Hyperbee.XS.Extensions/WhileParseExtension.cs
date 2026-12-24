@@ -1,7 +1,9 @@
 ﻿using System.Linq.Expressions;
 using Hyperbee.Expressions;
 using Hyperbee.Xs.Extensions.Internal;
+using Hyperbee.XS;
 using Hyperbee.XS.Core;
+using Hyperbee.XS.Core.Parsers;
 using Hyperbee.XS.Core.Writer;
 using Parlot.Fluent;
 using static Parlot.Fluent.Parsers;
@@ -18,17 +20,21 @@ public class WhileParseExtension : IParseExtension, IExpressionWriter, IXsWriter
         var (expression, statement) = binder;
 
         return
-            Between(
-                Terms.Char( '(' ),
-                expression,
-                Terms.Char( ')' )
+            XsParsers.Bounded(
+                static ctx => ctx.EnterScope( FrameType.Block ), // for the variables of the condition
+                Between(
+                    Terms.Char( '(' ),
+                    expression,
+                    Terms.Char( ')' )
+                )
+                .And( LoopFrame.Body( statement ) )
+                .Then<Expression>( static parts =>
+                {
+                    var (test, (body, breakLabel, continueLabel)) = parts;
+                    return ExpressionExtensions.While( test, body, breakLabel, continueLabel );
+                } ),
+                static ctx => ctx.ExitScope()
             )
-            .And( LoopFrame.Body( statement ) )
-            .Then<Expression>( static parts =>
-            {
-                var (test, (body, breakLabel, continueLabel)) = parts;
-                return ExpressionExtensions.While( test, body, breakLabel, continueLabel );
-            } )
             .Named( "while" );
     }
 
@@ -47,6 +53,7 @@ public class WhileParseExtension : IParseExtension, IExpressionWriter, IXsWriter
         writer.WriteExpression( whileExpression.Test );
         writer.Write( ",\n" );
         writer.WriteExpression( whileExpression.Body );
+        writer.WriteLoopLabels( whileExpression.BreakLabel, whileExpression.ContinueLabel );
     }
 
     public void WriteExpression( Expression node, XsWriterContext context )

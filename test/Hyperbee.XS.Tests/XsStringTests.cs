@@ -78,6 +78,20 @@ public class XsStringTests
     }
 
     [TestMethod]
+    public void ToXS_ShouldThrow_ForACatchFilter()
+    {
+        // Leaving the filter out would write a clause that catches more than this one does
+
+        var filtered = TryCatch( Constant( 1 ), Catch( typeof( Exception ), Constant( 2 ), Constant( false ) ) );
+
+        foreach ( var expression in new Expression[] { filtered, Block( Add( Constant( 1 ), filtered ), Constant( 3 ) ) } )
+        {
+            var error = Assert.ThrowsExactly<NotSupportedException>( () => expression.ToXS() );
+            StringAssert.Contains( error.Message, "catch clause with a filter" );
+        }
+    }
+
+    [TestMethod]
     public void ToXS_ShouldCreate_TryCatch()
     {
         var script = """

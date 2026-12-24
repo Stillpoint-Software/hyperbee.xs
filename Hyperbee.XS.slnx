@@ -23,6 +23,7 @@
   </Folder>
   <Folder Name="/Solution Tests/">
     <Project Path="test/Hyperbee.XS.Benchmark/Hyperbee.XS.Benchmark.csproj" />
+    <Project Path="test/Hyperbee.XS.Cli.Tests/Hyperbee.XS.Cli.Tests.csproj" />
     <Project Path="test/Hyperbee.XS.Extensions.Tests/Hyperbee.XS.Extensions.Tests.csproj" />
     <Project Path="test/Hyperbee.XS.Interactive.Tests/Hyperbee.XS.Interactive.Tests.csproj" />
     <Project Path="test/Hyperbee.XS.Tests/Hyperbee.XS.Tests.csproj" />

@@ -1,6 +1,6 @@
 ﻿using System.Linq.Expressions;
+using System.Reflection;
 using System.Runtime.CompilerServices;
-using Hyperbee.Collections;
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
 using Parlot;
@@ -76,6 +76,9 @@ public partial class XsParser
     {
         cancellation.ThrowIfCancellationRequested();
 
+        if ( !ownScope && scope is { Depth: > 0 } )
+            scope.Frame.StartScript();
+
         var scanner = new Scanner( script );
         var context = new XsContext( _config, debugger, scanner, scope, useNewLines: false, cancellation )
         {
@@ -143,6 +146,8 @@ public partial class XsParser
     private static Parser<Expression> ExpressionParser( Deferred<Expression> statement, XsConfig config )
     {
         var expression = Deferred<Expression>();
+        var unary = Deferred<Expression>(); // what a cast applies to
+        var operand = Deferred<Expression>(); // a constant in a pattern
 
         // Literals
 
@@ -155,8 +160,11 @@ public partial class XsParser
 
         var identifier = OneOf(
             variable,
+            TypedDeclarationParser( expression ),
             typeConstant
         ).Named( "identifier" );
+
+        var patterns = new PatternReader( variable, operand );
 
         // Grouped
 
@@ -174,96 +182,86 @@ public partial class XsParser
 
         var complexExpression = KeywordLookup<Expression>( "keyword-expression" )
             .Add(
-                DefaultParser( typeConstant ),
+                DefaultParser( DeclaredTypeConstant() ),
                 DeclarationParser( expression ),
+                ConstantDeclarationParser( expression ),
+                TypeOfParser(),
+                NameOfParser( variable, typeConstant ),
                 NewParser( expression ),
                 ConditionalParser( expression, statement ),
                 LoopParser( blockExpression ),
+                DoParser( expression, statement ),
                 TryCatchParser( statement ),
-                SwitchParser( expression, statement )
+                SwitchParser( expression, statement, patterns )
             )
             .Add(
                 config.Extensions.Statements( ExtensionType.Expression, expression, statement )
-            ).RequireTermination( false );
+            ).WithBody();
 
         // Primary Expressions
 
-        var lambdaExpression = LambdaParser( typeConstant, expression );
+        var lambdaExpression = LambdaParser( DeclaredTypeConstant(), expression );
 
-        var primaryExpression = OneOf(
+        // a ?? throw new Exception()
+        var throwExpression = KeywordLookup<Expression>( "keyword-throw" )
+            .Add( "throw", expression.Then<Expression>( static exception => Throw( ThrowIfNoException( exception ) ) ) );
+
+        var accessorExpression = OneOf(
+            new UntypedLambdaParser( expression ),
             variable,
             literal,
             identifier,
             groupedExpression,
             blockExpression,
             complexExpression,
+            throwExpression,
             lambdaExpression
         )
         .LeftAssociative( // accessors
-            left => MemberAccessParser( left, expression ),
-            left => LambdaInvokeParser( left, expression ),
-            left => IndexerAccessParser( left, expression )
+            [.. Accessors( expression ), PostfixParser]
         )
-        .LeftAssociative( // casting
+        .Named( "accessor" );
+
+        var primaryExpression = accessorExpression.LeftAssociative( // casting
             (Terms.Text( "as?" ), ( left, right ) => TypeAs( left, CastToType( right, nullable: true ) )),
-            (Terms.Text( "as" ), ( left, right ) => Convert( left, CastToType( right ) )),
-            (Terms.Text( "is" ), ( left, right ) => TypeIs( left, CastToType( right ) ))
+            (Terms.Text( "as" ), ( left, right ) => Convert( left, CastToType( right ) ))
         )
         .Named( "primary" );
 
-        // Prefix and Postfix Expressions
+        // Prefix Expressions
 
         var prefixExpression = OneOf(
                 Terms.Text( "++" ),
                 Terms.Text( "--" )
             )
-            .And( variable )
+            .And( accessorExpression )
             .Then<Expression>( static parts =>
             {
-                var (op, variable) = parts;
+                var (op, target) = parts;
 
                 return op switch
                 {
-                    "++" => PreIncrementAssign( variable ),
-                    "--" => PreDecrementAssign( variable ),
+                    "++" => Step( target, increment: true, prefix: true ),
+                    "--" => Step( target, increment: false, prefix: true ),
                     _ => throw new InvalidOperationException( $"Unsupported prefix operator: {op}." )
                 };
             } ).Named( "prefix" );
-
-        var postfixExpression = variable
-            .And(
-                OneOf(
-                    Terms.Text( "++" ),
-                    Terms.Text( "--" )
-                )
-            )
-            .Then<Expression>( static parts =>
-            {
-                var (variable, op) = parts;
-
-                return op switch
-                {
-                    "++" => PostIncrementAssign( variable ),
-                    "--" => PostDecrementAssign( variable ),
-                    _ => throw new InvalidOperationException( $"Unsupported postfix operator: {op}." )
-                };
-            } )
-            .RequireTermination( require: true )
-            .Named( "postfix" );
 
         // Unary Expressions
 
         var unaryExpression = OneOf(
             prefixExpression,
-            postfixExpression,
+            CastParser( unary ),
             primaryExpression
         ).Unary(
             (Terms.Text( "?" ), IsTrue),
             (Terms.Text( "!?" ), IsFalse),
-            (Terms.Text( "!" ), Not),
-            (Terms.Text( "-" ), Negate),
-            (Terms.Text( "~" ), OnesComplement)
+            (Terms.Text( "!" ), NotValue),
+            (Terms.Text( "-" ).AndSkip( Not( Literals.Char( '-' ) ) ), NegateValue), // "--" is the prefix operator
+            (Terms.Text( "~" ), Complement)
         ).Named( "unary" );
+
+        unary.Parser = unaryExpression;
 
         // Binary Expressions
         //
@@ -280,41 +278,49 @@ public partial class XsParser
         // relational level sees it, and "&" or "|" meeting "&&", "||" or a
         // compound assignment finds no operand and rolls back.
 
-        return expression.Parser = unaryExpression
+        operand.Parser = unaryExpression
+            .LeftAssociative( // switch expression
+                left => new SwitchExpressionParser( left, patterns, expression )
+            )
             .RightAssociative( // exponent
                 (Terms.Text( "**" ), SafePower)
             )
             .LeftAssociative( // multiplicative
-                (Terms.Text( "*" ), Multiply),
-                (Terms.Text( "/" ), Divide),
-                (Terms.Text( "%" ), Modulo)
+                (Terms.Text( "*" ), Operator( ExpressionType.Multiply )),
+                (Terms.Text( "/" ), Operator( ExpressionType.Divide )),
+                (Terms.Text( "%" ), Operator( ExpressionType.Modulo ))
             )
             .LeftAssociative( // additive
-                (Terms.Text( "+" ), Add),       // peek and use increment
-                (Terms.Text( "-" ), Subtract)   // peek and use decrement
+                (Terms.Text( "+" ), AddOrConcat),       // peek and use increment
+                (Terms.Text( "-" ), Operator( ExpressionType.Subtract ))   // peek and use decrement
             )
             .LeftAssociative( // shift
-                (Terms.Text( "<<" ), LeftShift),
-                (Terms.Text( ">>" ), RightShift)
-            )
+                (Terms.Text( "<<" ), Operator( ExpressionType.LeftShift )),
+                (Terms.Text( ">>" ), Operator( ExpressionType.RightShift ))
+            );
+
+        return expression.Parser = operand
             .LeftAssociative( // relational
-                (Terms.Text( "<=" ), LessThanOrEqual),
-                (Terms.Text( ">=" ), GreaterThanOrEqual),
-                (Terms.Text( "<" ), LessThan),
-                (Terms.Text( ">" ), GreaterThan)
+                (Terms.Text( "<=" ), Operator( ExpressionType.LessThanOrEqual )),
+                (Terms.Text( ">=" ), Operator( ExpressionType.GreaterThanOrEqual )),
+                (Terms.Text( "<" ), Operator( ExpressionType.LessThan )),
+                (Terms.Text( ">" ), Operator( ExpressionType.GreaterThan ))
+            )
+            .LeftAssociative( // pattern
+                left => new IsPatternParser( left, patterns )
             )
             .LeftAssociative( // equality
-                (Terms.Text( "==" ), Equal),
-                (Terms.Text( "!=" ), NotEqual)
+                (Terms.Text( "==" ), Operator( ExpressionType.Equal )),
+                (Terms.Text( "!=" ), Operator( ExpressionType.NotEqual ))
             )
             .LeftAssociative( // bitwise and
-                (Terms.Text( "&" ), And)
+                (Terms.Text( "&" ), Operator( ExpressionType.And ))
             )
             .LeftAssociative( // bitwise xor
-                (Terms.Text( "^" ), ExclusiveOr)
+                (Terms.Text( "^" ), Operator( ExpressionType.ExclusiveOr ))
             )
             .LeftAssociative( // bitwise or
-                (Terms.Text( "|" ), Or)
+                (Terms.Text( "|" ), Operator( ExpressionType.Or ))
             )
             .LeftAssociative( // conditional and
                 (Terms.Text( "&&" ), AndAlso)
@@ -323,44 +329,71 @@ public partial class XsParser
                 (Terms.Text( "||" ), OrElse)
             )
             .RightAssociative( // null coalescing
-                (Terms.Text( "??" ), Coalesce)
+                (Terms.Text( "??" ), CoalesceValues)
             )
+            .And( // conditional
+                OneOrDefault(
+                    Terms.Char( '?' )
+                        .SkipAnd( expression )
+                        .AndSkip( Terms.Char( ':' ) )
+                        .And( expression )
+                )
+            )
+            .Then<Expression>( static parts =>
+            {
+                var (test, (left, right)) = parts;
+                return left == null ? test : Choose( test, left, right );
+            } )
             .RightAssociative( // assignment
-                (Terms.Text( "=" ), Assign),
-                (Terms.Text( "+=" ), AddAssign),
-                (Terms.Text( "-=" ), SubtractAssign),
-                (Terms.Text( "*=" ), MultiplyAssign),
-                (Terms.Text( "/=" ), DivideAssign),
-                (Terms.Text( "%=" ), ModuloAssign),
+                (Terms.Text( "=" ), AssignValue),
+                (Terms.Text( "+=" ), AddOrConcatAssign),
+                (Terms.Text( "-=" ), CompoundAssign( ExpressionType.Subtract, SubtractAssign )),
+                (Terms.Text( "*=" ), CompoundAssign( ExpressionType.Multiply, MultiplyAssign )),
+                (Terms.Text( "/=" ), CompoundAssign( ExpressionType.Divide, DivideAssign )),
+                (Terms.Text( "%=" ), CompoundAssign( ExpressionType.Modulo, ModuloAssign )),
                 (Terms.Text( "**=" ), SafePowerAssign),
                 (Terms.Text( "??=" ), CoalesceAssign),
 
                 // bitwise
-                (Terms.Text( "^=" ), ExclusiveOrAssign),
-                (Terms.Text( "&=" ), AndAssign),
-                (Terms.Text( "|=" ), OrAssign),
-                (Terms.Text( "<<=" ), LeftShiftAssign),
-                (Terms.Text( ">>=" ), RightShiftAssign)
+                (Terms.Text( "^=" ), CompoundAssign( ExpressionType.ExclusiveOr, ExclusiveOrAssign )),
+                (Terms.Text( "&=" ), CompoundAssign( ExpressionType.And, AndAssign )),
+                (Terms.Text( "|=" ), CompoundAssign( ExpressionType.Or, OrAssign )),
+                (Terms.Text( "<<=" ), CompoundAssign( ExpressionType.LeftShift, LeftShiftAssign )),
+                (Terms.Text( ">>=" ), CompoundAssign( ExpressionType.RightShift, RightShiftAssign ))
             )
             .Named( "expression" );
     }
 
     // Helper parsers
 
-    private static Parser<IReadOnlyList<Expression>> ArgsParser( Parser<Expression> expression )
+    // Only a target that can be assigned takes a postfix operator. Anything else leaves it for the
+    // next statement, as in "if ( a ) { b; } ++c;".
+
+    private static readonly Parser<Expression> NoPostfix = Terms.Text( "++" ).When( static ( _, _ ) => false ).Then<Expression>( static _ => null );
+
+    private static Parser<Expression> PostfixParser( Expression target )
     {
-        return Separated( Terms.Char( ',' ), expression, 0, int.MaxValue );
+        if ( !IsTarget( target ) )
+            return NoPostfix;
+
+        return OneOf(
+                Terms.Text( "++" ),
+                Terms.Text( "--" )
+            )
+            .Then( op => Step( target, increment: op == "++", prefix: false ) )
+            .Named( "postfix" );
     }
 
     private static Parser<IReadOnlyList<Type>> TypeArgsParser()
     {
-        return Separated( Terms.Char( ',' ), TypeRuntime(), 0, int.MaxValue );
+        return Separated( Terms.Char( ',' ), TypeRuntime( TypeSuffix.Declared ), 0, int.MaxValue );
     }
 
     private static KeywordParserPair<Expression> UsingDirectiveParser()
     {
         return new(
             "using",
+            If( ctx => !ctx.StartsWith( "(" ), // "using ( ... )" is a statement
             Terms.NamespaceIdentifier().ElseInvalidIdentifier()
                 .AndSkip( Terms.Char( ';' ) )
                 .Then<Expression>( ( ctx, parts ) =>
@@ -371,7 +404,7 @@ public partial class XsParser
                         xsContext.Namespaces.Add( ns );
 
                     return new DirectiveExpression( $"using {ns}" );
-                } )
+                } ) )
         );
     }
 
@@ -415,15 +448,23 @@ public partial class XsParser
         if ( expressions == null || expressions.Count == 0 )
             return Default( typeof( void ) );
 
+        if ( expressions.Any( IsDeclarations ) )
+            expressions = [.. expressions.SelectMany( expression => IsDeclarations( expression ) ? ((BlockExpression) expression).Expressions : (IEnumerable<Expression>) [expression] )];
+
+        foreach ( var expression in expressions )
+            TargetTypedExpression.ThrowIfNoTarget( expression );
+
+        expressions = RestOfBlockExpression.Compose( expressions );
+
         var scope = context.Scope();
 
         var finalType = expressions[^1].Type;
         var returnLabel = scope.Frame.ReturnLabel;
-        var locals = scope.Variables.EnumerateValues( LinkedNode.Current ).ToArray();
+        var locals = scope.TakeVariables();
 
         // A lone expression needs no block, unless a return jumps to the
         // return label, which only the block places.
-        if ( expressions.Count == 1 && locals.Length == 0 && returnLabel == null )
+        if ( expressions.Count == 1 && locals.Count == 0 && returnLabel == null )
             return expressions[0];
 
         if ( returnLabel == null )
@@ -436,6 +477,8 @@ public partial class XsParser
             ? Block( locals, expressions.SkipLast( 1 ).Concat( [Label( returnLabel, expressions[^1] )] ) )
             : Block( locals, expressions.Concat( [Label( returnLabel, Default( returnLabel.Type ) )] ) );
     }
+
+    private static bool IsDeclarations( Expression expression ) => Declarations.TryGetValue( expression, out _ );
 
     // True when the return label has to carry the value of the final statement, for when no
     // return is reached. A jump never gets that far, and a default is what the label gives anyway.
@@ -459,16 +502,170 @@ public partial class XsParser
         return type;
     }
 
-    [MethodImpl( MethodImplOptions.AggressiveInlining )]
-    private static BinaryExpression CoalesceAssign( Expression left, Expression right )
+    // The expression tree Add has no operator for string, so "+" names the method that joins
+    // text, as the C# compiler does. When either side is a string, the other can be any value.
+
+    private static readonly MethodInfo ConcatStrings = typeof( string ).GetMethod( nameof( string.Concat ), [typeof( string ), typeof( string )] )!;
+    private static readonly MethodInfo ConcatObjects = typeof( string ).GetMethod( nameof( string.Concat ), [typeof( object ), typeof( object )] )!;
+
+    private static Expression AddOrConcat( Expression left, Expression right )
     {
-        return Assign( left, Coalesce( left, right ) );
+        if ( !IsConcat( left, right ) )
+            return Operate( ExpressionType.Add, left, right );
+
+        return left.Type == typeof( string ) && right.Type == typeof( string )
+            ? Add( left, right, ConcatStrings )
+            : Add( Box( left ), Box( right ), ConcatObjects );
+    }
+
+    private static Expression AddOrConcatAssign( Expression left, Expression right )
+    {
+        // The target has to be able to hold the text
+        if ( !IsConcat( left, right ) || !left.Type.IsAssignableFrom( typeof( string ) ) )
+            return CompoundAssign( ExpressionType.Add, AddAssign )( left, right );
+
+        // AddAssign needs a target of the type that joining gives
+        if ( left.Type != typeof( string ) || IsInStruct( left ) )
+            return AssignOnce( left, target => AddOrConcat( target, right ) );
+
+        return right.Type == typeof( string )
+            ? AddAssign( left, right, ConcatStrings )
+            : AddAssign( left, Box( right ), ConcatObjects );
+    }
+
+    private static bool IsConcat( Expression left, Expression right )
+    {
+        if ( left.Type != typeof( string ) && right.Type != typeof( string ) )
+            return false;
+
+        if ( left.Type == typeof( void ) || right.Type == typeof( void ) )
+            return false;
+
+        // A type can define its own "+" with a string
+        return !HasOperator( left.Type ) && !HasOperator( right.Type );
+
+        bool HasOperator( Type type ) => type.GetMethod( "op_Addition", [left.Type, right.Type] ) != null;
+    }
+
+    private static Expression Box( Expression value ) => value.Type.IsValueType ? Convert( value, typeof( object ) ) : value;
+
+    [MethodImpl( MethodImplOptions.AggressiveInlining )]
+    private static Expression CoalesceAssign( Expression left, Expression right )
+    {
+        return AssignOnce( left, target => CoalesceValues( target, right ) );
     }
 
     [MethodImpl( MethodImplOptions.AggressiveInlining )]
-    private static BinaryExpression SafePowerAssign( Expression left, Expression right )
+    private static Expression SafePowerAssign( Expression left, Expression right )
     {
-        return Assign( left, SafePower( left, right ) );
+        return AssignOnce( left, target => SafePower( target, right ) );
+    }
+
+    private static bool IsTarget( Expression expression ) =>
+        expression is ParameterExpression or MemberExpression or IndexExpression;
+
+    private static Expression Step( Expression target, bool increment, bool prefix )
+    {
+        if ( !IsTarget( target ) )
+            throw new SyntaxException( "The operand of ++ or -- must be a variable, a member or an indexer." );
+
+        ThrowIfConstant( target );
+
+        var type = Underlying( target.Type );
+        var needsCast = type.IsEnum || IsSmall( type ) || type == typeof( char );
+
+        if ( !needsCast && !IsInStruct( target ) )
+        {
+            return (increment, prefix) switch
+            {
+                (true, true ) => PreIncrementAssign( target ),
+                (false, true ) => PreDecrementAssign( target ),
+                (true, false ) => PostIncrementAssign( target ),
+                (false, false ) => PostDecrementAssign( target )
+            };
+        }
+
+        return AssignOnce( target, Next, givePrevious: !prefix );
+
+        Expression Next( Expression value )
+        {
+            if ( needsCast )
+                return Cast( Operate( increment ? ExpressionType.Add : ExpressionType.Subtract, value, Constant( 1 ) ), value.Type );
+
+            // A type of its own can define "++" and "--"
+            if ( !value.Type.IsPrimitive && value.Type != typeof( decimal ) )
+                return increment ? Increment( value ) : Decrement( value );
+
+            var one = Constant( System.Convert.ChangeType( 1, value.Type ) );
+            return increment ? Add( value, one ) : Subtract( value, one );
+        }
+    }
+
+    private static bool IsInStruct( Expression target )
+    {
+        var instance = target switch
+        {
+            MemberExpression member => member.Expression,
+            IndexExpression index => index.Object,
+            _ => null
+        };
+
+        return instance is { Type.IsValueType: true };
+    }
+
+    // Reads the target and assigns to it, working out what it refers to once: a[n++] ??= x
+    // moves n one step.
+
+    private static Expression AssignOnce( Expression left, Func<Expression, Expression> value, bool givePrevious = false )
+    {
+        var variables = new List<ParameterExpression>();
+        var body = new List<Expression>();
+
+        var target = HoldTarget( left );
+
+        if ( givePrevious )
+        {
+            var previous = Variable( target.Type );
+            variables.Add( previous );
+
+            return Block( variables, [.. body, Assign( previous, target ), AssignValue( target, value( previous ) ), previous] );
+        }
+
+        var assign = AssignValue( target, value( target ) );
+
+        return variables.Count == 0 ? assign : Block( variables, [.. body, assign] );
+
+        Expression HoldTarget( Expression expression )
+        {
+            switch ( expression )
+            {
+                case MemberExpression { Expression: not null } member:
+                    return member.Update( HoldObject( member.Expression ) );
+
+                case IndexExpression index:
+                    var instance = index.Object == null ? null : HoldObject( index.Object );
+                    return index.Update( instance!, index.Arguments.Select( Hold ).ToArray() );
+
+                default:
+                    return expression;
+            }
+        }
+
+        // Holding a struct would assign to a copy of it
+        Expression HoldObject( Expression expression ) =>
+            expression.Type.IsValueType ? HoldTarget( expression ) : Hold( expression );
+
+        Expression Hold( Expression expression )
+        {
+            if ( expression is ParameterExpression or ConstantExpression )
+                return expression;
+
+            var variable = Variable( expression.Type );
+            variables.Add( variable );
+            body.Add( Assign( variable, expression ) );
+
+            return variable;
+        }
     }
 
     private static Expression SafePower( Expression left, Expression right )

@@ -39,6 +39,9 @@ public class XsBaseKernel : Kernel
                 new AwaitParseExtension(),
                 new PackageParseExtension(),
                 new PackageSourceParseExtension(),
+                new EnumerableParseExtension(),
+                new YieldBreakParseExtension(),
+                new YieldReturnParseExtension(),
 
                 // Notebook Helpers
                 new DisplayParseExtension()

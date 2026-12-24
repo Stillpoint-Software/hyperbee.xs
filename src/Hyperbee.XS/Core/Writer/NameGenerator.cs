@@ -4,21 +4,24 @@ namespace Hyperbee.XS.Core.Writer;
 
 internal static class NameGenerator
 {
-    internal static string GenerateUniqueName<T>( string name, Type type, Dictionary<T, string> lookup )
+    /// <summary>
+    /// A valid name for a variable or a label that nothing else in the output has.
+    /// </summary>
+    internal static string GenerateIdentifier( string name, Type type, Func<string, bool> isTaken )
     {
-        // Start with the parameter's name if it exists; otherwise, infer a name from the type
         var baseName = string.IsNullOrEmpty( name )
             ? InferName( type )
             : name;
 
-        var uniqueName = baseName;
-        var counter = 1;
+        baseName = new string( baseName.Where( character => char.IsLetterOrDigit( character ) || character == '_' ).ToArray() );
 
-        while ( lookup.ContainsValue( uniqueName ) || Keywords.IsKeyword( uniqueName ) )
-        {
+        if ( baseName.Length == 0 || char.IsDigit( baseName[0] ) )
+            baseName = $"_{baseName}";
+
+        var uniqueName = baseName;
+
+        for ( var counter = 1; isTaken( uniqueName ) || Keywords.IsKeyword( uniqueName ); counter++ )
             uniqueName = $"{baseName}{counter}";
-            counter++;
-        }
 
         return uniqueName;
     }

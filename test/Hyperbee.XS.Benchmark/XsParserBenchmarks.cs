@@ -1,5 +1,5 @@
 ﻿using BenchmarkDotNet.Attributes;
-using FastExpressionCompiler;
+using Hyperbee.Expressions.Compiler;
 using static System.Linq.Expressions.Expression;
 namespace Hyperbee.XS.Benchmark;
 
@@ -59,13 +59,13 @@ public class ScriptBenchmarks
     }
 
     [BenchmarkCategory( "Execute" )]
-    [Benchmark( Description = "XS Execute FEC" )]
-    public void Hyperbee_Script_FastCompile()
+    [Benchmark( Description = "XS Execute Hyperbee" )]
+    public void Hyperbee_Script_HyperbeeCompile()
     {
         var expression = Xs.Parse( Script );
         var lambda = Lambda<Func<int>>( expression );
 
-        var compiled = lambda.CompileFast();
+        var compiled = HyperbeeCompiler.Compile( lambda );
 
         compiled();
     }

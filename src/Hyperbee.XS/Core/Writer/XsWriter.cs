@@ -23,6 +23,81 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
     public void WriteMethodInfo( MethodInfo methodInfo )
     {
         Write( methodInfo.Name );
+
+        // Type arguments that the parameters say nothing about can't be left out: list.OfType<int>()
+
+        if ( !methodInfo.IsGenericMethod )
+            return;
+
+        var definition = methodInfo.GetGenericMethodDefinition();
+        var parameters = definition.GetParameters();
+
+        if ( Array.TrueForAll( definition.GetGenericArguments(), argument => parameters.Any( parameter => Mentions( parameter.ParameterType, argument ) ) ) )
+            return;
+
+        Write( $"<{string.Join( ", ", methodInfo.GetGenericArguments().Select( GetTypeString ) )}>" );
+
+        static bool Mentions( Type type, Type argument ) =>
+            type == argument ||
+            type.HasElementType && Mentions( type.GetElementType()!, argument ) ||
+            type.IsGenericType && type.GetGenericArguments().Any( inner => Mentions( inner, argument ) );
+    }
+
+    internal static bool IsPatternSwitch( BlockExpression block ) =>
+        block.Expressions is [not SwitchExpression, LabelExpression label] && label.Target.Name == XsParser.SwitchBreakName;
+
+    /// <summary>
+    /// True when "var" would give a variable another type than it has.
+    /// </summary>
+    public bool NeedsType( ParameterExpression variable, Expression value )
+    {
+        return !context.Parameters.ContainsKey( variable ) &&
+            (value.Type != variable.Type || value is LambdaExpression or ConstantExpression { Value: null });
+    }
+
+    /// <summary>
+    /// Declares the variables of a block that the text would otherwise first name somewhere inside
+    /// a statement, where nothing after that statement could see them.
+    /// </summary>
+    public void WriteDeclarations( IReadOnlyCollection<ParameterExpression> variables, IReadOnlyCollection<Expression> statements )
+    {
+        foreach ( var variable in variables )
+        {
+            if ( context.Parameters.ContainsKey( variable ) )
+                continue;
+
+            var first = statements.FirstOrDefault( statement => Finder.Mentions( statement, variable ) );
+
+            if ( first == null || first is BinaryExpression { NodeType: ExpressionType.Assign } assign && assign.Left == variable && !Finder.Mentions( assign.Right, variable ) )
+                continue;
+
+            WriteType( variable.Type );
+            Write( $" {GetParameterName( variable )};\n" );
+        }
+    }
+
+    private sealed class Finder( ParameterExpression variable ) : System.Linq.Expressions.ExpressionVisitor
+    {
+        private bool _found;
+
+        public static bool Mentions( Expression expression, ParameterExpression variable )
+        {
+            var finder = new Finder( variable );
+            finder.Visit( expression );
+            return finder._found;
+        }
+
+        public override Expression Visit( Expression node ) => _found ? node : base.Visit( node );
+
+        protected override Expression VisitParameter( ParameterExpression node )
+        {
+            _found |= node == variable;
+            return node;
+        }
+
+        // A block that declares it again has one of its own
+        protected override Expression VisitBlock( BlockExpression node ) =>
+            node.Variables.Contains( variable ) ? node : base.VisitBlock( node );
     }
 
     public void WriteConstructorInfo( ConstructorInfo constructorInfo )
@@ -48,6 +123,11 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
         var start = output.Length;
 
         WriteExpression( node );
+
+        // A '}' ends the statement only when it closes the body of the whole statement
+        if ( !IsStatementForm( node, output, start ) )
+            context.SkipTerminated = false;
+
         WriteTerminated();
 
         // After a '}', the parser takes a '(' or a '-' as more of the statement before it.
@@ -56,6 +136,23 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
             output.Insert( start, "{\n" );
             Write( "}\n" );
             context.SkipTerminated = false;
+        }
+
+        static bool IsStatementForm( Expression node, StringBuilder output, int start ) => node switch
+        {
+            BlockExpression { Variables.Count: 0, Expressions: [var only] } => IsStatementForm( only, output, start ),
+            LabelExpression { DefaultValue: { } value and not DefaultExpression } => IsStatementForm( value, output, start ),
+            ConditionalExpression => StartsWith( output, start, "if" ), // and not "a ? b : c"
+            _ when node.NodeType == ExpressionType.Extension => !StartsWith( output, start, "await" ),
+            _ => node is BlockExpression or GotoExpression or LabelExpression or LoopExpression or SwitchExpression or TryExpression
+        };
+
+        static bool StartsWith( StringBuilder output, int start, string word )
+        {
+            while ( start < output.Length && char.IsWhiteSpace( output[start] ) )
+                start++;
+
+            return start + word.Length <= output.Length && output.ToString( start, word.Length ) == word;
         }
 
         static bool EndsWithBrace( StringBuilder output, int end )
@@ -83,8 +180,10 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
         Write( "{\n", indent: true );
         Indent();
 
-        if ( node is BlockExpression block )
+        if ( node is BlockExpression block && !IsPatternSwitch( block ) )
         {
+            WriteDeclarations( block.Variables, block.Expressions );
+
             foreach ( var expression in block.Expressions )
                 WriteStatement( expression );
         }
@@ -100,6 +199,18 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
 
     public string GetTypeString( Type type )
     {
+        // int[][,] is an array of int[,], so the outermost array comes first
+
+        if ( type.IsArray )
+        {
+            var ranks = string.Empty;
+
+            for ( ; type.IsArray; type = type.GetElementType()! )
+                ranks += $"[{new string( ',', type.GetArrayRank() - 1 )}]";
+
+            return GetTypeString( type ) + ranks;
+        }
+
         if ( TryGetCSharpType( type, out var typeName ) )
         {
             return typeName;
@@ -146,18 +257,24 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
 
     public void WriteParameter( ParameterExpression node )
     {
-        if ( context.Parameters.TryGetValue( node, out var name ) )
-        {
-            Write( $"{name}" );
-        }
+        if ( context.Parameters.ContainsKey( node ) )
+            Write( GetParameterName( node ) );
         else
+            Write( $"var {GetParameterName( node )}", indent: true );
+    }
+
+    /// <summary>
+    /// The name a variable has in the text, which differs from its own when another variable has that one.
+    /// </summary>
+    public string GetParameterName( ParameterExpression node )
+    {
+        if ( !context.Parameters.TryGetValue( node, out var name ) )
         {
-            name = NameGenerator.GenerateUniqueName( node.Name, node.Type, context.Parameters );
-
+            name = NameGenerator.GenerateIdentifier( node.Name, node.Type, context.Parameters.ContainsValue );
             context.Parameters.Add( node, name );
-
-            Write( $"var {node.Name}", indent: true );
         }
+
+        return name;
     }
 
     public void Write( object value, bool indent = false )

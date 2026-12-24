@@ -38,8 +38,8 @@ public class PackageSourceParseExtension : IParseExtension, IExpressionWriter, I
         if ( node is not DirectiveExpression directiveExpression )
             return;
 
-        using var writer = context.EnterExpression( "Hyperbee.XS.XsExpressionExtensions.Directive", true, false );
-        writer.Write( $"\"{directiveExpression.Directive}\"", indent: true );
+        using var writer = context.EnterExpression( "Hyperbee.XS.Core.XsExpressionExtensions.Directive", true, false );
+        writer.WriteString( directiveExpression.Directive );
     }
 
     public void WriteExpression( Expression node, XsWriterContext context )

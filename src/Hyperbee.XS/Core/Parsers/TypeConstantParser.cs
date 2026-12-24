@@ -12,11 +12,11 @@ internal class TypeConstantParser : Parser<Expression>, ISeekable
     public char[] ExpectedChars => SeekHints.IdentifierStart;
     public bool SkipWhitespace => true;
 
-    private readonly bool _backtrack;
+    private readonly Parser<Type> _type;
 
-    public TypeConstantParser( bool backtrack )
+    public TypeConstantParser( bool backtrack, TypeSuffix suffix )
     {
-        _backtrack = backtrack;
+        _type = XsParsers.TypeRuntime( suffix, backtrack );
         Name = "TypeConstant";
     }
 
@@ -26,7 +26,7 @@ internal class TypeConstantParser : Parser<Expression>, ISeekable
 
         var typeResult = new ParseResult<Type>();
 
-        if ( XsParsers.TypeRuntime( _backtrack ).Parse( context, ref typeResult ) )
+        if ( _type.Parse( context, ref typeResult ) )
         {
             var resolvedType = typeResult.Value;
             result.Set( typeResult.Start, typeResult.End, Expression.Constant( resolvedType ) );
@@ -43,6 +43,11 @@ public static partial class XsParsers
 {
     public static Parser<Expression> TypeConstant( bool backtrack = true )
     {
-        return new TypeConstantParser( backtrack );
+        return new TypeConstantParser( backtrack, TypeSuffix.Operand );
+    }
+
+    internal static Parser<Expression> DeclaredTypeConstant()
+    {
+        return new TypeConstantParser( backtrack: false, TypeSuffix.Declared );
     }
 }

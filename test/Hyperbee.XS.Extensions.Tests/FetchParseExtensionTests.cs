@@ -27,7 +27,7 @@ public class FetchParseExtensionTests
 
         var expression = Xs.Parse(
             """
-            fetch( "Test", "/api" )
+            fetch( "Test", "/api" );
             """ );
 
         var lambda = Lambda<Func<Task<HttpResponseMessage>>>( expression );

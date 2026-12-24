@@ -1,5 +1,4 @@
 ﻿using System.Linq.Expressions;
-using Hyperbee.Collections;
 using Hyperbee.Expressions;
 using Hyperbee.XS;
 using Hyperbee.XS.Core;
@@ -33,8 +32,10 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
             ).Named( "async block" )
             .Then<Expression>( static ( ctx, parts ) =>
             {
+                parts = RestOfBlockExpression.Compose( parts );
+
                 var vars = new System.Collections.ObjectModel.ReadOnlyCollection<ParameterExpression>(
-                    [.. ctx.Scope().Variables.EnumerateValues( LinkedNode.Current )]
+                    [.. ctx.Scope().TakeVariables()]
                 );
                 var exprs = new System.Collections.ObjectModel.ReadOnlyCollection<Expression>(
                     AddReturnLabel( parts, ctx.Scope().Frame.ReturnLabel )
@@ -116,6 +117,7 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
 
         writer.Write( "async {\n" );
         writer.Indent();
+        writer.WriteDeclarations( asyncBlock.Variables, asyncBlock.Expressions );
 
         for ( var i = 0; i < expressionCount; i++ )
         {

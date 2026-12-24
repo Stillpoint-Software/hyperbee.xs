@@ -22,7 +22,7 @@ public class ConfigurationParseExtension : IParseExtension, IExpressionWriter, I
         return OneOrDefault(
                 Between(
                     Terms.Char( '<' ),
-                    XsParsers.TypeRuntime(),
+                    XsParsers.TypeRuntime( TypeSuffix.Declared ),
                     Terms.Char( '>' )
                 )
             )
@@ -59,7 +59,7 @@ public class ConfigurationParseExtension : IParseExtension, IExpressionWriter, I
         if ( configurationExpression.Key != null )
         {
             writer.Write( ",\n" );
-            writer.Write( $"\"{configurationExpression.Key}\"", indent: true );
+            writer.WriteString( configurationExpression.Key );
         }
     }
 

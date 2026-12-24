@@ -29,18 +29,19 @@ public class ForEachParseExtension : IParseExtension, IExpressionWriter, IXsWrit
                 },
                 Between(
                     Terms.Char( '(' ),
-                        Terms.Text( "var" )
-                            .SkipAnd( Terms.Identifier() )
+                        OneOf(
+                                Terms.Text( "var" ).SkipAnd( Terms.Identifier() ).Then( static name => (Type: (Type) null, Name: name.ToString()) ),
+                                XsParsers.TypedName( "in" )
+                            )
                             .AndSkip( Terms.Text( "in" ) )
                             .And( expression ),
                     Terms.Char( ')' )
                 ).Then( static ( ctx, parts ) =>
                 {
-                    var (elementIdentifier, collection) = parts;
+                    var ((elementType, elementName), collection) = parts;
 
-                    var elementName = elementIdentifier.ToString()!;
                     var elementVariable = Variable(
-                        GetItemType( collection.Type ),
+                        elementType ?? GetItemType( collection.Type ),
                         elementName );
 
                     ctx.Scope().Variables
@@ -99,7 +100,7 @@ public class ForEachParseExtension : IParseExtension, IExpressionWriter, IXsWrit
         writer.WriteExpression( forEachExpression.Element );
         writer.Write( ",\n" );
         writer.WriteExpression( forEachExpression.Body );
-        writer.Write( "\n" );
+        writer.WriteLoopLabels( forEachExpression.BreakLabel, forEachExpression.ContinueLabel );
     }
 
     public void WriteExpression( Expression node, XsWriterContext context )

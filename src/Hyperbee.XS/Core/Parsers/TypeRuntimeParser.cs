@@ -16,10 +16,12 @@ internal class TypeRuntimeParser : Parser<Type>, ISeekable
     public bool SkipWhitespace => true;
 
     private readonly bool _backtrack;
+    private readonly TypeSuffix _suffix;
 
-    public TypeRuntimeParser( bool backtrack )
+    public TypeRuntimeParser( bool backtrack, TypeSuffix suffix = TypeSuffix.None )
     {
         _backtrack = backtrack;
+        _suffix = suffix;
         Name = "TypeRuntime";
     }
 
@@ -37,7 +39,7 @@ internal class TypeRuntimeParser : Parser<Type>, ISeekable
         var start = cursor.Position;
         var position = start;
 
-        scanner.SkipWhiteSpaceOrNewLine();
+        context.SkipWhiteSpace();
 
         // get dot-separated type-name
 
@@ -57,10 +59,10 @@ internal class TypeRuntimeParser : Parser<Type>, ISeekable
             if ( !scanner.ReadChar( '.' ) )
                 break;
 
-            scanner.SkipWhiteSpaceOrNewLine();
+            context.SkipWhiteSpace();
         }
 
-        if ( scanner.Cursor.Current == ':' )
+        if ( scanner.Cursor.Current == ':' && _suffix != TypeSuffix.Pattern && !typeBuilder.ToString().Contains( '.' ) )
         {
             // Invalid for types to end with a colon (Identifier is being used as a label)
             cursor.ResetPosition( start );
@@ -74,13 +76,13 @@ internal class TypeRuntimeParser : Parser<Type>, ISeekable
 
         if ( scanner.ReadChar( '<' ) )
         {
-            scanner.SkipWhiteSpaceOrNewLine();
+            context.SkipWhiteSpace();
 
             do
             {
                 var genericArgResult = new ParseResult<Type>();
 
-                if ( XsParsers.TypeRuntime( backtrack: false ).Parse( context, ref genericArgResult ) ) // generic arguments cannot be backtracked
+                if ( XsParsers.TypeRuntime( TypeSuffix.Declared ).Parse( context, ref genericArgResult ) ) // generic arguments cannot be backtracked
                 {
                     genericArgs.Add( genericArgResult.Value );
                 }
@@ -91,7 +93,7 @@ internal class TypeRuntimeParser : Parser<Type>, ISeekable
                     return false;
                 }
 
-                scanner.SkipWhiteSpaceOrNewLine();
+                context.SkipWhiteSpace();
 
             } while ( scanner.ReadChar( ',' ) );
 
@@ -142,6 +144,8 @@ internal class TypeRuntimeParser : Parser<Type>, ISeekable
                 ? resolvedType.MakeGenericType( genericArgs.ToArray() )
                 : resolvedType;
 
+            resolvedType = ReadSuffix( context, resolvedType );
+
             result.Set( start.Offset, cursor.Position.Offset, resolvedType );
             context.ExitParser( this );
             return true;
@@ -150,6 +154,91 @@ internal class TypeRuntimeParser : Parser<Type>, ISeekable
         cursor.ResetPosition( start );
         context.ExitParser( this );
         return false;
+    }
+
+    // int?, int[], int?[][]
+
+    private Type ReadSuffix( ParseContext context, Type type )
+    {
+        var cursor = context.Scanner.Cursor;
+
+        if ( _suffix == TypeSuffix.None )
+            return type;
+
+        if ( cursor.Current == '?' && IsNullable() )
+        {
+            cursor.Advance();
+
+            if ( type.IsValueType && type != typeof( void ) && Nullable.GetUnderlyingType( type ) == null )
+                type = typeof( Nullable<> ).MakeGenericType( type );
+        }
+
+        if ( _suffix == TypeSuffix.New )
+            return type;
+
+        // The first brackets are the outermost array: int[][,] is an array of int[,]
+
+        var ranks = new Stack<int>();
+
+        while ( TryReadRank( out var rank ) )
+            ranks.Push( rank );
+
+        foreach ( var rank in ranks )
+            type = rank == 1 ? type.MakeArrayType() : type.MakeArrayType( rank );
+
+        return type;
+
+        // "x is int? 1 : 2" chooses, and "x is int?" does not
+
+        bool IsNullable()
+        {
+            if ( _suffix == TypeSuffix.Declared )
+                return true;
+
+            var start = cursor.Position;
+            cursor.Advance();
+            var next = cursor.Eof ? '\0' : cursor.Current;
+
+            if ( _suffix == TypeSuffix.New )
+            {
+                cursor.ResetPosition( start );
+                return next is '[' or '(';
+            }
+
+            context.SkipWhiteSpace();
+            next = cursor.Eof ? '\0' : cursor.Current;
+
+            var startsValue = Character.IsIdentifierPart( next ) || next is '(' or '{' or '"' or '\'' or '`' or '@' or '-' or '+' or '~' ||
+                next == '!' && cursor.PeekNext() != '=';
+
+            cursor.ResetPosition( start );
+            return type.IsValueType && !startsValue;
+        }
+
+        bool TryReadRank( out int rank )
+        {
+            var start = cursor.Position;
+            rank = 1;
+
+            context.SkipWhiteSpace();
+
+            if ( context.Scanner.ReadChar( '[' ) )
+            {
+                context.SkipWhiteSpace();
+
+                while ( context.Scanner.ReadChar( ',' ) )
+                {
+                    rank++;
+                    context.SkipWhiteSpace();
+                }
+
+                if ( context.Scanner.ReadChar( ']' ) )
+                    return true;
+            }
+
+            cursor.ResetPosition( start );
+            return false;
+        }
     }
 
     // Resolve a type-name the way C# resolves a simple name: namespaces from `using`
@@ -161,7 +250,7 @@ internal class TypeRuntimeParser : Parser<Type>, ISeekable
 
     private const string ImplicitNamespace = "System";
 
-    private static Type ResolveTypeName( ParseContext context, TypeResolver resolver, string typeName )
+    internal static Type ResolveTypeName( ParseContext context, TypeResolver resolver, string typeName )
     {
         if ( context is XsContext xsContext )
         {
@@ -179,8 +268,34 @@ internal class TypeRuntimeParser : Parser<Type>, ISeekable
     }
 }
 
+/// <summary>
+/// What can follow the name of a type and belong to it.
+/// </summary>
+public enum TypeSuffix
+{
+    /// <summary>Nothing.</summary>
+    None,
+
+    /// <summary>"?" and "[]", where only a type is expected, as in a declaration.</summary>
+    Declared,
+
+    /// <summary>"?" and "[]", where "?" could also start a choice, as after "is".</summary>
+    Operand,
+
+    /// <summary>The same in a pattern, where a ":" can follow, as in "case int:".</summary>
+    Pattern,
+
+    /// <summary>"?" before the bounds of a new array.</summary>
+    New
+}
+
 public static partial class XsParsers
 {
+    public static Parser<Type> TypeRuntime( TypeSuffix suffix, bool backtrack = false )
+    {
+        return new TypeRuntimeParser( backtrack, suffix );
+    }
+
     public static Parser<Type> TypeRuntime( bool backtrack = false )
     {
         return new TypeRuntimeParser( backtrack );

@@ -102,7 +102,7 @@ better than-handwritten expression trees.
 
 - Compiler Agnosticism: XS supports both 
 [Expression.Compile()](https://learn.microsoft.com/en-us/dotnet/api/system.linq.expressions.expression-1.compile) and
-[FastExpressionCompiler (FEC)](https://github.com/dadhi/FastExpressionCompiler)), giving developers full control over 
+[Hyperbee.Expressions.Compiler](https://github.com/Stillpoint-Software/hyperbee.expressions.compiler), giving developers full control over 
 how to execute scripts.
 
 - Lightweight Parsing: XS is built on [Parlot](https://github.com/sebastienros/parlot), a high-performance parser 
@@ -112,8 +112,8 @@ bloat of Roslyn while still offering advanced language features, ensuring a ligh
 - No Overhead After Compilation: While parsing adds some overhead initially, once XS compiles a script into an 
 expression tree, the compiled tree can be reused repeatedly without additional parsing or runtime costs.
 
-- By integrating FEC, XS can compile expression trees directly into reloadable assemblies, providing significant 
-performance improvements and enabling dynamic updates without application restarts.
+- Saved Assemblies: `xs compile` uses Hyperbee.Expressions.Compiler to save a script as a .NET assembly that your
+application can load and reload without a restart.
 
 ---
 
@@ -151,7 +151,7 @@ It supports:
 - Expressions and Methods: Lambdas, inline functions, and method calls.
 - Generics: Fully supports generic types and methods.
 - LINQ: Seamless integration with LINQ expressions for dynamic query building.
-- Tuples and Deconstruction: Built-in support for tuples and destructuring patterns.
+- Pattern Matching: `is` patterns, `case` patterns, and `x switch { ... }`.
 - Debugging: Debug statements and detailed syntax error reporting.
 
 #### **Extensibility**:
@@ -260,6 +260,9 @@ var expression = Expression.Add(
 );
 ```
 
+The output compiles, and builds an expression that gives the same result. A constant that is an object with no C# 
+literal, such as an open stream, has no text form, and neither has a dynamic expression.
+
 ### **ToXS()**
 
 XS also provides a `ToXS()` method that converts an expression tree into an XS script. For example:
@@ -283,7 +286,8 @@ would output:
 ```
 
 > Note: it is not guaranteed that the output will be the same as the original script, but it will be semantically 
-equivalent. For example whitespace, variable names and block closure may differ.
+equivalent. For example whitespace, variable names and block closure may differ. `ToXS()` throws `NotSupportedException` for
+a `catch` clause with a filter, because XS has no syntax for one.
 
 ---
 
@@ -299,7 +303,6 @@ lightweight design, and advanced extensibility, XS helps developers build robust
 Special thanks to:
 
 - [Parlot](https://github.com/sebastienros/parlot) for the fast .NET parser combinator.
-- [Fast Expression Compiler](https://github.com/dadhi/FastExpressionCompiler) for improved performance.
 - [Just The Docs](https://github.com/just-the-docs/just-the-docs) for the documentation theme.
 
 ## Contributing

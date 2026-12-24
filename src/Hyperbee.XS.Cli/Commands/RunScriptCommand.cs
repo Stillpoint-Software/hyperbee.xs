@@ -67,7 +67,7 @@ internal class RunScriptCommand : Command<RunScriptCommand.Settings>
         }
         catch ( Exception ex )
         {
-            AnsiConsole.MarkupInterpolated( $"[red]Error executing script: {ex.Message}[/]\n" );
+            AnsiConsole.MarkupInterpolated( $"[red]Error executing script: {Script.ErrorMessage( ex )}[/]\n" );
             return 1;
         }
 

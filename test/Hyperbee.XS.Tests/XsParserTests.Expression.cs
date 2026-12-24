@@ -8,7 +8,7 @@ public class XsParserExpressionTests
     public static XsParser Xs { get; } = new();
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_Constant( CompilerType compiler )
@@ -24,7 +24,7 @@ public class XsParserExpressionTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_UnaryNegate( CompilerType compiler )
@@ -40,7 +40,7 @@ public class XsParserExpressionTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_UnaryNot( CompilerType compiler )
@@ -56,7 +56,7 @@ public class XsParserExpressionTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_UnaryIsFalse( CompilerType compiler )
@@ -72,7 +72,7 @@ public class XsParserExpressionTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_UnaryIsTrue( CompilerType compiler )
@@ -88,7 +88,7 @@ public class XsParserExpressionTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_UnaryNot_Grouping( CompilerType compiler )
@@ -104,7 +104,7 @@ public class XsParserExpressionTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_BinaryAdd( CompilerType compiler )
@@ -120,7 +120,7 @@ public class XsParserExpressionTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_BinaryAdd_WithMultiple( CompilerType compiler )
@@ -136,7 +136,7 @@ public class XsParserExpressionTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_BinaryAdd_WithGrouping( CompilerType compiler )
@@ -152,7 +152,7 @@ public class XsParserExpressionTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_BinaryAdd_WithMultipleGrouping( CompilerType compiler )
@@ -168,7 +168,7 @@ public class XsParserExpressionTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_BinaryLessThan( CompilerType compiler )
@@ -184,7 +184,7 @@ public class XsParserExpressionTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_BinaryExponentiation( CompilerType compiler )
@@ -200,7 +200,7 @@ public class XsParserExpressionTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldSucceed_BinaryExponentiation_WithGrouping( CompilerType compiler )
@@ -216,7 +216,7 @@ public class XsParserExpressionTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldFail_WithInvalidOperator( CompilerType compiler )
@@ -229,7 +229,7 @@ public class XsParserExpressionTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldFail_WithInvalidMathOperator( CompilerType compiler )
@@ -242,7 +242,7 @@ public class XsParserExpressionTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldFail_WithInvalidGrouping( CompilerType compiler )
@@ -255,7 +255,7 @@ public class XsParserExpressionTests
     }
 
     [TestMethod]
-    [DataRow( CompilerType.Fast )]
+    [DataRow( CompilerType.Hyperbee )]
     [DataRow( CompilerType.System )]
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldFail_WithMissingRight( CompilerType compiler )

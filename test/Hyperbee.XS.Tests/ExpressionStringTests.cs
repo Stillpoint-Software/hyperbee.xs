@@ -24,7 +24,7 @@ public class ExpressionStringTests
         const string xs =
             """
             var x = 2;
-            var y = 3
+            var y = 3;
             var calc = (int a, int b) => {
                 return () => a * b;
             };

@@ -17,7 +17,21 @@ internal class WhitespaceOrNewLineOrCommentParser : Parser<TextSpan>
             if ( scanner.SkipWhiteSpaceOrNewLine() )
                 continue;
 
-            // Check for trailing comments
+            if ( cursor.Match( '/' ) && cursor.PeekNext() == '*' )
+            {
+                cursor.Advance( 2 );
+
+                while ( !cursor.Match( '*' ) || cursor.PeekNext() != '/' )
+                {
+                    if ( cursor.Eof )
+                        throw new SyntaxException( "The comment has no closing '*/'.", cursor );
+
+                    cursor.Advance();
+                }
+
+                cursor.Advance( 2 );
+                continue;
+            }
 
             if ( !cursor.Match( '/' ) || cursor.PeekNext() != '/' )
             {

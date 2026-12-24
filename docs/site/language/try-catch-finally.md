@@ -23,3 +23,9 @@ finally {
     // Finally block
 }
 ```
+
+`throw` can also stand where a value is expected: after `??`, on one side of `? :`, as the body of a lambda, or in a `switch` arm.
+
+```
+var name = input ?? throw new ArgumentException( "No name" );
+```

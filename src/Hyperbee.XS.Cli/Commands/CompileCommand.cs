@@ -45,7 +45,7 @@ internal class CompileCommand : Command<CompileCommand.Settings>
             var result = Script.Compile(
                 script,
                 settings.AssemblyName,
-                settings.Output,
+                settings.Output ?? Path.ChangeExtension( settings.ScriptFile, ".dll" ),
                 settings.ModuleName,
                 settings.ClassName,
                 settings.FunctionName,

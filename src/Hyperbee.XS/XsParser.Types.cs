@@ -1,0 +1,335 @@
+﻿using System.Linq.Expressions;
+using System.Reflection;
+using Hyperbee.XS.Core;
+using Hyperbee.XS.Core.Parsers;
+using Parlot;
+using Parlot.Fluent;
+using static System.Linq.Expressions.Expression;
+using static Hyperbee.XS.Core.Parsers.XsParsers;
+using static Parlot.Fluent.Parsers;
+
+namespace Hyperbee.XS;
+
+// The expressions that name a type, or that C# has a short form for.
+
+public partial class XsParser
+{
+    // int x = 5, y = 6
+
+    private static Parser<Expression> TypedDeclarationParser( Parser<Expression> expression, bool constant = false )
+    {
+        var value = Terms.Char( '=' ).SkipAnd( expression.ElseInvalidExpression() );
+        var elements = Terms.Char( '=' ).SkipAnd( ArrayElementsParser( expression ) );
+
+        return TypedName( constant ? ["="] : ["=", ";"] )
+            .Then( ( ctx, declared ) =>
+            {
+                var (type, name) = declared;
+
+                if ( type == typeof( void ) )
+                    throw new SyntaxException( $"The variable '{name}' cannot be void.", ctx.Scanner.Cursor );
+
+                var assignments = new List<Expression>();
+
+                do
+                {
+                    // Declared before its value, so that a lambda can call itself
+                    var variable = Variable( type, name );
+                    ctx.Scope().Variables.Add( name, variable );
+
+                    assignments.Add( Assign( variable, ParseValue( ctx, type ) ) );
+
+                    if ( constant )
+                        Constants.Add( variable, variable );
+
+                } while ( TryReadNext( ctx, out name ) );
+
+                if ( assignments.Count == 1 )
+                    return assignments[0];
+
+                var declarations = Block( assignments );
+                Declarations.Add( declarations, declarations );
+                return declarations;
+            } )
+            .RequireTermination( require: true )
+            .Named( "typed declaration" );
+
+        Expression ParseValue( ParseContext ctx, Type type )
+        {
+            var list = new ParseResult<IReadOnlyList<Expression>>();
+
+            if ( type.IsArray && elements.Parse( ctx, ref list ) )
+                return NewArray( type.GetElementType(), list.Value );
+
+            var result = new ParseResult<Expression>();
+
+            return value.Parse( ctx, ref result )
+                ? ImplicitConversion.ConvertOrKeep( result.Value, type )
+                : Default( type );
+        }
+
+        static bool TryReadNext( ParseContext ctx, out string name )
+        {
+            var cursor = ctx.Scanner.Cursor;
+            var start = cursor.Position;
+
+            ctx.SkipWhiteSpace();
+
+            if ( ctx.Scanner.ReadChar( ',' ) )
+            {
+                ctx.SkipWhiteSpace();
+
+                if ( IdentifierReader.TryRead( cursor, out var identifier ) )
+                {
+                    name = identifier.ToString();
+                    ctx.SkipWhiteSpace();
+
+                    if ( cursor.Current is '=' or ',' or ';' )
+                        return true;
+                }
+            }
+
+            cursor.ResetPosition( start );
+            name = null;
+            return false;
+        }
+    }
+
+    private static KeywordParserPair<Expression> ConstantDeclarationParser( Parser<Expression> expression )
+    {
+        return new( "const", TypedDeclarationParser( expression, constant: true ).ElseError( "Invalid constant: expected a type, a name and a value." ) );
+    }
+
+    // typeof( int ). A type constant is the type itself, whose static members a script can use, so
+    // the converted form is what marks a value of type Type.
+
+    private static KeywordParserPair<Expression> TypeOfParser()
+    {
+        return new( "typeof",
+            Between( Terms.Char( '(' ), TypeRuntime( TypeSuffix.Declared ).ElseError( InvalidTypeMessage ), Terms.Char( ')' ) )
+                .Then<Expression>( static type => Convert( Constant( type ), typeof( Type ) ) )
+                .Named( "typeof" )
+        );
+    }
+
+    private static KeywordParserPair<Expression> NameOfParser( Parser<Expression> variable, Parser<Expression> typeConstant )
+    {
+        // The name of a variable or a type, or of a member of one
+
+        var name = Terms.Identifier().And( ZeroOrMany( Terms.Char( '.' ).SkipAnd( Terms.Identifier() ) ) );
+
+        return new( "nameof",
+            Between(
+                Terms.Char( '(' ),
+                name.Then<Expression>( ( ctx, parts ) =>
+                {
+                    var (first, rest) = parts;
+                    var names = rest.Select( part => part.ToString() ).Prepend( first.ToString() ).ToArray();
+
+                    if ( !Exists( ctx, names ) )
+                        throw new SyntaxException( $"The name '{string.Join( ".", names )}' does not exist.", ctx.Scanner.Cursor );
+
+                    return Constant( names[^1] );
+                } ),
+                Terms.Char( ')' )
+            ).ElseError( "Invalid nameof: expected the name of a variable, a type or a member." )
+            .Named( "nameof" )
+        );
+
+        static bool Exists( ParseContext ctx, string[] names )
+        {
+            var (scope, resolver) = ctx;
+
+            if ( scope.Variables.TryGetValue( names[0], out var variable ) )
+                return HasMembers( variable.Type, names.AsSpan( 1 ) );
+
+            for ( var count = names.Length; count > 0; count-- )
+            {
+                if ( TypeRuntimeParser.ResolveTypeName( ctx, resolver, string.Join( ".", names.Take( count ) ) ) is { } type )
+                    return HasMembers( type, names.AsSpan( count ) );
+            }
+
+            return false;
+        }
+
+        static bool HasMembers( Type type, ReadOnlySpan<string> names )
+        {
+            for ( var i = 0; i < names.Length; i++ )
+            {
+                var member = type.GetMember( names[i] ).FirstOrDefault();
+
+                if ( member == null )
+                    return false;
+
+                if ( i == names.Length - 1 )
+                    break;
+
+                type = member switch
+                {
+                    PropertyInfo property => property.PropertyType,
+                    FieldInfo field => field.FieldType,
+                    Type nested => nested,
+                    _ => typeof( void )
+                };
+            }
+
+            return true;
+        }
+    }
+
+    // (long) x. "(x)" is a group when x is a variable, and so is "(String)" in "(String).Empty",
+    // because nothing that a cast could apply to comes next.
+
+    private static Parser<Expression> CastParser( Parser<Expression> unary )
+    {
+        return Terms.Char( '(' )
+            .SkipAnd( If( static ctx => !IsVariable( ctx ), TypeRuntime( TypeSuffix.Declared ) ) )
+            .AndSkip( Terms.Char( ')' ) )
+            .When( static ( ctx, _ ) => StartsOperand( ctx ) )
+            .And( unary.ElseInvalidExpression() )
+            .Then<Expression>( static parts =>
+            {
+                var (type, value) = parts;
+                return CastValue( type, value );
+            } )
+            .Named( "cast" );
+    }
+
+    private static bool IsVariable( ParseContext context )
+    {
+        var cursor = context.Scanner.Cursor;
+        var start = cursor.Position;
+
+        context.SkipWhiteSpace();
+
+        var isVariable = IdentifierReader.TryRead( cursor, out var name ) && context.Scope().Variables.TryGetValue( name.ToString(), out _ );
+
+        cursor.ResetPosition( start );
+        return isVariable;
+    }
+
+    private static bool StartsOperand( ParseContext context )
+    {
+        var cursor = context.Scanner.Cursor;
+        var start = cursor.Position;
+
+        context.SkipWhiteSpace();
+
+        var current = cursor.Eof ? '\0' : cursor.Current;
+        bool starts;
+
+        if ( IdentifierReader.TryRead( cursor, out var word ) )
+            starts = !(word.SequenceEqual( "as" ) || word.SequenceEqual( "is" ));
+        else
+            starts = current is '(' or '"' or '\'' or '`' or '@' or '~' or '-' or '+' or '.' or (>= '0' and <= '9') ||
+                current == '!' && cursor.PeekNext() != '=';
+
+        // "(String).Empty", but "(float) .5"
+        if ( current == '.' && !char.IsDigit( cursor.PeekNext() ) )
+            starts = false;
+
+        cursor.ResetPosition( start );
+        return starts;
+    }
+
+    // a?.B.C and a?[ 0 ]. Everything that follows is skipped when a is null.
+
+    private static Parser<Expression> NullConditionalParser( Expression target, Parser<Expression> expression ) =>
+        new NullConditional( target, expression );
+
+    private sealed class NullConditional( Expression target, Parser<Expression> expression ) : Parser<Expression>
+    {
+        public override bool Parse( ParseContext context, ref ParseResult<Expression> result )
+        {
+            context.EnterParser( this );
+
+            var cursor = context.Scanner.Cursor;
+            var start = cursor.Position;
+
+            context.SkipWhiteSpace();
+
+            var text = cursor.Span;
+
+            // "x ?.5 : 1" is a choice
+            if ( text.Length < 3 || text[0] != '?' || !(text[1] == '[' || text[1] == '.' && !char.IsDigit( text[2] )) )
+            {
+                cursor.ResetPosition( start );
+                context.ExitParser( this );
+                return false;
+            }
+
+            var isNullable = Nullable.GetUnderlyingType( target.Type ) != null;
+
+            if ( target.Type.IsValueType && !isNullable || target is ConstantExpression { Value: Type } )
+                throw new SyntaxException( $"'?{text[1]}' needs a value that can be null, but found {target}.", cursor );
+
+            cursor.Advance();
+
+            var held = target as ParameterExpression ?? Variable( target.Type );
+            Expression value = isNullable ? Property( held, "Value" ) : held;
+
+            var chain = new ParseResult<Expression>();
+            new LeftAssociativeParser<Expression>( Always( value ), Accessors( expression ) ).Parse( context, ref chain );
+
+            result.Set( start.Offset, cursor.Offset, Build( held, chain.Value, isNullable ) );
+            context.ExitParser( this );
+            return true;
+        }
+
+        private Expression Build( ParameterExpression held, Expression body, bool isNullable )
+        {
+            Expression isNull = isNullable
+                ? Not( Property( held, "HasValue" ) )
+                : ReferenceEqual( held, Constant( null, held.Type ) );
+
+            if ( body.Type.IsValueType && body.Type != typeof( void ) && Nullable.GetUnderlyingType( body.Type ) == null )
+                body = Convert( body, typeof( Nullable<> ).MakeGenericType( body.Type ) );
+
+            Expression choice = Condition( isNull, Default( body.Type ), body, body.Type );
+
+            return held == target ? choice : Block( body.Type, [held], Assign( held, target ), choice );
+        }
+    }
+
+    private static Func<Expression, Parser<Expression>>[] Accessors( Parser<Expression> expression ) =>
+    [
+        left => MemberAccessParser( left, expression ),
+        left => LambdaInvokeParser( left, expression ),
+        left => IndexerAccessParser( left, expression ),
+        left => NullConditionalParser( left, expression )
+    ];
+
+    // Arrays
+
+    private static Parser<IReadOnlyList<Expression>> ArrayElementsParser( Parser<Expression> expression )
+    {
+        return Between(
+            Terms.Char( '{' ),
+            Separated( Terms.Char( ',' ), expression, 0, int.MaxValue ).AndSkip( OneOrDefault( Terms.Char( ',' ) ) ),
+            Terms.Char( '}' )
+        );
+    }
+
+    private static Expression NewArray( Type elementType, IReadOnlyList<Expression> elements ) =>
+        NewArrayInit( elementType, elements.Select( element => ImplicitConversion.ConvertOrKeep( element, elementType ) ) );
+
+    // new[] { 1, 2.5 } has the one type that every element converts to
+
+    private static Expression NewArray( IReadOnlyList<Expression> elements )
+    {
+        if ( elements.Count == 0 )
+            throw new SyntaxException( "An array with no elements needs a type." );
+
+        var best = elements[0];
+
+        foreach ( var element in elements.Skip( 1 ) )
+        {
+            var other = element;
+
+            if ( !ImplicitConversion.TryUnify( ref best, ref other ) )
+                throw new SyntaxException( $"The elements of the array have no common type: {best.Type} and {element.Type}." );
+        }
+
+        return NewArray( best.Type, elements );
+    }
+}

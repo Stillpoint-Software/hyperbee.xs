@@ -30,7 +30,7 @@ public class JsonParseExtension : IParseExtension, IExpressionWriter, IXsWriter
             XsParsers.OneOrDefault(
                     Between(
                         Terms.Char( '<' ),
-                        XsParsers.TypeRuntime(),
+                        XsParsers.TypeRuntime( TypeSuffix.Declared ),
                         Terms.Char( '>' )
                     )
                 )
@@ -57,16 +57,27 @@ public class JsonParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                             : JsonPath( json, select );
                     }
                 )
+                .RequireTermination( require: true )
                 .Named( "json" );
     }
 
     public bool CanWrite( Expression node )
     {
-        return node is JsonExpression;
+        return node is JsonExpression or JsonPathExpression { JsonExpression: JsonExpression };
     }
 
     public void WriteExpression( Expression node, ExpressionWriterContext context )
     {
+        if ( node is JsonPathExpression jsonPath )
+        {
+            using var pathWriter = context.EnterExpression( "Hyperbee.Expressions.Lab.ExpressionExtensions.JsonPath", true, false );
+
+            pathWriter.WriteExpression( jsonPath.JsonExpression );
+            pathWriter.Write( ",\n" );
+            pathWriter.WriteExpression( jsonPath.Path );
+            return;
+        }
+
         if ( node is not JsonExpression jsonExpression )
             return;
 
@@ -79,13 +90,28 @@ public class JsonParseExtension : IParseExtension, IExpressionWriter, IXsWriter
 
     public void WriteExpression( Expression node, XsWriterContext context )
     {
-        if ( node is not JsonExpression jsonExtension )
-            return;
-
         using var writer = context.GetWriter();
 
-        writer.Write( "json " );
-        writer.WriteExpression( jsonExtension.InputExpression );
+        if ( node is JsonPathExpression jsonPath )
+        {
+            writer.WriteExpression( jsonPath.JsonExpression );
+            writer.Write( SlashLiteral.ToText( jsonPath.Path ) );
+            return;
+        }
+
+        if ( node is not JsonExpression jsonExpression )
+            return;
+
+        writer.Write( "json" );
+
+        if ( jsonExpression.TargetType != typeof( JsonElement ) )
+        {
+            writer.Write( "<" );
+            writer.WriteType( jsonExpression.TargetType );
+            writer.Write( ">" );
+        }
+
+        writer.Write( " " );
+        writer.WriteExpression( jsonExpression.InputExpression );
     }
 }
-

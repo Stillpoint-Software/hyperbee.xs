@@ -1,0 +1,168 @@
+﻿using System.Linq.Expressions;
+using System.Runtime.CompilerServices;
+
+namespace Hyperbee.XS.Core;
+
+// Values that take their type from where they are used, as C# has them. Their own type is one that
+// nothing converts to, so an operator or a method that does not know about them refuses them.
+
+internal abstract class TargetTypedExpression : Expression
+{
+    private static readonly ConditionalWeakTable<Expression, Func<Type, Expression>> Choices = new();
+
+    public override ExpressionType NodeType => ExpressionType.Extension;
+    public override Type Type => typeof( TargetTypedExpression );
+    public override bool CanReduce => true;
+    public override Expression Reduce() => throw NoTarget();
+
+    protected override Expression VisitChildren( ExpressionVisitor visitor ) => this;
+
+    /// <summary>
+    /// The error for a place that gives the value no type.
+    /// </summary>
+    public abstract Exception NoTarget();
+
+    /// <summary>
+    /// The error for a type that the value can't have.
+    /// </summary>
+    public virtual Exception CannotBe( Type type ) => NoTarget();
+
+    /// <summary>
+    /// Gives the value a type. Returns null when it can't have that type.
+    /// </summary>
+    public abstract Expression Bind( Type type );
+
+    /// <summary>
+    /// Lets a choice that has a type of its own take another one too: byte b = x ? 1 : 2.
+    /// </summary>
+    public static Expression WithChoice( Expression value, Func<Type, Expression> bind )
+    {
+        Choices.Add( value, bind );
+        return value;
+    }
+
+    public static bool TryBind( Expression value, Type type, out Expression result )
+    {
+        result = value is TargetTypedExpression target ? target.Bind( type )
+            : Choices.TryGetValue( value, out var bind ) ? bind( type )
+            : null;
+
+        return result != null;
+    }
+
+    public static void ThrowIfNoTarget( Expression value )
+    {
+        if ( value is TargetTypedExpression target )
+            throw target.NoTarget();
+    }
+}
+
+/// <summary>
+/// A choice between values that have no common type: object o = x ? 1 : "a".
+/// </summary>
+internal sealed class UntypedChoiceExpression( string message, Func<Type, Expression> bind ) : TargetTypedExpression
+{
+    public override Exception NoTarget() => new SyntaxException( message );
+    public override Expression Bind( Type type ) => bind( type );
+}
+
+/// <summary>
+/// A lambda whose parameters have no types: x => x + 1. Its body is parsed again for each set of
+/// parameter types that a call tries.
+/// </summary>
+internal sealed class UntypedLambdaExpression( IReadOnlyList<string> names, Func<Type[], LambdaExpression> parse ) : TargetTypedExpression
+{
+    private readonly List<(Type[] Types, LambdaExpression Lambda)> _parsed = [];
+
+    public int ParameterCount => names.Count;
+
+    /// <summary>
+    /// What was wrong with the body the last time that it did not parse.
+    /// </summary>
+    public Exception Error { get; private set; }
+
+    public override Exception NoTarget() =>
+        Error ?? new SyntaxException( $"The types of the parameters of '{string.Join( ", ", names )} => ...' can't be inferred here. Write them, as in ( int {names[0]} ) => ..." );
+
+    public override Exception CannotBe( Type type ) =>
+        Error ?? new SyntaxException( $"The lambda '{string.Join( ", ", names )} => ...' can't be a '{type}'." );
+
+    public override Expression Bind( Type type )
+    {
+        return GetParameterTypes( type ) is { } types && Parse( types ) is { } lambda && ImplicitConversion.TryConvert( lambda, type, out var result )
+            ? result
+            : null;
+    }
+
+    /// <summary>
+    /// The parameter types that a delegate gives this lambda, or null when it does not fit.
+    /// </summary>
+    public Type[] GetParameterTypes( Type type )
+    {
+        if ( !typeof( Delegate ).IsAssignableFrom( type ) || type.GetMethod( "Invoke" ) is not { } invoke )
+            return null;
+
+        var types = invoke.GetParameters().Select( parameter => parameter.ParameterType ).ToArray();
+
+        return types.Length == names.Count && !types.Any( parameter => parameter.IsByRef ) ? types : null;
+    }
+
+    /// <summary>
+    /// The lambda for these parameter types, or null when its body makes no sense with them.
+    /// </summary>
+    public LambdaExpression Parse( Type[] types )
+    {
+        foreach ( var parsed in _parsed )
+        {
+            if ( parsed.Types.SequenceEqual( types ) )
+                return parsed.Lambda;
+        }
+
+        LambdaExpression lambda = null;
+
+        try
+        {
+            lambda = parse( types );
+        }
+        catch ( Exception ex ) when ( ex is not OperationCanceledException )
+        {
+            Error = ex;
+        }
+
+        _parsed.Add( (types, lambda) );
+        return lambda;
+    }
+}
+
+/// <summary>
+/// An argument that a method can change: out var x, out int x, out x, ref x.
+/// </summary>
+internal sealed class ByRefArgumentExpression( string keyword, Type declaredType, Func<Type, Expression> bind ) : TargetTypedExpression
+{
+    /// <summary>
+    /// The type that the parameter must have, or null for "out var".
+    /// </summary>
+    public Type DeclaredType => declaredType;
+
+    public override Exception NoTarget() => new SyntaxException( $"'{keyword}' can only be used for an argument." );
+
+    public bool Fits( System.Reflection.ParameterInfo parameter )
+    {
+        var type = parameter.ParameterType;
+
+        if ( !type.IsByRef || declaredType != null && declaredType != type.GetElementType() )
+            return false;
+
+        return keyword switch
+        {
+            "out" => parameter.IsOut,
+            "in" => parameter.IsIn,
+            _ => !parameter.IsOut
+        };
+    }
+
+    /// <summary>
+    /// The variable to pass, which "out var" declares now that its type is known.
+    /// </summary>
+    public override Expression Bind( Type type ) => bind( type );
+}

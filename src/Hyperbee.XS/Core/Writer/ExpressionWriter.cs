@@ -13,85 +13,174 @@ public sealed class ExpressionWriter( ExpressionWriterContext context, Action<Ex
         return context.Visitor.Visit( node );
     }
 
-    [MethodImpl( MethodImplOptions.AggressiveInlining )]
+    // Writes "null" for an expression that is not there.
+    internal void WriteOptional( Expression node )
+    {
+        if ( node != null )
+            WriteExpression( node );
+        else
+            Write( "null", indent: true );
+    }
+
     public void WriteMemberInfo( MemberInfo memberInfo )
     {
-        // TODO: Improve lookup
-        Write( $"typeof({GetTypeString( memberInfo.DeclaringType )}).GetMember(\"{memberInfo.Name}\")[0]", indent: true );
+        var flags = memberInfo switch
+        {
+            FieldInfo { IsPublic: false } field => NonPublic( field.IsStatic ),
+            PropertyInfo property when property.GetAccessors().Length == 0 => NonPublic( property.GetAccessors( true )[0].IsStatic ),
+            _ => null
+        };
+
+        var lookup = flags == null ? string.Empty : $", {flags}";
+
+        Write( $"{GetTypeExpression( memberInfo.DeclaringType )}.GetMember(\"{memberInfo.Name}\"{lookup})[0]", indent: true );
     }
 
     public void WriteMethodInfo( MethodInfo methodInfo )
     {
-        var methodName = methodInfo.Name;
-        var declaringType = GetTypeString( methodInfo.DeclaringType );
-        var parameters = methodInfo.GetParameters();
+        var name = methodInfo.Name;
+        var declaringType = GetTypeExpression( methodInfo.DeclaringType );
 
-        var parameterTypes = parameters.Length > 0
-            ? $"new[] {{ {string.Join( ", ", parameters.Select( p => $"typeof({GetTypeString( p.ParameterType )})" ) )} }}"
-            : "Type.EmptyTypes";
-
-        if ( methodInfo.IsGenericMethodDefinition || methodInfo.IsGenericMethod )
+        if ( name is "op_Implicit" or "op_Explicit" )
         {
-            // For generic method definitions, include a description to construct MakeGenericMethod
-            var genericArguments = methodInfo.GetGenericArguments();
-            var genericArgumentTypes = string.Join( ", ", genericArguments.Select( arg => $"typeof({GetTypeString( arg )})" ) );
+            // Conversions may differ only by what they return, which GetMethod does not look at.
+            var from = GetTypeExpression( methodInfo.GetParameters()[0].ParameterType );
+            var to = GetTypeExpression( methodInfo.ReturnType );
 
-            Write( $"typeof({declaringType}).GetMethod(\"{methodName}\", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)?.MakeGenericMethod({genericArgumentTypes})", indent: true );
+            Write( $"Array.Find({declaringType}.GetMethods(), method => method.Name == \"{name}\" && method.ReturnType == {to} && method.GetParameters()[0].ParameterType == {from})", indent: true );
+            return;
         }
-        else
-        {
-            Write( $"typeof({declaringType}).GetMethod(\"{methodName}\", {parameterTypes})", indent: true );
-        }
+
+        // The definition's own parameters tell the overloads of a generic method apart.
+        var definition = methodInfo.IsGenericMethod ? methodInfo.GetGenericMethodDefinition() : methodInfo;
+
+        var arity = methodInfo.IsGenericMethod ? $", {methodInfo.GetGenericArguments().Length}" : string.Empty;
+        var parameterTypes = GetParameterTypes( definition );
+
+        var lookup = methodInfo.IsPublic
+            ? $"\"{name}\"{arity}, {parameterTypes}"
+            : $"\"{name}\"{arity}, {NonPublic( methodInfo.IsStatic )}, null, {parameterTypes}, null";
+
+        var arguments = methodInfo.IsGenericMethod
+            ? $".MakeGenericMethod({string.Join( ", ", methodInfo.GetGenericArguments().Select( GetTypeExpression ) )})"
+            : string.Empty;
+
+        Write( $"{declaringType}.GetMethod({lookup}){arguments}", indent: true );
     }
 
     public void WriteConstructorInfo( ConstructorInfo constructorInfo )
     {
-        var declaringType = GetTypeString( constructorInfo.DeclaringType );
-        var parameters = constructorInfo.GetParameters();
+        var parameterTypes = GetParameterTypes( constructorInfo );
 
-        var parameterTypes = parameters.Length > 0
-            ? $"new[] {{ {string.Join( ", ", parameters.Select( p => $"typeof({GetTypeString( p.ParameterType )})" ) )} }}"
+        var lookup = constructorInfo.IsPublic
+            ? parameterTypes
+            : $"{NonPublic( isStatic: false )}, null, {parameterTypes}, null";
+
+        Write( $"{GetTypeExpression( constructorInfo.DeclaringType )}.GetConstructor({lookup})", indent: true );
+    }
+
+    private string GetParameterTypes( MethodBase method )
+    {
+        var parameters = method.GetParameters();
+
+        return parameters.Length > 0
+            ? $"new[] {{ {string.Join( ", ", parameters.Select( parameter => GetTypeExpression( parameter.ParameterType ) ) )} }}"
             : "Type.EmptyTypes";
+    }
 
-        Write( $"typeof({declaringType}).GetConstructor({parameterTypes})", indent: true );
+    private static string NonPublic( bool isStatic ) =>
+        $"System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.{(isStatic ? "Static" : "Instance")}";
+
+    // C# that gives the type. Most are a typeof, but it cannot name a reference or a type parameter.
+    internal string GetTypeExpression( Type type )
+    {
+        if ( type.IsByRef )
+            return $"{GetTypeExpression( type.GetElementType() )}.MakeByRefType()";
+
+        if ( type.IsGenericMethodParameter )
+            return $"Type.MakeGenericMethodParameter({type.GenericParameterPosition})";
+
+        if ( type.IsGenericTypeDefinition )
+            return $"typeof({GetTypeName( type, isOpen: true )})";
+
+        if ( !type.ContainsGenericParameters )
+            return $"typeof({GetTypeString( type )})";
+
+        if ( type.IsArray )
+            return $"{GetTypeExpression( type.GetElementType() )}.MakeArrayType({(type.IsSZArray ? string.Empty : type.GetArrayRank())})";
+
+        var arguments = string.Join( ", ", type.GetGenericArguments().Select( GetTypeExpression ) );
+
+        return $"typeof({GetTypeName( type, isOpen: true )}).MakeGenericType({arguments})";
     }
 
     public string GetTypeString( Type type )
     {
-        if ( !context.Usings.Contains( type.Namespace ) )
-        {
-            context.Usings.Add( type.Namespace );
-        }
-
         if ( type == typeof( void ) )
-        {
             return "void";
-        }
 
-        if ( type.IsGenericType )
+        if ( type.IsPointer )
+            return $"{GetTypeString( type.GetElementType() )}*";
+
+        if ( !type.IsArray )
+            return GetTypeName( type, isOpen: false );
+
+        // C# writes the outermost array first.
+        var ranks = string.Empty;
+
+        for ( ; type.IsArray; type = type.GetElementType() )
+            ranks += $"[{new string( ',', type.GetArrayRank() - 1 )}]";
+
+        return GetTypeString( type ) + ranks;
+    }
+
+    private string GetTypeName( Type type, bool isOpen )
+    {
+        if ( !string.IsNullOrEmpty( type.Namespace ) )
+            context.Usings.Add( type.Namespace );
+
+        // A nested type also carries the arguments of the types around it.
+        var arguments = type.GetGenericArguments();
+        var levels = new Stack<Type>();
+
+        for ( var level = type; level != null; level = level.DeclaringType )
+            levels.Push( level );
+
+        var names = new List<string>( levels.Count );
+        var used = 0;
+
+        foreach ( var level in levels )
         {
-            var genericTypeDefinition = type.GetGenericTypeDefinition();
-            var genericArguments = type.GetGenericArguments();
+            var count = level.GetGenericArguments().Length - used;
+            var name = level.Name;
 
-            // Get the base type name without the backtick
-            var baseTypeName = genericTypeDefinition.Name;
-            var backtickIndex = baseTypeName.IndexOf( '`' );
-            if ( backtickIndex > 0 )
+            if ( count > 0 )
             {
-                baseTypeName = baseTypeName[..backtickIndex];
+                var own = isOpen
+                    ? new string( ',', count - 1 )
+                    : string.Join( ", ", arguments.Skip( used ).Take( count ).Select( GetTypeString ) );
+
+                name = $"{name[..name.IndexOf( '`' )]}<{own}>";
+                used += count;
             }
 
-            // Recursively build the string for generic arguments without wrapping in typeof
-            var genericArgumentsString = string.Join( ", ", genericArguments.Select( GetTypeString ) );
-            return $"{baseTypeName}<{genericArgumentsString}>";
+            names.Add( name );
         }
 
-        return type.Name;
+        return string.Join( ".", names );
     }
 
     public void WriteType( Type type )
     {
-        Write( $"typeof({GetTypeString( type )})", indent: true );
+        Write( GetTypeExpression( type ), indent: true );
+    }
+
+    /// <summary>
+    /// Writes text as a C# string literal.
+    /// </summary>
+    public void WriteString( string text )
+    {
+        Write( text == null ? "null" : CSharpLiteral.Quote( text ), indent: true );
     }
 
     public void WriteExpressions<T>( ReadOnlyCollection<T> collection, bool firstArgument = false ) where T : Expression
@@ -126,7 +215,8 @@ public sealed class ExpressionWriter( ExpressionWriterContext context, Action<Ex
             if ( !firstArgument )
                 Write( ",\n" );
 
-            Write( "new[] {\n", indent: true );
+            // C# finds no common type when the expressions are of different kinds.
+            Write( collection is ReadOnlyCollection<ParameterExpression> ? "new[] {\n" : "new Expression[] {\n", indent: true );
             Indent();
 
             var count = collection.Count;
@@ -156,13 +246,13 @@ public sealed class ExpressionWriter( ExpressionWriterContext context, Action<Ex
         }
         else
         {
-            name = NameGenerator.GenerateUniqueName( node.Name, node.Type, context.Parameters );
+            name = NameGenerator.GenerateIdentifier( node.Name, node.Type, context.IsNameTaken );
 
             context.Parameters.Add( node, name );
 
             Write( name, indent: true );
 
-            context.ParameterOutput.Write( $"var {name} = {context.Prefix}Parameter( typeof({GetTypeString( node.Type )}), \"{name}\" );\n" );
+            context.ParameterOutput.Write( $"var {name} = {context.Prefix}Parameter( {GetTypeExpression( node.IsByRef ? node.Type.MakeByRefType() : node.Type )}, \"{name}\" );\n" );
         }
     }
 
@@ -170,7 +260,7 @@ public sealed class ExpressionWriter( ExpressionWriterContext context, Action<Ex
     {
         if ( !context.Labels.ContainsKey( node ) )
         {
-            var name = NameGenerator.GenerateUniqueName( node.Name, node.Type, context.Labels );
+            var name = NameGenerator.GenerateIdentifier( node.Name, node.Type, context.IsNameTaken );
 
             context.Labels.Add( node, name );
 
@@ -183,6 +273,36 @@ public sealed class ExpressionWriter( ExpressionWriterContext context, Action<Ex
                 context.LabelOutput.Write( $"var {name} = {context.Prefix}Label( \"{name}\" );\n" );
             }
         }
+    }
+
+    // Writes a use of a label, and declares it when this is the first one.
+    internal void WriteLabelTarget( LabelTarget node )
+    {
+        if ( node == null )
+        {
+            Write( "null", indent: true );
+            return;
+        }
+
+        WriteLabel( node );
+        Write( context.Labels[node], indent: true );
+    }
+
+    /// <summary>
+    /// Writes the labels of a loop as its last arguments, when its body jumps to one of them.
+    /// </summary>
+    public void WriteLoopLabels( LabelTarget breakLabel, LabelTarget continueLabel )
+    {
+        var isUsed = breakLabel != null && context.Labels.ContainsKey( breakLabel ) ||
+            continueLabel != null && context.Labels.ContainsKey( continueLabel );
+
+        if ( !isUsed )
+            return;
+
+        Write( ",\n" );
+        WriteLabelTarget( breakLabel );
+        Write( ",\n" );
+        WriteLabelTarget( continueLabel );
     }
 
     public void Write( object value, bool indent = false )

@@ -1,5 +1,4 @@
 ﻿using System.Linq.Expressions;
-using Hyperbee.Collections;
 using Hyperbee.Expressions;
 using Hyperbee.Xs.Extensions.Internal;
 using Hyperbee.XS;
@@ -30,13 +29,23 @@ public class EnumerableParseExtension : IParseExtension, IExpressionWriter, IXsW
             ).Named( "enumerable block" )
             .Then<Expression>( static ( ctx, parts ) =>
             {
+                parts = RestOfBlockExpression.Compose( parts );
+
                 var vars = new System.Collections.ObjectModel.ReadOnlyCollection<ParameterExpression>(
-                    [.. ctx.Scope().Variables.EnumerateValues( LinkedNode.Current )]
+                    [.. ctx.Scope().TakeVariables()]
                 );
                 var exprs = new System.Collections.ObjectModel.ReadOnlyCollection<Expression>(
                     [.. parts]
                 );
-                return ExpressionExtensions.BlockEnumerable( vars, exprs );
+
+                // The items take their type from the first yield
+
+                var block = exprs.Count == 0 ? null : ExpressionExtensions.BlockEnumerable( vars, exprs );
+
+                if ( block == null || block.EnumerableType == typeof( void ) )
+                    throw new SyntaxException( "An enumerable block needs at least one yield.", ctx.Scanner.Cursor );
+
+                return block;
             } ),
             static ctx =>
             {
@@ -96,6 +105,7 @@ public class EnumerableParseExtension : IParseExtension, IExpressionWriter, IXsW
 
         writer.Write( "enumerable {\n" );
         writer.Indent();
+        writer.WriteDeclarations( enumerableBlockExpression.Variables, enumerableBlockExpression.Expressions );
 
         for ( var i = 0; i < expressionCount; i++ )
         {

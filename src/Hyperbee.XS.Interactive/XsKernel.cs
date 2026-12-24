@@ -1,4 +1,5 @@
 ﻿using System.Globalization;
+using System.Reflection;
 using Hyperbee.Collections;
 using Hyperbee.XS.Core;
 using Microsoft.DotNet.Interactive;
@@ -23,7 +24,7 @@ public class XsKernel : XsBaseKernel,
         KernelInfo.Description = "Compile and run Expression Script";
     }
 
-    Task IKernelCommandHandler<SubmitCode>.HandleAsync( SubmitCode command, KernelInvocationContext context )
+    async Task IKernelCommandHandler<SubmitCode>.HandleAsync( SubmitCode command, KernelInvocationContext context )
     {
         try
         {
@@ -31,14 +32,15 @@ public class XsKernel : XsBaseKernel,
                 .ParseWithState( command.Code, Scope, State )
                 .InvokeWithState( Scope );
 
-            (result?.ToString() ?? "null").Display( PlainTextFormatter.MimeType );
+            result = await StateExtensions.WaitForResultAsync( result );
+
+            StateExtensions.Describe( result ).Display( PlainTextFormatter.MimeType );
         }
         catch ( Exception ex )
         {
-            context.Fail( command, message: ex.Message );
+            // An error that the script throws arrives inside a TargetInvocationException
+            context.Fail( command, message: (ex as TargetInvocationException)?.InnerException?.Message ?? ex.Message );
         }
-
-        return Task.CompletedTask;
     }
 
     Task IKernelCommandHandler<RequestValue>.HandleAsync( RequestValue command, KernelInvocationContext context )
@@ -94,7 +96,7 @@ public class XsKernel : XsBaseKernel,
                     return new KernelValueInfo(
                         kvp.Key,
                         formattedValues,
-                        kvp.Value.GetType() );
+                        kvp.Value?.GetType() ?? typeof( object ) );
                 } )
                 .ToArray();
 

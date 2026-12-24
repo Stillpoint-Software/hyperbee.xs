@@ -21,3 +21,14 @@ loop {
 }
 print(x);
 ```
+
+## Do
+
+`do` runs its body, then repeats while the condition holds. `continue` goes to the condition.
+
+```
+var x = 0;
+do {
+    x++;
+} while (x < 42);
+```

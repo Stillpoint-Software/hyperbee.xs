@@ -8,6 +8,7 @@ internal static class XsPrecedence
     public const int Lowest = 0;
     public const int Assignment = 1;
     public const int Coalesce = 2;
+    public const int Relational = 9;
     public const int Power = 13;
     public const int Unary = 14;
     public const int Cast = 15;
@@ -36,7 +37,8 @@ internal static class XsPrecedence
             case ExpressionType.LessThanOrEqual:
             case ExpressionType.GreaterThan:
             case ExpressionType.GreaterThanOrEqual:
-                return 9;
+            case ExpressionType.TypeIs:
+                return Relational;
 
             case ExpressionType.LeftShift:
             case ExpressionType.RightShift:
@@ -75,7 +77,6 @@ internal static class XsPrecedence
             case ExpressionType.Convert:
             case ExpressionType.ConvertChecked:
             case ExpressionType.TypeAs:
-            case ExpressionType.TypeIs:
                 return Cast;
 
             case ExpressionType.Constant:
@@ -89,13 +90,14 @@ internal static class XsPrecedence
             case ExpressionType.Invoke:
             case ExpressionType.ListInit:
             case ExpressionType.MemberAccess:
+            case ExpressionType.MemberInit:
             case ExpressionType.New:
             case ExpressionType.NewArrayBounds:
             case ExpressionType.NewArrayInit:
             case ExpressionType.Parameter:
                 return Primary;
 
-            case ExpressionType.Block when node is BlockExpression { Expressions.Count: 1 } block:
+            case ExpressionType.Block when node is BlockExpression { Expressions.Count: 1, Variables.Count: 0 } block:
                 return Of( block.Expressions[0] ); // written without its braces
 
             default:

@@ -1,4 +1,8 @@
-﻿using Microsoft.DotNet.Interactive;
+﻿using Hyperbee.Xs.Extensions;
+using Hyperbee.Xs.Interactive.Extensions;
+using Hyperbee.XS.Core;
+using Hyperbee.XS.Core.Writer;
+using Microsoft.DotNet.Interactive;
 using Microsoft.DotNet.Interactive.Commands;
 using Microsoft.DotNet.Interactive.CSharp;
 using Microsoft.DotNet.Interactive.Events;
@@ -53,6 +57,66 @@ public class SubmitCodeTests
         AssertSuccess( events );
         Assert.IsTrue( events.OfType<DisplayedValueProduced>().Any( x => (x.Value as string) == "123" ) );
     }
+
+    [TestMethod]
+    public async Task SubmitCode_ShouldShowTheItemsOfAList_AfterAReturnOfAnotherType()
+    {
+        using var events = _kernel.KernelEvents.ToSubscribedList();
+
+        await _kernel.SubmitCodeAsync( "#!xs\n\nreturn 5;" );
+        await _kernel.SubmitCodeAsync( "#!xs\n\nnew int[] { 1, 2 };" );
+
+        AssertSuccess( events );
+        Assert.IsTrue( events.OfType<DisplayedValueProduced>().Any( x => (x.Value as string) == "[1, 2]" ) );
+    }
+
+    [TestMethod]
+    [DataRow( "xs", "3" )]
+    [DataRow( "xs-show", "var expression = " )]
+    public async Task SubmitCode_ShouldAcceptEnumerableAndYield( string kernel, string expected )
+    {
+        using var events = _kernel.KernelEvents.ToSubscribedList();
+
+        await _kernel.SubmitCodeAsync( $"#!{kernel}\n\nvar t = 0; foreach( var x in enumerable {{ yield 1; yield 2; break; }} ) {{ t += x; }} t;" );
+
+        AssertSuccess( events );
+        Assert.IsTrue( events.OfType<DisplayedValueProduced>().Any( x => ((string) x.Value).Contains( expected ) ) );
+    }
+
+    [TestMethod]
+    [DataRow( "async { await Task.Delay( 20 ); 7; };", "7" )]
+    [DataRow( "async { await Task.Delay( 1 ); };", "null" )]
+    public async Task SubmitCode_ShouldWaitForAnAsyncBlock( string script, string expected )
+    {
+        using var events = _kernel.KernelEvents.ToSubscribedList();
+
+        await _kernel.SubmitCodeAsync( $"#!xs\n\n{script}" );
+
+        AssertSuccess( events );
+        Assert.IsTrue( events.OfType<DisplayedValueProduced>().Any( x => (x.Value as string) == expected ) );
+    }
+
+    [TestMethod]
+    public void DisplayExtension_ShouldLeaveDirectives_ToTheExtensionThatWritesThem()
+    {
+        const string Directive = "#package Humanizer.Core";
+
+        var config = new XsVisitorConfig( Writers: [new DisplayParseExtension(), new PackageParseExtension()] );
+        var text = XsExpressionExtensions.Directive( Directive ).ToXS( config );
+
+        Assert.Contains( Directive, text );
+    }
+
+    [TestMethod]
+    public async Task SubmitCode_ShouldReportTheErrorThatTheScriptThrows()
+    {
+        using var events = _kernel.KernelEvents.ToSubscribedList();
+
+        await _kernel.SubmitCodeAsync( "#!xs\n\nthrow new Exception( \"from the script\" );" );
+
+        Assert.AreEqual( "from the script", events.OfType<CommandFailed>().First().Message );
+    }
+
     [TestMethod]
     public async Task SubmitCode_WithCommand_ShouldAddPackage()
     {

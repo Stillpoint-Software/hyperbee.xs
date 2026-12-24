@@ -11,24 +11,7 @@ public partial class XsParser
 {
     private static Parser<Expression> LiteralParser( XsConfig config, Deferred<Expression> expression )
     {
-        var integerLiteral = Terms.Number<int>( NumberOptions.AllowLeadingSign )
-            .AndSkip( OneOrDefault( Terms.Text( "N", caseInsensitive: true ) ) )
-            .Then<Expression>( static value => Constant( value ) );
-
-        var longLiteral = Terms.Number<long>( NumberOptions.AllowLeadingSign )
-            .AndSkip( Terms.Text( "L", caseInsensitive: true ) )
-            .Then<Expression>( static value => Constant( value ) );
-
-        var floatLiteral = Terms.Number<float>( NumberOptions.Float )
-            .AndSkip( Terms.Text( "F", caseInsensitive: true ) )
-            .Then<Expression>( static value => Constant( value ) );
-
-        var doubleLiteral = Terms.Number<double>( NumberOptions.Float )
-            .AndSkip( Terms.Text( "D", caseInsensitive: true ) )
-            .Then<Expression>( static value => Constant( value ) );
-
-        var decimalLiteral = Terms.Number<decimal>( NumberOptions.Float )
-            .AndSkip( Terms.Text( "M", caseInsensitive: true ) )
+        var numberLiteral = NumberLiteral()
             .Then<Expression>( static value => Constant( value ) );
 
         var booleanLiteral = Terms.Text( "true" ).Or( Terms.Text( "false" ) )
@@ -43,16 +26,17 @@ public partial class XsParser
         var rawStringLiteral = new RawStringParser()
             .Then<Expression>( static value => Constant( value.ToString() ) );
 
+        var verbatimLiteral = VerbatimString()
+            .Then<Expression>( static value => Constant( value ) );
+
         var nullLiteral = Terms.Text( "null" )
             .Then<Expression>( static _ => Constant( null ) );
 
         var literal = OneOf(
-            longLiteral,
-            doubleLiteral,
-            floatLiteral,
-            decimalLiteral,
-            integerLiteral,
+            numberLiteral,
             rawStringLiteral,
+            verbatimLiteral,
+            InterpolatedString( expression ),
             characterLiteral,
             stringLiteral,
             booleanLiteral,

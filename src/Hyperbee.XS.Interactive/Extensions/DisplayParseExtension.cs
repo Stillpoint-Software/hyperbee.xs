@@ -61,10 +61,9 @@ public class DisplayParseExtension : IParseExtension, IExpressionWriter, IXsWrit
             } );
     }
 
-    public bool CanWrite( Expression node )
-    {
-        return node is DirectiveExpression;
-    }
+    // display( x ) parses to an ordinary method call, so it needs no writer of its own
+
+    public bool CanWrite( Expression node ) => false;
 
     public void WriteExpression( Expression node, ExpressionWriterContext context ) { }
 

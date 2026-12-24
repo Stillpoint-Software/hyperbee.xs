@@ -55,8 +55,10 @@ public sealed class DebuggableParser : Parser<Expression>, ISeekable
 
         if ( xsContext.Debugger.BreakMode == BreakMode.Statements )
         {
-            var statement = Block( XsParsersHelper.DebugBreak( xsContext, position ), result.Value );
-            result.Set( result.Start, result.End, statement );
+            var rest = result.Value as RestOfBlockExpression;
+            var debugBreak = XsParsersHelper.DebugBreak( xsContext, position, rest?.Variables ?? [] );
+
+            result.Set( result.Start, result.End, rest != null ? rest.After( debugBreak ) : Block( debugBreak, result.Value ) );
         }
 
         context.ExitParser( this );
@@ -92,7 +94,9 @@ public static class XsParsersHelper
     /// <summary>
     /// Creates the call that offers the debugger a break at a position in the script.
     /// </summary>
-    public static Expression DebugBreak( XsContext context, TextPosition position )
+    public static Expression DebugBreak( XsContext context, TextPosition position ) => DebugBreak( context, position, [] );
+
+    internal static Expression DebugBreak( XsContext context, TextPosition position, IReadOnlyCollection<ParameterExpression> except )
     {
         var tryBreak = context.Debugger.TryBreak;
 
@@ -105,16 +109,20 @@ public static class XsParsersHelper
             tryBreak.Method,
             Constant( position.Line ),
             Constant( position.Column ),
-            CaptureVariables( context.Scope.Variables ),
+            CaptureVariables( context.Scope.Variables, except ),
             Constant( BufferHelper.GetLine( context.Scanner.Buffer, position.Offset ).ToString() )
         );
     }
 
-    public static Expression CaptureVariables( LinkedDictionary<string, ParameterExpression> variables )
+    public static Expression CaptureVariables( LinkedDictionary<string, ParameterExpression> variables ) => CaptureVariables( variables, [] );
+
+    private static Expression CaptureVariables( LinkedDictionary<string, ParameterExpression> variables, IReadOnlyCollection<ParameterExpression> except )
     {
+        // Only the nearest variable of each name
+
         return ListInit(
             New( Constructor ),
-            variables.Select(
+            variables.EnumerateItems( LinkedNode.Single, item => !except.Contains( item.Value ) ).Select(
                 kvp => ElementInit(
                     AddMethod,
                     Constant( kvp.Key ),

@@ -9,35 +9,45 @@ nav_order: 19
 
 ## **Primitive Types**
 
-| Type      | Suffix | Example              |
-| --------- | ------ | -------------------- |
-| `int`     | none or `n` | `var x = 42` or `var x = 42n` |
-| `float`   | `f`    | `var pi = 3.14f`     |
-| `double`  | `d`    | `var e = 2.718d`     |
-| `long`    | `l`    | `var big = 10000l`   |
-| `string`  | N/A    | `var name = "hello"` |
-| `char`    | N/A    | `var c = 'x'`        |
-| `bool`    | N/A    | `var flag = true`    |
-| `null`    | N/A    | `var value = null`   |
+| Type | Suffix | Example |
+|---|---|---|
+| `int` | none or `n` | `var x = 42`, `var x = 0xFF` |
+| `uint` | `u` | `var x = 42u` |
+| `long` | `l` | `var big = 10000l` |
+| `ulong` | `ul` | `var big = 10000ul` |
+| `double` | none or `d` | `var e = 2.718` |
+| `float` | `f` | `var pi = 3.14f` |
+| `decimal` | `m` | `var price = 12.50m` |
+| `byte`, `sbyte`, `short`, `ushort` | none | `byte b = 5` |
+| `string` | N/A | `var name = "hello"` |
+| `char` | N/A | `var c = 'x'` |
+| `bool` | N/A | `var flag = true` |
 
-A fractional number needs its `f` or `d` suffix: `1.5` alone is a syntax error. `null` has type
-`object`, so `var value = null` declares an `object`.
+Add `?` for the nullable form of a value type: `int? x = null;`.
 
-## **No Implicit Conversion**
+`null` takes the type its place asks for, so `string s = null;` is a `string`. On its own it is an
+`object`, and `var value = null` declares an `object`.
 
-XS does not promote numeric types. Both operands of an arithmetic or comparison operator must
-already have the same type, so `1.5d * 2` and `1 + 2l` fail with "The binary operator ... is not
-defined". Give both operands one type with a suffix or a cast:
+## **Implicit Conversion**
+
+XS converts values where C# does, by the same rules:
 
 ```
-var a = 1.5d * 2d;
-var b = 1.5d * (2 as double);
-var c = (1 as long) + 2l;
+var a = 1 + 2l;              // long
+var b = 12.50m * 2;          // decimal
+var c = 1.5 * 2;             // double
+long big = 5;                // a declared type converts its value
+var root = Math.Sqrt( 4 );   // and so does a parameter
 ```
 
-The same holds elsewhere:
+- **Operators** use the larger of the two types. `byte`, `sbyte`, `short`, `ushort` and `char`
+  calculate as `int`, so `b + b` is an `int` when `b` is a `byte`. `b += 1` and `b++` keep the type.
+- **A conversion that can lose data** has to be written out: `(int) 1.5` or `1.5 as int`.
+- **`decimal` does not mix** with `float` or `double`. Convert one side.
+- **A nullable operand** makes the result nullable. `null` on either side of an arithmetic operator
+  gives `null`.
+- **Choices**, `x ? 1 : 2.5`, `x ?? 5` and `if ( x ) 1; else 2.5;`, take the common type of both
+  sides.
+- **Text** joins with anything. When either side of `+` is a `string`, the other can be any value.
 
-1. Null-coalescing (`??`) has the type of its left operand. `var x = null; x ?? 5;` is an
-   `object`.
-2. Conditional expressions (`if-else`) take their type from the `if` branch, and the `else`
-   branch must have the same type. `if ( c ) 1; else 2l;` fails.
+As in C#, `!` needs a `bool`. Write `~` for the bitwise complement of a number.

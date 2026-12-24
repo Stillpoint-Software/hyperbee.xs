@@ -19,7 +19,7 @@ public class InjectParseExtension : IParseExtension, IExpressionWriter, IXsWrite
         //var myService = inject<IService>::Key;
         return Between(
                 Terms.Char( '<' ),
-                XsParsers.TypeRuntime(),
+                XsParsers.TypeRuntime( TypeSuffix.Declared ),
                 Terms.Char( '>' )
             )
             .And(
@@ -57,7 +57,7 @@ public class InjectParseExtension : IParseExtension, IExpressionWriter, IXsWrite
         if ( injectExpression.Key != null )
         {
             writer.Write( ",\n" );
-            writer.Write( $"\"{injectExpression.Key}\"", indent: true );
+            writer.WriteString( injectExpression.Key );
         }
     }
 

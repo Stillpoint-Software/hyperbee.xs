@@ -26,7 +26,7 @@ internal class VariableParser : Parser<Expression>, ISeekable
         var cursor = scanner.Cursor;
 
         var start = cursor.Position;
-        scanner.SkipWhiteSpaceOrNewLine();
+        context.SkipWhiteSpace();
 
         if ( IdentifierReader.TryRead( cursor, out var identifier ) )
         {
