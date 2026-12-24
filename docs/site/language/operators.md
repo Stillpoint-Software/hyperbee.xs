@@ -2,25 +2,28 @@
 layout: default
 title: Operators
 parent: Language
-nav_order: 13
+nav_order: 17
 ---
 
 # Operators
 
 ## Unary Operators
 
-```
+```xs
+var x = 5;
 var isNegative = -x;
-var isNot = !x;
-var isTrue = ?(1 == 1);
-var isFalse = !?(true);
+var isNot = !( x == 5 );
+var isTrue = ?( x == 5 );
+var isFalse = !?( x == 5 );
 var flipped = ~x;              // Bitwise complement
 var whole = (int) 5.9;         // Cast
 ```
 
 ## Binary Operators
 
-```
+```xs
+var x = 7;
+var y = 2;
 var sum = x + y;       // Addition
 var text = "n = " + x; // Joins text when either side is a string
 var diff = x - y;      // Subtraction
@@ -32,7 +35,9 @@ var power = x ** y;    // Exponentiation
 
 ## Comparison Operators
 
-```
+```xs
+var x = 7;
+var y = 2;
 var isEqual = x == y;           // Equality
 var isNotEqual = x != y;        // Inequality
 var isGreater = x > y;          // Greater than
@@ -43,7 +48,9 @@ var isLessOrEqual = x <= y;     // Less than or equal
 
 ## Logical Operators
 
-```
+```xs
+var a = true;
+var b = false;
 var andResult = a && b;        // Logical AND
 var orResult = a || b;         // Logical OR
 var notResult = !a;            // Logical NOT
@@ -51,17 +58,21 @@ var notResult = !a;            // Logical NOT
 
 ## Bitwise Operators
 
-```
-var xorResult = x ^ y;       // Bitwise XOR 
-var andResult = x & y;       // Bitwise AND 
-var orResult = x | y;        // Bitwise OR 
-var leftShift = x << y;      // Left Shift 
+```xs
+var x = 6;
+var y = 3;
+var xorResult = x ^ y;       // Bitwise XOR
+var andResult = x & y;       // Bitwise AND
+var orResult = x | y;        // Bitwise OR
+var leftShift = x << y;      // Left Shift
 var rightShift = x >> y;     // Right Shift
 ```
 
 ## Prefix and Postfix Operators
 
-```
+```xs
+var x = 5;
+var a = new int[] { 1 };
 var postinc = x++;           // Post-increment
 var postdec = x--;           // Post-decrement
 var preinc = ++x;            // Pre-increment
@@ -72,7 +83,11 @@ a[0]++;                      // An array element, indexer, field or property wor
 
 ## Null Checks
 
-```
+```xs
+string a = null;
+var b = "none";
+string s = null;
+List<int> list = null;
 var result = a ?? b;           // 'a' if not null, otherwise 'b'
 var length = s?.Length;        // null if 's' is null, and the rest is skipped
 var first = list?[0];
@@ -80,13 +95,17 @@ var first = list?[0];
 
 ## Choices
 
-```
+```xs
+var x = 42;
 var size = x > 9 ? "big" : "small";
 ```
 
 ## Assignment Operators
 
-```
+```xs
+var y = 3;
+var s = "text";
+int? z = null;
 var x = 10;     // Simple assignment
 x += 5;         // Addition assignment
 s += "more";    // Appends text to a string
@@ -95,7 +114,7 @@ x *= 2;         // Multiplication assignment
 x /= 4;         // Division assignment
 x %= 3;         // Modulo assignment
 x **= 2;        // Exponentiation assignment
-x ??= y;        // Null-coalescing assignment
+z ??= y;        // Null-coalescing assignment
 
 x ^= y;         // XOR assignment
 x &= y;         // AND assignment
@@ -132,4 +151,3 @@ So `x == 1 + 2` is `x == (1 + 2)`, and `a < b && b < c` is `(a < b) && (b < c)`.
 
 Two levels differ from C#. `**` has no C# counterpart. `as` binds tighter than the unary
 operators, so `-x as int` is `-(x as int)`.
-

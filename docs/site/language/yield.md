@@ -2,7 +2,7 @@
 layout: default
 title: Yield
 parent: Language
-nav_order: 24
+nav_order: 31
 ---
 
 # Yield
@@ -13,11 +13,12 @@ This construct requires the `Hyperbee.XS.Extensions` package.
 
 ## Usage
 
-```
-enumerable {
+```xs
+var items = enumerable {
     yield 1;
     yield 2;
     break;
     yield 3;
-}
+};
+items.Count(); // 2
 ```

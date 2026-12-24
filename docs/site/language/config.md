@@ -7,35 +7,45 @@ nav_order: 5
 
 # Config
 
-The `config` construct is used to retrieve a configuration value from the `Host` environment. 
+The `config` construct is used to retrieve a configuration value from the `Host` environment.
 
 This construct requires the `Hyperbee.XS.Extensions` package.
+The `xs` command line tool and the notebook kernel do not include it.
 
 ## Usage
 
 With default type `string`:
-```
+
+```xs
 config::config_key;
 ```
 
-With type:
-```
+With a type. A `.` in the key reads a nested key, so this is `port:number`:
+
+```xs
 config<int>::port.number;
 ```
 
-> Note: `config` is only allowed when using the `lambda.Compile( serviceProvider )` that takes an IServicesProvider as an argument.
-> ```csharp
-> var host = Host
->     .CreateDefaultBuilder()
->     .ConfigureAppConfiguration( ( _, config ) =>
->     {
->         config.AddInMemoryCollection( new Dictionary<string, string>
->         {
->             {"config_key", "value"}
->             {"port:number", "5001"}
->         } );
->     } )
->     .Build();
-> 
-> host.Services;  // IServiceProvider
-> ```
+## Host setup
+
+The host compiles the script with an `IServiceProvider`. `Compile( serviceProvider )` is an extension method in the `Hyperbee.Expressions` namespace.
+
+```csharp
+var host = Host
+    .CreateDefaultBuilder()
+    .ConfigureAppConfiguration( ( _, config ) =>
+    {
+        config.AddInMemoryCollection( new Dictionary<string, string>
+        {
+            { "config_key", "value" },
+            { "port:number", "5001" }
+        } );
+    } )
+    .Build();
+
+var expression = parser.Parse( "config<int>::port.number;" );
+var lambda = Expression.Lambda<Func<int>>( expression );
+
+var run = lambda.Compile( host.Services );
+var port = run(); // 5001
+```

@@ -2,7 +2,7 @@
 layout: default
 title: Using Directive
 parent: Language
-nav_order: 20
+nav_order: 27
 ---
 
 # Using Directive
@@ -11,6 +11,12 @@ The `using` directive allows the use of types in a namespace so that you do not 
 
 ## Usage
 
+```xs
+using System.Text;
+
+var builder = new StringBuilder();
+builder.Append( "Don't panic" );
+builder.ToString();
 ```
-using namespace;
-```
+
+Directives come before the first statement. The types in `System` need no directive.

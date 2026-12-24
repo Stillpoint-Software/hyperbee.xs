@@ -5,14 +5,14 @@ nav_order: 5
 ---
 # Extensions
 
-XS supports extensibility by allowing developers to integrate **custom expressions** and syntax directly into the parser. 
+XS supports extensibility by allowing developers to integrate **custom expressions** and syntax directly into the parser.
 
 ## **Steps to Extend XS**
 
 1. Create a custom Expression.
 2. Create a parser Extension that defines the syntax for the custom Expression.
 3. Register the Extension with the parser.
-4. Use the Extension in your scripts .
+4. Use the Extension in your scripts.
 
 ## **Example: A Custom `RepeatExpression`**
 
@@ -24,12 +24,13 @@ The `RepeatExpression` executes a block of code a specified number of times, sim
 public class RepeatExpression : Expression
 {
     public override ExpressionType NodeType => ExpressionType.Extension;
-    public override Type Type => typeof(void);
+    public override Type Type => typeof( void );
+    public override bool CanReduce => true;
 
     public Expression Count { get; }
     public Expression Body { get; }
 
-    public RepeatExpression(Expression count, Expression body)
+    public RepeatExpression( Expression count, Expression body )
     {
         Count = count;
         Body = body;
@@ -37,26 +38,30 @@ public class RepeatExpression : Expression
 
     public override Expression Reduce()
     {
-        var loopVariable = Expression.Parameter(typeof(int), "i");
+        var loopVariable = Expression.Parameter( typeof( int ), "i" );
+        var breakLabel = Expression.Label();
 
         return Expression.Block(
             new[] { loopVariable },
-            Expression.Assign(loopVariable, Expression.Constant(0)),
+            Expression.Assign( loopVariable, Expression.Constant( 0 ) ),
             Expression.Loop(
                 Expression.IfThenElse(
-                    Expression.LessThan(loopVariable, Count),
-                    Expression.Block(Body, Expression.PostIncrementAssign(loopVariable)),
-                    Expression.Break(Expression.Label())
-                )
+                    Expression.LessThan( loopVariable, Count ),
+                    Expression.Block( Body, Expression.PostIncrementAssign( loopVariable ) ),
+                    Expression.Break( breakLabel )
+                ),
+                breakLabel
             )
         );
     }
 }
 ```
 
+`CanReduce` has to be `true`, or the compiler does not call `Reduce`.
+
 ### **2. Create a Parser Extension**
 
-An extension class includes logic to parse the `repeat` syntax and instantiate the custom `RepeatExpression`. 
+An extension class includes logic to parse the `repeat` syntax and instantiate the custom `RepeatExpression`.
 
 **Repeat Parser Extension:**
 
@@ -68,33 +73,29 @@ public class RepeatParseExtension : IParseExtension
 
     public Parser<Expression> CreateParser( ExtensionBinder binder )
     {
-       var (expression, statement) = binder;
+        var (expression, statement) = binder;
 
         return Between(
-            Terms.Char('('),
+            Terms.Char( '(' ),
             expression,
-            Terms.Char(')')
+            Terms.Char( ')' )
         )
-        .And( 
-             Between(
-                Terms.Char('{'),
-                statement,
-                Terms.Char('}')
-            )
-        )
+        .And( statement )
         .Then<Expression>( static parts =>
         {
-            var (countExpression, body) = parts;
-            return new RepeatExpression(countExpression, body);
-        });
+            var (count, body) = parts;
+            return new RepeatExpression( count, body );
+        } );
     }
 }
 ```
 
+A block is a statement, so `statement` reads `{ ... }` with everything in it.
+
 ### **3. Register the Extension**
 
 ```csharp
-var config = new XsConfig { Extensions = [ new RepeatParseExtension() ] };
+var config = new XsConfig { Extensions = [new RepeatParseExtension()] };
 var parser = new XsParser( config );
 ```
 
@@ -102,11 +103,12 @@ var parser = new XsParser( config );
 
 You can now use the `repeat` keyword in your scripts:
 
-```plaintext
+```xs
 var x = 0;
-repeat (5) {
+repeat ( 5 ) {
     x++;
 }
+x; // 5
 ```
 
 ## **Summary**

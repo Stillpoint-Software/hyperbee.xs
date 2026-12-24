@@ -36,4 +36,4 @@ or following Microsoft's [documentation](https://docs.microsoft.com/en-us/dotnet
 |----------|-------------------------------------------|
 | `repl`   | Start an interactive shell                |
 | `compile`| Compile a file to an assembly             |
-| `run`    | Run a file and see the resuls             |
+| `run`    | Run a file and see the results            |

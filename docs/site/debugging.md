@@ -15,20 +15,24 @@ The line and column that the debugger receives are where the statement, or the `
 
 ## Breakpoints
 
-```
-debug(expression); // Conditional debug breakpoint
-debug();           // Unconditional debug breakpoint
+`debug` requires the `Hyperbee.XS.Extensions` package. The `xs` command line tool and the notebook kernel do not include it.
+
+```xs
+var x = 42;
+debug( x == 42 ); // Conditional debug breakpoint
+debug();          // Unconditional debug breakpoint
 ```
 
 ## Example Usage 1
 
-This example sets up the debugger to break on every `debug()` call in the script.
+This example sets up the debugger to break on every `debug()` call in the script. In both examples, `parser` is an `XsParser` with the extensions, and `script` is the text of the script.
 
 ### Debug Breakpoint Calls
-```
+```xs
 var x = 42;
-debug(x == 42); // Conditional debug breakpoint
-debug();        // Unconditional debug breakpoint
+debug( x == 42 ); // Conditional debug breakpoint
+debug();          // Unconditional debug breakpoint
+x;
 ```
 
 ### `XsDebugger` Setup
@@ -39,16 +43,16 @@ var debugger = new XsDebugger()
     BreakMode = BreakMode.Call,  // DEBUG ON `debug()` CALLS
     Handler = x =>
     {
-        Console.WriteLine($"Debugging at Line: {x.Line}, Column: {x.Column} - {x.SourceLine}");
+        Console.WriteLine( $"Debugging at Line: {x.Line}, Column: {x.Column} - {x.SourceLine}" );
 
-        foreach (var kvp in x.Variables)
+        foreach ( var kvp in x.Variables )
         {
-            Console.WriteLine($"Variable {kvp.Key} = {kvp.Value}");
+            Console.WriteLine( $"Variable {kvp.Key} = {kvp.Value}" );
         }
     }
 };
 
-var expression = Xs.Parse( script, debugger );
+var expression = parser.Parse( script, debugger );
 
 var lambda = Expression.Lambda<Func<int>>( expression );
 var compiled = lambda.Compile();
@@ -60,24 +64,20 @@ var result = compiled();
 This example sets up the debugger to break on every statement in the script.
 
 ### Debug Statement Stepping
-```
-var results = new List<int>(5);
+```xs
+var results = new List<int>( 5 );
 
 var c = 0;
-if (1 + 1 == 2)
-{
-    c = if (true) { 
-        42; 
-    } 
-    else { 
-        0; 
+if ( 1 + 1 == 2 ) {
+    c = if ( true ) {
+        42;
+    } else {
+        0;
     };
-}
-else
-{
+} else {
     c = 1;
 }
-results.Add(c);
+results.Add( c );
 
 results;
 ```
@@ -90,18 +90,18 @@ var debugger = new XsDebugger()
     BreakMode = BreakMode.Statements, // DEBUG STATEMENTS
     Handler = x =>
     {
-        Console.WriteLine($"Debugging at Line: {x.Line}, Column: {x.Column} - {x.SourceLine}");
+        Console.WriteLine( $"Debugging at Line: {x.Line}, Column: {x.Column} - {x.SourceLine}" );
 
-        foreach (var kvp in x.Variables)
+        foreach ( var kvp in x.Variables )
         {
-            Console.WriteLine($"Variable {kvp.Key} = {kvp.Value}");
+            Console.WriteLine( $"Variable {kvp.Key} = {kvp.Value}" );
         }
     }
 };
 
-var expression = Xs.Parse( script, debugger );
+var expression = parser.Parse( script, debugger );
 
-var lambda = Expression.Lambda<Func<int>>( expression );
+var lambda = Expression.Lambda<Func<List<int>>>( expression );
 var compiled = lambda.Compile();
 var result = compiled();
 ```

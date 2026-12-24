@@ -44,6 +44,14 @@
     <None Include="$(MSBuildThisFileDirectory)language\variables.md" />
     <None Include="$(MSBuildThisFileDirectory)language\yield.md" />
     <None Include="$(MSBuildThisFileDirectory)language\while.md" />
+    <None Include="$(MSBuildThisFileDirectory)language\blocks-and-scope.md" />
+    <None Include="$(MSBuildThisFileDirectory)language\goto.md" />
+    <None Include="$(MSBuildThisFileDirectory)language\literals.md" />
+    <None Include="$(MSBuildThisFileDirectory)language\members-and-indexers.md" />
+    <None Include="$(MSBuildThisFileDirectory)language\objects-and-arrays.md" />
+    <None Include="$(MSBuildThisFileDirectory)language\pattern-matching.md" />
+    <None Include="$(MSBuildThisFileDirectory)language\source-directive.md" />
+    <None Include="$(MSBuildThisFileDirectory)language\type-operators.md" />
     <None Include="$(MSBuildThisFileDirectory)_config.yml" />
   </ItemGroup>
 </Project>

@@ -37,7 +37,7 @@ XS abstracts this complexity, allowing developers to write scripts that directly
 
 ### **Extensibility Beyond Native Expression Trees**:
 
-XS is easy to extended to support new language features.
+XS is easy to extend to support new language features.
 
 This is important because native C# expression trees lack support for modern language features such as `async/await`, 
 `string interpolation`, `for/foreach` loops, and `using statements`. XS provides full support for these features through
@@ -46,35 +46,33 @@ extensions.
 Consider this example of a `foreach` loop in XS. `foreach` is not natively supported in C# expression trees, but XS 
 supports it through a custom `Expression` extension, that reduces to native `Expression`s.
 
-  ```csharp
-  var config = new XsConfig { Extensions = [.. XsExtensions.Extensions()] };
-  var parser = new XsParser( config );
+```csharp
+var config = new XsConfig { Extensions = [.. XsExtensions.Extensions()] };
+var parser = new XsParser( config );
 
-  var expression = parser.Parse(
-      """
-      var array = new int[] { 1,2,3 };
-      var x = 0;
-      
-      foreach ( var item in array )
-      {
-          x = x + item;
-      }
+var expression = parser.Parse(
+    """
+    var array = new int[] { 1, 2, 3 };
+    var x = 0;
 
-      async
-      {
-          await Task.Delay( 1000 );
-      }
-      
-      x;
-      """ );
+    foreach ( var item in array ) {
+        x = x + item;
+    }
 
-  var lambda = Lambda<Func<int>>( expression );
+    async {
+        await Task.Delay( 100 );
+    }
 
-  var compiled = lambda.Compile();
-  var result = compiled();
+    x;
+    """ );
 
-  Assert.AreEqual( 6, result );
-  ```
+var lambda = Lambda<Func<int>>( expression );
+
+var compiled = lambda.Compile();
+var result = compiled();
+
+Assert.AreEqual( 6, result );
+```
 
 XS allows developers to create and execute high-level logic like this without requiring manual tree construction.
 
@@ -89,8 +87,8 @@ In XS, **everything is an expression**, including language extensions. This desi
 composable and directly aligns with expression tree concepts, enabling features not always directly possible in C#
 (like implicit returns).
 
-Example: An `if`, `switch`, and `block` statements can return a values directly, allowing constructs like
-`c = if (true) { 42; } else { 0; };`. This composability eliminates artificial boundaries between statements and 
+Example: An `if`, `switch`, and `block` statements can return values directly, allowing constructs like
+`c = if ( true ) { 42; } else { 0; };`. This composability eliminates artificial boundaries between statements and 
 expressions, resulting in a cleaner and more intuitive scripting model.
 
 ---
@@ -146,11 +144,12 @@ It supports:
 
 - Control Flow: Try-catch, conditionals (`if`, `switch`), and looping constructs (`for`, `while`, `foreach`, `loop`).
 - Async/Await: `async` and `await` constructs.
+- Enumeration: `yield` and `break` constructs.
 - Exception Handling: `try-catch` blocks and exception handling.
 - Variables and Scoping: Local variables, block scoping, and variable assignment.
 - Expressions and Methods: Lambdas, inline functions, and method calls.
 - Generics: Fully supports generic types and methods.
-- LINQ: Seamless integration with LINQ expressions for dynamic query building.
+- LINQ: The LINQ methods over collections, with lambdas such as `x => x > 1`.
 - Pattern Matching: `is` patterns, `case` patterns, and `x switch { ... }`.
 - Debugging: Debug statements and detailed syntax error reporting.
 
@@ -165,17 +164,17 @@ capabilities, XS encourages customization and innovation.
 Example Extensions:
 
 - `async` `await` support.
+- `enumerable` and `yield` support.
 - `for`, `foreach`, and `while`.
 - `using` blocks.
 - String interpolation.
-- Null coalescing (`??`).
 
 #### **Debugging**:
 
 XS supports `debug();` statements and line level debugging, allowing users to create debug callbacks and set breakpoints. 
 This feature automates a process that is laborious when using manual expression trees.
 
-```
+```csharp
 var debugger = new XsDebugger()
 {
     Handler = d =>
@@ -184,7 +183,7 @@ var debugger = new XsDebugger()
     }
 };
 
-var expression = Xs.Parse( script, debugger );
+var expression = parser.Parse( script, debugger );
 
 var lambda = Expression.Lambda<Func<List<int>>>( expression );
 var compiled = lambda.Compile();
@@ -214,17 +213,15 @@ var parser = new XsParser( config );
 
 var expression = parser.Parse(
     """
-    var array = new int[] { 1,2,3 };
+    var array = new int[] { 1, 2, 3 };
     var x = 0;
-    
-    foreach ( var item in array )
-    {
-      x += item;
+
+    foreach ( var item in array ) {
+        x += item;
     }
 
-    x + 12; // return the last expression
-    """ 
-);
+    x + 36; // return the last expression
+    """ );
 
 var lambda = Lambda<Func<int>>( expression );
 
@@ -251,12 +248,12 @@ var expressionString = expression.ToExpressionString();
 would output:
 
 ```csharp
-var expression = Expression.Add( 
-  Expression.Constant( 1 ), 
-  Expression.Multiply( 
-    Expression.Constant( 2 ), 
-    Expression.Constant( 3 ) 
-  ) 
+var expression = Expression.Add(
+    Expression.Constant( 1 ),
+    Expression.Multiply(
+        Expression.Constant( 2 ),
+        Expression.Constant( 3 )
+    )
 );
 ```
 
@@ -269,19 +266,19 @@ XS also provides a `ToXS()` method that converts an expression tree into an XS s
 
 
 ```csharp
-var expression = Expression.Add( 
-  Expression.Constant( 1 ), 
-  Expression.Multiply( 
-    Expression.Constant( 2 ), 
-    Expression.Constant( 3 ) 
-  ) 
+var expression = Expression.Add(
+    Expression.Constant( 1 ),
+    Expression.Multiply(
+        Expression.Constant( 2 ),
+        Expression.Constant( 3 )
+    )
 );
 var xs = expression.ToXS();
 ```
 
 would output:
 
-```csharp
+```xs
 1 + 2 * 3;
 ```
 
