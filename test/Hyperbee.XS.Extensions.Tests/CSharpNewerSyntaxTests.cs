@@ -34,6 +34,19 @@ public class CSharpNewerSyntaxTests
     [DataRow( "2 1", "int a, b = 1;", "`{a + 2} {b}`;" )]
     [DataRow( "12", "var r = 0;", "try { throw new Exception( \"12\" ); } catch ( Exception e ) when ( int.TryParse( e.Message, out var n ) ) { r = n; }", "r;" )]
     [DataRow( "3", "var i = 0;", "for ( ; ; ) { i++; if ( i == 3 ) break; }", "i;" )]
+    // A lambda that uses the exception, which the interpreter of .NET loses
+    [DataRow( "3", "var r = 0;", "try { throw new Exception( \"abc\" ); } catch ( Exception e ) { Func<int> f = () => e.Message.Length; r = f(); }", "r;" )]
+    [DataRow( "5", "var r = 0;", "try { throw new Exception( \"a\" ); } catch ( Exception e ) when ( new[] { \"a\", \"b\" }.Any( x => x == e.Message ) ) { r = 5; }", "r;" )]
+    [DataRow( "2", "var r = 0;", "try { throw new Exception( \"a\" ); } catch ( Exception e ) when ( new[] { \"b\" }.Any( x => x == e.Message ) ) { r = 1; } catch { r = 2; }", "r;" )]
+    [DataRow( "1", "var r = 0;", "try { throw new Exception( \"a\" ); } catch ( Exception e ) when ( e.Message == \"a\" ) { Func<int> f = () => e.Message.Length; r = f(); }", "r;" )]
+    [DataRow( "2", "var r = 0;", "try { throw new Exception( \"a\" ); } catch ( Exception e ) { e = new Exception( \"ab\" ); Func<int> f = () => e.Message.Length; r = f(); }", "r;" )]
+    [DataRow( "3", "var r = 0;", "try { throw new Exception( \"a\" ); } catch ( Exception e ) { try { throw new Exception( \"ab\" ); } catch ( Exception i ) { Func<int> f = () => e.Message.Length + i.Message.Length; r = f(); } }", "r;" )]
+    [DataRow( "1 2 3", "var l = new List<Func<int>>();", "for ( var i = 1; i < 4; i++ ) { try { throw new Exception( new string( 'a', i ) ); } catch ( Exception e ) { l.Add( () => e.Message.Length ); } }", "string.Join( \" \", l.Select( f => f() ) );" )]
+    [DataRow( "7", "var f = ( int n ) => { try { throw new Exception( \"ab\" ); } catch ( Exception e ) { Func<int> g = () => e.Message.Length + n; return g(); } };", "f( 5 );" )]
+    [DataRow( "1", "var r = 0;", "try { try { throw new Exception( \"a\" ); } catch ( Exception e ) { Func<int> f = () => e.Message.Length; r = f(); throw; } } catch { }", "r;" )]
+    [DataRow( "3", "var t = async { var r = 0; try { throw new Exception( \"abc\" ); } catch ( Exception e ) { Func<int> f = () => e.Message.Length; r = await Task.FromResult( f() ); } r; };", "t.Result;" )]
+    [DataRow( "5", "var t = async { var r = 0; try { throw new Exception( \"a\" ); } catch ( Exception e ) when ( new[] { \"a\" }.Contains( e.Message ) ) { r = await Task.FromResult( 5 ); } r; };", "t.Result;" )]
+    [DataRow( "3", "var q = enumerable { var n = 0; try { throw new Exception( \"abc\" ); } catch ( Exception e ) { Func<int> f = () => e.Message.Length; n = f(); } yield n; };", "q.First();" )]
     public void Prompt_ShouldKeepVariables( string expected, params string[] scripts )
     {
         var scope = new ParseScope();
