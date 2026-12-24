@@ -111,7 +111,13 @@ public static class FormatText
                     cursor.Advance();
                 }
 
-                var width = format.ToString( begin, format.Length - begin ).Split( ':' )[0];
+                var options = format.ToString( begin, format.Length - begin );
+                var width = options.Split( ':' )[0];
+
+                // Text and a bool have no formats, so .NET would leave this one out
+
+                if ( options.Length > width.Length + 1 && (hole.Value.Type == typeof( string ) || hole.Value.Type == typeof( bool )) )
+                    throw new SyntaxException( $"A '{hole.Value.Type}' has no format. A brace in the text is written twice.", cursor, at + width.Length );
 
                 if ( width.Length > 0 && !int.TryParse( width[1..], NumberStyles.AllowLeadingSign | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite, CultureInfo.InvariantCulture, out _ ) )
                     throw new SyntaxException( "The width of a value in a string has to be a number.", cursor, at );

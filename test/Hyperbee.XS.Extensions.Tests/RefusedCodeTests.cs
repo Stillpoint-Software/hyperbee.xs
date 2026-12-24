@@ -187,6 +187,8 @@ public class RefusedCodeTests
     [DataRow( "enumerable { var f = () => { return 5; }; yield f(); }.Sum();", 5 )]
     [DataRow( "enumerable { foreach ( var x in enumerable { yield \"a\"; } ) { yield x.Length; } yield 2; }.Sum();", 3 )]
     [DataRow( "$\"{5,3}\".Length;", 3 )]
+    [DataRow( "$\"{\"a\",3}\".Length;", 3 )]
+    [DataRow( "`{{ \"k\": 1 }}`.Length;", 10 )]
     [DataRow( "$\"{5, -4:N1}\".Length;", 4 )]
     [DataRow( "var r = 0; switch ( typeof( string ) ) { case object: r = 1; break; case string: r = 2; break; } r;", 2 )]
     [DataRow( "5 switch { > 7 => 1, >= 7 => 2, 5 => 3, > 4 => 4, not 5 => 5, _ => 6 };", 3 )]
