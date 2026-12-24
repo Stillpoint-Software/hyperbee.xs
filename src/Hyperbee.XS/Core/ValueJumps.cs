@@ -18,8 +18,7 @@ internal sealed class ValueJumps : ExpressionVisitor
     private readonly Waits _waits;
 
     private Value _value; // the value that is being visited
-    private bool _isPart; // whether that is one right around the expression, with no statement between
-    private Parts _parts; // of the expression around this one, when they are values
+    private bool _isPart; // whether the expression is a part of another one, and not of a statement
 
     private ValueJumps( bool isAsync, bool isEnumerable ) => _waits = new Waits( isAsync, isEnumerable );
 
@@ -52,12 +51,14 @@ internal sealed class ValueJumps : ExpressionVisitor
         if ( kind is WaitKind.AsyncBlock or WaitKind.EnumerableBlock )
             return node;
 
-        var (value, isPart, parts) = (_value, _isPart, _parts);
+        var (value, isPart) = (_value, _isPart);
 
-        if ( parts != null && !isPart && !_waits.IsIn( node ) )
-            (_value, _isPart) = (parts.Value ??= new Value( value ), true);
+        // Each part is a value of its own. A jump from one to another leaves half a result behind.
 
-        _parts = null;
+        if ( isPart && !_waits.IsIn( node ) )
+            _value = new Value( value );
+
+        _isPart = false;
 
         if ( node.NodeType == ExpressionType.Extension && kind == null )
         {
@@ -66,8 +67,6 @@ internal sealed class ValueJumps : ExpressionVisitor
         }
         else if ( IsStatement( node ) )
         {
-            _isPart = false;
-
             if ( node is LabelExpression label )
                 _labels[label.Target] = _value;
             else if ( node is GotoExpression )
@@ -77,11 +76,11 @@ internal sealed class ValueJumps : ExpressionVisitor
         }
         else
         {
-            _parts = new Parts();
+            _isPart = true;
             base.Visit( node );
         }
 
-        (_value, _isPart, _parts) = (value, isPart, parts);
+        (_value, _isPart) = (value, isPart);
         return node;
     }
 
@@ -90,11 +89,6 @@ internal sealed class ValueJumps : ExpressionVisitor
         node.NodeType == ExpressionType.Convert && node.Type == typeof( void );
 
     private static WaitKind? KindOf( Expression node ) => Kinds.TryGetValue( node, out var kind ) ? (WaitKind) kind : null;
-
-    private sealed class Parts
-    {
-        public Value Value;
-    }
 
     private sealed class Value( Value outer )
     {

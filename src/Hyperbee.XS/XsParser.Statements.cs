@@ -76,10 +76,10 @@ public partial class XsParser
         );
     }
 
-    private static Parser<Expression> LabelParser( XsConfig config )
+    private static Parser<Expression> LabelParser()
     {
         return Terms.Identifier()
-            .AndSkip( Always().Then( ( ctx, _ ) => TryReadChar( ctx, ':' ) ? ':' : throw FindStatementMistake( ctx, config ) ) )
+            .AndSkip( Terms.Char( ':' ) )
             .AndSkip( Literals.WhiteSpace( includeNewLines: true ) )
             .Then<Expression>( static ( ctx, labelName ) =>
             {
@@ -95,7 +95,10 @@ public partial class XsParser
         );
     }
 
-    // Nothing else reads a statement that starts with a name, so it is either a label or a mistake
+    // Nothing else reads a statement that starts with a name, so it is a mistake
+
+    private static Parser<Expression> MistakeParser( XsConfig config ) =>
+        Terms.Identifier().Then<Expression>( ( ctx, _ ) => throw FindStatementMistake( ctx, config ) );
 
     private static SyntaxException FindStatementMistake( ParseContext context, XsConfig config )
     {

@@ -644,12 +644,16 @@ the extension.
   needs a `catch` around it.
 - **`catch` takes an `Exception` type.** `catch ( int x )` fails with "is not an exception".
 - **A `catch` or a `case` that can never run is an error**, because the ones before it take
-  everything that it matches. Cases are not added up, so `_` after `true` and `false` is accepted.
+  everything that it matches. They count together, so `_` after `true` and `false`, or after `> 5`
+  and `<= 5`, never runs. A `default` is always accepted.
 - **A condition must be a `bool`**, in `if`, `while`, `do`, `for`, `when` and `? :`.
 - **`goto` needs a label in the same script, lambda or `async` block**, and a label stands there once.
 - **A jump can't enter a `try`, `using`, `foreach` or `enumerable` block.** It can leave all but the
-  last. It can't enter a `catch`, or enter or leave a `finally`, unless an `async` or `enumerable`
-  block waits or yields there.
+  last. It can't enter a `catch`, or enter or leave a `finally`, unless the `try` waits or yields in
+  an `async` or `enumerable` block. It can never enter or leave the condition of a `catch`.
+- **A jump can't enter a value**, as in `goto a; x = { a: 5; };`. It can leave one.
+- **A format must be one that the type of the value has**, when that is a type of .NET. `$"{5:Q}"`
+  is a syntax error.
 - **`yield` needs an `enumerable` block**, which can't have a `return`. Its items take the type of
   the first one.
 - **In an `async` block, the condition of a `catch` can't use `await`.**

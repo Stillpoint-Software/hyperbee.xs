@@ -131,8 +131,9 @@ public partial class XsParser
 
         statement.Parser = Located( OneOf(
             terminatedStatements.Debuggable(),
+            LabelParser(), // before an expression, because a label can have the name of a variable
             expressionStatement,
-            LabelParser( config )
+            MistakeParser( config )
         ).WithScriptErrors() ).Then( static ( ctx, located ) =>
         {
             ctx.Scope().Frame.LastStatement = located.Offset;
