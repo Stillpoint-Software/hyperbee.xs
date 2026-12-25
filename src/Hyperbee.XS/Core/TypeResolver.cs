@@ -326,7 +326,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
         // Whether an extension method is one of this type: Select is one of a list, and not of an int
 
-        bool TakesInstance( Type parameter ) => parameter.IsGenericParameter || (parameter.ContainsGenericParameters
+        bool TakesInstance( Type parameter ) => parameter.IsGenericParameter || parameter.IsArray && type.IsArray || (parameter.ContainsGenericParameters
             ? parameter.IsGenericType && type.GetInterfaces().Append( type ).Any( candidate => candidate.IsGenericType && candidate.GetGenericTypeDefinition() == parameter.GetGenericTypeDefinition() )
             : parameter.IsAssignableFrom( type ));
     }

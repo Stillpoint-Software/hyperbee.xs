@@ -291,6 +291,19 @@ public class RefusedCodeTests
     [DataRow( "^new List<int>( \"a\", 1 );", "constructor" )]
     [DataRow( "^new List<int> { \"a\" };", "Add" )]
     // What the check of the tests found
+    [DataRow( "5 ^+", "The operator '+' needs a value after it." )]
+    [DataRow( "5 ^*", "The operator '*' needs a value after it." )]
+    [DataRow( "IComparable c = 5; c switch { ^5 and > 7 => 1, _ => 2 };", "no value of type 'System.IComparable' matches it" )]
+    [DataRow( "ValueType c = 5; c switch { ^5 and > 7 => 1, _ => 2 };", "no value of type 'System.ValueType' matches it" )]
+    [DataRow( "object c = 5; c switch { ^5 and > 7 => 1, _ => 2 };", "no value of type 'System.Object' matches it" )]
+    [DataRow( "Enum e = DayOfWeek.Monday; e switch { ^DayOfWeek.Monday and > DayOfWeek.Friday => 1, _ => 2 };", "no value of type 'System.Enum' matches it" )]
+    [DataRow( "1.0 switch { ^> 5.0 and < 3.0 and not ( > double.NaN ) => 1, _ => 2 };", "no value of type 'System.Double' matches it" )]
+    [DataRow( "typeof(^ );", "Invalid type." )]
+    [DataRow( "$\"{5:^N1234567890}\";", "has no format 'N1234567890'" )]
+    [DataRow( "new int[ 1 ].^AsSpan( \"a\", \"b\" );", "The method 'AsSpan' of 'System.Int32[]' can't be called with 'System.String', 'System.String'." )]
+    [DataRow( "\"a\".^AsSpan( \"b\", \"c\" );", "The method 'AsSpan' of 'System.String' can't be called with 'System.String', 'System.String'." )]
+    [DataRow( "new List<int>().^Select( x => Console.WriteLine( x ) );", "The method 'Select' of" )]
+    [DataRow( "new List<int>().^Select( x => null );", "The method 'Select' of" )]
     [DataRow( "\"a\";\n^\"abc\\", "This text has no closing quote." )]
     [DataRow( "^'\\x4", "This text has no closing quote." )]
     [DataRow( "^'\\n1'", "Single quotes hold one character." )]
@@ -510,6 +523,11 @@ public class RefusedCodeTests
     [DataRow( "( 1.0 / 0.0 ) switch { >= double.PositiveInfinity => 1, _ => 2 };", 1 )]
     [DataRow( "1.0 switch { <= double.NegativeInfinity => 1, _ => 2 };", 2 )]
     [DataRow( "5.0 switch { >= 5.0 and <= 5.0 => 1, _ => 2 };", 1 )]
+    [DataRow( "new MemoryStream() switch { { Length: < 0 } => 1, _ => 2 };", 2 )]
+    [DataRow( "new HostFields { Free = -1 } switch { { Free: < 0 } => 1, _ => 2 };", 1 )]
+    [DataRow( "if ( false ) { $\"{5:X123456789}\"; } 1;", 1 )]
+    [DataRow( "var twin = new HostTwin(); twin.Number;", 2 )]
+    [DataRow( "var twin = new HostNestedTwin(); twin.Number;", 2 )]
     [DataRow( "0 switch { default( int ) => 2, _ => 3 };", 2 )]
     [DataRow( "object[] a = new string[1]; a switch { IList<string> => 1, _ => 2 };", 1 )]
     [DataRow( "IList<string> l = new string[1]; l switch { object[] => 1, _ => 2 };", 1 )]
@@ -689,4 +707,16 @@ public class HostFields
     public readonly int Fixed = 1;
     public int Read => 1;
     public int Write { get; set; }
+}
+
+// Types with the same name, where a script means the one that it can use
+
+internal static class HostHidden
+{
+    internal class HostTwin { public int Number => 1; }
+}
+
+public static class HostOuter
+{
+    public class HostNestedTwin { public int Number => 1; }
 }

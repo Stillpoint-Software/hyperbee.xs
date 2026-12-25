@@ -160,12 +160,9 @@ public partial class XsParser
             }
         }
 
-        // XS calls a method for some of its operators, such as + on text and **
+        // XS calls a method of its own for some of its operators
 
-        private static bool IsOperator( MethodInfo method ) => method.IsStatic &&
-            (method.DeclaringType == typeof( string ) && method.Name == nameof( string.Concat ) ||
-             method.DeclaringType == typeof( Math ) && method.Name == nameof( Math.Pow ) ||
-             method.DeclaringType?.Assembly == typeof( XsParser ).Assembly);
+        private static bool IsOperator( MethodInfo method ) => method.IsStatic && method.DeclaringType?.Assembly == typeof( XsParser ).Assembly;
     }
 
     // Checks that always give the same answer

@@ -48,6 +48,14 @@ public class WarningTests
     }
 
     [TestMethod]
+    public void Parse_ShouldWarnAgain_AfterALabel()
+    {
+        Assert.AreEqual( $"1:20 {Unreachable} | 1:44 {Unused}", Text( "var x = 1; goto a; x = 5; x = 6; a: x = 2; x == 3; x;" ) );
+        Assert.AreEqual( $"1:20 {Unreachable} | 1:47 {Unreachable}", Text( "var x = 1; goto a; x = 5; x = 6; a: return 2; x = 3; x;" ) );
+        Assert.AreEqual( $"1:24 {Unreachable} | 1:33 {Unreachable}", Text( "var x = 1; { return 1; x = 2; } x = 3; x;" ) );
+    }
+
+    [TestMethod]
     [DataRow( "goto next; next: 1;" )]
     [DataRow( "var x = 0; again: x++; if ( x < 3 ) goto again; x;" )]
     [DataRow( "if ( true ) { return 1; } 2;" )]
@@ -61,6 +69,7 @@ public class WarningTests
     [DataRow( "var x = 1; if ( x > 1 ) { x = 2; } else { return 1; } x;" )]
     [DataRow( "switch ( 1 ) { case 1: return 1; } 3;" )]
     [DataRow( "switch ( 1 ) { case 1: return 1; default: break; } 3;" )]
+    [DataRow( "switch ( 1 ) { case 1: return 1; case 2: Console.WriteLine(); default: return 2; } 3;" )]
     [DataRow( "switch ( 1 ) { case 1: break; default: return 1; } 3;" )]
     [DataRow( "var x = 1; if ( x > 1 ) { goto a; } return 1; { a: x = 2; } x;" )]
     [DataRow( "switch ( 1 ) { case 1: return 1; break; } 2;" )]
@@ -103,6 +112,7 @@ public class WarningTests
     [DataRow( "var x = 1; x += 2; x;" )]
     [DataRow( "var x = 1; x++; --x; x;" )]
     [DataRow( "var x = 1; ++x; x--; x -= 1; x *= 2; x;" )]
+    [DataRow( "Math.Pow( 2.0, 3.0 ); string.Concat( \"a\", \"b\" ); 1;" )]
     [DataRow( "string.IsNullOrEmpty( \"a\" ); Math.Abs( 1 ); 1;" )]
     [DataRow( "var x = 1; x.ToString(); x;" )]
     [DataRow( "new List<int>(); 1;" )]
