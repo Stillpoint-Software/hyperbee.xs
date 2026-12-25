@@ -118,6 +118,8 @@ public class CSharpSyntaxErrorTests
     [DataRow( "using x = new System.IO.MemoryStream();", "Invalid syntax" )]
     [DataRow( "{ using var x = new System.IO.MemoryStream(); } x.Length;", "The name 'x.Length' does not exist" )]
     [DataRow( "using var x = new System.IO.MemoryStream(); x = null;", "cannot be changed" )]
+    [DataRow( "using ( var x = new System.IO.MemoryStream() ) { x = null; }", "cannot be changed" )]
+    [DataRow( "using ( System.IO.MemoryStream x = new System.IO.MemoryStream() ) { x = null; }", "cannot be changed" )]
     [DataRow( "switch ( 5 ) { case int n: case 6: n; }", "The name 'n' does not exist" )]
     [DataRow( "switch ( 5 ) { case > \"a\": 1; }", "constant number" )]
     public void WrongSyntax_ShouldBeRefused( string script, string message )

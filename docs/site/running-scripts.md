@@ -1,4 +1,4 @@
----
+﻿---
 layout: default
 title: Running Scripts
 nav_order: 4
@@ -51,6 +51,10 @@ catch ( SyntaxException ex )
 ```
 
 When .NET refuses an expression, such as `"a" - 1`, `InnerException` holds its error.
+
+## Probable mistakes
+
+Code that runs but looks wrong gives a warning, when you ask for them with `XsCompileOptions.Warnings`. See [Warnings](warnings.md).
 
 ## Interrupting a script
 

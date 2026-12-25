@@ -1,7 +1,7 @@
----
+﻿---
 layout: default
 title: Extensions
-nav_order: 5
+nav_order: 6
 ---
 # Extensions
 
@@ -60,6 +60,8 @@ public class RepeatExpression : Expression
 `CanReduce` has to be `true`, or the compiler does not call `Reduce`.
 
 An expression that waits or yields in an `async` or `enumerable` block has to say so, because it changes where `goto` and `break` can go. Its parser returns it with `ctx.WithWait( expression, WaitKind.Await )`, or with `WaitKind.Yield`.
+
+An expression that always ends its block, as `break` does in an `enumerable` block, is returned with `ctx.WithExit( expression )`. A statement after it then gets a [warning](warnings.md). An extension that reads the statements of a block itself passes them to `RestOfBlockExpression.Compose( ctx, statements )`, which gives the warnings and handles `using var`.
 
 ### **2. Create a Parser Extension**
 

@@ -173,6 +173,8 @@ Example Extensions:
 
 XS supports `debug();` statements and line level debugging, allowing users to create debug callbacks and set breakpoints. 
 A stop can change a variable, and the debugger can follow the calls between functions. See [Debugging](debugging.md).
+
+XS can also warn about code that runs but is probably a mistake. See [Warnings](warnings.md).
 This feature automates a process that is laborious when using manual expression trees.
 
 ```csharp

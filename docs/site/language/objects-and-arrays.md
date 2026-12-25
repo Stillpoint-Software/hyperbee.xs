@@ -1,4 +1,4 @@
----
+﻿---
 layout: default
 title: Objects and Arrays
 parent: Language
@@ -36,6 +36,8 @@ var numbers = new int[] { 1, 2, 3 };
 var inferred = new[] { 1, 2, 3 };
 int[] declared = { 1, 2, 3 };
 ```
+
+A constant size below zero, as in `new int[-1]`, is a syntax error.
 
 An array can have several dimensions, or hold other arrays:
 

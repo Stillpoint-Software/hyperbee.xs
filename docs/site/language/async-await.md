@@ -1,4 +1,4 @@
----
+﻿---
 layout: default
 title: Async-Await
 parent: Language
@@ -33,3 +33,5 @@ var task = async {
 
 await task; // 1
 ```
+
+`await` can't be used in the `when` of a `catch` in an async block. See [Try-Catch-Finally](try-catch-finally.md#when) for the way around it.

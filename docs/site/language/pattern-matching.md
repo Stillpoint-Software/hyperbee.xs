@@ -46,6 +46,8 @@ value is string { Length: > 3 and < 10 } name ? name : "none"; // "Marvin"
 
 A `case` or an arm that can never run is a syntax error. Either no value matches it, as in `> 5 and < 3`, or the ones before it take everything that it matches. Those count together, so `_` after `true` and `false` is one, and so is `{ Length: 7 }` after `{ Length: > 5 }`.
 
+A `default` that is never reached, and an `is` that always gives the same answer, are accepted. They give a [warning](../warnings.md).
+
 `when` adds a condition to a `case` or an arm:
 
 ```xs

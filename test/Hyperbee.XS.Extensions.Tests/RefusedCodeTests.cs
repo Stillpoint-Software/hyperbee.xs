@@ -372,6 +372,15 @@ public class RefusedCodeTests
     [DataRow( "debug( ^5 ); 5;", "A condition needs a 'bool'" )]
     // await in a condition of a catch
     [DataRow( "async { try { 1; } catch when ( ^await Task.FromResult( true ) ) { 5; } };", "'await' can't be used in the condition of a catch" )]
+    [DataRow( "async { if ( true ) { try { 1; } catch when ( ^await Task.FromResult( true ) ) { 5; } } };", "'await' can't be used in the condition of a catch" )]
+    [DataRow( "async { { { try { 1; } catch when ( ^await Task.FromResult( true ) ) { 5; } } } };", "'await' can't be used in the condition of a catch" )]
+    [DataRow( "async { loop { try { 1; } catch when ( ^await Task.FromResult( true ) ) { 5; } break; } };", "'await' can't be used in the condition of a catch" )]
+    [DataRow( "async { foreach ( var x in new int[1] ) { try { 1; } catch when ( ^await Task.FromResult( true ) ) { 5; } } };", "'await' can't be used in the condition of a catch" )]
+    [DataRow( "async { try { try { 1; } catch when ( ^await Task.FromResult( true ) ) { 5; } } finally { 1; } };", "'await' can't be used in the condition of a catch" )]
+    [DataRow( "async { try { 1; } catch { try { 1; } catch when ( ^await Task.FromResult( true ) ) { 5; } } };", "'await' can't be used in the condition of a catch" )]
+    [DataRow( "async { using ( var s = new MemoryStream() ) { try { 1; } catch when ( ^await Task.FromResult( true ) ) { 5; } } };", "'await' can't be used in the condition of a catch" )]
+    [DataRow( "async { await async { try { 1; } catch when ( ^await Task.FromResult( true ) ) { 5; } }; };", "'await' can't be used in the condition of a catch" )]
+    [DataRow( "async { try { 1; } catch when ( ( ^await Task.FromResult( 1 ) ) == 1 ) { 5; } };", "'await' can't be used in the condition of a catch" )]
     [DataRow( "async { try { 1; } catch ( Exception e ) when ( e.Message == \"a\" && ^await Task.FromResult( true ) ) { 5; } };", "'await' can't be used in the condition of a catch" )]
     public void Script_ShouldBeRefused_AtTheMistake( string marked, string message )
     {
@@ -480,6 +489,8 @@ public class RefusedCodeTests
     [DataRow( "Func<int, int, int> f = ( _, _ ) => 1; f( 1, 2 );", 1 )]
     [DataRow( "var r = 0; { int a = 1; r += a; } { int a = 2; r += a; } r;", 3 )]
     [DataRow( "var r = 0; try { throw new Exception( \"a\" ); } catch when ( await Task.FromResult( true ) ) { r = 5; } r;", 5 )]
+    [DataRow( "var f = () => { var r = 0; try { throw new Exception( \"a\" ); } catch when ( await Task.FromResult( true ) ) { r = 5; } r; }; await async { f(); };", 5 )]
+    [DataRow( "await async { var r = 0; try { throw new Exception( \"a\" ); } catch { if ( await Task.FromResult( true ) ) { r = 5; } } r; };", 5 )]
     [DataRow( "object o = \"ab\"; o switch { { } => 1, _ => 2 };", 1 )]
     [DataRow( "1f switch { > 5f => 1, <= 5f => 2, _ => 3 };", 2 )]
     [DataRow( "\"abc\" switch { { Length: > 5 } => 1, { Length: > 2 } => 2, _ => 3 };", 2 )]

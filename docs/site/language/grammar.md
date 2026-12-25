@@ -587,7 +587,7 @@ FormatLiteral  = '`' { FormatChar | Escape | '\`' | '{{' | '}}' | Hole } '`' ;  
   Its initializer is a declaration, which is an expression, and its last part can hold several:
   `i++, j--`.
 - **`using var x = ...;`** closes `x` when its block ends, whichever way that happens. Several close
-  in reverse order. The variable can't be assigned again. At the end of a script, or of a command in
+  in reverse order. The variable can't be assigned again, and neither can the one of `using ( var x = ... )`. At the end of a script, or of a command in
   the interactive session, it closes too.
 - **`break` and `continue` work in `while`, `for` and `foreach`** as in C#. A `continue` in a
   `for` still runs the iteration expression.
@@ -646,7 +646,7 @@ the extension.
 - **A `catch` or a `case` that can never run is an error.** Either no value matches it, as in
   `> 5 and < 3`, or the ones before it take everything that it matches. They count together, so `_`
   after `true` and `false`, or after `> 5` and `<= 5`, never runs. Members count too, so
-  `{ Length: 7 }` never runs after `{ Length: > 5 }`. A `default` is always accepted.
+  `{ Length: 7 }` never runs after `{ Length: > 5 }`. A `default` that is never reached is accepted, with a warning.
 - **A condition must be a `bool`**, in `if`, `while`, `do`, `for`, `when` and `? :`.
 - **`goto` needs a label in the same script, lambda or `async` block**, and a label stands there once.
 - **A jump can't enter a `try`, `using`, `foreach` or `enumerable` block.** It can leave all but the
@@ -665,7 +665,11 @@ the extension.
 - **In an `async` block, the condition of a `catch` can't use `await`.**
 - **An `if` has a value only when its branches have a common type.** `if ( c ) 1; else 2.5;` is a
   `double`. Without a common type the `if` still runs, and using its value is an error.
-- **`x is T` is `false` when it can never be true**, such as `5 is string`. C# refuses to compile it.
+- **`x is T` is `false` when it can never be true**, such as `5 is string`. C# refuses to compile it. XS gives a warning.
+- **Code that never runs and statements that do nothing are accepted**, as in `return 1; 2;` and `x == 2;`.
+  They give a [warning](../warnings.md).
+- **Constants that always fail are an error**: `1 / 0`, `1 % 0`, `decimal.MaxValue + 1` and `new int[-1]`.
+  `1.0 / 0` is infinity, and `x / 0` with a variable gives a warning.
 
 ### Future
 

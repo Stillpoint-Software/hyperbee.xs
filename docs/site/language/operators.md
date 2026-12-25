@@ -1,4 +1,4 @@
----
+﻿---
 layout: default
 title: Operators
 parent: Language
@@ -31,6 +31,12 @@ var product = x * y;   // Multiplication
 var quotient = x / y;  // Division
 var remainder = x % y; // Modulo
 var power = x ** y;    // Exponentiation
+```
+
+A whole number or a `decimal` can't be divided by zero. `1 / 0` is a syntax error when both sides are constants, and so is a result that never fits, as in `int.MinValue / -1` or `decimal.MaxValue + 1`. With a variable, it throws when it runs. A `float` or `double` gives infinity or `NaN` instead:
+
+```xs
+1.0 / 0 == double.PositiveInfinity; // true
 ```
 
 ## Comparison Operators
