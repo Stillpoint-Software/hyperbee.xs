@@ -24,7 +24,7 @@ public class YieldReturnParseExtension : IParseExtension, IExpressionWriter, IXs
                 LoopFrame.GetEnumerable( ctx );
                 return true;
             } )
-            .SkipAnd( expression )
+            .SkipAnd( XsParsers.Value( expression ) )
             .Then<Expression>( static ( ctx, value ) =>
             {
                 // The items take their type from the first one

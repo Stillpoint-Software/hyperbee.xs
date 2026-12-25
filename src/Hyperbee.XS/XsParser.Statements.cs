@@ -180,7 +180,7 @@ public partial class XsParser
     private static KeywordParserPair<Expression> ThrowParser( Parser<Expression> expression )
     {
         return new( "throw",
-            OneOrDefault( expression )
+            OneOrDefault( Value( expression ) )
             .Then<Expression>( static ( ctx, exception ) =>
             {
                 if ( exception != null )
@@ -853,7 +853,8 @@ public partial class XsParser
             Terms.Char( ']' ).ElseError( "Invalid new array expression: expected closing bracket ']'." );
         var closeBraceWithError = Terms.Char( '}' ).ElseError( "Expected closing brace '}' for initializer." );
 
-        var single = expression.Then( static value => new Initializer( null, null, [value] ) );
+        var item = Value( expression );
+        var single = item.Then( static value => new Initializer( null, null, [value] ) );
 
         var initializers =
             Terms.Char( '{' )
@@ -864,18 +865,18 @@ public partial class XsParser
                             // Name = value
                             Terms.Identifier()
                                 .AndSkip( Terms.Char( '=' ).AndSkip( Not( Literals.Char( '=' ) ) ) )
-                                .And( expression )
+                                .And( item )
                                 .Then( static parts => new Initializer( parts.Item1.ToString(), null, [parts.Item2] ) ),
 
                             // [key] = value
-                            Between( Terms.Char( '[' ), Separated( Terms.Char( ',' ), expression ), Terms.Char( ']' ) )
+                            Between( Terms.Char( '[' ), Separated( Terms.Char( ',' ), item ), Terms.Char( ']' ) )
                                 .AndSkip( Terms.Char( '=' ) )
-                                .And( expression )
+                                .And( item )
                                 .Then( static parts => new Initializer( null, parts.Item1, [parts.Item2] ) ),
 
-                            // { key, value }
-                            Between( Terms.Char( '{' ), Separated( Terms.Char( ',' ), expression ), Terms.Char( '}' ) )
-                                .Then( static values => new Initializer( null, null, values ) ),
+                            // { key, value }, which can turn out to be a block with statements
+                            Between( Terms.Char( '{' ), Separated( Terms.Char( ',' ), Located( expression ) ), Terms.Char( '}' ) )
+                                .Then( static ( ctx, values ) => new Initializer( null, null, [.. values.Select( value => RequireValue( ctx, value.Value, value.Offset ) )] ) ),
 
                             single
                         ),
@@ -902,7 +903,7 @@ public partial class XsParser
 
         var arrayConstructor =
             Terms.Char( '[' )
-                .SkipAnd( Separated( Terms.Char( ',' ), expression, 0, int.MaxValue ) )
+                .SkipAnd( Separated( Terms.Char( ',' ), item, 0, int.MaxValue ) )
                 .AndSkip( closeBracketWithError )
                 .And( ZeroOrMany( rankSpecifier ) )
                 .And( OneOrDefault( initializers ) )

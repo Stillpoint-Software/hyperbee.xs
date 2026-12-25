@@ -15,7 +15,7 @@ public partial class XsParser
                 ctx => ctx.StartsWith( "[" ),
                 Between(
                     OpenBracket,
-                    Separated( Terms.Char( ',' ), expression ),
+                    Separated( Terms.Char( ',' ), Value( expression ) ),
                     CloseBracket
                 )
             )

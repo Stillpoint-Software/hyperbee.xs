@@ -486,6 +486,8 @@ public partial class XsParser
 
     private sealed class SwitchExpressionParser( Expression left, PatternReader patterns, Parser<Expression> expression ) : Parser<Expression>
     {
+        private readonly Parser<Expression> _choice = Choice( expression );
+
         private sealed record Arm( Expression Test, IReadOnlyList<ParameterExpression> Variables, Expression Value, Reach Reach );
 
         public override bool Parse( ParseContext context, ref ParseResult<Expression> result )
@@ -593,7 +595,7 @@ public partial class XsParser
 
             var value = new ParseResult<Expression>();
 
-            if ( !expression.Parse( context, ref value ) )
+            if ( !_choice.Parse( context, ref value ) )
                 throw new SyntaxException( "Invalid switch: expected a value after '=>'.", cursor );
 
             var variables = context.Scope().TakeVariables();

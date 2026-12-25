@@ -313,7 +313,7 @@ public partial class XsParser
     {
         return Between(
             Terms.Char( '{' ),
-            Separated( Terms.Char( ',' ), expression, 0, int.MaxValue ).AndSkip( OneOrDefault( Terms.Char( ',' ) ) ),
+            Separated( Terms.Char( ',' ), Value( expression ), 0, int.MaxValue ).AndSkip( OneOrDefault( Terms.Char( ',' ) ) ),
             Terms.Char( '}' )
         );
     }

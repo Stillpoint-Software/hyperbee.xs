@@ -35,7 +35,7 @@ public class ForEachParseExtension : IParseExtension, IExpressionWriter, IXsWrit
                                 XsParsers.TypedName( "in" )
                             )
                             .AndSkip( Terms.Text( "in" ) )
-                            .And( expression ),
+                            .And( XsParsers.Value( expression ) ),
                     Terms.Char( ')' )
                 ).Then( static ( ctx, parts ) =>
                 {

@@ -1,4 +1,4 @@
----
+﻿---
 layout: default
 title: Lambdas
 parent: Language
@@ -35,5 +35,14 @@ var big = numbers.Where( x => x > 1 ).Select( x => x * 10 );
 Func<int, int> next = x => x + 1;
 Func<int, int, int> sum = ( x, y ) => x + y;
 ```
+
+The result takes the type that the delegate returns, so the two sides of a `? :` or the arms of a `switch` can differ:
+
+```xs
+Func<int, object> describe = x => x > 9 ? "big" : x;
+describe( 5 ); // 5
+```
+
+In a body with a block, every `return` has to give the same type. Convert the value, as in `return ( object ) x;`.
 
 `var f = x => x;` is refused, because nothing says what `x` is. Write `( int x ) => x`.

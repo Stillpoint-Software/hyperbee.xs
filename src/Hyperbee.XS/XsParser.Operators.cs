@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
+using Parlot.Fluent;
 using static System.Linq.Expressions.Expression;
 using static Hyperbee.XS.Core.ImplicitConversion;
 
@@ -400,10 +401,15 @@ public partial class XsParser
 
     // test ? left : right
 
+    // A side can throw instead of having a value
+
+    private static Parser<Expression> Choice( Parser<Expression> expression ) =>
+        XsParsers.Located( expression ).Then( static ( ctx, side ) => IsThrow( side.Value ) ? side.Value : XsParsers.RequireValue( ctx, side.Value, side.Offset ) );
+
     private static Expression Choose( Expression test, Expression left, Expression right )
     {
-        if ( IsThrow( left ) && IsThrow( right ) || HasNoValue( left ) || HasNoValue( right ) )
-            throw new SyntaxException( Message() );
+        if ( IsThrow( left ) && IsThrow( right ) )
+            throw new SyntaxException( "The two sides of '?:' have no common type, because both of them throw." );
 
         Expression[] sides = [left, right];
 
@@ -416,8 +422,6 @@ public partial class XsParser
             ConvertAll( sides, target ) is [var whenTrue, var whenFalse] ? Condition( test, whenTrue, whenFalse, target ) : null;
 
         string Message() => $"The two sides of '?:' have no common type: {left.Type} and {right.Type}.";
-
-        static bool HasNoValue( Expression value ) => value.Type == typeof( void ) && !IsThrow( value );
     }
 
     private static Expression ThrowIfNoException( Expression exception )

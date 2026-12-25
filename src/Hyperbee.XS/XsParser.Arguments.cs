@@ -52,8 +52,8 @@ public partial class XsParser
 
             // An object parameter would take it, and .NET would refuse the call
 
-            if ( parsed && result.Value.Type == typeof( void ) )
-                throw new SyntaxException( "This argument has no value.", cursor, offset );
+            if ( parsed )
+                XsParsers.RequireValue( context, result.Value, offset );
 
             context.ExitParser( this );
             return parsed;

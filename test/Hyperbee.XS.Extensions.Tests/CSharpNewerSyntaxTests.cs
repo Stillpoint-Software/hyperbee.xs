@@ -69,6 +69,8 @@ public class CSharpNewerSyntaxTests
     [DataRow( "var r = 0; try { throw new Exception( \"a\" ); } catch ( Exception e ) when ( new[] { \"a\" }.Any( x => x == e.Message ) ) { r = 5; } r;", 5 )]
     [DataRow( "var r = 0; try { throw new Exception( \"a\" ); } catch ( Exception e ) when ( new[] { \"a\" }.Any( x => x == e.Message ) ) { r = e.Message.Length; } r;", 1 )]
     [DataRow( "var r = 0; try { throw new Exception( \"a\" ); } catch ( Exception e ) { e = new Exception( \"ab\" ); Func<int> f = () => e.Message.Length; r = f(); } r;", 2 )]
+    [DataRow( "var r = 0; try { throw new Exception( \"a\" ); } catch ( Exception e ) when ( new[] { \"b\" }.Any( x => x == e.Message ) ) { r = 5; } catch ( Exception ) { r = 6; } r;", 6 )]
+    [DataRow( "var r = 0; try { throw new Exception( \"a\" ); } catch ( Exception e ) when ( r == 1 ) { Func<int> f = () => e.Message.Length; r = f(); } catch { r = 7; } r;", 7 )]
     [DataRow( "try { throw new Exception( \"abc\" ); 1; } catch ( Exception e ) { Func<int> f = () => e.Message.Length; f(); };", 3 )]
     [DataRow( "var r = 0; try { try { throw new Exception( \"ab\" ); } catch ( Exception e ) { Func<int> f = () => e.Message.Length; r = f(); throw; } } catch { } r;", 2 )]
     [DataRow( "async { var r = 0; try { throw new Exception( \"abc\" ); } catch ( Exception e ) { Func<int> f = () => e.Message.Length; r = await Task.FromResult( f() ); } r; }.Result;", 3 )]

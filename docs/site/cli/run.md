@@ -1,4 +1,4 @@
----
+﻿---
 layout: default
 title: Run
 parent: Cli
@@ -31,6 +31,8 @@ The `run` command is used to execute a file or script.
 | `script` | Run a script and see the results          |
 
 The standard extensions are available, except `debug`, `inject` and `config`.
+
+`xs run` also shows the [warnings](../warnings.md) of a script, such as `Warning: (1 12) This statement does nothing, because its value isn't used.`
 
 ## Examples
 
