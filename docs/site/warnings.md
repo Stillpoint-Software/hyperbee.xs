@@ -29,7 +29,7 @@ The `xs` command line tool, its interactive session and the notebook kernels alw
 
 ### Code that never runs
 
-The statement after a `return`, `break`, `continue`, `goto` or `throw` can't run. Neither can one after an `if` that always leaves, or after a `loop` without a `break`.
+The statement after a `return`, `break`, `continue`, `goto` or `throw` can't run. Neither can one after an `if` or a `switch` that always leaves, or after a loop that never ends by itself, such as `loop` or `while ( true )` without a `break`.
 
 ```xs
 var total = 0;

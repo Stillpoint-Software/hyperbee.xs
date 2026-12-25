@@ -17,7 +17,7 @@ var list = new List<int>();
 date.Year; // 2026
 ```
 
-An initializer sets members, sets keys, or adds items. One initializer does one of these. The parentheses can be left out when there are no arguments.
+An initializer sets members, sets keys, or adds items. One initializer does one of these. A member that can't be written is refused. The parentheses can be left out when there are no arguments.
 
 ```xs
 var builder = new System.Text.StringBuilder { Capacity = 100 };

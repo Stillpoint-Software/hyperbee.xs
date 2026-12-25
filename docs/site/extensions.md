@@ -61,7 +61,9 @@ public class RepeatExpression : Expression
 
 An expression that waits or yields in an `async` or `enumerable` block has to say so, because it changes where `goto` and `break` can go. Its parser returns it with `ctx.WithWait( expression, WaitKind.Await )`, or with `WaitKind.Yield`.
 
-An expression that always ends its block, as `break` does in an `enumerable` block, is returned with `ctx.WithExit( expression )`. A statement after it then gets a [warning](warnings.md). An extension that reads the statements of a block itself passes them to `RestOfBlockExpression.Compose( ctx, statements )`, which gives the warnings and handles `using var`.
+An expression that always ends its block, as `break` does in an `enumerable` block, is returned with `ctx.WithExit( expression )`. A statement after it then gets a [warning](warnings.md), and a script with a `return` can end there. For a loop, `ctx.WithExit( loop, condition, body, breakLabel )` does this only when the condition is the constant `true` and the body has no `break`. `ctx.AlwaysLeaves( expression )` says whether an expression, such as the body of a statement, always leaves.
+
+An extension that needs a value wraps its parser in `XsParsers.Value( expression )`. A call that returns nothing then gives a clear error with its place. An extension that reads the statements of a block itself passes them to `RestOfBlockExpression.Compose( ctx, statements )`, which gives the warnings and handles `using var`.
 
 ### **2. Create a Parser Extension**
 
