@@ -164,7 +164,7 @@ public partial class XsParser
 
             // Nothing gives a type to the value of a statement
 
-            if ( XsParsersHelper.WithoutStop( located.Value ) is TargetTypedExpression target )
+            if ( TargetTypedExpression.Find( XsParsersHelper.WithoutStop( located.Value ) ) is { } target )
                 throw ScriptError.At( ctx, located.Offset, target.NoTarget() );
 
             if ( ctx is XsContext { Warnings: { } warnings } )

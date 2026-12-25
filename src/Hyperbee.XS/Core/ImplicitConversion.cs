@@ -32,6 +32,11 @@ internal static class ImplicitConversion
             return isBound;
         }
 
+        // The type of such a lambda says nothing yet, and a Func<object> would take it as it is
+
+        if ( value is LambdaExpression untyped && ScriptLambda.BodyOf( untyped ) is TargetTypedExpression )
+            return TryConvertLambda( untyped, type, out result );
+
         var nullable = Nullable.GetUnderlyingType( type );
 
         if ( IsNull( value ) )
@@ -110,7 +115,7 @@ internal static class ImplicitConversion
 
         if ( AlwaysThrows( body ) )
             body = GiveType( body, invoke.ReturnType );
-        else if ( invoke.ReturnType != typeof( void ) && !TryConvertExactly( body, invoke.ReturnType, out body ) )
+        else if ( invoke.ReturnType == typeof( void ) ? body is TargetTypedExpression : !TryConvertExactly( body, invoke.ReturnType, out body ) )
             return false;
 
         result = ScriptLambda.Convert( lambda, type, body );
@@ -136,7 +141,11 @@ internal static class ImplicitConversion
         if ( TryConvert( value, type, out var result ) )
             return result;
 
-        return value is TargetTypedExpression target ? throw target.CannotBe( type ) : value;
+        if ( value is TargetTypedExpression target )
+            throw target.CannotBe( type );
+
+        TargetTypedExpression.ThrowIfNoTarget( value );
+        return value;
     }
 
     /// <summary>

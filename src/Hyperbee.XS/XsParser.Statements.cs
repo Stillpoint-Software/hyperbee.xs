@@ -161,6 +161,9 @@ public partial class XsParser
                 if ( frame.InMethod().Any( outer => outer.IsEnumerable ) )
                     throw new SyntaxException( "An enumerable block gives its items with 'yield' and ends with 'break', so it can't have a 'return'." );
 
+                if ( returnValue != null )
+                    TargetTypedExpression.ThrowIfNoTarget( returnValue );
+
                 frame.AddReturn( offset );
 
                 var returnType = returnValue?.Type ?? typeof( void );

@@ -282,6 +282,11 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             if ( method == null && args.OfType<UntypedLambdaExpression>().FirstOrDefault( lambda => lambda.Error != null ) is { } wrong )
                 throw wrong.Error;
 
+            // The result of the lambda in list.Select( x => x > 0 ? 1 : "a" ) has no type
+
+            if ( method == null && args.Select( FindResult ).FirstOrDefault( result => result != null ) is { } untyped )
+                throw untyped.NoTarget();
+
             if ( method == null )
                 throw NoMethod( type, name, args );
 
@@ -325,6 +330,13 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
     /// <summary>
     /// The types of arguments, as an error shows them. A null is one that is not known.
     /// </summary>
+    private static TargetTypedExpression FindResult( Expression arg ) => arg switch
+    {
+        UntypedLambdaExpression lambda => lambda.Result,
+        LambdaExpression => TargetTypedExpression.Find( arg ),
+        _ => null
+    };
+
     internal static string Describe( IEnumerable<Type> types )
     {
         var names = types.Select( type => type == null ? "?" : $"'{type}'" ).ToArray();
