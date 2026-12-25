@@ -115,9 +115,6 @@ public partial class XsParser
         var text = cursor.Buffer;
         var end = cursor.Offset;
 
-        while ( end > 0 && char.IsWhiteSpace( text[end - 1] ) )
-            end--;
-
         var start = end;
 
         while ( start > 0 && Character.IsIdentifierPart( text[start - 1] ) )

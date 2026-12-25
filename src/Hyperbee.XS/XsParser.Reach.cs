@@ -301,7 +301,7 @@ public partial class XsParser
         if ( Array.Find( tests, test => test.Kind == TestKind.Value && test.IsTrue ) is { } only )
             return Array.TrueForAll( tests, test => test.Holds( only.Value ) );
 
-        return types.Find( IsExact ) is not { } type || HasNumber( place, type, tests );
+        return types.Find( type => type.IsValueType ) is not { } type || HasNumber( place, type, tests );
     }
 
     private static bool HasNumber( Place place, Type type, Test[] tests )
@@ -372,10 +372,6 @@ public partial class XsParser
             ? (decimal) ofBool
             : Number( (type.IsEnum ? Enum.GetUnderlyingType( type ) : type).GetField( name )!.GetValue( null ) );
     }
-
-    // A value of the type has no other type
-
-    private static bool IsExact( Type type ) => type.IsValueType || type.IsSealed && !type.IsArray && !typeof( Delegate ).IsAssignableFrom( type );
 
     // Whether one value can have both types. A string[] is also an object[] and an IList<object>, and a
     // delegate can be of two types that do not convert to each other.
