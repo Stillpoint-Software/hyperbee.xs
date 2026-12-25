@@ -1,4 +1,4 @@
----
+﻿---
 layout: default
 title: Pattern Matching
 parent: Language
@@ -44,7 +44,7 @@ value is string { Length: > 3 and < 10 } name ? name : "none"; // "Marvin"
 
 ## Guards
 
-A `case` or an arm that can never run is a syntax error. The ones before it count together, so `_` after `true` and `false` is one.
+A `case` or an arm that can never run is a syntax error. Either no value matches it, as in `> 5 and < 3`, or the ones before it take everything that it matches. Those count together, so `_` after `true` and `false` is one, and so is `{ Length: 7 }` after `{ Length: > 5 }`.
 
 `when` adds a condition to a `case` or an arm:
 

@@ -1,4 +1,4 @@
----
+﻿---
 layout: default
 title: Grammar
 parent: Language
@@ -643,9 +643,10 @@ the extension.
 - **`throw` takes an `Exception`.** Any other type fails with "Invalid throw argument". `throw;`
   needs a `catch` around it.
 - **`catch` takes an `Exception` type.** `catch ( int x )` fails with "is not an exception".
-- **A `catch` or a `case` that can never run is an error**, because the ones before it take
-  everything that it matches. They count together, so `_` after `true` and `false`, or after `> 5`
-  and `<= 5`, never runs. A `default` is always accepted.
+- **A `catch` or a `case` that can never run is an error.** Either no value matches it, as in
+  `> 5 and < 3`, or the ones before it take everything that it matches. They count together, so `_`
+  after `true` and `false`, or after `> 5` and `<= 5`, never runs. Members count too, so
+  `{ Length: 7 }` never runs after `{ Length: > 5 }`. A `default` is always accepted.
 - **A condition must be a `bool`**, in `if`, `while`, `do`, `for`, `when` and `? :`.
 - **`goto` needs a label in the same script, lambda or `async` block**, and a label stands there once.
 - **A jump can't enter a `try`, `using`, `foreach` or `enumerable` block.** It can leave all but the
