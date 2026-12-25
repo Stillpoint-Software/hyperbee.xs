@@ -299,6 +299,8 @@ public class RefusedCodeTests
     [DataRow( "Enum e = DayOfWeek.Monday; e switch { ^DayOfWeek.Monday and > DayOfWeek.Friday => 1, _ => 2 };", "no value of type 'System.Enum' matches it" )]
     [DataRow( "1.0 switch { ^> 5.0 and < 3.0 and not ( > double.NaN ) => 1, _ => 2 };", "no value of type 'System.Double' matches it" )]
     [DataRow( "typeof(^ );", "Invalid type." )]
+    [DataRow( "5.^AsSpan();", "Method 'AsSpan' not found on type 'System.Int32'." )]
+    [DataRow( "new int[ 1 ].^IsWhiteSpace();", "Method 'IsWhiteSpace' not found on type 'System.Int32[]'." )]
     [DataRow( "$\"{5:^N1234567890}\";", "has no format 'N1234567890'" )]
     [DataRow( "new int[ 1 ].^AsSpan( \"a\", \"b\" );", "The method 'AsSpan' of 'System.Int32[]' can't be called with 'System.String', 'System.String'." )]
     [DataRow( "\"a\".^AsSpan( \"b\", \"c\" );", "The method 'AsSpan' of 'System.String' can't be called with 'System.String', 'System.String'." )]
@@ -523,6 +525,8 @@ public class RefusedCodeTests
     [DataRow( "( 1.0 / 0.0 ) switch { >= double.PositiveInfinity => 1, _ => 2 };", 1 )]
     [DataRow( "1.0 switch { <= double.NegativeInfinity => 1, _ => 2 };", 2 )]
     [DataRow( "5.0 switch { >= 5.0 and <= 5.0 => 1, _ => 2 };", 1 )]
+    [DataRow( "IComparable c = \"abc\"; c switch { \"abc\" and { Length: 3 } => 1, _ => 2 };", 1 )]
+    [DataRow( "ValueType c = 1.5m; c switch { 1.5m and { Scale: 1 } => 1, _ => 2 };", 1 )]
     [DataRow( "new MemoryStream() switch { { Length: < 0 } => 1, _ => 2 };", 2 )]
     [DataRow( "new HostFields { Free = -1 } switch { { Free: < 0 } => 1, _ => 2 };", 1 )]
     [DataRow( "if ( false ) { $\"{5:X123456789}\"; } 1;", 1 )]
@@ -714,9 +718,4 @@ public class HostFields
 internal static class HostHidden
 {
     internal class HostTwin { public int Number => 1; }
-}
-
-public static class HostOuter
-{
-    public class HostNestedTwin { public int Number => 1; }
 }

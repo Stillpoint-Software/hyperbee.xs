@@ -37,7 +37,7 @@ return total;
 total = 5; // This statement never runs, because the one before it always jumps away or throws.
 ```
 
-Only the first such statement gets a warning. A statement with a label that the script can jump to gets none.
+Only the first such statement gets a warning. A statement with a label gets none, because a `goto` may jump to it.
 
 ### Statements that do nothing
 

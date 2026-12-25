@@ -39,6 +39,11 @@ public class HostBase
     public object OfMany<T>( List<T> values, T[] other ) => "base";
     public virtual object Name() => "base";
     public string Pick( int value ) => "int";
+    public object Mix<T>( T value ) => "base";
+    public object Lists( int[] value ) => "base";
+    public object Items( int value ) => "base";
+    public object Refs( int[] value ) => "base";
+    public object Ranks( int[] value ) => "base";
     public string Pick<T>( T value, T other ) => "generic";
 }
 
@@ -57,6 +62,14 @@ public class HostDerived : HostBase
     public new int OfMany<TValue>( List<TValue> values, TValue[] other ) => 2;
     public override string Name() => "derived";
     public string Pick( string value ) => "string";
+
+    // These replace nothing, because they take something else
+
+    public string Mix<T>( string value ) => "derived";
+    public string Lists( int value ) => "derived";
+    public string Items( int[] value ) => "derived";
+    public string Refs( ref int value ) => "derived";
+    public string Ranks( int[,] value ) => "derived";
 }
 
 public interface IHostLow
