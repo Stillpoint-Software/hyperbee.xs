@@ -184,7 +184,7 @@ public partial class XsParser
     private static Parser<Expression> ExpressionParser( Deferred<Expression> statement, XsConfig config )
     {
         var expression = Deferred<Expression>();
-        var unary = Deferred<Expression>(); // what a cast applies to
+        var unary = Deferred<Expression>(); // what a cast, or an operator such as await, applies to
         var operand = Deferred<Expression>(); // a constant in a pattern
 
         // Literals
@@ -233,7 +233,7 @@ public partial class XsParser
                 SwitchParser( expression, statement, patterns )
             )
             .Add(
-                config.Extensions.Statements( ExtensionType.Expression, expression, statement )
+                config.Extensions.Statements( ExtensionType.Expression, expression, statement, unary )
             ).WithBody();
 
         // Primary Expressions

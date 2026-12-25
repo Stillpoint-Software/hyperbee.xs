@@ -171,7 +171,7 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
 
     // Writes an expression inside a larger one, in parentheses when it binds less tightly than
     // its place needs.
-    private void WriteOperand( Expression node, int precedence )
+    internal void WriteOperand( Expression node, int precedence )
     {
         using var writer = context.GetWriter();
 

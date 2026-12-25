@@ -216,7 +216,7 @@ Tightest first. Operators on one row share a level.
 |---|---|---|---|
 | Primary | `x.y` `x?.y` `f(x)` `a[i]` `a?[i]` `x++` `x--` | left | |
 | Cast | `as?` `as` | left | binds tighter than unary, so `-x as int` is `-(x as int)` |
-| Unary | `?` `!?` `!` `-` `~` `++x` `--x` `(T) x` | right | `?` and `!?` are XS-only; there is no unary `+` |
+| Unary | `?` `!?` `!` `-` `~` `++x` `--x` `(T) x` `await x` | right | `?` and `!?` are XS-only; there is no unary `+` |
 | Switch | `x switch { ... }` | left | |
 | Exponent | `**` | right | XS-only |
 | Multiplicative | `*` `/` `%` | left | |
@@ -565,7 +565,7 @@ ForEachExpr    = 'foreach' '(' ( 'var' | TypeName ) Identifier 'in' Expression '
 UsingExpr      = 'using' '(' ( 'var' | TypeName ) Identifier '=' Expression ')' Statement
                | 'using' ( 'var' | TypeName ) Identifier '=' Expression ';' ;
 AsyncExpr      = 'async' '{' { Statement } '}' ;
-AwaitExpr      = 'await' Expression ;
+AwaitExpr      = 'await' Unary ;
 EnumerableExpr = 'enumerable' '{' { Statement } '}' ;
 YieldExpr      = 'yield' Expression ;
 InjectExpr     = 'inject' '<' TypeName '>' [ '::' QualifiedId ] ;
@@ -661,6 +661,7 @@ the extension.
   four digits, or `\u` with four. Any other, as in `"\d"`, is a syntax error. Write `"\\d"` or `@"\d"`.
 - **A format must be one that the type of the value has**, when that is a type of .NET. `$"{5:Q}"`
   is a syntax error.
+- **`await` binds as tightly as a unary operator**, so `await f() + 1` is `( await f() ) + 1`.
 - **`yield` needs an `enumerable` block**, which can't have a `return`. Its items take the type of
   the first one.
 - **In an `async` block, the condition of a `catch` can't use `await`.**

@@ -34,4 +34,13 @@ var task = async {
 await task; // 1
 ```
 
+`await` applies to what comes directly after it, as `-` does. An operator after that works with the result. Use parentheses to wait for the whole expression:
+
+```xs
+var add = ( int a, int b ) => async { await Task.Delay( 1 ); a + b; };
+
+await add( 1, 2 ) + 10; // 13
+await ( true ? add( 1, 2 ) : add( 3, 4 ) ); // 3
+```
+
 `await` can't be used in the `when` of a `catch` in an async block. See [Try-Catch-Finally](try-catch-finally.md#when) for the way around it.

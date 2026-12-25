@@ -6,7 +6,14 @@ namespace Hyperbee.XS.Core;
 public record ExtensionBinder(
     Parser<Expression> ExpressionParser,
     Deferred<Expression> StatementParser
-);
+)
+{
+    /// <summary>
+    /// Reads what a prefix operator such as <c>-</c> applies to, without the operators after it:
+    /// the <c>f()</c> of <c>-f() + 1</c>. Only an extension of type <see cref="ExtensionType.Expression"/> gets it.
+    /// </summary>
+    public Parser<Expression> OperandParser { get; init; }
+}
 
 [Flags]
 public enum ExtensionType

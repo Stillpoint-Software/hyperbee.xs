@@ -13,18 +13,15 @@ public class AwaitParseExtension : IParseExtension, IExpressionWriter, IXsWriter
     public ExtensionType Type => ExtensionType.Expression;
     public string Key => "await";
 
-
     public Parser<Expression> CreateParser( ExtensionBinder binder )
     {
-        var (expression, _) = binder;
-
         return Always()
             .Then( static ( ctx, _ ) =>
             {
                 ctx.ThrowIfCatchCondition( "await" );
                 return true;
             } )
-            .SkipAnd( expression )
+            .SkipAnd( binder.OperandParser )
             .Then<Expression>( static ( ctx, awaited ) => ctx.WithWait( Await( awaited ), WaitKind.Await ) )
             .RequireTermination( require: true )
             .Named( "await" );
@@ -70,6 +67,6 @@ public class AwaitParseExtension : IParseExtension, IExpressionWriter, IXsWriter
         using var writer = context.GetWriter();
 
         writer.Write( "await " );
-        writer.WriteExpression( awaitExpression.Target );
+        writer.WriteOperand( awaitExpression.Target );
     }
 }

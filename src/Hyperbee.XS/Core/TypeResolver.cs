@@ -220,12 +220,16 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
     public virtual MemberInfo ResolveMember( Type type, string memberName )
     {
         const BindingFlags BindingAttr = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
-        return type.GetMember( memberName, BindingAttr ).FirstOrDefault();
+
+        return WithInterfaces( type )
+            .SelectMany( owner => owner.GetMember( memberName, BindingAttr ) )
+            .FirstOrDefault();
     }
 
     public virtual Expression RewriteIndexerExpression( Expression targetExpression, IReadOnlyList<Expression> indexes )
     {
-        var indexers = targetExpression.Type.GetProperties()
+        var indexers = WithInterfaces( targetExpression.Type )
+            .SelectMany( owner => owner.GetProperties() )
             .Where( p => p.GetIndexParameters().Length == indexes.Count )
             .ToArray();
 
@@ -665,9 +669,57 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             ? extensions
             : Enumerable.Empty<MethodInfo>();
 
-        return type.GetMethods( BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static )
+        var methods = WithInterfaces( type )
+            .SelectMany( owner => owner.GetMethods( BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static ) )
             .Where( method => method.Name == methodName )
+            .ToArray();
+
+        return methods
+            .Where( method => !Array.Exists( methods, other => Replaces( other, method ) ) )
             .Concat( extensionMethods.Where( method => method.DeclaringType != type ) ); // Enumerable.Count( list )
+    }
+
+    // .NET lists only the members that an interface declares itself. A value of that type also has the ones
+    // of the interfaces below it, the nearest first, and those of an object.
+
+    private static IEnumerable<Type> WithInterfaces( Type type ) => type.IsInterface
+        ? [type, .. type.GetInterfaces().OrderByDescending( other => other.GetInterfaces().Length ), typeof( object )]
+        : [type];
+
+    // Whether a method takes the place of one of a base type, as Task<T>.ConfigureAwait does. .NET lists
+    // both when they return different types.
+
+    private static bool Replaces( MethodInfo method, MethodInfo other )
+    {
+        return method.DeclaringType != other.DeclaringType &&
+            (other.DeclaringType!.IsAssignableFrom( method.DeclaringType ) || other.DeclaringType == typeof( object )) &&
+            method.GetGenericArguments().Length == other.GetGenericArguments().Length &&
+            method.GetParameters().Select( parameter => parameter.ParameterType )
+                .SequenceEqual( other.GetParameters().Select( parameter => parameter.ParameterType ), new SignatureComparer() );
+    }
+
+    // The T of one generic method is the T of another when it has the same position
+
+    private sealed class SignatureComparer : IEqualityComparer<Type>
+    {
+        public bool Equals( Type first, Type second )
+        {
+            if ( first == second )
+                return true;
+
+            if ( first!.IsGenericMethodParameter && second!.IsGenericMethodParameter )
+                return first.GenericParameterPosition == second.GenericParameterPosition;
+
+            if ( first.HasElementType && second!.HasElementType )
+                return first.IsArray == second.IsArray && first.IsByRef == second.IsByRef &&
+                    (!first.IsArray || first.GetArrayRank() == second.GetArrayRank()) &&
+                    Equals( first.GetElementType(), second.GetElementType() );
+
+            return first.IsGenericType && second!.IsGenericType && first.GetGenericTypeDefinition() == second.GetGenericTypeDefinition() &&
+                first.GetGenericArguments().SequenceEqual( second.GetGenericArguments(), this );
+        }
+
+        public int GetHashCode( Type type ) => 0;
     }
 
     private static bool IsApplicable( ParameterInfo[] parameters, ReadOnlySpan<Type> argumentTypes )

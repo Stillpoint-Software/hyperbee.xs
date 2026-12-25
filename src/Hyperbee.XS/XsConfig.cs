@@ -17,9 +17,10 @@ internal static class XsConfigExtensions
         this IReadOnlyCollection<IParseExtension> extensions,
         ExtensionType type,
         Parser<Expression> expression,
-        Deferred<Expression> statement )
+        Deferred<Expression> statement,
+        Parser<Expression> operand = null )
     {
-        var binder = new ExtensionBinder( expression, statement );
+        var binder = new ExtensionBinder( expression, statement ) { OperandParser = operand };
 
         return extensions
             .Where( x => type.HasFlag( x.Type ) )
