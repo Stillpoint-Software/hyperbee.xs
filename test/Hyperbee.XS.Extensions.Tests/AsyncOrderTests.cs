@@ -35,6 +35,78 @@ public class AsyncOrderTests
         Assert.HasCount( 0, differences, string.Join( "\n", differences.Take( 5 ) ) );
     }
 
+    public static IEnumerable<object[]> Scripts =>
+        from script in new[]
+        {
+            // a value from an earlier pass of a loop
+            "var s = 0; for ( var i = 1; i < 4; i++ ) { var t = i == 1 ? #( 7 ) : default( int ); s = s * 10 + t; } s;",
+            "var s = 0; for ( var i = 1; i < 4; i++ ) { var t = i == 1 ? #( 7 ) : 0; s = s * 10 + t; } s;",
+            "var s = 0; for ( var i = 1; i < 4; i++ ) { int? t = i == 1 ? #( 7 ) : null; s = s * 10 + ( t ?? 1 ); } s;",
+            "var s = 0; for ( var i = 1; i < 4; i++ ) { var t = i switch { 1 => #( 7 ), _ => default( int ) }; s = s * 10 + t; } s;",
+            "var s = 0; for ( var i = 1; i < 4; i++ ) { var t = try { i == 1 ? #( 7 ) : throw new Exception(); } catch { default( int ); }; s = s * 10 + t; } s;",
+            "var s = 0; foreach ( var i in new int[] { 1, 2, 3 } ) { if ( i == 2 ) { continue; } s = s * 10 + #( i ); } s;",
+            "var s = 0; while ( s < 3 && #( 1 ) > 0 ) { s++; } s;",
+            "var s = 0; do { s++; } while ( s < 3 || #( 1 ) > 4 ); s;",
+            "var s = 0; for ( var i = 0; i < 3; i++ ) { for ( var j = 0; j < 3; j++ ) { var k = #( j ); if ( k == i ) { break; } s = s * 10 + k + 1; } } s;",
+
+            // a struct changes in its place
+            "var p = new HostPair { First = #( 1 ), Second = 2 }; p.First * 10 + p.Second;",
+            "var p = new HostPair { First = c.Get( 1 ), Second = #( 2 ) }; p.First * 10 + p.Second;",
+            "new HostPair { First = #( 1 ), Second = #( 2 ) }.Sum();",
+            "var p = new HostPair( #( 1 ), #( 2 ) ); p.First * 10 + p.Second;",
+            "var p = new HostPair(); p.First = #( 5 ); p.First;",
+            "var p = new HostPair(); p.First += #( 5 ); p.First += #( 6 ); p.First;",
+            "var p = new HostPair(); p.Third = #( 5 ); p.Third;",
+            "var p = new HostPair(); p.Add( #( 5 ) ); p.First;",
+            "var p = new HostPair(); p.Add( #( 5 ) ); var q = p; q.Add( #( 1 ) ); p.First * 10 + q.First;",
+            "var a = new HostPair[ 2 ]; a[ #( 1 ) ].First = #( 5 ); a[ 1 ].First * 10 + a[ 0 ].First;",
+            "var a = new HostPair[ 2 ]; a[ c.Get( 1 ) ].Add( #( 5 ) ); a[ 1 ].First * 10 + a[ 0 ].First;",
+            "HostPair? p = new HostPair { First = 3 }; ( p ?? new HostPair { First = #( 1 ) } ).First;",
+            "HostPair? p = null; ( p ?? new HostPair { First = #( 1 ) } ).First;",
+
+            // elements and members
+            "var a = new int[] { 10, 20 }; a[ #( 1 ) ]++; a[ 1 ];",
+            "var a = new int[] { 10, 20 }; a[ c.Get( 1 ) ] += #( 9 ); a[ 1 ];",
+            "var a = new int[] { 10, 20 }; var i = 0; a[ i++ ] = i + #( 9 ); a[ 0 ] * 10 + i;",
+            "var a = new int[] { 10, 20 }; a[ 0 ] + { a[ 0 ] = 50; #( 1 ); } + a[ 0 ];",
+            "var d = new Dictionary<int, int> { [ #( 1 ) ] = #( 2 ), [ 3 ] = #( 4 ) }; d[ 1 ] * 10 + d[ 3 ];",
+            "var l = new List<int> { c.Get( 1 ), #( 2 ), c.Get( 3 ) }; l[ 0 ] * 100 + l[ 1 ] * 10 + l[ 2 ];",
+            "c.Last = c.Get( 1 ) + #( 2 ); c.Last += #( 3 ); c.Last;",
+            "\"abcdef\".Substring( #( 1 ), c.Get( 2 ) ).Length + #( 1 );",
+
+            // variables
+            "var x = 1; var y = x + { x = 5; #( 1 ); } + x; y;",
+            "var x = 1; var f = () => x = 5; x + f() + #( x );",
+            "var x = 1; { var y = #( 5 ); x += y; } { var y = 2; x += #( y ); } x;",
+            "var x = 1; Func<int, int> f = y => y + x; x = #( 4 ); f( #( 2 ) );",
+
+            // a switch and a try
+            "switch ( c.Get( 2 ) ) { case 1: #( 5 ); case 2: c.Get( 1 ); #( 7 ) + 1; default: 0; }",
+            "switch ( #( 3 ) ) { case 1: 5; case 2: 6; default: c.Get( 1 ); 1 + #( 7 ); }",
+            "object o = c.Get( 5 ); o switch { string => 1, int n when n > #( 9 ) => 2, int n => n + #( 3 ), _ => 0 };",
+            "object o = c.Get( 5 ); o is int n && n > #( 3 ) ? n : 0;",
+            "try { #( 1 ) / #( 0 ); } catch ( DivideByZeroException ) { c.Get( 2 ); 1 + #( 3 ); }",
+            "c.Get( 9 ) - { try { #( 1 ) / #( 0 ); } catch ( DivideByZeroException ) { 1 + #( 3 ); } };",
+            "var x = 0; try { x = #( 1 ); 1 + #( 2 ); } finally { x += #( 5 ); c.Last = x; }",
+            "try { throw new HostException( $\"{#( 4 )}\" ); } catch ( HostException e ) { e.Message.Length + #( 1 ); }"
+        }
+        select new object[] { script };
+
+    [TestMethod]
+    [DynamicData( nameof( Scripts ) )]
+    public async Task Await_ShouldKeepTheMeaningOfAScript( string script )
+    {
+        foreach ( var compiler in new[] { "System", "Interpret", "Hyperbee" } )
+        {
+            var expected = await Run( script.Replace( "#", "c.Get" ), compiler );
+
+            Assert.DoesNotStartWith( "SyntaxException", expected );
+
+            for ( var seed = 0; seed < 4; seed++ )
+                Assert.AreEqual( expected, await Run( Mark( script, new Random( seed ) ), compiler ), $"{compiler}: {Mark( script, new Random( seed ) )}" );
+        }
+    }
+
     // Some of the calls wait, some of them for a task that is not done yet
 
     private static string Mark( string expression, Random random )
@@ -122,4 +194,14 @@ public class AsyncOrderTests
             return value;
         }
     }
+}
+
+public struct HostPair( int first, int second )
+{
+    public int First = first;
+    public int Second = second;
+    public int Third { get; set; }
+
+    public readonly int Sum() => First + Second;
+    public void Add( int value ) => First += value;
 }

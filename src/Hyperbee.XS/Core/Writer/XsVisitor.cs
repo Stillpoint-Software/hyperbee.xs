@@ -230,18 +230,6 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
     {
         using var writer = context.GetWriter();
 
-        // An if has no value when one of its branches throws
-
-        if ( node.Type != typeof( void ) && (node.IfTrue.NodeType == ExpressionType.Throw || node.IfFalse.NodeType == ExpressionType.Throw) )
-        {
-            WriteOperand( node.Test, XsPrecedence.Coalesce );
-            writer.Write( " ? " );
-            WriteOperand( node.IfTrue, XsPrecedence.Coalesce );
-            writer.Write( " : " );
-            WriteOperand( node.IfFalse, XsPrecedence.Coalesce );
-            return node;
-        }
-
         writer.Write( "if(" );//, indent: true );
         writer.WriteExpression( node.Test );
         writer.Write( ")\n" );

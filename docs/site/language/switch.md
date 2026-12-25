@@ -1,4 +1,4 @@
----
+﻿---
 layout: default
 title: Switch
 parent: Language
@@ -21,7 +21,7 @@ var result = switch ( x ) {
 result;
 ```
 
-A `switch` has a value when it has a `default` and every case ends with a value of the same type.
+A `switch` has a value when it has a `default` and every case ends with a value of the same type. A case that throws needs no value.
 
 A case can also end with `break`, as in C#. Labels can share a case, and `continue` goes on with the loop around the `switch`.
 

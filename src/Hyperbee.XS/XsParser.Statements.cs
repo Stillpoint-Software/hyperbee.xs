@@ -244,6 +244,10 @@ public partial class XsParser
                 if ( falseExprs == null )
                     return Condition( test, trueExprs, Default( trueExprs.Type ), trueExprs.Type );
 
+                Expression[] branches = [trueExprs, falseExprs];
+                ImplicitConversion.GiveThrowsAType( branches );
+                (trueExprs, falseExprs) = (branches[0], branches[1]);
+
                 // Branches with no common type are statements, and give no value
                 return ImplicitConversion.TryUnify( ref trueExprs, ref falseExprs )
                     ? Condition( test, trueExprs, falseExprs, trueExprs.Type )
@@ -518,6 +522,16 @@ public partial class XsParser
             if ( takesAll && defaultBody != null && ctx is XsContext { Warnings: { } warnings } )
                 warnings.Add( ctx.Scope().Frame.DefaultOffset, "This default never runs, because the cases before it take every value." );
 
+            if ( defaultBody != null )
+            {
+                Expression[] bodies = [defaultBody, .. parts.Select( part => part.Body ).OfType<Expression>()];
+                ImplicitConversion.GiveThrowsAType( bodies );
+
+                var next = 1;
+                defaultBody = bodies[0];
+                parts = [.. parts.Select( part => part.Body == null ? part : part with { Body = bodies[next++] } )];
+            }
+
             if ( parts.Any( part => part.Label.IsPattern ) )
                 return CreatePatternSwitch( ctx, value, parts, defaultBody );
 
@@ -766,6 +780,10 @@ public partial class XsParser
 
                 var tryType = tryParts?.Type ?? typeof( void );
 
+                // A try that throws takes the type of what its catches give
+                if ( tryParts != null && ImplicitConversion.AlwaysThrows( tryParts ) && catchParts.FirstOrDefault( part => !ImplicitConversion.AlwaysThrows( part.Body ) ) is { } other )
+                    tryType = other.Body.Type;
+
                 // Parts that give different types, or no value, make it a statement
                 if ( catchParts.Any( part => !HasTryType( part.Body, tryType ) ) )
                     tryType = typeof( void );
@@ -774,9 +792,12 @@ public partial class XsParser
                     part.Type,
                     part.Variable,
                     // Checked here so that a script cannot catch the interrupt and carry on.
-                    Block( tryType, ctx.WithInterruptCheck( ImplicitConversion.IsThrow( part.Body ) ? ImplicitConversion.GiveType( part.Body, tryType ) : part.Body ) ),
+                    Block( tryType, ctx.WithInterruptCheck( ImplicitConversion.AlwaysThrows( part.Body ) && tryType != typeof( void ) ? ImplicitConversion.GiveType( part.Body, tryType ) : part.Body ) ),
                     part.Condition
                 ) ).ToArray();
+
+                if ( tryParts != null && tryType != typeof( void ) && ImplicitConversion.AlwaysThrows( tryParts ) )
+                    tryParts = ImplicitConversion.GiveType( tryParts, tryType );
 
                 var tryCatch = MakeTry( tryType, tryParts!, finallyParts, fault: null, catchBlocks );
 
@@ -811,7 +832,7 @@ public partial class XsParser
         }
 
         static bool HasTryType( Expression body, Type type ) =>
-            body.Type == type || ImplicitConversion.IsThrow( body ) || !type.IsValueType && !body.Type.IsValueType && type.IsAssignableFrom( body.Type );
+            body.Type == type || ImplicitConversion.AlwaysThrows( body ) || !type.IsValueType && !body.Type.IsValueType && type.IsAssignableFrom( body.Type );
     }
 
     private sealed record CatchClause( Type Type, ParameterExpression Variable, Expression Condition, Expression Body, ParameterExpression[] Variables )

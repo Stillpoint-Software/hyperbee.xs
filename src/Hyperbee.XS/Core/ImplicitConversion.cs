@@ -199,12 +199,35 @@ internal static class ImplicitConversion
 
     // x => { Log( x ); throw new Exception(); } fits every delegate, because it returns nothing
 
-    private static bool AlwaysThrows( Expression value ) => value switch
+    /// <summary>
+    /// True for code that ends with a throw. It has no value of its own, and <see cref="GiveType"/> gives it a type.
+    /// </summary>
+    public static bool AlwaysThrows( Expression value ) => value switch
     {
         BlockExpression block when block.Type == typeof( void ) => AlwaysThrows( block.Expressions[^1] ),
         ConditionalExpression choice when choice.Type == typeof( void ) => AlwaysThrows( choice.IfTrue ) && AlwaysThrows( choice.IfFalse ),
-        _ => IsThrow( value )
+        SwitchExpression choice when choice.Type == typeof( void ) => AlwaysThrows( choice.DefaultBody ) && choice.Cases.All( item => AlwaysThrows( item.Body ) ),
+        TryExpression region when region.Type == typeof( void ) => AlwaysThrows( region.Body ) && region.Handlers.All( handler => AlwaysThrows( handler.Body ) ),
+        _ => value is UnaryExpression { NodeType: ExpressionType.Throw } && value.Type == typeof( void )
     };
+
+    /// <summary>
+    /// Gives the parts of a statement that throw the type of the others, when those have one type.
+    /// </summary>
+    public static void GiveThrowsAType( Expression[] parts )
+    {
+        if ( Array.Find( parts, part => !AlwaysThrows( part ) ) is not { } value || value.Type == typeof( void ) )
+            return;
+
+        if ( !Array.TrueForAll( parts, part => part.Type == value.Type || AlwaysThrows( part ) ) )
+            return;
+
+        for ( var i = 0; i < parts.Length; i++ )
+        {
+            if ( AlwaysThrows( parts[i] ) )
+                parts[i] = GiveType( parts[i], value.Type );
+        }
+    }
 
     /// <summary>
     /// Gives a type to code that ends with a throw.
@@ -213,6 +236,10 @@ internal static class ImplicitConversion
     {
         BlockExpression block => Block( type, block.Variables, [.. block.Expressions.Take( block.Expressions.Count - 1 ), GiveType( block.Expressions[^1], type )] ),
         ConditionalExpression choice => Condition( choice.Test, GiveType( choice.IfTrue, type ), GiveType( choice.IfFalse, type ), type ),
+        SwitchExpression choice => Switch( type, choice.SwitchValue, GiveType( choice.DefaultBody, type ), choice.Comparison,
+            choice.Cases.Select( item => SwitchCase( GiveType( item.Body, type ), item.TestValues ) ) ),
+        TryExpression region => MakeTry( type, GiveType( region.Body, type ), region.Finally, region.Fault,
+            region.Handlers.Select( handler => handler.Update( handler.Variable, handler.Filter, GiveType( handler.Body, type ) ) ) ),
         _ => Throw( ((UnaryExpression) thrown).Operand, type )
     };
 

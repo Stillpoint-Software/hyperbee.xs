@@ -87,7 +87,7 @@ A `catch` after this one doesn't get the exception that `throw;` throws. Put its
 
 ## Throw as a value
 
-`throw` can also stand where a value is expected: after `??`, on one side of `? :`, as the body of a lambda, or in a `switch` arm.
+`throw` can also stand where a value is expected: after `??`, on one side of `? :`, as the body of a lambda, or in a `switch` arm. A part of an `if`, `switch` or `try` that throws needs no value either, as long as the other parts have one of the same type.
 
 ```xs
 string input = "Arthur";

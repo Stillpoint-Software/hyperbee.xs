@@ -1,4 +1,4 @@
----
+﻿---
 layout: default
 title: Conditionals
 parent: Language
@@ -32,7 +32,7 @@ var result = if ( x == 42 ) {
 result;
 ```
 
-The branches need a common type for the `if` to have a value. For a short choice, use `? :`:
+The branches need a common type for the `if` to have a value. A branch that throws needs none. For a short choice, use `? :`:
 
 ```xs
 var x = 42;

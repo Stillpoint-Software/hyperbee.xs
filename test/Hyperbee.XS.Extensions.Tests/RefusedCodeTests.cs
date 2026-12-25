@@ -407,7 +407,7 @@ public class RefusedCodeTests
     [DataRow( "$\"{new int[2]^:Q}\";", "has no format" )]
     // Only one of the sides throws, so the function does not always throw
     [DataRow( "^Func<int, int> f = x => { if ( x > 1 ) { throw new Exception(); } };", "can't be a 'System.Func" )]
-    [DataRow( "^Func<int, int> f = x => { if ( x > 1 ) { x; } else { throw new Exception(); } };", "can't be a 'System.Func" )]
+    [DataRow( "^Func<int, int> f = x => { if ( x > 1 ) { x; } else { Console.WriteLine(); } };", "can't be a 'System.Func" )]
     // The words of a switch statement in one that gives a value
     [DataRow( "5 switch { ^default: 1 };", "'_ => value' takes the rest" )]
     [DataRow( "5 switch { 1 => 2, ^default => 1 };", "'_ => value' takes the rest" )]
