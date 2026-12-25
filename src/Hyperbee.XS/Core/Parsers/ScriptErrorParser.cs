@@ -1,4 +1,5 @@
-﻿using System.Reflection;
+﻿using System.Linq.Expressions;
+using System.Reflection;
 using Parlot;
 using Parlot.Fluent;
 using Parlot.Rewriting;
@@ -7,6 +8,7 @@ namespace Hyperbee.XS.Core.Parsers;
 
 // Building an expression fails with a .NET error when its parts don't fit, such as a method that
 // does not exist. That is a mistake in the script, so it is shown at the nearest place that is known.
+// The error of .NET is about expression trees, so the script gets one about itself.
 
 internal static class ScriptError
 {
@@ -16,6 +18,59 @@ internal static class ScriptError
         ObjectDisposedException => false,
         ArgumentException or InvalidOperationException or AmbiguousMatchException => true,
         NotSupportedException or InvalidCastException or FormatException or OverflowException => true,
+        _ => false
+    };
+
+    /// <summary>
+    /// Builds an expression, and gives its error a text of its own.
+    /// </summary>
+    public static T Build<T>( Func<T> build, Func<string> message )
+    {
+        try
+        {
+            return build();
+        }
+        catch ( Exception exception ) when ( exception is not SyntaxException && IsMistake( exception ) )
+        {
+            throw new InvalidOperationException( message() );
+        }
+    }
+
+    /// <summary>
+    /// What is wrong with "left operator right".
+    /// </summary>
+    public static string OfOperator( string text, Expression left, Expression right )
+    {
+        if ( text is "as" or "as?" )
+            return right is ConstantExpression { Value: Type type } ? OfConversion( left, type ) : $"'{text}' needs a type after it.";
+
+        var isAssignment = text[^1] == '=' && text is not ("==" or "!=" or "<=" or ">=");
+
+        if ( isAssignment && !CanAssign( left ) )
+            return "Only a variable, an element of an array, or a property or field that can be written takes a new value.";
+
+        return text == "="
+            ? $"A variable of type '{left.Type}' can't be set to {Name( right )}."
+            : $"The operator '{text}' can't be used with {Name( left )} and {Name( right )}.";
+    }
+
+    public static string OfOperator( string text, Expression value ) => $"The operator '{text}' can't be used with {Name( value )}.";
+
+    public static string OfConversion( Expression value, Type type ) => $"{Upper( Name( value ) )} can't be converted to '{type}'.";
+
+    private static string Name( Expression value ) =>
+        ImplicitConversion.IsNull( value ) ? "null"
+        : value.Type == typeof( void ) ? "something without a value"
+        : $"a value of type '{value.Type}'";
+
+    private static string Upper( string text ) => char.ToUpperInvariant( text[0] ) + text[1..];
+
+    private static bool CanAssign( Expression target ) => target switch
+    {
+        ParameterExpression => true,
+        IndexExpression index => index.Indexer?.CanWrite != false,
+        MemberExpression { Member: PropertyInfo property } => property.CanWrite,
+        MemberExpression { Member: FieldInfo field } => !field.IsInitOnly && !field.IsLiteral,
         _ => false
     };
 

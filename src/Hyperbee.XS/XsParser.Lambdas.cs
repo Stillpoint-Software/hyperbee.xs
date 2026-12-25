@@ -90,7 +90,13 @@ public partial class XsParser
             .Then<Expression>( args =>
             {
                 TargetTypedExpression.ThrowIfNoTarget( targetExpression );
-                return Invoke( targetExpression, TypeResolver.ConvertArguments( targetExpression.Type.GetMethod( "Invoke" ), args ) );
+
+                if ( !typeof( Delegate ).IsAssignableFrom( targetExpression.Type ) || targetExpression.Type.GetMethod( "Invoke" ) is not { } invoke )
+                    throw new SyntaxException( $"Only a function can be called, but this is a '{targetExpression.Type}'." );
+
+                return ScriptError.Build<Expression>(
+                    () => Invoke( targetExpression, TypeResolver.ConvertArguments( invoke, args ) ),
+                    () => $"This function takes {TypeResolver.Describe( invoke.GetParameters().Select( parameter => parameter.ParameterType ) )}, but was given {TypeResolver.Describe( args.Select( arg => arg.Type ) )}." );
             } );
     }
 }

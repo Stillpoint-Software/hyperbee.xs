@@ -42,6 +42,9 @@ public class UsingParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                 if ( disposable is ConstantExpression { Value: null } )
                     disposable = Constant( null, variable.Type );
 
+                if ( !typeof( IDisposable ).IsAssignableFrom( disposable.Type ) )
+                    throw new SyntaxException( $"'using' needs something to dispose, but a '{disposable.Type}' is not an IDisposable." );
+
                 ctx.Scope().AddDeclared( variableName, variable );
 
                 return (Variable: variable, Disposable: disposable);

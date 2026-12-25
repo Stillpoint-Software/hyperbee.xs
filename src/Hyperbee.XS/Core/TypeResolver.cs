@@ -3,6 +3,7 @@ using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Hyperbee.Collections;
+using Hyperbee.XS.Core.Parsers;
 using Hyperbee.XS.Internal;
 
 namespace Hyperbee.XS.Core;
@@ -75,9 +76,17 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             if ( type != null )
                 return type;
 
-            return ReferenceManager.Assemblies
+            // SpinLock is the public type, and not the hidden one with that name inside another
+
+            var types = ReferenceManager.Assemblies
                 .SelectMany( GetLoadableTypes )
-                .FirstOrDefault( compare => compare.Name == typeName || compare.FullName == typeName );
+                .Where( compare => compare.Name == typeName || compare.FullName == typeName )
+                .ToArray();
+
+            return types.FirstOrDefault( found => found.FullName == typeName )
+                ?? types.FirstOrDefault( found => found.IsVisible && !found.IsNested )
+                ?? types.FirstOrDefault( found => found.IsVisible )
+                ?? types.FirstOrDefault();
         } );
 
         static Type GetTypeFromKeyword( string typeName )
@@ -222,7 +231,17 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
         if ( indexers.Length == 0 )
         {
-            return Expression.ArrayAccess( targetExpression, indexes.Select( ToArrayIndex ) );
+            if ( !targetExpression.Type.IsArray )
+                throw new InvalidOperationException( $"A '{targetExpression.Type}' has no elements to get with [ ]." );
+
+            var rank = targetExpression.Type.GetArrayRank();
+
+            if ( rank != indexes.Count )
+                throw new InvalidOperationException( $"This array has {rank} dimension{(rank == 1 ? "" : "s")}, but was given {indexes.Count} indexes." );
+
+            return ScriptError.Build<Expression>(
+                () => Expression.ArrayAccess( targetExpression, indexes.Select( ToArrayIndex ) ),
+                () => $"The index of an array has to be a whole number, but this is {Describe( indexes.Select( index => index.Type ) )}." );
         }
 
         // Find the best match based on parameter types
@@ -237,9 +256,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
         if ( indexer == null )
         {
-            throw new InvalidOperationException(
-                $"No matching indexer found on type '{targetExpression.Type}' with parameter types: " +
-                $"{string.Join( ", ", indexes.Select( i => i.Type.Name ) )}." );
+            throw new InvalidOperationException( $"The indexer of '{targetExpression.Type}' can't be used with {Describe( indexes.Select( index => index.Type ) )}." );
         }
 
         return Expression.Property( targetExpression, indexer, indexer.GetIndexParameters()
@@ -266,7 +283,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                 throw wrong.Error;
 
             if ( method == null )
-                throw new InvalidOperationException( $"Method '{name}' not found on type '{type}'." );
+                throw NoMethod( type, name, args );
 
             var arguments = ConvertArguments( method, IsExtensionCall( method, type ) ? [targetExpression, .. args] : args );
 
@@ -290,6 +307,28 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             FieldInfo field => Expression.Field( field.IsStatic ? null : targetExpression, field ),
             _ => throw new InvalidOperationException( $"Member '{name}' is not a property or field." )
         };
+    }
+
+    private InvalidOperationException NoMethod( Type type, string name, IReadOnlyList<Expression> args )
+    {
+        return GetCandidateMethods( name, type ).Any( method => !IsExtensionCall( method, type ) || TakesInstance( method.GetParameters()[0].ParameterType ) )
+            ? new InvalidOperationException( $"The method '{name}' of '{type}' can't be called with {Describe( args.Select( arg => arg is TargetTypedExpression ? null : arg.Type ) )}." )
+            : new InvalidOperationException( $"Method '{name}' not found on type '{type}'." );
+
+        // Whether an extension method is one of this type: Select is one of a list, and not of an int
+
+        bool TakesInstance( Type parameter ) => parameter.IsGenericParameter || (parameter.ContainsGenericParameters
+            ? parameter.IsGenericType && type.GetInterfaces().Append( type ).Any( candidate => candidate.IsGenericType && candidate.GetGenericTypeDefinition() == parameter.GetGenericTypeDefinition() )
+            : parameter.IsAssignableFrom( type ));
+    }
+
+    /// <summary>
+    /// The types of arguments, as an error shows them. A null is one that is not known.
+    /// </summary>
+    internal static string Describe( IEnumerable<Type> types )
+    {
+        var names = types.Select( type => type == null ? "?" : $"'{type}'" ).ToArray();
+        return names.Length == 0 ? "no arguments" : string.Join( ", ", names );
     }
 
     // An extension method can also be called as the static method it is: Enumerable.Count( list )

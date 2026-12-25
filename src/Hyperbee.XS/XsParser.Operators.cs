@@ -2,6 +2,7 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Hyperbee.XS.Core;
+using Hyperbee.XS.Core.Parsers;
 using static System.Linq.Expressions.Expression;
 using static Hyperbee.XS.Core.ImplicitConversion;
 
@@ -215,7 +216,7 @@ public partial class XsParser
     }
 
     private static InvalidOperationException NoOperator( ExpressionType type, Expression left, Expression right ) =>
-        new( $"The binary operator {type} is not defined for the types '{left.Type}' and '{right.Type}'." );
+        new( $"{type} has no meaning for '{left.Type}' and '{right.Type}'." ); // the parser names the operator
 
     // An operator that a type defines, for operands it needs converted: TimeSpan * 2
 
@@ -356,7 +357,9 @@ public partial class XsParser
             return TryConvert( value, type, out var bound ) ? bound : throw target.NoTarget();
 
         // A lambda takes the type it is given
-        return value is LambdaExpression && TryConvert( value, type, out var lambda ) ? lambda : Cast( value, type );
+        return value is LambdaExpression && TryConvert( value, type, out var lambda )
+            ? lambda
+            : ScriptError.Build( () => Cast( value, type ), () => ScriptError.OfConversion( value, type ) );
     }
 
     // test ? left : right

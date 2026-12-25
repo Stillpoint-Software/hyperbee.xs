@@ -79,9 +79,9 @@ public class XsStringTests
 
     [TestMethod]
     [DataRow( "try { 1; } catch ( Exception e ) when ( e.Message == \"a\" ) { 2; }", "catch (Exception e) when (" )]
-    [DataRow( "try { 1; } catch ( Exception ) when ( true ) { 2; }", "catch (Exception) when (true)" )]
-    [DataRow( "try { 1; } catch when ( true ) { 2; }", "catch (Exception) when (true)" )]
-    [DataRow( "try { 1; } catch { 2; }", "catch (Exception)" )]
+    [DataRow( "try { 1; } catch ( Exception ) when ( true ) { 2; }", "catch when (true)" )]
+    [DataRow( "try { 1; } catch when ( true ) { 2; }", "catch when (true)" )]
+    [DataRow( "try { 1; } catch { 2; }", "catch\n" )]
     public void ToXS_ShouldWriteACatchFilter( string script, string expected )
     {
         var text = Xs.Parse( script ).ToXS();

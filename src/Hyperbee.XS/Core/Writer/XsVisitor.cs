@@ -786,16 +786,22 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
     {
         using var writer = context.GetWriter();
 
-        writer.Write( "catch (", indent: true );
-
-        writer.WriteType( node.Test );
+        writer.Write( "catch", indent: true );
 
         var (exception, body, filter) = CapturedExceptions.Read( node );
 
-        if ( exception != null )
-            writer.Write( $" {writer.GetParameterName( exception )}" );
+        // "catch" alone takes every exception
 
-        writer.Write( ")" );
+        if ( exception != null || node.Test != typeof( Exception ) )
+        {
+            writer.Write( " (" );
+            writer.WriteType( node.Test );
+
+            if ( exception != null )
+                writer.Write( $" {writer.GetParameterName( exception )}" );
+
+            writer.Write( ")" );
+        }
 
         if ( filter != null )
         {

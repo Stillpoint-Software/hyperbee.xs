@@ -41,7 +41,7 @@ public partial class XsParser
                     ctx.Scope().Variables.Add( name, variable );
 
                     var initial = ParseValue( ctx, type );
-                    assignments.Add( Assign( variable, initial ) );
+                    assignments.Add( ScriptError.Build( () => Assign( variable, initial ), () => ScriptError.OfOperator( "=", variable, initial ) ) );
 
                     if ( constant )
                         Constants.Add( variable, initial );
@@ -318,7 +318,9 @@ public partial class XsParser
     }
 
     private static Expression NewArray( Type elementType, IReadOnlyList<Expression> elements ) =>
-        NewArrayInit( elementType, elements.Select( element => ImplicitConversion.ConvertOrKeep( element, elementType ) ) );
+        NewArrayInit( elementType, elements.Select( element => ImplicitConversion.TryConvert( element, elementType, out var converted )
+            ? converted
+            : throw new SyntaxException( $"An array of '{elementType}' can't hold a '{element.Type}'." ) ) );
 
     // new[] { 1, 2.5 } has the one type that every element converts to
 

@@ -260,11 +260,11 @@ public partial class XsParser
             CastParser( unary ),
             primaryExpression
         ).Unary(
-            (Terms.Text( "?" ), IsTrue),
-            (Terms.Text( "!?" ), IsFalse),
+            (Terms.Text( "?" ), Unary( "?", IsTrue )),
+            (Terms.Text( "!?" ), Unary( "!?", IsFalse )),
             (Terms.Text( "!" ), NotValue),
-            (Terms.Text( "-" ).AndSkip( Not( Literals.Char( '-' ) ) ), NegateValue), // "--" is the prefix operator
-            (Terms.Text( "~" ), Complement)
+            (Terms.Text( "-" ).AndSkip( Not( Literals.Char( '-' ) ) ), Unary( "-", NegateValue )), // "--" is the prefix operator
+            (Terms.Text( "~" ), Unary( "~", Complement ))
         ).WithScriptErrors().Named( "unary" );
 
         unary.Parser = unaryExpression;
@@ -584,10 +584,18 @@ public partial class XsParser
     private static bool IsTarget( Expression expression ) =>
         expression is ParameterExpression or MemberExpression or IndexExpression;
 
-    private static Expression Step( Expression target, bool increment, bool prefix )
+    internal const string InvalidStepMessage = "The operand of ++ or -- must be a variable, a member or an indexer.";
+
+    private static Func<Expression, Expression> Unary( string text, Func<Expression, Expression> build ) =>
+        value => ScriptError.Build( () => build( value ), () => ScriptError.OfOperator( text, value ) );
+
+    private static Expression Step( Expression target, bool increment, bool prefix ) =>
+        ScriptError.Build( () => StepValue( target, increment, prefix ), () => ScriptError.OfOperator( increment ? "++" : "--", target ) );
+
+    private static Expression StepValue( Expression target, bool increment, bool prefix )
     {
         if ( !IsTarget( target ) )
-            throw new SyntaxException( "The operand of ++ or -- must be a variable, a member or an indexer." );
+            throw new SyntaxException( InvalidStepMessage );
 
         ThrowIfConstant( target );
 

@@ -564,6 +564,10 @@ public partial class XsParser
             var outerArrow = xsContext.ArmArrow;
 
             context.SkipWhiteSpace();
+
+            if ( TryPeekWord( context, out var word ) && word is "case" or "default" && !context.Scope().Variables.TryGetValue( word, out _ ) && !IsDefaultValue( context, word ) )
+                throw new SyntaxException( "An arm of a switch that gives a value is 'pattern => value', and '_ => value' takes the rest.", cursor );
+
             xsContext.ArmArrow = cursor.Offset + SourceText.SkipExpression( cursor.Span, 0, toArrow: true );
 
             context.EnterScope( FrameType.Block );
@@ -593,6 +597,19 @@ public partial class XsParser
             context.ExitScope();
 
             return new Arm( test, variables, value.Value, new Reach( pattern, hasGuard, offset ) );
+        }
+
+        // default( int ) => ...
+
+        private static bool IsDefaultValue( ParseContext context, string word )
+        {
+            var cursor = context.Scanner.Cursor;
+            var start = cursor.Position;
+
+            var isValue = word == "default" && TryReadWord( context, word ) && TryReadChar( context, '(' );
+
+            cursor.ResetPosition( start );
+            return isValue;
         }
 
         // What C# throws, where the library has it

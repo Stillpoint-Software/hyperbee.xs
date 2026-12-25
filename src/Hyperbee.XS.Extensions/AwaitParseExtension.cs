@@ -25,9 +25,21 @@ public class AwaitParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                 return true;
             } )
             .SkipAnd( expression )
-            .Then<Expression>( static ( ctx, parts ) => ctx.WithWait( ExpressionExtensions.Await( parts ), WaitKind.Await ) )
+            .Then<Expression>( static ( ctx, awaited ) => ctx.WithWait( Await( awaited ), WaitKind.Await ) )
             .RequireTermination( require: true )
             .Named( "await" );
+    }
+
+    private static AwaitExpression Await( Expression awaited )
+    {
+        try
+        {
+            return ExpressionExtensions.Await( awaited );
+        }
+        catch ( ArgumentException )
+        {
+            throw new SyntaxException( $"'await' needs something that can be waited for, such as a Task, but this is a '{awaited.Type}'." );
+        }
     }
 
     public bool CanWrite( Expression node )

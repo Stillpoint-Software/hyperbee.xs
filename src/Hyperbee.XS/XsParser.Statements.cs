@@ -924,7 +924,9 @@ public partial class XsParser
                         "Array bounds initializer requires at least one argument." );
                 }
 
-                return NewArrayBounds( type, arguments.Select( bound => ImplicitConversion.ConvertOrKeep( bound, typeof( int ) ) ) );
+                return ScriptError.Build(
+                    () => NewArrayBounds( type, arguments.Select( bound => ImplicitConversion.ConvertOrKeep( bound, typeof( int ) ) ) ),
+                    () => $"The size of an array has to be a whole number, but this is {TypeResolver.Describe( arguments.Select( bound => bound.Type ) )}." );
             } );
 
         return new( "new", OneOf( inferredArray, typedObject ).RequireTermination( require: true ) );
@@ -957,10 +959,12 @@ public partial class XsParser
 
         var elements = initial.Select( item => item.Values[0] ).ToArray();
 
-        if ( elements.All( element => ImplicitConversion.TryConvert( element, elementType, out _ ) ) )
-            return NewArray( elementType, elements );
+        // new int[] { new int[] { 1 } } is an int[][]
 
-        return NewArrayInit( elements[0].Type, elements );
+        if ( elements.Length > 0 && Array.TrueForAll( elements, element => element.Type == elementType.MakeArrayType() ) && !elementType.IsAssignableFrom( elements[0].Type ) )
+            return NewArrayInit( elements[0].Type, elements );
+
+        return NewArray( elementType, elements );
     }
 
     private static Expression NewObject( TypeResolver resolver, Type type, IReadOnlyList<Expression> arguments, IReadOnlyList<Initializer> initial )
@@ -969,7 +973,11 @@ public partial class XsParser
 
         // A struct needs no constructor of its own to be created empty
         if ( constructor == null && !(type.IsValueType && arguments.Count == 0) )
-            throw new InvalidOperationException( $"No matching constructor found for type {type.Name}." );
+        {
+            throw new InvalidOperationException( type.IsAbstract
+                ? $"A '{type}' can't be created, because it is {(type.IsInterface ? "an interface" : type.IsSealed ? "static" : "abstract")}."
+                : $"No constructor of '{type}' takes {TypeResolver.Describe( arguments.Select( arg => arg is TargetTypedExpression ? null : arg.Type ) )}." );
+        }
 
         var create = constructor == null
             ? New( type )
@@ -987,7 +995,11 @@ public partial class XsParser
 
                 var memberType = member is FieldInfo field ? field.FieldType : ((PropertyInfo) member).PropertyType;
 
-                return Bind( member, ImplicitConversion.ConvertOrKeep( item.Values[0], memberType ) );
+                return ScriptError.Build(
+                    () => Bind( member, ImplicitConversion.ConvertOrKeep( item.Values[0], memberType ) ),
+                    () => member is PropertyInfo { CanWrite: false } or FieldInfo { IsInitOnly: true }
+                        ? $"'{item.Member}' of '{type}' can't be written."
+                        : $"'{item.Member}' is a '{memberType}', and can't be set to a '{item.Values[0].Type}'." );
             } ) );
         }
 
