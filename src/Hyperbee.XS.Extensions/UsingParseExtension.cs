@@ -45,6 +45,8 @@ public class UsingParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                 if ( !typeof( IDisposable ).IsAssignableFrom( disposable.Type ) )
                     throw new SyntaxException( $"'using' needs something to dispose, but a '{disposable.Type}' is not an IDisposable." );
 
+                // A new value would leave the first one open
+                ParseScope.SetReadOnly( variable );
                 ctx.Scope().AddDeclared( variableName, variable );
 
                 return (Variable: variable, Disposable: disposable);
@@ -56,7 +58,6 @@ public class UsingParseExtension : IParseExtension, IExpressionWriter, IXsWriter
             .Then<Expression>( static ( ctx, parts ) =>
             {
                 ctx.Scope().Frame.EnterRegion( JumpRegionKind.Try );
-                ParseScope.SetReadOnly( parts.Variable );
                 return new UsingDeclaration( parts.Variable, parts.Disposable );
             } )
             .RequireTermination( require: true );

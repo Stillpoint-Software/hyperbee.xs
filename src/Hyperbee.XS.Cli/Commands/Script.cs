@@ -31,15 +31,13 @@ internal static class Script
         outputClassName ??= "DynamicClass";
         outputMethodName ??= "DynamicMethod";
 
-        var parser = new XsParser( config );
-
         AnsiConsole.Status()
             .Spinner( Spinner.Known.Default )
             .Start( "Compiling", ctx =>
             {
                 ctx.Status( "Parsing..." );
 
-                var expression = parser.Parse( script );
+                var expression = Parse( script, config );
 
                 ctx.Status( "Building Types..." );
 
@@ -166,11 +164,24 @@ internal static class Script
 
     internal static string ErrorMessage( Exception ex ) => (ex as TargetInvocationException)?.InnerException?.Message ?? ex.Message;
 
+    private static Expression Parse( string script, XsConfig config )
+    {
+        var warnings = new List<XsWarning>();
+        var expression = new XsParser( config ).Parse( script, null, new XsCompileOptions { Warnings = warnings } );
+
+        Show( warnings );
+        return expression;
+    }
+
+    internal static void Show( IEnumerable<XsWarning> warnings )
+    {
+        foreach ( var warning in warnings )
+            AnsiConsole.MarkupInterpolated( $"[yellow]Warning: {warning}[/]\n" );
+    }
+
     internal static string Execute( string script, XsConfig config = null )
     {
-        var parser = new XsParser( config );
-
-        var expression = parser.Parse( script );
+        var expression = Parse( script, config );
 
         var lambda = Expression.Lambda( expression );
         var compiled = HyperbeeCompiler.Compile( lambda );
@@ -181,9 +192,7 @@ internal static class Script
 
     internal static string Show( string script, XsConfig config = null )
     {
-        var parser = new XsParser( config );
-
-        var expression = parser.Parse( script );
+        var expression = Parse( script, config );
 
         return expression?.ToExpressionString() ?? "null";
     }

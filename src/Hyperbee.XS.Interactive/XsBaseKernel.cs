@@ -2,6 +2,7 @@
 using Hyperbee.Xs.Interactive.Extensions;
 using Hyperbee.XS.Core;
 using Microsoft.DotNet.Interactive;
+using Microsoft.DotNet.Interactive.Formatting;
 
 using Microsoft.DotNet.Interactive.PackageManagement;
 
@@ -67,5 +68,11 @@ public class XsBaseKernel : Kernel
             State = null;
             Config = null;
         } );
+    }
+
+    private protected static void Show( IEnumerable<XsWarning> warnings )
+    {
+        foreach ( var warning in warnings )
+            $"Warning: {warning}".Display( PlainTextFormatter.MimeType );
     }
 }

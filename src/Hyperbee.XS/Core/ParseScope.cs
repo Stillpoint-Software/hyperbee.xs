@@ -96,6 +96,7 @@ public class Frame
     internal int BreakCount { get; set; } // how many jump to the break label
     internal bool IsCatch { get; set; } // where "throw;" works
     internal bool IsCatchCondition { get; set; }
+    internal int DefaultOffset { get; set; } // of a switch
     internal int LastStatement { get; set; } // where the last one starts
 
     /// <summary>

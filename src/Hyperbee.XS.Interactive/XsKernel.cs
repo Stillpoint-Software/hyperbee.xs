@@ -28,9 +28,12 @@ public class XsKernel : XsBaseKernel,
     {
         try
         {
-            var result = Parser.Value
-                .ParseWithState( command.Code, Scope, State )
-                .InvokeWithState( Scope );
+            var warnings = new List<XsWarning>();
+            var expression = Parser.Value.ParseWithState( command.Code, Scope, State, new XsCompileOptions { Warnings = warnings } );
+
+            Show( warnings );
+
+            var result = expression.InvokeWithState( Scope );
 
             result = await StateExtensions.WaitForResultAsync( result );
 

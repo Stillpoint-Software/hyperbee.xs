@@ -1,4 +1,5 @@
 ﻿using System.Linq.Expressions;
+using Parlot.Fluent;
 
 namespace Hyperbee.XS.Core;
 
@@ -47,6 +48,18 @@ public abstract class RestOfBlockExpression : Expression
         }
 
         return statements;
+    }
+
+    /// <summary>
+    /// Does the same for the statements of a block that was just read, and gives warnings about them.
+    /// </summary>
+    /// <param name="context">The context of the parser that read them.</param>
+    /// <param name="statements">All the statements of the block.</param>
+    /// <param name="hasResult">Whether the last statement is the result of the block.</param>
+    public static IReadOnlyList<Expression> Compose( ParseContext context, IReadOnlyList<Expression> statements, bool hasResult = true )
+    {
+        XsParser.WarnAboutStatements( context, statements, skipped: 0, hasResult );
+        return Compose( statements );
     }
 
     private sealed class Sequel( Expression first, RestOfBlockExpression statement ) : RestOfBlockExpression

@@ -463,12 +463,15 @@ public partial class XsParser
 
             var start = context.Scanner.Cursor.Offset;
             var isMatch = TryReadWord( context, "is" );
+            var offset = context.Scanner.Cursor.Offset - 2;
 
             if ( isMatch )
             {
                 ThrowIfNoValue( left, "is", context );
 
                 var pattern = patterns.Read( context );
+                WarnAboutPattern( context, left.Type, pattern, offset );
+
                 result.Set( start, context.Scanner.Cursor.Offset, pattern is TypePattern { Name: null, Members: null } type
                     ? TypeIs( left, type.Type )
                     : Hold( left, held => pattern.Build( context, held ).Test ) );

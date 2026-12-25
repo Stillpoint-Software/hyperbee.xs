@@ -32,10 +32,7 @@ public class SyntaxException : Exception
         Buffer = cursor.Buffer;
         Offset = offset;
 
-        var lineStart = offset == 0 ? 0 : Buffer.LastIndexOf( '\n', offset - 1 ) + 1;
-
-        Line = Buffer.Take( lineStart ).Count( character => character == '\n' ) + 1;
-        Column = offset - lineStart + 1;
+        (Line, Column) = SourceText.GetPosition( Buffer, offset );
     }
 
     /// <summary>

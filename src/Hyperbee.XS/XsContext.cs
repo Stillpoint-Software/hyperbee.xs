@@ -59,6 +59,16 @@ public class XsContext : ParseContext
     public XsDebugger Debugger { get; init; }
 
     /// <summary>
+    /// The name that the host gave the script, or null.
+    /// </summary>
+    public string ScriptName { get; init; }
+
+    // Null when nobody asked for warnings
+    internal WarningCollector Warnings { get; init; }
+
+    internal bool HasChecks => Debugger != null || Interrupt != null;
+
+    /// <summary>
     /// Where the statement being parsed starts. Set only when there is a debugger.
     /// </summary>
     public TextPosition StatementPosition { get; internal set; }
@@ -234,6 +244,16 @@ public static class XsContextExtensions
         if ( kind != WaitKind.EnumerableBlock )
             context.Scope().Frame.AddWait( kind );
 
+        return expression;
+    }
+
+    /// <summary>
+    /// Tells the parser that an expression always ends the block it is in, so that code after it gets a
+    /// warning. An extension with an expression like the <c>break</c> of an enumerable block calls this.
+    /// </summary>
+    public static T WithExit<T>( this ParseContext context, T expression ) where T : Expression
+    {
+        (context as XsContext)?.Warnings?.Exits.Add( expression );
         return expression;
     }
 

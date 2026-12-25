@@ -2,6 +2,7 @@
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
 using Parlot.Fluent;
+using static Hyperbee.XS.Core.Parsers.XsParsers;
 using static System.Linq.Expressions.Expression;
 using static Parlot.Fluent.Parsers;
 
@@ -13,11 +14,11 @@ public partial class XsParser
     {
         return If(
                 ctx => ctx.StartsWith( "(" ),
-                Between(
+                Located( Between(
                     OpenParen,
                     Parameters( typeConstant ),
                     CloseParen
-                )
+                ) )
             )
             // The condition above already means this only runs on "(", but Parlot
             // cannot read a condition, and the Between cannot declare a start char
@@ -35,7 +36,7 @@ public partial class XsParser
 
                 try
                 {
-                    return CreateLambda( ctx, body, parameters );
+                    return CreateLambda( ctx, body, parameters.Value, parameters.Offset );
                 }
                 finally
                 {

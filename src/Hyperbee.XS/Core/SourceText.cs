@@ -7,6 +7,12 @@ namespace Hyperbee.XS.Core;
 
 internal static class SourceText
 {
+    public static (int Line, int Column) GetPosition( string text, int offset )
+    {
+        var lineStart = offset == 0 ? 0 : text.LastIndexOf( '\n', offset - 1 ) + 1;
+        return (text.Take( lineStart ).Count( character => character == '\n' ) + 1, offset - lineStart + 1);
+    }
+
     public static bool SkipIdentifier( ReadOnlySpan<char> text, ref int at )
     {
         if ( at >= text.Length || !Character.IsIdentifierStart( text[at] ) )

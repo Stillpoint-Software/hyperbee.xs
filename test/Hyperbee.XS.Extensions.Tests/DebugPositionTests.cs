@@ -284,11 +284,10 @@ public class DebugPositionTests
     [DataRow( BreakMode.Statements, true, 4, 5, true )]
     [DataRow( BreakMode.Statements, true, 4, 7, true )]
     [DataRow( BreakMode.Statements, true, 4, 8, false )]
-    public void StopsAt_ShouldFollowTheModeAndTheBreakpoints( BreakMode mode, bool hasHandler, int line, int column, bool expected )
+    public void TryBreak_ShouldFollowTheModeAndTheBreakpoints( BreakMode mode, bool hasHandler, int line, int column, bool expected )
     {
         var debugger = new XsDebugger { BreakMode = mode, Breakpoints = [new( 2 ), new( 4, new( 5, 7 ) )], Handler = hasHandler ? _ => { } : null };
 
-        Assert.AreEqual( expected, debugger.StopsAt( line, column ) );
         Assert.AreEqual( expected, debugger.TryBreak( line, column, [], "" ) );
     }
 

@@ -106,14 +106,14 @@ internal static class ImplicitConversion
         if ( !invoke.GetParameters().Select( parameter => parameter.ParameterType ).SequenceEqual( lambda.Parameters.Select( parameter => parameter.Type ) ) )
             return false;
 
-        var body = lambda.Body;
+        var body = ScriptLambda.BodyOf( lambda );
 
-        if ( IsThrow( body ) )
+        if ( AlwaysThrows( body ) )
             body = GiveType( body, invoke.ReturnType );
         else if ( invoke.ReturnType != typeof( void ) && !TryConvertExactly( body, invoke.ReturnType, out body ) )
             return false;
 
-        result = Lambda( type, body, lambda.Parameters );
+        result = ScriptLambda.Convert( lambda, type, body );
         return true;
     }
 
@@ -188,8 +188,24 @@ internal static class ImplicitConversion
     public static bool IsThrow( Expression value ) =>
         value is UnaryExpression { NodeType: ExpressionType.Throw, Operand: not null } && value.Type == typeof( void );
 
-    public static Expression GiveType( Expression thrown, Type type ) =>
-        Throw( ((UnaryExpression) thrown).Operand, type );
+    // x => { Log( x ); throw new Exception(); } fits every delegate, because it returns nothing
+
+    private static bool AlwaysThrows( Expression value ) => value switch
+    {
+        BlockExpression block when block.Type == typeof( void ) => AlwaysThrows( block.Expressions[^1] ),
+        ConditionalExpression choice when choice.Type == typeof( void ) => AlwaysThrows( choice.IfTrue ) && AlwaysThrows( choice.IfFalse ),
+        _ => IsThrow( value )
+    };
+
+    /// <summary>
+    /// Gives a type to code that ends with a throw.
+    /// </summary>
+    public static Expression GiveType( Expression thrown, Type type ) => thrown switch
+    {
+        BlockExpression block => Block( type, block.Variables, [.. block.Expressions.Take( block.Expressions.Count - 1 ), GiveType( block.Expressions[^1], type )] ),
+        ConditionalExpression choice => Condition( choice.Test, GiveType( choice.IfTrue, type ), GiveType( choice.IfFalse, type ), type ),
+        _ => Throw( ((UnaryExpression) thrown).Operand, type )
+    };
 
     /// <summary>
     /// Gives values one type that all of them convert to. A throw takes the type of the others.

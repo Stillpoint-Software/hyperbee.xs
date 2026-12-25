@@ -1,6 +1,7 @@
 ﻿using System.Linq.Expressions;
 using Hyperbee.Expressions;
 using Hyperbee.Xs.Extensions.Internal;
+using Hyperbee.XS;
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Writer;
 using Parlot.Fluent;
@@ -20,7 +21,7 @@ public class YieldBreakParseExtension : IParseExtension, IExpressionWriter, IXsW
         return Always()
             .When( static ( ctx, _ ) => LoopFrame.BreaksEnumerable( ctx ) )
             .SkipAnd( Terms.Char( ';' ) )
-            .Then<Expression>( static _ => ExpressionExtensions.YieldBreak() )
+            .Then<Expression>( static ( ctx, _ ) => ctx.WithExit( ExpressionExtensions.YieldBreak() ) )
             .Named( "break" );
     }
 

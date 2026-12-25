@@ -68,28 +68,52 @@ public partial class XsParser
     /// <inheritdoc cref="Parse(string, CancellationToken)"/>
     public Expression Parse( string script, XsDebugger debugger, ParseScope scope, CancellationToken cancellation )
     {
-        return Parse( script, debugger, scope, cancellation, ownScope: scope == null, interrupt: null );
+        return Parse( script, scope, new XsCompileOptions { Debugger = debugger, ParseCancellation = cancellation } );
+    }
+
+    /// <summary>
+    /// Parses a script with the options that <see cref="Compile{TDelegate}(string, IReadOnlyList{string}, XsCompileOptions)"/> takes.
+    /// </summary>
+    /// <param name="script">The script.</param>
+    /// <param name="scope">The scope to parse into, or null for a new one.</param>
+    /// <param name="options">The options, or null for the defaults. A script can only be interruptible when it is compiled to a delegate.</param>
+    public Expression Parse( string script, ParseScope scope, XsCompileOptions options )
+    {
+        options ??= new XsCompileOptions();
+
+        return options.Interruptible
+            ? throw new ArgumentException( $"An interruptible script needs a delegate. Use {nameof( ParseLambda )} or {nameof( Compile )}.", nameof( options ) )
+            : Parse( script, options, scope, ownScope: scope == null, interrupt: null );
     }
 
     // ownScope gives the script a scope inside the given one, instead of parsing into it.
-    private Expression Parse( string script, XsDebugger debugger, ParseScope scope, CancellationToken cancellation, bool ownScope, ParameterExpression interrupt )
+    private Expression Parse( string script, XsCompileOptions options, ParseScope scope, bool ownScope, ParameterExpression interrupt )
     {
+        var cancellation = options.ParseCancellation;
+
         cancellation.ThrowIfCancellationRequested();
 
         if ( !ownScope && scope is { Depth: > 0 } )
             scope.Frame.StartScript();
 
         var scanner = new Scanner( script );
-        var context = new XsContext( _config, debugger, scanner, scope, useNewLines: false, cancellation )
+        var context = new XsContext( _config, options.Debugger, scanner, scope, useNewLines: false, cancellation )
         {
             WhiteSpaceParser = SharedWhiteSpaceParser,
             InitialScope = ownScope,
-            Interrupt = interrupt
+            Interrupt = interrupt,
+            ScriptName = options.ScriptName,
+            Warnings = options.Warnings == null ? null : new WarningCollector()
         };
 
         try
         {
-            return _xs.Parse( context );
+            var result = _xs.Parse( context );
+
+            foreach ( var warning in context.Warnings?.Finish( script, result ) ?? [] )
+                options.Warnings!.Add( warning );
+
+            return result;
         }
         catch ( ParseException ex )
         {
@@ -137,6 +161,15 @@ public partial class XsParser
         ).WithScriptErrors() ).Then( static ( ctx, located ) =>
         {
             ctx.Scope().Frame.LastStatement = located.Offset;
+
+            // Nothing gives a type to the value of a statement
+
+            if ( XsParsersHelper.WithoutStop( located.Value ) is TargetTypedExpression target )
+                throw ScriptError.At( ctx, located.Offset, target.NoTarget() );
+
+            if ( ctx is XsContext { Warnings: { } warnings } )
+                warnings.AddStatement( located.Offset );
+
             return located.Value;
         } ).Named( "statement" );
 
@@ -462,17 +495,20 @@ public partial class XsParser
 
     // Helper methods
 
-    [MethodImpl( MethodImplOptions.AggressiveInlining )]
-    private static Expression ConvertToSingleExpression( ParseContext context, IReadOnlyList<Expression> expressions )
+    private static Expression ConvertToSingleExpression( ParseContext context, IReadOnlyList<Expression> expressions ) =>
+        ConvertToSingleExpression( context, expressions, 0 );
+
+    // skipped: how many statements at the end were left out
+
+    private static Expression ConvertToSingleExpression( ParseContext context, IReadOnlyList<Expression> expressions, int skipped )
     {
         if ( expressions == null || expressions.Count == 0 )
             return Default( typeof( void ) );
 
+        WarnAboutStatements( context, expressions, skipped, hasResult: true );
+
         if ( expressions.Any( IsDeclarations ) )
             expressions = [.. expressions.SelectMany( expression => IsDeclarations( expression ) ? ((BlockExpression) expression).Expressions : (IEnumerable<Expression>) [expression] )];
-
-        foreach ( var expression in expressions )
-            TargetTypedExpression.ThrowIfNoTarget( expression );
 
         expressions = RestOfBlockExpression.Compose( expressions );
 
@@ -531,7 +567,7 @@ public partial class XsParser
     private static Expression AddOrConcat( Expression left, Expression right )
     {
         if ( !IsConcat( left, right ) )
-            return Operate( ExpressionType.Add, left, right );
+            return OperateIfPossible( ExpressionType.Add, left, right );
 
         return left.Type == typeof( string ) && right.Type == typeof( string )
             ? Add( left, right, ConcatStrings )

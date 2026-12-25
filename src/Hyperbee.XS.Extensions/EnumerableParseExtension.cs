@@ -29,7 +29,7 @@ public class EnumerableParseExtension : IParseExtension, IExpressionWriter, IXsW
             ).Named( "enumerable block" )
             .Then<Expression>( static ( ctx, parts ) =>
             {
-                parts = RestOfBlockExpression.Compose( parts );
+                parts = RestOfBlockExpression.Compose( ctx, parts, hasResult: false );
                 ctx.ThrowIfJumpEntersValue( [.. parts] );
 
                 var vars = new System.Collections.ObjectModel.ReadOnlyCollection<ParameterExpression>(

@@ -1,4 +1,5 @@
 ﻿using System.Linq.Expressions;
+using System.Reflection;
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
 using Parlot;
@@ -182,6 +183,7 @@ public partial class XsParser
                 return false;
             }
 
+            var offset = cursor.Offset;
             cursor.Advance( at + 2 );
             context.SkipWhiteSpace();
 
@@ -194,9 +196,11 @@ public partial class XsParser
             var visible = context.Scope().Variables.EnumerateItems().ToArray();
             var end = cursor.Offset;
 
-            result.Set( start.Offset, end, new UntypedLambdaExpression( names, types => ParseBody( xsContext, names, types, body, end, visible ) ) );
+            result.Set( start.Offset, end, new UntypedLambdaExpression( names, types => xsContext.Warnings == null ? Parse( types ) : xsContext.Warnings.CollectApart( () => Parse( types ) ) ) );
             context.ExitParser( this );
             return true;
+
+            LambdaExpression Parse( Type[] types ) => ParseBody( xsContext, offset, names, types, body, end, visible );
         }
 
         private static bool TryReadNames( ReadOnlySpan<char> text, ref int at, out List<string> names )
@@ -237,7 +241,7 @@ public partial class XsParser
             }
         }
 
-        private LambdaExpression ParseBody( XsContext context, List<string> names, Type[] types, TextPosition start, int end, KeyValuePair<string, ParameterExpression>[] visible )
+        private LambdaExpression ParseBody( XsContext context, int offset, List<string> names, Type[] types, TextPosition start, int end, KeyValuePair<string, ParameterExpression>[] visible )
         {
             var cursor = context.Scanner.Cursor;
             var scope = context.Scope();
@@ -291,7 +295,7 @@ public partial class XsParser
                     throw new SyntaxException( "Unexpected text in the body of a lambda.", cursor );
                 }
 
-                return CreateLambda( context, body.Value, parameters );
+                return CreateLambda( context, body.Value, parameters, offset );
             }
             finally
             {
@@ -306,9 +310,12 @@ public partial class XsParser
         }
     }
 
+    private static readonly MethodInfo EnterFunction = typeof( FunctionPoint ).GetMethod( nameof( FunctionPoint.Enter ) );
+    private static readonly MethodInfo ExitFunction = typeof( FunctionPoint ).GetMethod( nameof( FunctionPoint.Exit ) );
+
     // Finishes a lambda in the scope of its parameters
 
-    private static LambdaExpression CreateLambda( ParseContext context, Expression body, ParameterExpression[] parameters )
+    private static LambdaExpression CreateLambda( ParseContext context, Expression body, ParameterExpression[] parameters, int offset )
     {
         context.ThrowIfJumpFails();
         context.ThrowIfJumpEntersValue( body );
@@ -332,6 +339,26 @@ public partial class XsParser
         if ( variables.Length > 0 )
             body = Block( body.Type, variables, body );
 
-        return Lambda( context.WithInterruptCheck( body ), parameters );
+        if ( context is not XsContext { HasChecks: true } xsContext )
+            return Lambda( body, parameters );
+
+        if ( xsContext.Debugger == null )
+            return ScriptLambda.Create( body, parameters, xsContext.WithInterruptCheck, null );
+
+        var (line, column) = SourceText.GetPosition( context.Scanner.Buffer, offset );
+        var point = new FunctionPoint( xsContext.Debugger, xsContext.ScriptName, line, column );
+
+        return ScriptLambda.Create( body, parameters, AddCall, point );
+
+        // var depth = point.Enter(); try { body } finally { point.Exit( depth ); }
+
+        Expression AddCall( Expression value )
+        {
+            var depth = Variable( typeof( int ), "depth" );
+
+            return Block( value.Type, [depth],
+                Assign( depth, Call( Constant( point ), EnterFunction ) ),
+                TryFinally( xsContext.WithInterruptCheck( value ), Call( Constant( point ), ExitFunction, depth ) ) );
+        }
     }
 }

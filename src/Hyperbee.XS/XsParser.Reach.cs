@@ -87,17 +87,19 @@ public partial class XsParser
 
     private static bool IsNaN( object value ) => value is double.NaN or float.NaN;
 
-    private static void ThrowIfNeverRuns( ParseContext context, Type input, Reach[] cases )
+    // Returns whether the cases take every value, so that a default never runs
+
+    private static bool ThrowIfNeverRuns( ParseContext context, Type input, Reach[] cases )
     {
         var (_, resolver) = context;
-        var constants = new Dictionary<(Expression, Type), object>();
+        var reader = new ClaimReader( resolver );
         var value = new Place( input );
         var left = new List<Claim>();
         var work = new StrongBox<int>();
 
         foreach ( var (pattern, hasGuard, offset) in cases )
         {
-            var matches = Read( pattern, value, input, true );
+            var matches = reader.Read( pattern, value, input, true );
 
             if ( !CanHold( [.. left, matches], work ) )
             {
@@ -107,14 +109,19 @@ public partial class XsParser
             }
 
             if ( !hasGuard )
-                left.Add( Read( pattern, value, input, false ) );
+                left.Add( reader.Read( pattern, value, input, false ) );
         }
 
-        return;
+        return !CanHold( left, work );
+    }
+
+    private sealed class ClaimReader( TypeResolver resolver )
+    {
+        private readonly Dictionary<(Expression, Type), object> _constants = [];
 
         // What a pattern says about a place, or what it says when it does not match
 
-        Claim Read( Pattern pattern, Place place, Type type, bool isTrue )
+        public Claim Read( Pattern pattern, Place place, Type type, bool isTrue )
         {
             switch ( pattern )
             {
@@ -194,8 +201,8 @@ public partial class XsParser
             if ( constant is ConstantExpression { Value: Type named } )
                 return named;
 
-            if ( !constants.TryGetValue( (constant, type), out var known ) )
-                constants[(constant, type)] = known = IsConstant( constant ) ? Evaluate( ConvertOrKeep( constant, Underlying( type ) ) ) : null;
+            if ( !_constants.TryGetValue( (constant, type), out var known ) )
+                _constants[(constant, type)] = known = IsConstant( constant ) ? Evaluate( ConvertOrKeep( constant, Underlying( type ) ) ) : null;
 
             return known;
         }

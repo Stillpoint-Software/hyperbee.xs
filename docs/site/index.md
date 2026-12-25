@@ -1,4 +1,4 @@
----
+﻿---
 layout: default
 title: Overview
 nav_order: 1
@@ -172,6 +172,7 @@ Example Extensions:
 #### **Debugging**:
 
 XS supports `debug();` statements and line level debugging, allowing users to create debug callbacks and set breakpoints. 
+A stop can change a variable, and the debugger can follow the calls between functions. See [Debugging](debugging.md).
 This feature automates a process that is laborious when using manual expression trees.
 
 ```csharp

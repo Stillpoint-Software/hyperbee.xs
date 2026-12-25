@@ -91,7 +91,12 @@ public partial class XsParser
                 if ( !frame.TryAddLabel( name, labelName.Offset ) )
                     throw new SyntaxException( $"The label '{name}' is already declared.", ctx.Scanner.Cursor, labelName.Offset );
 
-                return Label( frame.GetOrCreateLabel( name ) );
+                var label = frame.GetOrCreateLabel( name );
+
+                if ( ctx is XsContext { Warnings: { } warnings } )
+                    warnings.Labels.Add( label );
+
+                return Label( label );
             }
         );
     }
@@ -289,6 +294,7 @@ public partial class XsParser
                 ctx.ThrowIfDeclared( left, ident.Offset + left.Length );
                 ctx.Scope().Variables.Add( left, variable );
 
+                ScriptLambda.SetName( right, left );
                 return Assign( variable, right );
             } )
             .RequireTermination( require: true )
@@ -450,7 +456,12 @@ public partial class XsParser
 
         static Parser<Expression> Default( Deferred<Expression> statement )
         {
-            return Word( "default" )
+            return Located( Word( "default" ) )
+                .Then( static ( ctx, located ) =>
+                {
+                    SwitchFrame( ctx ).DefaultOffset = located.Offset;
+                    return true;
+                } )
                 .SkipAnd( Colon )
                 .SkipAnd( ZeroOrMany( BreakOn( EndCase(), statement ) ) )
                 .Then( CaseBody )
@@ -475,27 +486,37 @@ public partial class XsParser
             return isCall;
         }
 
-        static Expression CaseBody( ParseContext ctx, IReadOnlyList<Expression> statements )
+        static Frame SwitchFrame( ParseContext ctx )
         {
-            // A case ends at its last statement, so a break there has nothing left to do
-
             var frame = ctx.Scope().Frame;
 
             while ( frame.SwitchValue == null )
                 frame = frame.Parent;
+
+            return frame;
+        }
+
+        static Expression CaseBody( ParseContext ctx, IReadOnlyList<Expression> statements )
+        {
+            // A case ends at its last statement, so a break there has nothing left to do
+
+            var frame = SwitchFrame( ctx );
 
             if ( statements.Count == 0 || statements[^1] is not GotoExpression { Kind: GotoExpressionKind.Break } last || last.Target != frame.BreakLabel )
                 return ConvertToSingleExpression( ctx, statements );
 
             frame.BreakCount--;
 
-            var body = ConvertToSingleExpression( ctx, [.. statements.SkipLast( 1 )] );
+            var body = ConvertToSingleExpression( ctx, [.. statements.SkipLast( 1 )], skipped: 1 );
             return body.Type == typeof( void ) ? body : Block( typeof( void ), body );
         }
 
         static Expression CreateSwitch( ParseContext ctx, Expression value, IReadOnlyList<Section> parts, Expression defaultBody )
         {
-            ThrowIfNeverRuns( ctx, value.Type, [.. parts.Select( part => part.Label.Reach )] );
+            var takesAll = ThrowIfNeverRuns( ctx, value.Type, [.. parts.Select( part => part.Label.Reach )] );
+
+            if ( takesAll && defaultBody != null && ctx is XsContext { Warnings: { } warnings } )
+                warnings.Add( ctx.Scope().Frame.DefaultOffset, "This default never runs, because the cases before it take every value." );
 
             if ( parts.Any( part => part.Label.IsPattern ) )
                 return CreatePatternSwitch( ctx, value, parts, defaultBody );
@@ -924,6 +945,9 @@ public partial class XsParser
                         "Array bounds initializer requires at least one argument." );
                 }
 
+                if ( arguments.Any( IsNegative ) )
+                    throw new SyntaxException( "The size of an array can't be negative." );
+
                 return ScriptError.Build(
                     () => NewArrayBounds( type, arguments.Select( bound => ImplicitConversion.ConvertOrKeep( bound, typeof( int ) ) ) ),
                     () => $"The size of an array has to be a whole number, but this is {TypeResolver.Describe( arguments.Select( bound => bound.Type ) )}." );
@@ -931,6 +955,9 @@ public partial class XsParser
 
         return new( "new", OneOf( inferredArray, typedObject ).RequireTermination( require: true ) );
     }
+
+    private static bool IsNegative( Expression size ) =>
+        ImplicitConversion.IsNumber( Underlying( size.Type ) ) && IsConstant( size ) && Evaluate( size ) is { } value and not char && System.Convert.ToDouble( value ) < 0;
 
     // What an initializer gives a member, a key, or the Add method
     private sealed record Initializer( string Member, IReadOnlyList<Expression> Keys, IReadOnlyList<Expression> Values );

@@ -1,0 +1,304 @@
+﻿using System.Linq.Expressions;
+
+namespace Hyperbee.XS.Tests;
+
+[TestClass]
+public class DebuggerTests
+{
+    private const CompilerType Hyperbee = CompilerType.Hyperbee;
+    private const CompilerType System = CompilerType.System;
+    private const CompilerType Interpret = CompilerType.Interpret;
+
+    public static XsParser Xs { get; } = new( TestInitializer.XsConfig );
+
+    // Entering and leaving a function
+
+    [TestMethod]
+    [DataRow( Hyperbee )]
+    [DataRow( System )]
+    [DataRow( Interpret )]
+    public void Function_ShouldReportEachCall( CompilerType compiler )
+    {
+        var calls = Calls( compiler, "var twice = ( int x ) => x * 2;\nvar next = ( int x ) => twice( x ) + 1;\nnext( 5 );", out var result );
+
+        Assert.AreEqual( 11, result );
+        Assert.AreEqual( "Enter next 1 (2 12)|Enter twice 2 (1 13)|Exit twice 2 (1 13)|Exit next 1 (2 12)", calls );
+    }
+
+    [TestMethod]
+    [DataRow( Hyperbee )]
+    [DataRow( System )]
+    [DataRow( Interpret )]
+    public void Function_ShouldReportItsDepth_WhenItCallsItself( CompilerType compiler )
+    {
+        var calls = Calls( compiler, "Func<int, int> down = x => x == 0 ? 0 : down( x - 1 );\ndown( 2 );", out _ );
+
+        Assert.AreEqual( "Enter down 1|Enter down 2|Enter down 3|Exit down 3|Exit down 2|Exit down 1", calls.Replace( " (1 23)", "" ) );
+    }
+
+    [TestMethod]
+    [DataRow( Hyperbee )]
+    [DataRow( System )]
+    [DataRow( Interpret )]
+    public void Function_ShouldReportItsEnd_WhenItThrows( CompilerType compiler )
+    {
+        var calls = Calls( compiler,
+            "Func<int, int> fail = x => throw new ArgumentException();\nvar outer = () => fail( 1 );\nvar r = 0;\ntry { r = outer(); } catch ( ArgumentException ) { r = 7; }\nvar after = () => r;\nafter();", out var result );
+
+        Assert.AreEqual( 7, result );
+        Assert.AreEqual( "Enter outer 1 (2 13)|Enter fail 2 (1 23)|Exit fail 2 (1 23)|Exit outer 1 (2 13)|Enter after 1 (5 13)|Exit after 1 (5 13)", calls );
+    }
+
+    [TestMethod]
+    [DataRow( Hyperbee )]
+    [DataRow( System )]
+    [DataRow( Interpret )]
+    public void Function_ShouldReportItsEnd_WhenItReturnsEarly( CompilerType compiler )
+    {
+        var calls = Calls( compiler, "var f = ( int x ) => { if ( x > 1 ) { return 5; } return x; };\nf( 2 ) + f( 1 );", out var result );
+
+        Assert.AreEqual( 6, result );
+        Assert.AreEqual( "Enter f 1|Exit f 1|Enter f 1|Exit f 1", calls.Replace( " (1 9)", "" ) );
+    }
+
+    [TestMethod]
+    public void Function_ShouldHaveTheNameItWasAssignedTo()
+    {
+        Assert.AreEqual( "Enter f 1 (2 5)|Exit f 1 (2 5)", Calls( System, "Func<int, int> f = null;\nf = x => x;\nf( 1 );", out _ ) );
+    }
+
+    [TestMethod]
+    public void Function_ShouldKeepItsName_WhenItIsConverted()
+    {
+        Assert.AreEqual( "Enter f 1 (1 21)|Exit f 1 (1 21)", Calls( System, "Func<int, byte> f = x => 5; int r = f( 1 ); r;", out var result ) );
+        Assert.AreEqual( 5, result );
+    }
+
+    [TestMethod]
+    public void Function_ShouldHaveNoName_WhenItIsAnArgument()
+    {
+        Assert.AreEqual( "Enter ? 1 (1 28)|Exit ? 1 (1 28)", Calls( System, "new int[] { 5 }.Select(    x => x + 1 ).First();", out var result ) );
+        Assert.AreEqual( 6, result );
+    }
+
+    [TestMethod]
+    public void Function_ShouldBeReported_InEveryMode()
+    {
+        foreach ( var mode in Enum.GetValues<BreakMode>() )
+            Assert.AreEqual( "Enter f 1 (1 9)|Exit f 1 (1 9)", Calls( System, "var f = () => 1; f();", out _, mode ) );
+    }
+
+    [TestMethod]
+    public void Function_ShouldMatchStartAndEnd_WhenTheHandlerChangesDuringACall()
+    {
+        var calls = new List<string>();
+        XsDebugger debugger = null;
+
+        debugger = new XsDebugger
+        {
+            BreakMode = BreakMode.Statements,
+            Breakpoints = [new( 2 )],
+            Handler = _ => debugger.FunctionHandler = call => calls.Add( $"{call.Kind} {call.Name} {call.Depth}" )
+        };
+
+        // It starts to listen inside f, so it hears of g and not of the end of f
+
+        Assert.AreEqual( 5, Run( System, "var g = () => 5; var f = () => {\n g(); };\nf();", debugger ) );
+        Assert.AreEqual( "Enter g 1|Exit g 1", string.Join( "|", calls ) );
+    }
+
+    [TestMethod]
+    public void Function_ShouldKeepItsDepth_OnEachThread()
+    {
+        var depths = new global::System.Collections.Concurrent.ConcurrentBag<int>();
+        var debugger = new XsDebugger { FunctionHandler = call => depths.Add( call.Depth ) };
+        var run = Expression.Lambda<Func<int>>( Xs.Parse( "var g = () => 5; var f = () => g(); f();", debugger ) ).Compile();
+
+        Parallel.For( 0, 200, _ => run() );
+
+        Assert.HasCount( 800, depths );
+        Assert.AreEqual( 400, depths.Count( depth => depth == 1 ) );
+        Assert.AreEqual( 400, depths.Count( depth => depth == 2 ) );
+    }
+
+    // Changing a variable
+
+    [TestMethod]
+    [DataRow( Hyperbee, "var x = 1;\nx;" )]
+    [DataRow( System, "var x = 1;\nx;" )]
+    [DataRow( Interpret, "var x = 1;\nx;" )]
+    [DataRow( Hyperbee, "var x = 1;\nvar f = () => x;\nx = 2;\nf();" )]
+    [DataRow( System, "var x = 1;\nvar f = () => x;\nx = 2;\nf();" )]
+    [DataRow( Interpret, "var x = 1;\nvar f = () => x;\nx = 2;\nf();" )]
+    [DataRow( Hyperbee, "var f = ( int x ) => {\n return x;\n};\nf( 1 );" )]
+    [DataRow( System, "var f = ( int x ) => {\n return x;\n};\nf( 1 );" )]
+    [DataRow( Interpret, "var f = ( int x ) => {\n return x;\n};\nf( 1 );" )]
+    [DataRow( Hyperbee, "int? x = null;\nx ?? 5;" )]
+    [DataRow( System, "int? x = null;\nx ?? 5;" )]
+    [DataRow( Interpret, "int? x = null;\nx ?? 5;" )]
+    [DataRow( System, "object x = \"a\";\nx is int n ? n : 0;" )]
+    [DataRow( System, "var x = 1;\nif ( x == 42 ) {\n x; } else { 0; }" )]
+    public void SetVariable_ShouldChangeWhatTheScriptReads( CompilerType compiler, string script )
+    {
+        var last = script.Count( character => character == '\n' ) + 1;
+        var debugger = Stops( stop =>
+        {
+            if ( stop.Variables.ContainsKey( "x" ) && (stop.Line == last || stop.Line == 2) )
+            {
+                stop.SetVariable( "x", 42 );
+                Assert.AreEqual( 42, stop.Variables["x"] );
+            }
+        } );
+
+        Assert.AreEqual( 42, Run( compiler, script, debugger ) );
+    }
+
+    [TestMethod]
+    public void SetVariable_ShouldChangeAnInput()
+    {
+        var debugger = Stops( stop => stop.SetVariable( "x", 42 ) );
+        var run = Xs.Compile<Func<int, int>>( "x + 1;", ["x"], new XsCompileOptions { Debugger = debugger } );
+
+        Assert.AreEqual( 43, run( 1 ) );
+    }
+
+    [TestMethod]
+    public void SetVariable_ShouldChangeOnlyThatVariable()
+    {
+        var debugger = Stops( stop => stop.SetVariable( "b", 40 ), 3 );
+
+        Assert.AreEqual( 41, Run( System, "var a = 1;\nvar b = 2;\na + b;", debugger ) );
+    }
+
+    [TestMethod]
+    public void SetVariable_ShouldTakeNull()
+    {
+        var debugger = Stops( stop => stop.SetVariable( "s", null ), 2 );
+
+        Assert.AreEqual( 7, Run( System, "var s = \"abc\";\ns?.Length ?? 7;", debugger ) );
+    }
+
+    [TestMethod]
+    [DataRow( "x", "a", "The variable 'x' is a 'System.Int32' and can't be set to a 'System.String'." )]
+    [DataRow( "x", 5L, "The variable 'x' is a 'System.Int32' and can't be set to a 'System.Int64'." )]
+    [DataRow( "x", null, "The variable 'x' is a 'System.Int32' and can't be set to null." )]
+    [DataRow( "y", 5, "There is no variable 'y' where the script stopped." )]
+    [DataRow( null, 5, "There is no variable '' where the script stopped." )]
+    [DataRow( "k", 5, "The variable 'k' can't be changed." )]
+    public void SetVariable_ShouldRefuse( string name, object value, string message )
+    {
+        var debugger = Stops( stop => Assert.Contains( message, Assert.ThrowsExactly<ArgumentException>( () => stop.SetVariable( name, value ) ).Message ), 3 );
+
+        Assert.AreEqual( 3, Run( System, "var x = 1;\nconst int k = 2;\nx + k;", debugger ) );
+    }
+
+    [TestMethod]
+    public void SetVariable_ShouldRefuse_AfterTheStop()
+    {
+        var kept = default( DebugBreak );
+
+        Run( System, "var x = 1;\nx;", Stops( stop => kept = stop, 2 ) );
+
+        Assert.ThrowsExactly<InvalidOperationException>( () => kept.SetVariable( "x", 5 ) );
+        Assert.ThrowsExactly<InvalidOperationException>( () => default( DebugBreak ).SetVariable( "x", 5 ) );
+    }
+
+    // On and off while the script runs
+
+    [TestMethod]
+    [DataRow( BreakMode.None, BreakMode.Statements, "3,4" )]
+    [DataRow( BreakMode.Call, BreakMode.Statements, "3,4" )]
+    [DataRow( BreakMode.Statements, BreakMode.None, "1,2" )]
+    [DataRow( BreakMode.Statements, BreakMode.Call, "1,2" )]
+    [DataRow( BreakMode.None, BreakMode.None, "" )]
+    [DataRow( BreakMode.Statements, BreakMode.Statements, "1,2,3,4" )]
+    public void BreakMode_ShouldCount_WhileTheScriptRuns( BreakMode first, BreakMode second, string expected )
+    {
+        var lines = new List<int>();
+        var debugger = new XsDebugger { BreakMode = BreakMode.None, Handler = stop => lines.Add( stop.Line ) };
+        var run = Xs.Compile<Action<Action>>( "1;\nswitchMode();\n2;\n3;", ["switchMode"], new XsCompileOptions { Debugger = debugger } );
+
+        debugger.BreakMode = first;
+        run( () => debugger.BreakMode = second );
+
+        Assert.AreEqual( expected, string.Join( ",", lines ) );
+    }
+
+    [TestMethod]
+    public void Script_ShouldHaveNoStopPoints_WithoutADebugger()
+    {
+        var text = Xs.Parse( "var f = ( int x ) => x; f( 1 );" ).ToString();
+
+        Assert.IsFalse( new PointFinder().Has( Xs.Parse( "var f = ( int x ) => x; f( 1 );" ) ), text );
+        Assert.IsTrue( new PointFinder().Has( Xs.Parse( "var f = ( int x ) => x; f( 1 );", new XsDebugger() ) ) );
+    }
+
+    // Which script
+
+    [TestMethod]
+    public void Stop_ShouldSayWhichScriptItIsIn()
+    {
+        var stops = new List<string>();
+        var debugger = new XsDebugger { BreakMode = BreakMode.Statements, Handler = stop => stops.Add( $"{stop.ScriptName ?? "?"}:{stop.Line}" ), FunctionHandler = call => stops.Add( $"{call.Kind} {call.ScriptName}" ) };
+
+        Xs.Compile<Func<int>>( "var f = () => 1; f();", [], new XsCompileOptions { Debugger = debugger, ScriptName = "a.xs" } )();
+        Expression.Lambda<Func<int>>( Xs.Parse( "1;", null, new XsCompileOptions { Debugger = debugger, ScriptName = "b.xs" } ) ).Compile()();
+        Run( System, "1;", debugger );
+
+        Assert.AreEqual( "a.xs:1,a.xs:1,Enter a.xs,Exit a.xs,b.xs:1,?:1", string.Join( ",", stops ) );
+    }
+
+    [TestMethod]
+    [DataRow( "a.xs", "a.xs" )]
+    [DataRow( "b.xs", "b.xs" )]
+    [DataRow( "c.xs", "" )]
+    [DataRow( null, "a.xs,b.xs" )]
+    public void Breakpoint_ShouldCountForItsScript( string name, string expected )
+    {
+        var stops = new List<string>();
+        var debugger = new XsDebugger { BreakMode = BreakMode.Statements, Breakpoints = [new( 2 ) { ScriptName = name }], Handler = stop => stops.Add( stop.ScriptName ) };
+
+        foreach ( var script in new[] { "a.xs", "b.xs" } )
+            Xs.Compile<Func<int>>( "1;\n2;", [], new XsCompileOptions { Debugger = debugger, ScriptName = script } )();
+
+        Assert.AreEqual( expected, string.Join( ",", stops ) );
+    }
+
+    // Helpers
+
+    private static XsDebugger Stops( Action<DebugBreak> handler, int? line = null ) => new()
+    {
+        BreakMode = BreakMode.Statements,
+        Breakpoints = line == null ? null : [new( line.Value )],
+        Handler = stop => handler( stop )
+    };
+
+    private static int Run( CompilerType compiler, string script, XsDebugger debugger ) =>
+        Expression.Lambda<Func<int>>( Xs.Parse( script, debugger ) ).Compile( compiler )();
+
+    private static string Calls( CompilerType compiler, string script, out int result, BreakMode mode = BreakMode.None )
+    {
+        var calls = new List<string>();
+        var debugger = new XsDebugger { BreakMode = mode, FunctionHandler = call => calls.Add( $"{call.Kind} {call.Name ?? "?"} {call.Depth} ({call.Line} {call.Column})" ) };
+
+        result = Run( compiler, script, debugger );
+        return string.Join( "|", calls );
+    }
+
+    private sealed class PointFinder : ExpressionVisitor
+    {
+        private bool _found;
+
+        public bool Has( Expression expression )
+        {
+            Visit( expression );
+            return _found;
+        }
+
+        protected override Expression VisitConstant( ConstantExpression node )
+        {
+            _found |= node.Type.Name is "StopPoint" or "FunctionPoint";
+            return node;
+        }
+    }
+}

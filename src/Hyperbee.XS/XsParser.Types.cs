@@ -41,6 +41,7 @@ public partial class XsParser
                     ctx.Scope().Variables.Add( name, variable );
 
                     var initial = ParseValue( ctx, type );
+                    ScriptLambda.SetName( initial, name );
                     assignments.Add( ScriptError.Build( () => Assign( variable, initial ), () => ScriptError.OfOperator( "=", variable, initial ) ) );
 
                     if ( constant )

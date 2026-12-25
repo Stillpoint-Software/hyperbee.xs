@@ -818,7 +818,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                             return null;
                     }
 
-                    if ( typed.ReturnType != typeof( void ) && typed.Body is not TargetTypedExpression && !TryInferTypes( signature.ReturnType, typed.ReturnType, genericParameters, inferredTypes ) )
+                    if ( typed.ReturnType != typeof( void ) && ScriptLambda.BodyOf( typed ) is not TargetTypedExpression && !TryInferTypes( signature.ReturnType, typed.ReturnType, genericParameters, inferredTypes ) )
                         return null;
 
                     continue;
@@ -847,7 +847,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                 if ( types.Length != lambda.ParameterCount || types.Any( type => type == null || type.IsByRef ) )
                     continue;
 
-                if ( lambda.Parse( types ) is not { } parsed || parsed.ReturnType == typeof( void ) || ImplicitConversion.IsNull( parsed.Body ) || parsed.Body is TargetTypedExpression )
+                if ( lambda.Parse( types ) is not { } parsed || parsed.ReturnType == typeof( void ) || ImplicitConversion.IsNull( ScriptLambda.BodyOf( parsed ) ) || ScriptLambda.BodyOf( parsed ) is TargetTypedExpression )
                     return null;
 
                 var count = inferredTypes.Count( type => type != null );

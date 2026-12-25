@@ -14,7 +14,35 @@ namespace Hyperbee.XS;
 public partial class XsParser
 {
     private static Func<Expression, Expression, Expression> Operator( ExpressionType type ) =>
-        ( left, right ) => Operate( type, left, right );
+        ( left, right ) => OperateIfPossible( type, left, right );
+
+    private static Expression OperateIfPossible( ExpressionType type, Expression left, Expression right )
+    {
+        var result = Operate( type, left, right );
+
+        if ( IsConstant( left ) && IsConstant( right ) && (type is ExpressionType.Divide or ExpressionType.Modulo || Underlying( result.Type ) == typeof( decimal )) )
+            ThrowIfFails( result );
+
+        return result;
+    }
+
+    // Tries what has only constants in it
+
+    private static void ThrowIfFails( Expression constant )
+    {
+        try
+        {
+            Evaluate( Convert( constant, typeof( object ) ) );
+        }
+        catch ( DivideByZeroException )
+        {
+            throw new SyntaxException( "This always divides by zero." );
+        }
+        catch ( OverflowException )
+        {
+            throw new SyntaxException( $"The result is always too large for a '{Underlying( constant.Type )}'." );
+        }
+    }
 
     private static Expression Operate( ExpressionType type, Expression left, Expression right )
     {
@@ -271,6 +299,8 @@ public partial class XsParser
     // The variables that "const" declared, which a script can't assign to again
     private static readonly ConditionalWeakTable<Expression, object> Constants = new();
 
+    internal static bool IsConstantVariable( ParameterExpression variable ) => Constants.TryGetValue( variable, out _ );
+
     private static void ThrowIfConstant( Expression target )
     {
         if ( Constants.TryGetValue( target, out _ ) )
@@ -283,7 +313,13 @@ public partial class XsParser
     private static Expression AssignValue( Expression target, Expression value )
     {
         ThrowIfConstant( target );
-        return Assign( target, ConvertOrKeep( value, target.Type ) );
+
+        var converted = ConvertOrKeep( value, target.Type );
+
+        if ( target is ParameterExpression variable )
+            ScriptLambda.SetName( converted, variable.Name );
+
+        return Assign( target, converted );
     }
 
     private static Func<Expression, Expression, Expression> CompoundAssign(

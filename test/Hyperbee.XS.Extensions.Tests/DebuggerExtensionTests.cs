@@ -1,0 +1,211 @@
+﻿using System.Linq.Expressions;
+using Hyperbee.Expressions.Compiler;
+
+namespace Hyperbee.XS.Extensions.Tests;
+
+[TestClass]
+public class DebuggerExtensionTests
+{
+    public static XsParser Xs { get; } = new( TestInitializer.XsConfig );
+
+    [TestMethod]
+    [DataRow( CompilerType.Hyperbee )]
+    [DataRow( CompilerType.System )]
+    [DataRow( CompilerType.Interpret )]
+    public async Task AsyncFunction_ShouldReportItsStartAndEnd( CompilerType compiler )
+    {
+        const string script = """
+            var inner = () => 5;
+            var f = () => async { await Task.Delay( 5 ); inner(); };
+            async { (await f()) + (await f()); };
+            """;
+
+        var calls = new List<string>();
+        var debugger = new XsDebugger { FunctionHandler = call => { lock ( calls ) calls.Add( $"{call.Kind} {call.Name} {call.Depth}" ); } };
+
+        Assert.AreEqual( 10, await Compile<Func<Task<int>>>( script, debugger, compiler )() );
+
+        // f ends when it returns its task, and calls inner later
+
+        const string call = "Enter f 1|Exit f 1|Enter inner 2|Exit inner 2";
+        Assert.AreEqual( $"{call}|{call}", string.Join( "|", calls ) );
+    }
+
+    [TestMethod]
+    [DataRow( CompilerType.Hyperbee )]
+    [DataRow( CompilerType.System )]
+    [DataRow( CompilerType.Interpret )]
+    public async Task SetVariable_ShouldLastOverAnAwait( CompilerType compiler )
+    {
+        const string script = """
+            async {
+                var x = 1;
+                await Task.Delay( 5 );
+                await Task.Delay( 5 );
+                x;
+            };
+            """;
+
+        var debugger = Stops( stop => stop.SetVariable( "x", 42 ), 4 );
+
+        Assert.AreEqual( 42, await Compile<Func<Task<int>>>( script, debugger, compiler )() );
+    }
+
+    [TestMethod]
+    [DataRow( CompilerType.Hyperbee )]
+    [DataRow( CompilerType.System )]
+    [DataRow( CompilerType.Interpret )]
+    public void SetVariable_ShouldChangeTheVariableOfALoop( CompilerType compiler )
+    {
+        const string script = """
+            var sum = 0;
+            foreach ( var x in new int[] { 1, 2, 3 } ) {
+                sum += x;
+            }
+            for ( var i = 0; i < 10; i++ ) {
+                sum += 100;
+            }
+            sum;
+            """;
+
+        var debugger = new XsDebugger
+        {
+            BreakMode = BreakMode.Statements,
+            Handler = stop =>
+            {
+                if ( stop.Line == 3 && (int) stop.Variables["x"] == 2 )
+                    stop.SetVariable( "x", 20 );
+
+                if ( stop.Line == 6 )
+                    stop.SetVariable( "i", 9 );
+            }
+        };
+
+        Assert.AreEqual( 124, Run( script, debugger, compiler ) );
+    }
+
+    [TestMethod]
+    public void SetVariable_ShouldRefuse_AUsingVariable()
+    {
+        var debugger = Stops( stop =>
+        {
+            var error = Assert.ThrowsExactly<ArgumentException>( () => stop.SetVariable( "s", new MemoryStream() ) );
+            Assert.Contains( "The variable 's' can't be changed.", error.Message );
+        }, 2 );
+
+        Assert.AreEqual( 5, Run( "using ( var s = new MemoryStream() ) {\n5; }\n5;", debugger ) );
+    }
+
+    [TestMethod]
+    [DataRow( CompilerType.Hyperbee )]
+    [DataRow( CompilerType.System )]
+    [DataRow( CompilerType.Interpret )]
+    public void Debug_ShouldChangeAVariable( CompilerType compiler )
+    {
+        var debugger = new XsDebugger { BreakMode = BreakMode.Call, Handler = stop => stop.SetVariable( "x", 42 ) };
+
+        Assert.AreEqual( 42, Run( "var x = 1;\ndebug( x == 1 );\nx;", debugger, compiler ) );
+    }
+
+    [TestMethod]
+    [DataRow( BreakMode.None, BreakMode.Call, "4" )]
+    [DataRow( BreakMode.Call, BreakMode.None, "1" )]
+    [DataRow( BreakMode.Call, BreakMode.Call, "1,4" )]
+    [DataRow( BreakMode.Call, BreakMode.Statements, "1,3,4" )]
+    [DataRow( BreakMode.Statements, BreakMode.Call, "1,2,4" )]
+    [DataRow( BreakMode.None, BreakMode.None, "" )]
+    public void Debug_ShouldFollowTheMode_WhileTheScriptRuns( BreakMode first, BreakMode second, string expected )
+    {
+        var lines = new List<int>();
+        var debugger = new XsDebugger { BreakMode = BreakMode.None, Handler = stop => lines.Add( stop.Line ) };
+        var run = Xs.Compile<Action<Action>>( "debug();\nswitchMode();\n1;\ndebug();", ["switchMode"], new XsCompileOptions { Debugger = debugger } );
+
+        debugger.BreakMode = first;
+        run( () => debugger.BreakMode = second );
+
+        Assert.AreEqual( expected, string.Join( ",", lines ) );
+    }
+
+    [TestMethod]
+    [DataRow( BreakMode.Call, 1 )]
+    [DataRow( BreakMode.Statements, 0 )]
+    [DataRow( BreakMode.None, 0 )]
+    public void Debug_ShouldTestItsConditionOnlyWhereItStops( BreakMode mode, int expected )
+    {
+        var debugger = new XsDebugger { BreakMode = mode, Handler = _ => { } };
+
+        Assert.AreEqual( expected, Run( "var n = 0;\ndebug( n++ > 5 );\nn;", debugger ) );
+    }
+
+    [TestMethod]
+    public void Debug_ShouldFollowTheBreakpoints()
+    {
+        var lines = new List<int>();
+        var debugger = new XsDebugger { Breakpoints = [new( 2 )], Handler = stop => lines.Add( stop.Line ) };
+
+        Run( "debug();\ndebug();\ndebug();\n1;", debugger );
+        debugger.Breakpoints = [new( 3 )];
+        Run( "debug();\ndebug();\ndebug();\n1;", debugger );
+
+        CollectionAssert.AreEqual( new[] { 2, 3 }, lines );
+    }
+
+    // The checks for the interrupt and for the debugger must not change what a script means
+
+    [TestMethod]
+    [DataRow( "Func<int, byte> f = x => 5; f( 1 );" )]
+    [DataRow( "Func<int, byte?> f = x => 5; f( 1 );" )]
+    [DataRow( "Func<int, DayOfWeek> f = x => 0; f( 1 );" )]
+    [DataRow( "Func<int, string> f = x => null; f( 1 ) ?? \"none\";" )]
+    [DataRow( "Func<int, int> f = x => throw new ArgumentException( \"a\" ); try { f( 1 ); } catch ( ArgumentException ) { 7; }" )]
+    [DataRow( "Func<int, int> f = x => { throw new ArgumentException( \"a\" ); }; try { f( 1 ); } catch ( ArgumentException ) { 7; }" )]
+    [DataRow( "Func<int, int> f = x => { x++; throw new ArgumentException( \"a\" ); }; try { f( 1 ); } catch ( ArgumentException ) { 7; }" )]
+    [DataRow( "Func<int, int> f = x => { if ( x > 5 ) { throw new ArgumentException( \"a\" ); } else { throw new ArgumentException( \"b\" ); } }; try { f( 1 ); } catch ( ArgumentException ) { 7; }" )]
+    [DataRow( "Func<Func<int, int>> f = () => x => x + 1; f()( 4 );" )]
+    [DataRow( "Func<int, Func<int, byte>> f = x => y => 5; f( 1 )( 2 );" )]
+    [DataRow( "Func<int, long> f = x => { if ( x > 1 ) { return 5; } return 6; }; f( 2 );" )]
+    [DataRow( "new List<int> { 1, 2 }.ConvertAll( x => x + 1 ).Count;" )]
+    [DataRow( "new int[] { 1, 2 }.Select( x => x > 1 ? x : 0 ).Sum();" )]
+    public void Script_ShouldGiveTheSameResult_WithInterruptsOrADebugger( string script )
+    {
+        var expected = Compile( new XsCompileOptions() );
+
+        Assert.AreEqual( expected, Compile( new XsCompileOptions { Interruptible = true } ) );
+
+        foreach ( var mode in Enum.GetValues<BreakMode>() )
+        {
+            var debugger = new XsDebugger { BreakMode = mode, Handler = _ => { }, FunctionHandler = _ => { } };
+
+            Assert.AreEqual( expected, Compile( new XsCompileOptions { Debugger = debugger } ) );
+            Assert.AreEqual( expected, Compile( new XsCompileOptions { Debugger = debugger, Interruptible = true } ) );
+        }
+
+        object Compile( XsCompileOptions options ) => Xs.Compile<Func<CancellationToken, object>>( script, ["cancellation"], options )( CancellationToken.None );
+    }
+
+    private static XsDebugger Stops( Action<DebugBreak> handler, int line ) => new()
+    {
+        BreakMode = BreakMode.Statements,
+        Breakpoints = [new( line )],
+        Handler = stop => handler( stop )
+    };
+
+    private static int Run( string script, XsDebugger debugger, CompilerType compiler = CompilerType.System ) =>
+        Compile<Func<int>>( script, debugger, compiler )();
+
+    public enum CompilerType
+    {
+        Hyperbee,
+        System,
+        Interpret
+    }
+
+    private static T Compile<T>( string script, XsDebugger debugger, CompilerType compiler ) where T : Delegate
+    {
+        var lambda = Expression.Lambda<T>( Xs.Parse( script, debugger ) );
+
+        return compiler == CompilerType.Hyperbee
+            ? HyperbeeCompiler.Compile( lambda )
+            : lambda.Compile( preferInterpretation: compiler == CompilerType.Interpret );
+    }
+}

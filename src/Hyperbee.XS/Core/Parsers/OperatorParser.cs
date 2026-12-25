@@ -102,7 +102,12 @@ internal sealed class OperatorParser<T> : Parser<T>, ISeekable
     {
         try
         {
-            return found.Combine( left, right );
+            var result = found.Combine( left, right );
+
+            if ( left is Expression a && right is Expression b )
+                XsParser.WarnAboutOperator( context, found.Text, a, b, offset );
+
+            return result;
         }
         catch ( Exception exception ) when ( exception is not SyntaxException && ScriptError.IsMistake( exception ) && left is Expression first && right is Expression second )
         {

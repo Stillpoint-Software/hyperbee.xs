@@ -34,7 +34,7 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
             .Then<Expression>( static ( ctx, parts ) =>
             {
                 ctx.ThrowIfJumpFails();
-                parts = RestOfBlockExpression.Compose( parts );
+                parts = RestOfBlockExpression.Compose( ctx, parts );
                 ctx.ThrowIfJumpEntersValue( [.. parts] );
 
                 var vars = new System.Collections.ObjectModel.ReadOnlyCollection<ParameterExpression>(

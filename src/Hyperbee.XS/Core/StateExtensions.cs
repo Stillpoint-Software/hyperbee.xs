@@ -6,7 +6,10 @@ namespace Hyperbee.XS.Core;
 
 public static class StateExtensions
 {
-    public static Expression ParseWithState( this XsParser parser, string script, ParseScope scope, Dictionary<string, object> state )
+    public static Expression ParseWithState( this XsParser parser, string script, ParseScope scope, Dictionary<string, object> state ) =>
+        parser.ParseWithState( script, scope, state, null );
+
+    public static Expression ParseWithState( this XsParser parser, string script, ParseScope scope, Dictionary<string, object> state, XsCompileOptions options )
     {
         // push new local scope
         var depth = scope.Depth;
@@ -15,7 +18,7 @@ public static class StateExtensions
         try
         {
             return parser
-                .Parse( script, null, scope )
+                .Parse( script, scope, options )
                 .WithState( scope, state );
         }
         catch
