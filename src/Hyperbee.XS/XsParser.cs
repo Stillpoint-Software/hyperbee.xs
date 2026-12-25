@@ -510,7 +510,7 @@ public partial class XsParser
         if ( expressions.Any( IsDeclarations ) )
             expressions = [.. expressions.SelectMany( expression => IsDeclarations( expression ) ? ((BlockExpression) expression).Expressions : (IEnumerable<Expression>) [expression] )];
 
-        expressions = RestOfBlockExpression.Compose( expressions );
+        expressions = RestOfBlockExpression.ComposeCore( context, expressions );
 
         var scope = context.Scope();
 
@@ -526,7 +526,7 @@ public partial class XsParser
         if ( returnLabel == null )
             return Block( locals, expressions );
 
-        if ( returnLabel.Type != finalType )
+        if ( returnLabel.Type != finalType && !context.AlwaysLeaves( expressions[^1] ) )
             throw new InvalidOperationException( $"Mismatched return types: Expected {returnLabel.Type}, found {finalType}." );
 
         return HasFinalValue( expressions[^1] )

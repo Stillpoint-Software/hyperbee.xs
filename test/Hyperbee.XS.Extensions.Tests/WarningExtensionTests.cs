@@ -25,10 +25,34 @@ public class WarningExtensionTests
     [DataRow( "enumerable { yield 1; break; 2; };", "1:30" )]
     [DataRow( "async { Func<int, int> f = x => { return x; 1; }; f( await Task.FromResult( 1 ) ); };", "1:45" )]
     [DataRow( "using var s = new MemoryStream(); return 1; 2;", "1:45" )]
+    [DataRow( "while ( true ) { } 2;", "1:20" )]
+    [DataRow( "while ( true ) { while ( true ) { break; } } 2;", "1:46" )]
+    [DataRow( "for ( ;; ) { } 2;", "1:16" )]
+    [DataRow( "for ( var i = 0; true; i++ ) { if ( i > 5 ) { return 1; } } 2;", "1:61" )]
+    [DataRow( "using ( var s = new MemoryStream() ) { return 1; } 2;", "1:52" )]
+    [DataRow( "{ using var s = new MemoryStream(); return 1; } 2;", "1:49" )]
+    [DataRow( "{ using var s = new MemoryStream(); using var t = new MemoryStream(); s.Position = 1; return 1; } 2;", "1:99" )]
     public void Parse_ShouldWarn_ForCodeThatNeverRuns( string script, string place )
     {
         Assert.AreEqual( $"{place} {Unreachable}", Text( script ) );
         Assert.AreEqual( $"{place} {Unreachable}", Text( script, new XsDebugger { Handler = _ => { }, BreakMode = BreakMode.Statements } ) );
+    }
+
+    [TestMethod]
+    [DataRow( "while ( true ) { break; } 2;" )]
+    [DataRow( "while ( true ) { if ( DateTime.Now.Year > 1 ) { break; } } 2;" )]
+    [DataRow( "for ( ;; ) { break; } 2;" )]
+    [DataRow( "for ( var i = 0; i < 3; i++ ) { } 2;" )]
+    [DataRow( "while ( false ) { return 1; } 2;" )]
+    [DataRow( "foreach ( var x in new int[1] ) { return 1; } 2;" )]
+    [DataRow( "using ( var s = new MemoryStream() ) { s.Position = 1; } 2;" )]
+    [DataRow( "{ using var s = new MemoryStream(); s.Position = 1; } 2;" )]
+    [DataRow( "{ using var s = new MemoryStream(); } 2;" )]
+    [DataRow( "while ( true ) { goto end; } end: 2;" )]
+    public void Parse_ShouldNotWarn_WhenTheNextStatementCanRun( string script )
+    {
+        Assert.AreEqual( "", Text( script ) );
+        Assert.AreEqual( "", Text( script, new XsDebugger { Handler = _ => { }, BreakMode = BreakMode.Statements } ) );
     }
 
     [TestMethod]

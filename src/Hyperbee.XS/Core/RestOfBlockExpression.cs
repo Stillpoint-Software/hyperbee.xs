@@ -35,16 +35,22 @@ public abstract class RestOfBlockExpression : Expression
     /// <summary>
     /// Encloses the statements that come after each such statement.
     /// </summary>
-    public static IReadOnlyList<Expression> Compose( IReadOnlyList<Expression> statements )
+    public static IReadOnlyList<Expression> Compose( IReadOnlyList<Expression> statements ) => ComposeCore( null, statements );
+
+    internal static IReadOnlyList<Expression> ComposeCore( ParseContext context, IReadOnlyList<Expression> statements )
     {
         for ( var i = 0; i < statements.Count; i++ )
         {
             if ( statements[i] is not RestOfBlockExpression statement )
                 continue;
 
-            var rest = Compose( [.. statements.Skip( i + 1 )] );
+            var rest = ComposeCore( context, [.. statements.Skip( i + 1 )] );
+            var enclosed = statement.Enclose( rest.Count switch { 0 => Empty(), 1 => rest[0], _ => Block( rest ) } );
 
-            return [.. statements.Take( i ), statement.Enclose( rest.Count switch { 0 => Empty(), 1 => rest[0], _ => Block( rest ) } )];
+            if ( rest.Count > 0 && context?.AlwaysLeaves( rest[^1] ) == true )
+                context.WithExit( enclosed );
+
+            return [.. statements.Take( i ), enclosed];
         }
 
         return statements;
@@ -59,7 +65,7 @@ public abstract class RestOfBlockExpression : Expression
     public static IReadOnlyList<Expression> Compose( ParseContext context, IReadOnlyList<Expression> statements, bool hasResult = true )
     {
         XsParser.WarnAboutStatements( context, statements, skipped: 0, hasResult );
-        return Compose( statements );
+        return ComposeCore( context, statements );
     }
 
     private sealed class Sequel( Expression first, RestOfBlockExpression statement ) : RestOfBlockExpression

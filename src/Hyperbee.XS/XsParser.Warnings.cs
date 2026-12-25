@@ -14,7 +14,7 @@ public partial class XsParser
 
     internal static void WarnAboutStatements( ParseContext context, IReadOnlyList<Expression> statements, int skipped, bool hasResult )
     {
-        if ( context is not XsContext { Warnings: { } warnings } )
+        if ( context is not XsContext { Warnings: { } warnings } xsContext )
             return;
 
         // The directives before the first statement have no place
@@ -29,7 +29,7 @@ public partial class XsParser
 
             if ( !canRun )
             {
-                if ( !HasLabel( statement, warnings.Labels ) )
+                if ( !HasLabel( statement, xsContext.Labels ) )
                     continue; // one warning is enough
 
                 canRun = true;
@@ -43,7 +43,7 @@ public partial class XsParser
             if ( IsUnused( statement ) )
                 warnings.Add( offsets[i - first], "This statement does nothing, because its value isn't used." );
 
-            if ( isLast || !AlwaysLeaves( statement, warnings ) || HasLabel( statements[i + 1], warnings.Labels ) )
+            if ( isLast || !AlwaysLeaves( statement, xsContext ) || HasLabel( statements[i + 1], xsContext.Labels ) )
                 continue;
 
             canRun = false;
@@ -53,9 +53,9 @@ public partial class XsParser
 
     // Whether what comes after the expression can't run
 
-    private static bool AlwaysLeaves( Expression node, WarningCollector warnings )
+    internal static bool AlwaysLeaves( Expression node, XsContext context )
     {
-        if ( warnings.Exits.Contains( node ) )
+        if ( context.Exits.Contains( node ) )
             return true;
 
         switch ( node )
@@ -67,24 +67,33 @@ public partial class XsParser
                 var leaves = false;
 
                 foreach ( var expression in block.Expressions )
-                    leaves = expression is not LabelExpression && (leaves ? !HasLabel( expression, warnings.Labels ) : AlwaysLeaves( expression, warnings ));
+                    leaves = expression is not LabelExpression && (leaves ? !HasLabel( expression, context.Labels ) : AlwaysLeaves( expression, context ));
 
                 return leaves;
 
             case ConditionalExpression choice:
-                return AlwaysLeaves( choice.IfTrue, warnings ) && AlwaysLeaves( choice.IfFalse, warnings );
+                return AlwaysLeaves( choice.IfTrue, context ) && AlwaysLeaves( choice.IfFalse, context );
+
+            case SwitchExpression choice:
+                return choice.DefaultBody != null && AlwaysLeaves( choice.DefaultBody, context ) && choice.Cases.All( item => AlwaysLeaves( item.Body, context ) );
 
             case TryExpression region:
-                return region.Finally != null && AlwaysLeaves( region.Finally, warnings ) ||
-                       AlwaysLeaves( region.Body, warnings ) && region.Handlers.All( handler => AlwaysLeaves( handler.Body, warnings ) );
+                return region.Finally != null && AlwaysLeaves( region.Finally, context ) ||
+                       AlwaysLeaves( region.Body, context ) && region.Handlers.All( handler => AlwaysLeaves( handler.Body, context ) );
 
             case LoopExpression loop:
-                return loop.BreakLabel == null || !JumpFinder.Has( loop.Body, target => target == loop.BreakLabel, ofLabels: false );
+                return IsEndless( null, loop.Body, loop.BreakLabel );
 
             default:
                 return false;
         }
     }
+
+    // Whether a loop goes on until something in it jumps to another place
+
+    internal static bool IsEndless( Expression condition, Expression body, LabelTarget breakLabel ) =>
+        (condition == null || XsParsersHelper.WithoutStop( condition ) is ConstantExpression { Value: true }) &&
+        (breakLabel == null || !JumpFinder.Has( body, target => target == breakLabel, ofLabels: false ));
 
     private static bool HasLabel( Expression node, HashSet<LabelTarget> labels ) =>
         labels.Count > 0 && JumpFinder.Has( node, labels.Contains, ofLabels: true );

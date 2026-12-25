@@ -41,12 +41,16 @@ public class ForParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                     // Call ToArray to ensure the variables remain in scope for reduce.
                     var variables = ctx.Scope().TakeVariables().ToArray();
 
-                    return ExpressionExtensions.For(
+                    test ??= Expression.Constant( true );
+
+                    var loop = ExpressionExtensions.For(
                         variables,
                         initialization ?? Expression.Empty(),
-                        test ?? Expression.Constant( true ),
+                        test,
                         iteration ?? Expression.Empty(),
                         body, breakLabel, continueLabel );
+
+                    return ctx.WithExit( loop, test, body, breakLabel );
                 } ),
                 static ctx =>
                 {

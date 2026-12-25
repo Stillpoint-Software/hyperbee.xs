@@ -93,8 +93,8 @@ public partial class XsParser
 
                 var label = frame.GetOrCreateLabel( name );
 
-                if ( ctx is XsContext { Warnings: { } warnings } )
-                    warnings.Labels.Add( label );
+                if ( ctx is XsContext xsContext )
+                    xsContext.Labels.Add( label );
 
                 return Label( label );
             }
@@ -1024,13 +1024,14 @@ public partial class XsParser
                 var member = resolver.ResolveMember( type, item.Member )
                     ?? throw new InvalidOperationException( $"Member '{item.Member}' not found on type '{type}'." );
 
+                if ( member is PropertyInfo { CanWrite: false } or FieldInfo { IsInitOnly: true } )
+                    throw new InvalidOperationException( $"'{item.Member}' of '{type}' can't be written." );
+
                 var memberType = member is FieldInfo field ? field.FieldType : ((PropertyInfo) member).PropertyType;
 
                 return ScriptError.Build(
                     () => Bind( member, ImplicitConversion.ConvertOrKeep( item.Values[0], memberType ) ),
-                    () => member is PropertyInfo { CanWrite: false } or FieldInfo { IsInitOnly: true }
-                        ? $"'{item.Member}' of '{type}' can't be written."
-                        : $"'{item.Member}' is a '{memberType}', and can't be set to a '{item.Values[0].Type}'." );
+                    () => $"'{item.Member}' is a '{memberType}', and can't be set to a '{item.Values[0].Type}'." );
             } ) );
         }
 

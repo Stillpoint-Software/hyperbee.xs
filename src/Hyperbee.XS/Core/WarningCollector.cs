@@ -14,16 +14,6 @@ internal sealed class WarningCollector
 
     public WarningCollector() => _all = _current;
 
-    /// <summary>
-    /// The labels that the script has.
-    /// </summary>
-    public HashSet<LabelTarget> Labels { get; } = [];
-
-    /// <summary>
-    /// Expressions of extensions that always end their block.
-    /// </summary>
-    public HashSet<Expression> Exits { get; } = [];
-
     public void Add( int offset, string message ) => _current.Add( (offset, message) );
 
     /// <summary>

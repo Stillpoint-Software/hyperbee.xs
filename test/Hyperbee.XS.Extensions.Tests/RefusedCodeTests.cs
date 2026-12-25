@@ -290,6 +290,34 @@ public class RefusedCodeTests
     [DataRow( "var f = () => { if ( true ) { return 1; } ^return \"a\"; };", "Mismatched return types" )]
     [DataRow( "^new List<int>( \"a\", 1 );", "constructor" )]
     [DataRow( "^new List<int> { \"a\" };", "Add" )]
+    // What the check of the tests found
+    [DataRow( "\"a\";\n^\"abc\\", "This text has no closing quote." )]
+    [DataRow( "^'\\x4", "This text has no closing quote." )]
+    [DataRow( "^'\\n1'", "Single quotes hold one character." )]
+    [DataRow( "$\"\\u00412\"^", "missing ';'" )]
+    [DataRow( "var a = new int[2]; ^a[0] = \"a\";", "can't be set to a value of type" )]
+    [DataRow( "var li = new List<int> { 1 }; ^li[0] = \"a\";", "can't be set to a value of type" )]
+    [DataRow( "var h = new HostFields(); ^h.Free = \"a\";", "can't be set to a value of type" )]
+    [DataRow( "var h = new HostFields(); ^h.Fixed = 2;", "Only a variable, an element of an array, or a property or field that can be written" )]
+    [DataRow( "^new HostFields { Fixed = 2 };", "'Fixed' of 'Hyperbee.XS.Extensions.Tests.HostFields' can't be written." )]
+    [DataRow( "^new HostFields { Read = 2 };", "'Read' of 'Hyperbee.XS.Extensions.Tests.HostFields' can't be written." )]
+    [DataRow( "^new HostFields { Free = \"a\" };", "'Free' is a 'System.Int32', and can't be set to a 'System.String'." )]
+    [DataRow( "var r = 0; loop { break; } goto ^a; var x = { a: 5; }; x;", "the label 'a' is inside one" )]
+    [DataRow( "enumerable { yield 1; goto ^a; var x = { a: 5; }; yield 2; };", "the label 'a' is inside one" )]
+    [DataRow( "switch ( typeof( int ) ) { case int: 1; ^case int: 2; }", "This case never runs, because the ones before it take the same values." )]
+    [DataRow( "\"a\" switch { null => 1, ^default( string ) => 2, _ => 3 };", "the ones before it take the same values" )]
+    [DataRow( "var n = ( int? ) 5; n switch { null => 1, ^default( int? ) => 2, _ => 3 };", "the ones before it take the same values" )]
+    [DataRow( "0 switch { 0 => 1, ^default( int ) => 2, _ => 3 };", "the ones before it take the same values" )]
+    [DataRow( "1.0 switch { ^> double.PositiveInfinity => 1, _ => 2 };", "no value of type 'System.Double' matches it" )]
+    [DataRow( "1.0 switch { ^< double.NegativeInfinity => 1, _ => 2 };", "no value of type 'System.Double' matches it" )]
+    [DataRow( "1.0 switch { ^> double.NaN => 1, _ => 2 };", "no value of type 'System.Double' matches it" )]
+    [DataRow( "1.0 switch { not > double.NaN => 1, ^_ => 2 };", "the ones before it take the same values" )]
+    [DataRow( "1.0 switch { ^not ( > double.NaN ) and > 5.0 and < 3.0 => 1, _ => 2 };", "no value of type 'System.Double' matches it" )]
+    [DataRow( "1.0 switch { ^<= 5.0 and < 5.0 and >= 5.0 => 1, _ => 2 };", "no value of type 'System.Double' matches it" )]
+    [DataRow( "1.0 switch { ^< 5.0 and <= 5.0 and >= 5.0 => 1, _ => 2 };", "no value of type 'System.Double' matches it" )]
+    [DataRow( "1.0 switch { ^>= 5.0 and > 5.0 and <= 5.0 => 1, _ => 2 };", "no value of type 'System.Double' matches it" )]
+    [DataRow( "1.0 switch { ^> 5.0 and >= 5.0 and <= 5.0 => 1, _ => 2 };", "no value of type 'System.Double' matches it" )]
+    [DataRow( "object o = 1; o switch { ^Func<int> and string => 1, _ => 2 };", "no value of type 'System.Object' matches it" )]
     // Errors that had the text of .NET
     [DataRow( "^-\"a\";", "The operator '-' can't be used with a value of type 'System.String'" )]
     [DataRow( "^~1.5;", "The operator '~' can't be used with" )]
@@ -479,6 +507,19 @@ public class RefusedCodeTests
     [DataRow( "true switch { true when 1 == 2 => 1, false => 2, _ => 7 };", 7 )]
     [DataRow( "bool? b = null; b switch { true => 1, false => 2, _ => 3 };", 3 )]
     [DataRow( "double.NaN switch { > 5 => 1, <= 5 => 2, _ => 3 };", 3 )]
+    [DataRow( "( 1.0 / 0.0 ) switch { >= double.PositiveInfinity => 1, _ => 2 };", 1 )]
+    [DataRow( "1.0 switch { <= double.NegativeInfinity => 1, _ => 2 };", 2 )]
+    [DataRow( "5.0 switch { >= 5.0 and <= 5.0 => 1, _ => 2 };", 1 )]
+    [DataRow( "0 switch { default( int ) => 2, _ => 3 };", 2 )]
+    [DataRow( "object[] a = new string[1]; a switch { IList<string> => 1, _ => 2 };", 1 )]
+    [DataRow( "IList<string> l = new string[1]; l switch { object[] => 1, _ => 2 };", 1 )]
+    [DataRow( "object o = new int[1]; o switch { int[] and uint[] => 1, _ => 2 };", 1 )]
+    [DataRow( "object o = 1; o switch { Func<int> and Action => 1, _ => 2 };", 2 )]
+    [DataRow( "IComparable c = 5; c is 5 and > 3 ? 1 : 2;", 1 )]
+    [DataRow( "Enum e = DayOfWeek.Monday; e is DayOfWeek.Monday and > DayOfWeek.Sunday ? 1 : 2;", 1 )]
+    [DataRow( "ValueType v = 5; v is 5 and > 3 ? 1 : 2;", 1 )]
+    [DataRow( "new HostFields { Free = 2, Write = 3 }.Free;", 2 )]
+    [DataRow( "var h = new HostFields(); h.Free = 4; h.Free;", 4 )]
     [DataRow( "5 switch { > 5 => 1, < 5 => 2, _ => 3 };", 3 )]
     [DataRow( "5 switch { > 6 => 1, < 5 => 2, _ => 3 };", 3 )]
     [DataRow( "8 switch { 5 or 6 => 1, 7 => 2, >= 5 and <= 8 => 3, _ => 4 };", 3 )]
@@ -641,3 +682,11 @@ public sealed class SpecialHostException( string message ) : HostException( mess
 
 // An enum that is not one of .NET
 public enum Light { Red, Green }
+
+public class HostFields
+{
+    public int Free;
+    public readonly int Fixed = 1;
+    public int Read => 1;
+    public int Write { get; set; }
+}

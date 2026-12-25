@@ -28,10 +28,10 @@ public class WhileParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                     Terms.Char( ')' )
                 )
                 .And( LoopFrame.Body( statement ) )
-                .Then<Expression>( static parts =>
+                .Then<Expression>( static ( ctx, parts ) =>
                 {
                     var (test, (body, breakLabel, continueLabel)) = parts;
-                    return ExpressionExtensions.While( test, body, breakLabel, continueLabel );
+                    return ctx.WithExit( ExpressionExtensions.While( test, body, breakLabel, continueLabel ), test, body, breakLabel );
                 } ),
                 static ctx => ctx.ExitScope()
             )

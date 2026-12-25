@@ -2,8 +2,8 @@
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
 using Parlot.Fluent;
-using static Hyperbee.XS.Core.Parsers.XsParsers;
 using static System.Linq.Expressions.Expression;
+using static Hyperbee.XS.Core.Parsers.XsParsers;
 using static Parlot.Fluent.Parsers;
 
 namespace Hyperbee.XS;

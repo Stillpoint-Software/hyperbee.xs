@@ -66,6 +66,12 @@ public class XsContext : ParseContext
     // Null when nobody asked for warnings
     internal WarningCollector Warnings { get; init; }
 
+    // The labels that the script has
+    internal HashSet<LabelTarget> Labels { get; } = [];
+
+    // Expressions of extensions that always end their block
+    internal HashSet<Expression> Exits { get; } = [];
+
     internal bool HasChecks => Debugger != null || Interrupt != null;
 
     /// <summary>
@@ -253,9 +259,23 @@ public static class XsContextExtensions
     /// </summary>
     public static T WithExit<T>( this ParseContext context, T expression ) where T : Expression
     {
-        (context as XsContext)?.Warnings?.Exits.Add( expression );
+        (context as XsContext)?.Exits.Add( expression );
         return expression;
     }
+
+    /// <summary>
+    /// Like <see cref="WithExit{T}"/>, for a loop that goes on while a condition is true. It ends its block
+    /// when the condition is the constant <c>true</c> and nothing in the body jumps to the break label.
+    /// </summary>
+    public static T WithExit<T>( this ParseContext context, T loop, Expression condition, Expression body, LabelTarget breakLabel ) where T : Expression =>
+        XsParser.IsEndless( condition, body, breakLabel ) ? context.WithExit( loop ) : loop;
+
+    /// <summary>
+    /// Whether the code after an expression can never run, as after a <c>throw</c> or a <c>loop</c> without a <c>break</c>.
+    /// </summary>
+    public static bool AlwaysLeaves( this ParseContext context, Expression expression ) =>
+        context is XsContext xsContext &&
+        (XsParser.AlwaysLeaves( expression, xsContext ) || XsParser.AlwaysLeaves( XsParsersHelper.WithoutStop( expression ), xsContext ));
 
     // A parser that finds nothing it knows only says where it stopped. What it tried last says more,
     // when that is at the same place or after it.
