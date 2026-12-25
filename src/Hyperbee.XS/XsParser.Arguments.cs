@@ -36,6 +36,8 @@ public partial class XsParser
 
             context.SkipWhiteSpace();
 
+            var offset = cursor.Offset;
+
             if ( TryReadKeyword( cursor, out var keyword ) )
             {
                 context.SkipWhiteSpace();
@@ -47,6 +49,12 @@ public partial class XsParser
             cursor.ResetPosition( start );
 
             var parsed = expression.Parse( context, ref result );
+
+            // An object parameter would take it, and .NET would refuse the call
+
+            if ( parsed && result.Value.Type == typeof( void ) )
+                throw new SyntaxException( "This argument has no value.", cursor, offset );
+
             context.ExitParser( this );
             return parsed;
         }

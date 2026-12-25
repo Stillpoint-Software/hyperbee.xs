@@ -634,7 +634,7 @@ the extension.
 - **A block may shadow an outer variable.** `var x = 1; { var x = 2; } x;` is `1`.
 - **`++` and `--` need a target that can be assigned**: a variable, a member or an indexer.
 - **The right side of `as` and `as?` must be a type.** Any other expression fails with
-  "The right-side of a cast operator requires a Type".
+  "'as' needs a type after it".
 - **A conversion that can lose data must be written out**, as in C#. `int x = 1.5;` fails. Write
   `(int) 1.5` or `1.5 as int`.
 - **Chained comparison does not work.** `1 < 2 < 3` compares a `bool` with an `int` and fails.
