@@ -42,17 +42,6 @@
     <PackageProjectUrl>https://github.com/Stillpoint-Software/Hyperbee.XS</PackageProjectUrl>
   </PropertyGroup>
 
-  <!-- Pull README & LICENSE into the package root -->
-  <ItemGroup Condition="'$(IsPackable)' == 'true'">
-    <None Include="$(MSBuildThisFileDirectory)README.md"
-          Pack="true"
-          PackagePath="\"
-    Link="README.md" />
-    <None Include="$(MSBuildThisFileDirectory)LICENSE"
-          Pack="true"
-          PackagePath="\"
-    Link="LICENSE" />
-  </ItemGroup>
   <!-- Global project properties - .NET 10 LTS First Strategy -->
   <PropertyGroup>
     <ImplicitUsings>enable</ImplicitUsings>

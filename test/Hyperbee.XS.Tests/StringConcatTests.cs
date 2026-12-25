@@ -203,9 +203,10 @@ public class StringConcatTests
     [DataRow( "\"a\" + Console.WriteLine();", "Add" )]
     public void Operator_ShouldBeRefused_WhenItHasNoMeaning( string script, string name )
     {
-        var error = Assert.ThrowsExactly<InvalidOperationException>( () => Xs.Parse( script ) );
+        var error = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( script ) );
 
         Assert.Contains( $"The binary operator {name} is not defined", error.Message );
+        Assert.IsInstanceOfType<InvalidOperationException>( error.InnerException );
     }
 
     private static object Run( Expression tree, CompilerType compiler ) =>

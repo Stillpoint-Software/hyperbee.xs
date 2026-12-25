@@ -10,20 +10,21 @@ public partial class XsParser
     public const string InvalidSyntaxMessage = "Invalid syntax.";
     public const string InvalidTerminationMessage = "Invalid termination, missing ';'.";
     public const string InvalidTypeMessage = "Invalid type.";
+    internal const string UnknownTypeMessage = "Unknown type.";
     public const string InvalidExpressionMessage = "Invalid expression.";
     public const string InvalidStatementMessage = "Invalid statement.";
     public const string InvalidIdentifier = "Missing identifier.";
 
-    internal static Parser<char> OpenParen = Terms.Char( '(' ).ElseError( InvalidSyntaxMessage );
-    internal static Parser<char> CloseParen = Terms.Char( ')' ).ElseError( InvalidSyntaxMessage );
-    internal static Parser<char> OpenBrace = Terms.Char( '{' ).ElseError( InvalidSyntaxMessage );
-    internal static Parser<char> CloseBrace = Terms.Char( '}' ).ElseError( InvalidSyntaxMessage );
-    internal static Parser<char> OpenBracket = Terms.Char( '[' ).ElseError( InvalidSyntaxMessage );
-    internal static Parser<char> CloseBracket = Terms.Char( ']' ).ElseError( InvalidSyntaxMessage );
-    internal static Parser<char> Assignment = Terms.Char( '=' ).ElseError( InvalidSyntaxMessage );
-    internal static Parser<char> Delimiter = Terms.Char( ',' ).ElseError( InvalidSyntaxMessage );
+    internal static Parser<char> OpenParen = Terms.Char( '(' ).ElseError( "Invalid syntax: expected '('." );
+    internal static Parser<char> CloseParen = Terms.Char( ')' ).ElseError( "Invalid syntax: expected ')'." );
+    internal static Parser<char> OpenBrace = Terms.Char( '{' ).ElseError( "Invalid syntax: expected '{'." );
+    internal static Parser<char> CloseBrace = Terms.Char( '}' ).ElseError( "Invalid syntax: expected '}'." );
+    internal static Parser<char> OpenBracket = Terms.Char( '[' ).ElseError( "Invalid syntax: expected '['." );
+    internal static Parser<char> CloseBracket = Terms.Char( ']' ).ElseError( "Invalid syntax: expected ']'." );
+    internal static Parser<char> Assignment = Terms.Char( '=' ).ElseError( "Invalid syntax: expected '='." );
+    internal static Parser<char> Delimiter = Terms.Char( ',' ).ElseError( "Invalid syntax: expected ','." );
     internal static Parser<char> Terminator = Terms.Char( ';' ).ElseError( InvalidTerminationMessage );
-    internal static Parser<char> Colon = Terms.Char( ':' ).ElseError( InvalidSyntaxMessage );
+    internal static Parser<char> Colon = Terms.Char( ':' ).ElseError( "Invalid syntax: expected ':'." );
 }
 
 public static class XsParserExtensions

@@ -26,6 +26,7 @@ public class ForEachParseExtension : IParseExtension, IExpressionWriter, IXsWrit
                 static ctx =>
                 {
                     ctx.EnterScope( FrameType.Block );
+                    ctx.Scope().Frame.EnterRegion( JumpRegionKind.Try );
                 },
                 Between(
                     Terms.Char( '(' ),

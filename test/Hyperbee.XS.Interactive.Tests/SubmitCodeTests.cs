@@ -84,6 +84,22 @@ public class SubmitCodeTests
     }
 
     [TestMethod]
+    [DataRow( "try { 1; } catch ( int x ) { 2; }", "'System.Int32' is not an exception", "(1 20)" )]
+    [DataRow( "int a, a;", "The name 'a' is already declared", "(1 8)" )]
+    [DataRow( "for ( ; 5; ) { }", "A condition needs a 'bool'", "(1 9)" )]
+    public async Task SubmitCode_ShouldShowTheMistake_AndWhereItIs( string script, string message, string place )
+    {
+        using var events = _kernel.KernelEvents.ToSubscribedList();
+
+        await _kernel.SubmitCodeAsync( "#!xs\n" + script );
+
+        var error = events.OfType<CommandFailed>().Single().Message;
+
+        Assert.Contains( message, error );
+        Assert.Contains( place, error );
+    }
+
+    [TestMethod]
     [DataRow( "async { await Task.Delay( 20 ); 7; };", "7" )]
     [DataRow( "async { await Task.Delay( 1 ); };", "null" )]
     public async Task SubmitCode_ShouldWaitForAnAsyncBlock( string script, string expected )

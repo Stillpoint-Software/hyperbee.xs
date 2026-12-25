@@ -24,7 +24,7 @@ public class DebugParseExtension : IParseExtension
             .And(
                 Between(
                     Terms.Char( '(' ),
-                    OneOrDefault( expression ),
+                    OneOrDefault( XsParsers.Condition( expression ) ),
                     Terms.Char( ')' )
                 )
             )

@@ -1,5 +1,6 @@
 ﻿using System.Linq.Expressions;
 using Hyperbee.Expressions;
+using Hyperbee.XS;
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
 using Hyperbee.XS.Core.Writer;
@@ -17,8 +18,14 @@ public class AwaitParseExtension : IParseExtension, IExpressionWriter, IXsWriter
     {
         var (expression, _) = binder;
 
-        return expression
-            .Then<Expression>( static parts => ExpressionExtensions.Await( parts ) )
+        return Always()
+            .Then( static ( ctx, _ ) =>
+            {
+                ctx.ThrowIfCatchCondition( "await" );
+                return true;
+            } )
+            .SkipAnd( expression )
+            .Then<Expression>( static ( ctx, parts ) => ctx.WithWait( ExpressionExtensions.Await( parts ), WaitKind.Await ) )
             .RequireTermination( require: true )
             .Named( "await" );
     }

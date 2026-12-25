@@ -255,6 +255,54 @@ public class CliTests
     }
 
     [TestMethod]
+    [DataRow( "try { 1; } catch ( int x ) { 2; }", "'System.Int32' is not an exception", "(1 20)" )]
+    [DataRow( "int a, a;", "The name 'a' is already declared", "(1 8)" )]
+    [DataRow( "for ( ; 5; ) { }", "A condition needs a 'bool'", "(1 9)" )]
+    [DataRow( "var x = 5; x.Foo;", "'Foo' not found", "(1 14)" )]
+    public void Commands_ShouldShowTheMistake_AndWhereItIs( string script, string message, string place )
+    {
+        Assert.AreEqual( 1, Run( script ) );
+        AssertShown();
+
+        Assert.AreEqual( 1, Compile( script ) );
+        AssertShown();
+        Assert.IsFalse( File.Exists( Path.Combine( _folder, "out.dll" ) ) );
+
+        foreach ( var line in new[] { script, "run", "1 + 2;", "run", "exit" } )
+            _console.Input.PushTextWithEnter( line );
+
+        Assert.AreEqual( 0, new ReplCommand().Execute( null, new ReplCommand.Settings(), default ) );
+        Assert.Contains( "│ 3 ", _console.Output );
+        AssertShown();
+
+        void AssertShown()
+        {
+            var column = int.Parse( place[3..^1] );
+            Assert.Contains( message, _console.Output );
+            Assert.Contains( $"{place}\n{script}\n{new string( ' ', column - 1 )}^", _console.Output.ReplaceLineEndings( "\n" ) );
+
+            _console = new TestConsole().Interactive();
+            _console.Profile.Width = 200;
+            AnsiConsole.Console = _console;
+        }
+    }
+
+    [TestMethod]
+    public void Options_ShouldAllHaveHelp()
+    {
+        var options = typeof( ReplCommand ).Assembly.GetTypes()
+            .Where( type => type.IsAssignableTo( typeof( Spectre.Console.Cli.CommandSettings ) ) )
+            .SelectMany( type => type.GetProperties() )
+            .Where( property => property.GetCustomAttributes( true ).Any( attribute => attribute is Spectre.Console.Cli.CommandOptionAttribute or Spectre.Console.Cli.CommandArgumentAttribute ) )
+            .ToArray();
+
+        Assert.IsGreaterThan( 5, options.Length );
+
+        foreach ( var option in options )
+            Assert.IsNotNull( Attribute.GetCustomAttribute( option, typeof( System.ComponentModel.DescriptionAttribute ) ), option.Name );
+    }
+
+    [TestMethod]
     public void Repl_ShouldCarryOn_AfterAnErrorWithBrackets()
     {
         foreach ( var line in new[] { "var a = [/x];", "run", "1 + 2;", "run", "exit" } )

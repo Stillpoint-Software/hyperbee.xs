@@ -31,6 +31,27 @@ var amount = total( order, 1 );
 
 A script can assign to an input, but the caller does not see the change.
 
+## Mistakes in a script
+
+`Parse` and `Compile` throw a `SyntaxException` when a script has a mistake. Its message shows the line with a mark under the place, and `Line`, `Column` and `Offset` hold the place:
+
+```csharp
+try
+{
+    parser.Compile<Func<int>>( "try { 1; } catch ( int x ) { 2; }" );
+}
+catch ( SyntaxException ex )
+{
+    Console.WriteLine( ex.Message );
+    // 'System.Int32' is not an exception, so a catch can't take it.
+    // (1 20)
+    // try { 1; } catch ( int x ) { 2; }
+    //                    ^
+}
+```
+
+When .NET refuses an expression, such as `"a" - 1`, `InnerException` holds its error.
+
 ## Interrupting a script
 
 A host can stop a script that runs too long. This is off by default. Turn it on when you compile, and give the delegate one `CancellationToken` parameter:

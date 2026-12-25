@@ -59,6 +59,8 @@ public class RepeatExpression : Expression
 
 `CanReduce` has to be `true`, or the compiler does not call `Reduce`.
 
+An expression that waits or yields in an `async` or `enumerable` block has to say so, because it changes where `goto` and `break` can go. Its parser returns it with `ctx.WithWait( expression, WaitKind.Await )`, or with `WaitKind.Yield`.
+
 ### **2. Create a Parser Extension**
 
 An extension class includes logic to parse the `repeat` syntax and instantiate the custom `RepeatExpression`.

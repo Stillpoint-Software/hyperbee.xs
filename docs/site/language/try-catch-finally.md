@@ -38,6 +38,20 @@ try {
 number; // 42
 ```
 
+The type has to be an exception. `catch ( int x )` is a syntax error, because nothing can throw an `int`. So is a `catch` that can never run, because one before it already takes its exceptions:
+
+```
+try {
+    int.Parse( "towel" );
+} catch ( Exception ) {
+    0;
+} catch ( FormatException ) { // This catch never runs, because an earlier one takes every 'System.Exception'.
+    1;
+}
+```
+
+A `try` needs at least one `catch` or a `finally`, and `throw;` needs a `catch` around it.
+
 ## When
 
 `when` adds a condition. If it is `false`, the `catch` is skipped and the next one is tried:
@@ -54,7 +68,7 @@ try {
 message; // "towel"
 ```
 
-The condition can't use `await`.
+In an `async` block, the condition can't use `await`.
 
 ## Throw as a value
 

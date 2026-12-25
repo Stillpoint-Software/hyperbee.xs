@@ -44,6 +44,8 @@ value is string { Length: > 3 and < 10 } name ? name : "none"; // "Marvin"
 
 ## Guards
 
+A `case` or an arm that can never run is a syntax error. The ones before it count together, so `_` after `true` and `false` is one.
+
 `when` adds a condition to a `case` or an arm:
 
 ```xs

@@ -93,7 +93,7 @@ public partial class XsParser
         }
         catch ( ParseException ex )
         {
-            throw new SyntaxException( ex.Message, context.Scanner.Cursor );
+            throw context.FindMistake( ex.Message );
         }
     }
 
@@ -129,11 +129,16 @@ public partial class XsParser
                 config.Extensions.Statements( ExtensionType.Terminated, expression, statement )
             );
 
-        statement.Parser = OneOf(
+        statement.Parser = Located( OneOf(
             terminatedStatements.Debuggable(),
+            LabelParser(), // before an expression, because a label can have the name of a variable
             expressionStatement,
-            LabelParser()
-        ).Named( "statement" );
+            MistakeParser( config )
+        ).WithScriptErrors() ).Then( static ( ctx, located ) =>
+        {
+            ctx.Scope().Frame.LastStatement = located.Offset;
+            return located.Value;
+        } ).Named( "statement" );
 
         // Create the final parser
 
@@ -215,14 +220,15 @@ public partial class XsParser
             blockExpression,
             complexExpression,
             throwExpression,
-            lambdaExpression
+            lambdaExpression,
+            new MissingNameParser( config )
         )
         .LeftAssociative( // accessors
             [.. Accessors( expression ), PostfixParser]
         )
         .Named( "accessor" );
 
-        var primaryExpression = accessorExpression.LeftAssociative( // casting
+        var primaryExpression = accessorExpression.LeftOperators( // casting
             (Terms.Text( "as?" ), ( left, right ) => TypeAs( left, CastToType( right, nullable: true ) )),
             (Terms.Text( "as" ), ( left, right ) => Convert( left, CastToType( right ) ))
         )
@@ -259,7 +265,7 @@ public partial class XsParser
             (Terms.Text( "!" ), NotValue),
             (Terms.Text( "-" ).AndSkip( Not( Literals.Char( '-' ) ) ), NegateValue), // "--" is the prefix operator
             (Terms.Text( "~" ), Complement)
-        ).Named( "unary" );
+        ).WithScriptErrors().Named( "unary" );
 
         unary.Parser = unaryExpression;
 
@@ -282,25 +288,25 @@ public partial class XsParser
             .LeftAssociative( // switch expression
                 left => new SwitchExpressionParser( left, patterns, expression )
             )
-            .RightAssociative( // exponent
+            .RightOperators( // exponent
                 (Terms.Text( "**" ), SafePower)
             )
-            .LeftAssociative( // multiplicative
+            .LeftOperators( // multiplicative
                 (Terms.Text( "*" ), Operator( ExpressionType.Multiply )),
                 (Terms.Text( "/" ), Operator( ExpressionType.Divide )),
                 (Terms.Text( "%" ), Operator( ExpressionType.Modulo ))
             )
-            .LeftAssociative( // additive
+            .LeftOperators( // additive
                 (Terms.Text( "+" ), AddOrConcat),       // peek and use increment
                 (Terms.Text( "-" ), Operator( ExpressionType.Subtract ))   // peek and use decrement
             )
-            .LeftAssociative( // shift
+            .LeftOperators( // shift
                 (Terms.Text( "<<" ), Operator( ExpressionType.LeftShift )),
                 (Terms.Text( ">>" ), Operator( ExpressionType.RightShift ))
             );
 
         return expression.Parser = operand
-            .LeftAssociative( // relational
+            .LeftOperators( // relational
                 (Terms.Text( "<=" ), Operator( ExpressionType.LessThanOrEqual )),
                 (Terms.Text( ">=" ), Operator( ExpressionType.GreaterThanOrEqual )),
                 (Terms.Text( "<" ), Operator( ExpressionType.LessThan )),
@@ -309,42 +315,42 @@ public partial class XsParser
             .LeftAssociative( // pattern
                 left => new IsPatternParser( left, patterns )
             )
-            .LeftAssociative( // equality
+            .LeftOperators( // equality
                 (Terms.Text( "==" ), Operator( ExpressionType.Equal )),
                 (Terms.Text( "!=" ), Operator( ExpressionType.NotEqual ))
             )
-            .LeftAssociative( // bitwise and
+            .LeftOperators( // bitwise and
                 (Terms.Text( "&" ), Operator( ExpressionType.And ))
             )
-            .LeftAssociative( // bitwise xor
+            .LeftOperators( // bitwise xor
                 (Terms.Text( "^" ), Operator( ExpressionType.ExclusiveOr ))
             )
-            .LeftAssociative( // bitwise or
+            .LeftOperators( // bitwise or
                 (Terms.Text( "|" ), Operator( ExpressionType.Or ))
             )
-            .LeftAssociative( // conditional and
+            .LeftOperators( // conditional and
                 (Terms.Text( "&&" ), AndAlso)
             )
-            .LeftAssociative( // conditional or
+            .LeftOperators( // conditional or
                 (Terms.Text( "||" ), OrElse)
             )
-            .RightAssociative( // null coalescing
+            .RightOperators( // null coalescing
                 (Terms.Text( "??" ), CoalesceValues)
             )
             .And( // conditional
                 OneOrDefault(
-                    Terms.Char( '?' )
-                        .SkipAnd( expression )
+                    Located( Terms.Char( '?' ) )
+                        .And( expression )
                         .AndSkip( Terms.Char( ':' ) )
                         .And( expression )
                 )
             )
-            .Then<Expression>( static parts =>
+            .Then<Expression>( static ( ctx, parts ) =>
             {
-                var (test, (left, right)) = parts;
-                return left == null ? test : Choose( test, left, right );
+                var (test, ((_, offset), left, right)) = parts;
+                return left == null ? test : Choose( ToCondition( ctx, test, offset ), left, right );
             } )
-            .RightAssociative( // assignment
+            .Assignments(
                 (Terms.Text( "=" ), AssignValue),
                 (Terms.Text( "+=" ), AddOrConcatAssign),
                 (Terms.Text( "-=" ), CompoundAssign( ExpressionType.Subtract, SubtractAssign )),
@@ -361,6 +367,7 @@ public partial class XsParser
                 (Terms.Text( "<<=" ), CompoundAssign( ExpressionType.LeftShift, LeftShiftAssign )),
                 (Terms.Text( ">>=" ), CompoundAssign( ExpressionType.RightShift, RightShiftAssign ))
             )
+            .WithScriptErrors()
             .Named( "expression" );
     }
 
@@ -419,7 +426,20 @@ public partial class XsParser
             parser.Then( ( ctx, parts ) =>
             {
                 var (directives, body) = parts;
-                return ctx.WithInterruptCheck( ConvertToSingleExpression( ctx, [.. directives, .. body] ) );
+
+                ctx.ThrowIfJumpFails();
+
+                try
+                {
+                    var script = ConvertToSingleExpression( ctx, [.. directives, .. body] );
+                    ctx.ThrowIfJumpEntersValue( script );
+
+                    return ctx.WithInterruptCheck( script );
+                }
+                catch ( Exception exception ) when ( ScriptError.IsMistake( exception ) )
+                {
+                    throw ScriptError.At( ctx, ctx.Scope().Frame.LastStatement, exception );
+                }
             } ),
             static ctx =>
             {
@@ -436,7 +456,7 @@ public partial class XsParser
             ctx.SkipWhiteSpace();
 
             if ( cursor.Eof == false )
-                throw new SyntaxException( "Syntax Error. Failure parsing script.", cursor );
+                throw ctx.FindMistake( cursor.Current == '`' ? "This text has no closing quote." : $"Invalid syntax at '{cursor.Current}'." );
         }
     }
 

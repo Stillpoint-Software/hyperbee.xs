@@ -74,7 +74,7 @@ public class XsParserReturnTests
 
             Assert.Fail( "Expected an exception for mismatched return types." );
         }
-        catch ( InvalidOperationException ex )
+        catch ( SyntaxException ex )
         {
             StringAssert.Contains( ex.Message, "Mismatched return types" );
         }
@@ -100,7 +100,7 @@ public class XsParserReturnTests
 
             Assert.Fail( "Expected an exception for mismatched return types." );
         }
-        catch ( InvalidOperationException ex )
+        catch ( SyntaxException ex )
         {
             StringAssert.Contains( ex.Message, "Mismatched return types" );
         }
@@ -297,7 +297,7 @@ public class XsParserReturnTests
     [TestMethod]
     public void Compile_ShouldFail_WhenALambdasFinalValueHasAnotherType()
     {
-        var ex = Assert.Throws<InvalidOperationException>( () => Xs.Parse( "var run = () => { if ( false ) { return 1; } \"text\"; }; run();" ) );
+        var ex = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( "var run = () => { if ( false ) { return 1; } \"text\"; }; run();" ) );
 
         StringAssert.Contains( ex.Message, "Mismatched return types" );
     }

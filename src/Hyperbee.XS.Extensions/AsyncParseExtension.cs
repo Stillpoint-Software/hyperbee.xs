@@ -23,6 +23,7 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
             {
                 // The block runs on its own, so a return ends it and not what is around it.
                 ctx.EnterScope( FrameType.Method );
+                ctx.Scope().Frame.IsAsync = true;
             },
             Between(
                 // This is basically a block, but we need the parts
@@ -32,7 +33,9 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
             ).Named( "async block" )
             .Then<Expression>( static ( ctx, parts ) =>
             {
+                ctx.ThrowIfJumpFails();
                 parts = RestOfBlockExpression.Compose( parts );
+                ctx.ThrowIfJumpEntersValue( [.. parts] );
 
                 var vars = new System.Collections.ObjectModel.ReadOnlyCollection<ParameterExpression>(
                     [.. ctx.Scope().TakeVariables()]
@@ -46,7 +49,9 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
             {
                 ctx.ExitScope();
             }
-        ).Named( "async" );
+        )
+        .Then<Expression>( static ( ctx, block ) => ctx.WithWait( block, WaitKind.AsyncBlock ) )
+        .Named( "async" );
     }
 
     // Gives a return somewhere to go. A block that ends without one has the value of its last

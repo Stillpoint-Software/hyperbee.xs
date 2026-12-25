@@ -23,6 +23,26 @@ public class SyntaxException : Exception
         Buffer = cursor.Buffer;
     }
 
+    /// <summary>
+    /// An error at a place that the parser has already read past.
+    /// </summary>
+    public SyntaxException( string message, Cursor cursor, int offset, Exception inner = null )
+        : base( message, inner )
+    {
+        Buffer = cursor.Buffer;
+        Offset = offset;
+
+        var lineStart = offset == 0 ? 0 : Buffer.LastIndexOf( '\n', offset - 1 ) + 1;
+
+        Line = Buffer.Take( lineStart ).Count( character => character == '\n' ) + 1;
+        Column = offset - lineStart + 1;
+    }
+
+    /// <summary>
+    /// The message without the place and the line of the script.
+    /// </summary>
+    internal string Text => base.Message;
+
     public override string Message
     {
         get

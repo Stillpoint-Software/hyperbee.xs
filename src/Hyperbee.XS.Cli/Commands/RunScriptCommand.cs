@@ -9,6 +9,7 @@ internal class RunScriptCommand : Command<RunScriptCommand.Settings>
 {
     internal sealed class Settings : RunSettings
     {
+        [Description( "Script to run" )]
         [CommandArgument( 0, "[script]" )]
         public string Script { get; init; }
 

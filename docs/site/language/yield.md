@@ -7,7 +7,7 @@ nav_order: 31
 
 # Yield
 
-The `yield` within an `enumerable` block allows you to return a value from a function and then continue execution. The `break` keyword can be used to exit the block early. An `enumerable` block needs at least one `yield`.
+The `yield` within an `enumerable` block allows you to return a value from a function and then continue execution. The `break` keyword can be used to exit the block early. An `enumerable` block needs at least one `yield`, and a `yield` needs an `enumerable` block around it. The items take the type of the first one, and `return` can't be used in the block.
 
 This construct requires the `Hyperbee.XS.Extensions` package.
 

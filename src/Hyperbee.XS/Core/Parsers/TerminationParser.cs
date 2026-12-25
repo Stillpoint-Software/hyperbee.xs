@@ -144,7 +144,7 @@ internal sealed class TerminationParser<T> : Parser<T>, ISeekable
             while ( cursor.Offset < last )
                 cursor.Advance();
 
-            throw new SyntaxException( XsParser.InvalidTerminationMessage, cursor );
+            throw context.FindMistake( XsParser.InvalidTerminationMessage );
         }
 
         context.ExitParser( this );

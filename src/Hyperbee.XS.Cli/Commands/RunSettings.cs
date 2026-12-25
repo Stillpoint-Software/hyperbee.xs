@@ -1,4 +1,5 @@
-﻿using Hyperbee.Xs.Extensions;
+﻿using System.ComponentModel;
+using Hyperbee.Xs.Extensions;
 using Hyperbee.XS;
 using Hyperbee.XS.Core;
 using Spectre.Console;
@@ -8,12 +9,15 @@ namespace Hyperbee.Xs.Cli.Commands;
 
 internal class RunSettings : CommandSettings
 {
+    [Description( "Assembly files to load, separated by semicolons" )]
     [CommandOption( "-r|--references" )]
     public string References { get; init; }
 
+    [Description( "NuGet packages to load, separated by semicolons" )]
     [CommandOption( "-p|--packages" )]
     public string Packages { get; init; }
 
+    [Description( "Type names of parser extensions to add, separated by semicolons" )]
     [CommandOption( "-e|--extensions" )]
     public string Extensions { get; init; }
 

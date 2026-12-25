@@ -24,8 +24,9 @@ public partial class XsParser
                 var breakLabel = frame.ResolveBreakLabel();
 
                 if ( breakLabel == null )
-                    throw new Exception( "Invalid use of 'break' outside of a loop or switch." );
+                    throw ErrorAt( ctx, "break", "Invalid use of 'break' outside of a loop or switch." );
 
+                frame.AddBreak( KeywordOffset( ctx, "break" ) );
                 return Break( breakLabel );
             } )
             .AndSkip( Terminator )
@@ -41,13 +42,21 @@ public partial class XsParser
                 var continueLabel = frame.ResolveContinueLabel();
 
                 if ( continueLabel == null )
-                    throw new Exception( "Invalid use of 'continue' outside of a loop." );
+                    throw ErrorAt( ctx, "continue", "Invalid use of 'continue' outside of a loop." );
 
+                frame.AddBreak( KeywordOffset( ctx, "continue" ) );
                 return Continue( continueLabel );
             } )
             .AndSkip( Terminator )
         );
     }
+
+    // An error at a keyword that was just read
+    private static SyntaxException ErrorAt( ParseContext context, string keyword, string message ) =>
+        new( message, context.Scanner.Cursor, KeywordOffset( context, keyword ) );
+
+    private static int KeywordOffset( ParseContext context, string keyword ) =>
+        XsContextExtensions.FindWord( context.Scanner.Cursor, keyword, context.Scanner.Cursor.Offset );
 
     private static KeywordParserPair<Expression> GotoParser()
     {
@@ -56,8 +65,12 @@ public partial class XsParser
             .Then<Expression>( static ( ctx, labelName ) =>
             {
                 var (_, _, frame) = ctx;
-                var label = frame.GetOrCreateLabel( labelName.ToString() );
-                return ctx.WithInterruptCheck( Goto( label ) );
+                var name = labelName.ToString();
+
+                var jump = Goto( frame.GetOrCreateLabel( name ) );
+                frame.AddGoto( name, labelName.Offset, jump );
+
+                return ctx.WithInterruptCheck( jump );
             } )
             .AndSkip( Terminator )
         );
@@ -66,25 +79,84 @@ public partial class XsParser
     private static Parser<Expression> LabelParser()
     {
         return Terms.Identifier()
-            .AndSkip( Colon )
+            .When( static ( _, name ) => MissingNameParser.CanBeLabel( name.ToString() ) )
+            .AndSkip( Terms.Char( ':' ) )
             .AndSkip( Literals.WhiteSpace( includeNewLines: true ) )
             .Then<Expression>( static ( ctx, labelName ) =>
             {
                 var (_, _, frame) = ctx;
 
-                var label = frame.GetOrCreateLabel( labelName.ToString() );
-                return Label( label );
+                var name = labelName.ToString();
+
+                if ( !frame.TryAddLabel( name, labelName.Offset ) )
+                    throw new SyntaxException( $"The label '{name}' is already declared.", ctx.Scanner.Cursor, labelName.Offset );
+
+                return Label( frame.GetOrCreateLabel( name ) );
             }
         );
+    }
+
+    // Nothing else reads a statement that starts with a name, so it is a mistake
+
+    private static Parser<Expression> MistakeParser( XsConfig config ) =>
+        Terms.Identifier().Then<Expression>( ( ctx, _ ) => throw FindStatementMistake( ctx, config ) );
+
+    private static SyntaxException FindStatementMistake( ParseContext context, XsConfig config )
+    {
+        if ( context.FindMissing() is { } missing )
+            return missing;
+
+        var cursor = context.Scanner.Cursor;
+        var text = cursor.Buffer;
+        var end = cursor.Offset;
+
+        while ( end > 0 && char.IsWhiteSpace( text[end - 1] ) )
+            end--;
+
+        var start = end;
+
+        while ( start > 0 && Character.IsIdentifierPart( text[start - 1] ) )
+            start--;
+
+        var word = text[start..end];
+
+        if ( !MissingNameParser.IsKeyword( config, word ) )
+            return new SyntaxException( "Invalid syntax: expected ':'.", cursor );
+
+        var form = word switch
+        {
+            "for" => "for ( start; condition; step ) ...",
+            "foreach" => "foreach ( var item in items ) ...",
+            "while" => "while ( condition ) ...",
+            "using" => "using ( var name = value ) ...",
+            "switch" => "switch ( value ) { case ...: ... }",
+            "loop" => "loop { ... }",
+            "async" => "async { ... }",
+            "enumerable" => "enumerable { ... }",
+            "goto" => "goto label;",
+            "var" => "var name = value;",
+            "typeof" => "typeof( Type )",
+            "nameof" => "nameof( name )",
+            _ => null
+        };
+
+        return new SyntaxException( form == null ? $"Invalid syntax after '{word}'." : $"Invalid syntax: expected '{form}'.", cursor );
     }
 
     private static KeywordParserPair<Expression> ReturnParser( Parser<Expression> expression )
     {
         return new( "return",
-            OneOrDefault( expression )
-            .Then<Expression>( static ( ctx, returnValue ) =>
+            Always().Then( static ( ctx, _ ) => KeywordOffset( ctx, "return" ) )
+            .And( OneOrDefault( expression ) )
+            .Then<Expression>( static ( ctx, parts ) =>
             {
+                var (offset, returnValue) = parts;
                 var (_, _, frame) = ctx;
+
+                if ( frame.InMethod().Any( outer => outer.IsEnumerable ) )
+                    throw new SyntaxException( "An enumerable block gives its items with 'yield' and ends with 'break', so it can't have a 'return'." );
+
+                frame.AddReturn( offset );
 
                 var returnType = returnValue?.Type ?? typeof( void );
                 var returnLabel = frame.GetOrCreateReturnLabel( returnType );
@@ -101,7 +173,19 @@ public partial class XsParser
     {
         return new( "throw",
             OneOrDefault( expression )
-            .Then<Expression>( static exception => Throw( exception == null ? null : ThrowIfNoException( exception ) ) )
+            .Then<Expression>( static ( ctx, exception ) =>
+            {
+                if ( exception != null )
+                    return Throw( ThrowIfNoException( exception ) );
+
+                if ( !ctx.StartsWith( ";" ) )
+                    throw ctx.FindMistake( InvalidExpressionMessage );
+
+                if ( !ctx.Scope().Frame.InMethod().Any( frame => frame.IsCatch ) )
+                    throw ErrorAt( ctx, "throw", "'throw;' needs a catch around it." );
+
+                return Rethrow();
+            } )
             .AndSkip( Terminator )
         );
     }
@@ -138,7 +222,7 @@ public partial class XsParser
         return new( "if",
             Between(
                 OpenParen,
-                expression.ElseInvalidExpression(),
+                Condition( expression.ElseInvalidExpression() ),
                 CloseParen
             )
             .And( statement )
@@ -151,8 +235,6 @@ public partial class XsParser
             .Then<Expression>( static ( ctx, parts ) =>
             {
                 var (test, trueExprs, falseExprs) = parts;
-
-                test = ImplicitConversion.ConvertOrKeep( test, typeof( bool ) );
 
                 if ( falseExprs == null )
                     return Condition( test, trueExprs, Default( trueExprs.Type ), trueExprs.Type );
@@ -204,6 +286,7 @@ public partial class XsParser
 
                 var variable = Variable( right.Type, left );
 
+                ctx.ThrowIfDeclared( left, ident.Offset + left.Length );
                 ctx.Scope().Variables.Add( left, variable );
 
                 return Assign( variable, right );
@@ -261,7 +344,7 @@ public partial class XsParser
             body
             .AndSkip( Word( "while" ).ElseError( "Invalid do: expected 'while'." ) )
             .And(
-                Between( OpenParen, expression, CloseParen )
+                Between( OpenParen, Condition( expression ), CloseParen )
                     .ElseError( "Invalid do: expected a condition in parentheses." )
             )
             .Then<Expression>( static parts =>
@@ -313,7 +396,15 @@ public partial class XsParser
                     OpenBrace,
                     ZeroOrMany( Case( expression, statement, patterns ) )
                         .And( OneOrDefault( Default( statement ) ) ),
-                    CloseBrace
+                    Always().Then( static ( ctx, _ ) =>
+                    {
+                        ctx.SkipWhiteSpace();
+
+                        if ( IsWord( ctx, "case" ) || IsWord( ctx, "default" ) )
+                            throw new SyntaxException( "A switch can have one 'default', and it has to be the last part.", ctx.Scanner.Cursor );
+
+                        return true;
+                    } ).SkipAnd( CloseBrace )
                 )
             )
             .Then( static ( ctx, parts ) =>
@@ -334,15 +425,16 @@ public partial class XsParser
 
         static Parser<Section> Case( Parser<Expression> expression, Deferred<Expression> statement, PatternReader patterns )
         {
-            return Terms.Text( "case" )
-                .SkipAnd( new CaseLabelParser( expression, patterns ) )
+            return Located( Word( "case" ) )
+                .And( new CaseLabelParser( expression, patterns ) )
                 .AndSkip( Colon )
                 .And(
                     ZeroOrMany( BreakOn( EndCase(), statement ) )
                 )
                 .Then( static ( ctx, parts ) =>
                 {
-                    var (label, statements) = parts;
+                    var ((_, offset), read, statements) = parts;
+                    var label = read with { Offset = offset };
                     var body = statements.Count == 0 ? null : CaseBody( ctx, statements );
 
                     if ( label.Variables == null )
@@ -358,16 +450,29 @@ public partial class XsParser
 
         static Parser<Expression> Default( Deferred<Expression> statement )
         {
-            return Terms.Text( "default" )
+            return Word( "default" )
                 .SkipAnd( Colon )
-                .SkipAnd( ZeroOrMany( statement ) )
+                .SkipAnd( ZeroOrMany( BreakOn( EndCase(), statement ) ) )
                 .Then( CaseBody )
                 .Named( "default case" );
         }
 
-        static Parser<string> EndCase()
+        // "default( int )" is a value, and not the end
+
+        static Parser<bool> EndCase() =>
+            Always().When( static ( ctx, _ ) => IsWord( ctx, "case" ) || IsWord( ctx, "default" ) && !StartsWithCall( ctx ) ).Then( true );
+
+        static bool IsWord( ParseContext ctx, string expected ) => TryPeekWord( ctx, out var word ) && word == expected;
+
+        static bool StartsWithCall( ParseContext ctx )
         {
-            return Terms.Text( "case" ).Or( Terms.Text( "default" ) ).Or( Terms.Text( "}" ) );
+            var cursor = ctx.Scanner.Cursor;
+            var start = cursor.Position;
+
+            var isCall = TryReadWord( ctx, "default" ) && TryReadChar( ctx, '(' );
+
+            cursor.ResetPosition( start );
+            return isCall;
         }
 
         static Expression CaseBody( ParseContext ctx, IReadOnlyList<Expression> statements )
@@ -390,6 +495,8 @@ public partial class XsParser
 
         static Expression CreateSwitch( ParseContext ctx, Expression value, IReadOnlyList<Section> parts, Expression defaultBody )
         {
+            ThrowIfNeverRuns( ctx, value.Type, [.. parts.Select( part => part.Label.Reach )] );
+
             if ( parts.Any( part => part.Label.IsPattern ) )
                 return CreatePatternSwitch( ctx, value, parts, defaultBody );
 
@@ -400,7 +507,18 @@ public partial class XsParser
 
             foreach ( var (label, body) in parts )
             {
-                tests.Add( ImplicitConversion.ConvertOrKeep( label.Test, value.Type ) );
+                var test = ImplicitConversion.ConvertOrKeep( label.Test, value.Type );
+
+                try
+                {
+                    Equal( value, test );
+                }
+                catch ( Exception exception ) when ( ScriptError.IsMistake( exception ) )
+                {
+                    throw new SyntaxException( $"A '{value.Type}' can't be compared with a '{test.Type}'.", ctx.Scanner.Cursor, label.Offset, exception );
+                }
+
+                tests.Add( test );
 
                 if ( body == null )
                     continue;
@@ -484,7 +602,11 @@ public partial class XsParser
 
     // The test of a case. A constant is the value to compare with, and a pattern is a condition.
 
-    private sealed record CaseLabel( Expression Test, bool IsPattern, IReadOnlyList<ParameterExpression> Variables );
+    private sealed record CaseLabel( Expression Test, bool IsPattern, IReadOnlyList<ParameterExpression> Variables, Pattern Pattern, bool HasGuard )
+    {
+        public int Offset { get; init; }
+        public Reach Reach => new( Pattern, HasGuard, Offset );
+    }
 
     private sealed record Section( CaseLabel Label, Expression Body );
 
@@ -519,6 +641,14 @@ public partial class XsParser
 
             if ( !hasGuard && !(isConstant && isBoxed) && pattern is ConstantPattern or NullPattern or TypePattern { Name: null, Members: null } && (pattern is not TypePattern || input.Type == typeof( Type )) )
             {
+                // "case string:" is the type itself when the switch is on a type
+
+                if ( pattern is TypePattern { Type: { } type } )
+                {
+                    var constantType = Constant( type, typeof( Type ) );
+                    return new CaseLabel( constantType, IsPattern: false, Variables: null, new ConstantPattern( constantType ), HasGuard: false );
+                }
+
                 cursor.ResetPosition( start );
 
                 var value = new ParseResult<Expression>();
@@ -526,7 +656,7 @@ public partial class XsParser
                 if ( !expression.Parse( context, ref value ) )
                     throw new SyntaxException( "Invalid expression.", cursor );
 
-                return new CaseLabel( value.Value, IsPattern: false, Variables: null );
+                return new CaseLabel( value.Value, IsPattern: false, Variables: null, pattern, HasGuard: false );
             }
 
             // The body has a scope inside the one of the pattern, so that it does not declare the
@@ -542,7 +672,7 @@ public partial class XsParser
             var variables = context.Scope().TakeVariables();
             context.EnterScope( FrameType.Block );
 
-            return new CaseLabel( test, IsPattern: true, variables );
+            return new CaseLabel( test, IsPattern: true, variables, pattern, hasGuard );
         }
     }
 
@@ -554,10 +684,12 @@ public partial class XsParser
             static ctx =>
             {
                 ctx.EnterScope( FrameType.Block );
+                ctx.Scope().Frame.IsCatch = true;
+                ctx.Scope().Frame.EnterRegion( JumpRegionKind.Catch );
             },
             OneOrDefault(
                 Terms.Char( '(' )
-                    .SkipAnd( TypeRuntime().ElseError( "Unknown type." ) )
+                    .SkipAnd( Located( TypeRuntime().ElseError( UnknownTypeMessage ) ).Then( ExceptionType ) )
                     .And( OneOrDefault( Terms.Identifier() ) )
                     .AndSkip( CloseParen )
             )
@@ -594,17 +726,22 @@ public partial class XsParser
         );
 
         return new( "try",
-            statement
-            .And( ZeroOrMany( Word( "catch" ).SkipAnd( catchClause ) ) )
+            Located( InRegion( JumpRegionKind.Try, statement ) )
+            .And( ZeroOrMany( Located( Word( "catch" ) ).And( catchClause ).Then( static parts => parts.Item2 with { Offset = parts.Item1.Offset } ) ) )
             .And(
                 OneOrDefault(
                     Word( "finally" )
-                    .SkipAnd( statement.ElseInvalidStatement() )
+                    .SkipAnd( InRegion( JumpRegionKind.Finally, statement.ElseInvalidStatement() ) )
                 )
             )
             .Then<Expression>( static ( ctx, parts ) =>
             {
-                var (tryParts, catchParts, finallyParts) = parts;
+                var ((tryParts, start), catchParts, finallyParts) = parts;
+
+                if ( catchParts.Count == 0 && finallyParts == null )
+                    throw new SyntaxException( "A try needs a catch or a finally.", ctx.Scanner.Cursor, start );
+
+                ThrowIfCatchNeverRuns( ctx, catchParts );
 
                 var tryType = tryParts?.Type ?? typeof( void );
 
@@ -612,7 +749,7 @@ public partial class XsParser
                 if ( catchParts.Any( part => !HasTryType( part.Body, tryType ) ) )
                     tryType = typeof( void );
 
-                var catchBlocks = catchParts.Select( part => MakeCatchBlock(
+                var catchBlocks = catchParts.Select( part => CapturedExceptions.MakeCatch(
                     part.Type,
                     part.Variable,
                     // Checked here so that a script cannot catch the interrupt and carry on.
@@ -630,11 +767,36 @@ public partial class XsParser
             .Named( "try" )
         );
 
+        static Parser<Expression> InRegion( JumpRegionKind kind, Parser<Expression> statement ) => Bounded(
+            ctx => ctx.Scope().Frame.EnterRegion( kind ),
+            statement,
+            static ctx => ctx.Scope().Frame.LeaveRegion()
+        );
+
+        static Type ExceptionType( ParseContext ctx, (Type Value, int Offset) located ) =>
+            typeof( Exception ).IsAssignableFrom( located.Value )
+                ? located.Value
+                : throw new SyntaxException( $"'{located.Value}' is not an exception, so a catch can't take it.", ctx.Scanner.Cursor, located.Offset );
+
+        static void ThrowIfCatchNeverRuns( ParseContext ctx, IReadOnlyList<CatchClause> clauses )
+        {
+            for ( var i = 1; i < clauses.Count; i++ )
+            {
+                var earlier = clauses.Take( i ).FirstOrDefault( clause => clause.Condition == null && clause.Type.IsAssignableFrom( clauses[i].Type ) );
+
+                if ( earlier != null )
+                    throw new SyntaxException( $"This catch never runs, because an earlier one takes every '{earlier.Type}'.", ctx.Scanner.Cursor, clauses[i].Offset );
+            }
+        }
+
         static bool HasTryType( Expression body, Type type ) =>
             body.Type == type || ImplicitConversion.IsThrow( body ) || !type.IsValueType && !body.Type.IsValueType && type.IsAssignableFrom( body.Type );
     }
 
-    private sealed record CatchClause( Type Type, ParameterExpression Variable, Expression Condition, Expression Body, ParameterExpression[] Variables );
+    private sealed record CatchClause( Type Type, ParameterExpression Variable, Expression Condition, Expression Body, ParameterExpression[] Variables )
+    {
+        public int Offset { get; init; }
+    }
 
     // when ( e.Message == "a" )
 
@@ -643,7 +805,15 @@ public partial class XsParser
         if ( !TryReadChar( context, '(' ) )
             throw new SyntaxException( "'when' needs a condition in parentheses.", context.Scanner.Cursor );
 
+        var frame = context.Scope().Frame;
+
+        frame.IsCatchCondition = true;
+        frame.EnterRegion( JumpRegionKind.Condition );
+
         var condition = ReadGuard( context, expression );
+
+        frame.LeaveRegion();
+        frame.IsCatchCondition = false;
 
         if ( !TryReadChar( context, ')' ) )
             throw new SyntaxException( "'when' needs a condition in parentheses.", context.Scanner.Cursor );
@@ -720,6 +890,8 @@ public partial class XsParser
             .Then( static elements => NewArray( elements ) );
 
         var typedObject = TypeRuntime( TypeSuffix.New )
+            .Or( Always().Then<Type>( static ( ctx, _ ) => throw ctx.FindUnknownType() ??
+                new SyntaxException( "Invalid syntax: expected 'new Type( ... ), new Type[size] or new Type { ... }'.", ctx.Scanner.Cursor ) ) )
             .And(
                 OneOf(
                         objectConstructor,
@@ -741,7 +913,10 @@ public partial class XsParser
                     type = type.MakeArrayType();
 
                 if ( initial != null )
+                {
+                    ThrowIfNotSize( arguments, initial.Count );
                     return NewInitializedArray( type, initial );
+                }
 
                 if ( arguments.Count == 0 )
                 {
@@ -757,6 +932,23 @@ public partial class XsParser
 
     // What an initializer gives a member, a key, or the Add method
     private sealed record Initializer( string Member, IReadOnlyList<Expression> Keys, IReadOnlyList<Expression> Values );
+
+    // An array with values has their number, so XS can't use a size that says something else
+
+    private static void ThrowIfNotSize( IReadOnlyList<Expression> sizes, int count )
+    {
+        if ( sizes.Count == 0 )
+            return;
+
+        if ( sizes.Count > 1 )
+            throw new InvalidOperationException( "An array with more than one dimension can't have an initializer." );
+
+        if ( (IsConstant( sizes[0] ) ? Evaluate( ImplicitConversion.ConvertOrKeep( sizes[0], typeof( int ) ) ) : null) is not int size )
+            throw new InvalidOperationException( "An array with values needs no size, and one that is given has to be a constant." );
+
+        if ( size != count )
+            throw new InvalidOperationException( $"The size of the array is {size}, but the number of its values is {count}." );
+    }
 
     private static Expression NewInitializedArray( Type elementType, IReadOnlyList<Initializer> initial )
     {

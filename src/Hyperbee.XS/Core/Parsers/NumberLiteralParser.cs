@@ -111,10 +111,10 @@ internal sealed class NumberLiteralParser : Parser<object>, ISeekable
 
         value = kind.ToString().ToUpperInvariant() switch
         {
-            "F" => float.Parse( digits, NumberStyles.Float, CultureInfo.InvariantCulture ),
-            "D" => double.Parse( digits, NumberStyles.Float, CultureInfo.InvariantCulture ),
-            "M" => decimal.Parse( digits, NumberStyles.Float, CultureInfo.InvariantCulture ),
-            "" when isReal => double.Parse( digits, NumberStyles.Float, CultureInfo.InvariantCulture ),
+            "F" => float.Parse( digits, NumberStyles.Float, CultureInfo.InvariantCulture ) is var single && !float.IsInfinity( single ) ? single : throw TooLarge( digits ),
+            "D" => Real( digits ),
+            "M" => decimal.TryParse( digits, NumberStyles.Float, CultureInfo.InvariantCulture, out var money ) ? money : throw TooLarge( digits ),
+            "" when isReal => Real( digits ),
             _ when isReal => null,
             _ when ulong.TryParse( digits, NumberStyles.None, CultureInfo.InvariantCulture, out var number ) => Integer( number, kind, digits ),
             _ => throw TooLarge( digits )
@@ -122,6 +122,9 @@ internal sealed class NumberLiteralParser : Parser<object>, ISeekable
 
         return Finish( text, last, value );
     }
+
+    private static double Real( string digits ) =>
+        double.Parse( digits, NumberStyles.Float, CultureInfo.InvariantCulture ) is var number && !double.IsInfinity( number ) ? number : throw TooLarge( digits );
 
     // 5days is not a number
     private static int Finish( ReadOnlySpan<char> text, int end, object value ) =>
@@ -186,5 +189,5 @@ internal sealed class NumberLiteralParser : Parser<object>, ISeekable
 
 public static partial class XsParsers
 {
-    internal static Parser<object> NumberLiteral() => SkipWhiteSpace( new NumberLiteralParser() );
+    internal static Parser<object> NumberLiteral() => SkipWhiteSpace( new NumberLiteralParser().WithScriptErrors() );
 }
