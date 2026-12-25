@@ -25,12 +25,16 @@ public class XsDebugger
 
     public BreakMode BreakMode { get; set; } = BreakMode.Call;
 
+    /// <summary>
+    /// Whether the debugger stops at a position. A script asks this before every statement, and
+    /// collects its variables only for a stop.
+    /// </summary>
+    public bool StopsAt( int line, int column ) =>
+        BreakMode != BreakMode.None && Handler != null && (Breakpoints == null || AnyBreakpoint( line, column ));
+
     public bool TryBreak( int line, int column, Dictionary<string, object> variables, string sourceLine )
     {
-        if ( BreakMode == BreakMode.None || Handler == null )
-            return false;
-
-        if ( Breakpoints != null && !AnyBreakpoint( line, column ) )
+        if ( !StopsAt( line, column ) )
             return false;
 
         var debugBreak = new DebugBreak
@@ -48,7 +52,15 @@ public class XsDebugger
 
     private bool AnyBreakpoint( int line, int column )
     {
-        return Breakpoints.Any( x => x.Line == line && (x.Columns == null || x.Columns.Contain( column )) );
+        // A loop, because this runs for every statement and a query allocates
+
+        foreach ( var breakpoint in Breakpoints )
+        {
+            if ( breakpoint.Line == line && (breakpoint.Columns == null || breakpoint.Columns.Contain( column )) )
+                return true;
+        }
+
+        return false;
     }
 
     public record Breakpoint( int Line, ColumnRange Columns = null );

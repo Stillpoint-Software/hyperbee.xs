@@ -86,6 +86,7 @@ public static partial class XsParsers
 
 public static class XsParsersHelper
 {
+    private static readonly MethodInfo StopsAtMethod = typeof( XsDebugger ).GetMethod( nameof( XsDebugger.StopsAt ) );
     private static readonly MethodInfo AddMethod;
     private static readonly ConstructorInfo Constructor;
 
@@ -110,17 +111,21 @@ public static class XsParsersHelper
     {
         var tryBreak = context.Debugger.TryBreak;
 
-        var target = tryBreak.Target != null
-            ? Constant( tryBreak.Target )
-            : null;
+        var target = Constant( context.Debugger );
 
-        return Call(
-            target,
-            tryBreak.Method,
-            Constant( position.Line ),
-            Constant( position.Column ),
-            CaptureVariables( context.Scope.Variables, except ),
-            Constant( BufferHelper.GetLine( context.Scanner.Buffer, position.Offset ).ToString() )
+        var line = Constant( position.Line );
+        var column = Constant( position.Column );
+
+        return AndAlso(
+            Call( target, StopsAtMethod, line, column ),
+            Call(
+                target,
+                tryBreak.Method,
+                line,
+                column,
+                CaptureVariables( context.Scope.Variables, except ),
+                Constant( BufferHelper.GetLine( context.Scanner.Buffer, position.Offset ).ToString() )
+            )
         );
     }
 

@@ -1,4 +1,4 @@
----
+﻿---
 layout: default
 title: Debugging
 nav_order: 3
@@ -12,6 +12,8 @@ Debug expressions are used to set breakpoints directly into your scripts. They c
 You can also enable statement debugging in the XS configuration to enable statement debugging. In this case, the debugger will be called for every statement in the script.
 
 The line and column that the debugger receives are where the statement, or the `debug()` call, starts. Statements include `return`, `throw`, `break`, `continue`, and `goto`. A label is not a statement of its own.
+
+A script asks the debugger before every statement whether it stops there. It collects the variables only for a stop, so a statement without a stop uses no memory for the debugger.
 
 ## Breakpoints
 
