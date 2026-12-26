@@ -35,6 +35,9 @@ public class XsContext : ParseContext
     // Where the last block, or keyword form that ends with its body, starts and ends
     internal (int Start, int End) Body { get; set; } = (-1, -1);
 
+    // Where the statement being read starts, with or without a debugger
+    internal int StatementStart { get; set; } = -1;
+
     // Where the last keyword form ends, and where the white space and comments after it end
     private (TextPosition End, int Next) _keyword = (default, -1);
 

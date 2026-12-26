@@ -12,7 +12,7 @@ public partial class XsParser
     private static Parser<Expression> IndexerAccessParser( Expression targetExpression, Parser<Expression> expression )
     {
         return If(
-                ctx => ctx.StartsWith( "[" ),
+                ctx => ctx.StartsWith( "[" ) && !ctx.IsAfterBody(),
                 Between(
                     OpenBracket,
                     Separated( Terms.Char( ',' ), Value( expression ) ),

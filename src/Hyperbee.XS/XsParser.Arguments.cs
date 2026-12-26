@@ -256,7 +256,7 @@ public partial class XsParser
 
             var position = cursor.Position;
             var depth = scope.Depth;
-            var (arrow, termination) = (context.ArmArrow, context.RequireTermination);
+            var (arrow, termination, statement) = (context.ArmArrow, context.RequireTermination, context.StatementStart);
 
             try
             {
@@ -312,7 +312,7 @@ public partial class XsParser
                 while ( scope.Depth > depth )
                     scope.ExitScope();
 
-                (context.ArmArrow, context.RequireTermination) = (arrow, termination);
+                (context.ArmArrow, context.RequireTermination, context.StatementStart) = (arrow, termination, statement);
                 cursor.ResetPosition( position );
             }
         }

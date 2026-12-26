@@ -82,10 +82,13 @@ public partial class XsParser
 
     private static Parser<Expression> LambdaInvokeParser( Expression targetExpression, Parser<Expression> expression )
     {
-        return Between(
-                Terms.Char( '(' ),
-                ArgsParser( expression ),
-                Terms.Char( ')' )
+        return If(
+                ctx => ctx.StartsWith( "(" ) && !ctx.IsAfterBody(),
+                Between(
+                    Terms.Char( '(' ),
+                    ArgsParser( expression ),
+                    Terms.Char( ')' )
+                )
             )
             .Named( "invoke" )
             .Then<Expression>( args =>

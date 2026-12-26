@@ -102,14 +102,24 @@ internal sealed class TerminationParser<T> : Parser<T>, ISeekable
         context.SkipWhiteSpace();
         var start = cursor.Position;
 
-        if ( !_parser.Parse( context, ref result ) )
+        var xsContext = context as XsContext;
+        var outer = xsContext?.StatementStart ?? -1;
+
+        if ( xsContext != null )
+            xsContext.StatementStart = start.Offset;
+
+        var parsed = _parser.Parse( context, ref result );
+
+        if ( xsContext != null )
+            xsContext.StatementStart = outer;
+
+        if ( !parsed )
         {
             cursor.ResetPosition( position );
             context.ExitParser( this );
             return false;
         }
 
-        var xsContext = context as XsContext;
         var end = xsContext?.ExpressionEnd ?? cursor.Position;
 
         context.SkipWhiteSpace();
@@ -154,6 +164,25 @@ internal sealed class TerminationParser<T> : Parser<T>, ISeekable
 
 public static partial class XsParsers
 {
+    /// <summary>
+    /// True after a statement that ends with its own body. A "(" or "[" there starts the next one,
+    /// as in "if ( a ) { ... } ( b, c ) = d;".
+    /// </summary>
+    internal static bool IsAfterBody( this ParseContext context )
+    {
+        if ( context is not XsContext { StatementStart: >= 0 } xsContext || xsContext.Body.Start != xsContext.StatementStart )
+            return false;
+
+        var cursor = context.Scanner.Cursor;
+        var position = cursor.Position;
+
+        context.SkipWhiteSpace();
+        var offset = cursor.Offset;
+
+        cursor.ResetPosition( position );
+        return offset == xsContext.Body.End;
+    }
+
     /// <summary>
     /// Says whether an expression needs a ';' when it is a statement. A keyword that ends with a
     /// '}' needs none, unless its parser says so here.

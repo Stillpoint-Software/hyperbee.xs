@@ -144,6 +144,9 @@ own body, needs none: `if`, `switch`, `try`, `loop`, `while`, `for`, `foreach`, 
 When one of these is only part of a statement, the statement still needs its `;`. So do a
 lambda with a block body, an initializer, a `switch` expression and `do ... while ( ... )`.
 
+A `(` or `[` after such a statement starts the next one, as in C#. `if ( a ) { f; } ( 2 );` is two
+statements, not a call. As part of a value the block goes on: `var x = { f; } ( 2 );` is a call.
+
 ```xs
 var a = 1;;
 var b = if ( a == 1 ) { 2; } else { 3; };
