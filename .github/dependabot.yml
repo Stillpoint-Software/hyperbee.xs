@@ -1,15 +1,34 @@
-# To get started with Dependabot version updates, you'll need to specify which
-# package ecosystems to update and where the package manifests are located.
-# Please see the documentation for all configuration options:
-# https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
+# Dependabot options:
+# https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference
+#
+# Dependabot has no .NET 11 SDK of its own. It installs the one named in global.json.
+# Without that file it finds no dependencies here, opens nothing, and still reports success.
 
 version: 2
 updates:
-  - package-ecosystem: "nuget" # See documentation for possible values
-    directory: "/" # Location of package manifests
+  - package-ecosystem: "nuget"
+    directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "daily"
+    # New releases wait 3 days, except our own packages.
+    cooldown:
+      default-days: 3
+      exclude:
+        - "Hyperbee.*"
     groups:
       hyperbee:
         patterns:
           - "Hyperbee.*"
+      other:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "Hyperbee.*"
+    ignore:
+      # Must match the nbgv_version default in shared-workflows.
+      - dependency-name: "Nerdbank.GitVersioning"
+      # Roslyn and Interactive must move together. See Directory.Packages.props.
+      - dependency-name: "Microsoft.CodeAnalysis*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "Microsoft.DotNet.Interactive*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
