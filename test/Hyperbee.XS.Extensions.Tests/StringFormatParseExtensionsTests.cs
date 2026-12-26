@@ -193,6 +193,34 @@ public class StringFormatParseExtensionTests
         Assert.AreEqual( "{0} {", Run( ParseBack( tree.ToXS( WriterConfig ) ), lambda => lambda.Compile()() ) );
     }
 
+    [TestMethod]
+    [DataRow( "$\"{true:}\";", "True" )] // no format after the ':'
+    [DataRow( "$\"{5:Q0 0}\";", "Q0 5" )] // a format of its own, not the letter Q with a number
+    [DataRow( "HostUnit u = new HostMeters(); $\"{u:X}\";", "meters as X" )] // the value can have formats that its type doesn't
+    [DataRow( "HostUnit u = new HostUnit(); $\"{u:X}\";", "a unit" )]
+    public void Format_ShouldBeAccepted_WhenTheValueCanHaveIt( string script, string expected )
+    {
+        Assert.AreEqual( expected, Run( Xs.Parse( script ), lambda => lambda.Compile()() ) );
+    }
+
+    [TestMethod]
+    public void Format_ShouldBeRefused_ForATypeInAnyAssemblyOfDotNet()
+    {
+        var parser = new XsParser( new XsConfig( XS.Core.TypeResolver.Create( typeof( LinkedList<> ).Assembly ) ) { Extensions = [.. XsExtensions.Extensions()] } );
+        var error = Assert.ThrowsExactly<SyntaxException>( () => parser.Parse( "$\"{new LinkedList<int>():Q}\";" ) );
+
+        Assert.Contains( "has no format", error.Message );
+    }
+
+    [TestMethod]
+    public void Format_ShouldNotMakeALongText_ToCheckIt()
+    {
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Xs.Parse( "$\"{5:N9999999}\";" );
+
+        Assert.IsLessThan( 10_000_000, GC.GetAllocatedBytesForCurrentThread() - before );
+    }
+
     private static object Run( System.Linq.Expressions.Expression tree, Func<System.Linq.Expressions.Expression<Func<object>>, object> run ) =>
         run( Lambda<Func<object>>( Convert( tree, typeof( object ) ) ) ) switch
         {
@@ -211,4 +239,14 @@ public class StringFormatParseExtensionTests
             throw new AssertFailedException( $"Does not parse: {ex.Message}\n{text}" );
         }
     }
+}
+
+public class HostUnit
+{
+    public override string ToString() => "a unit";
+}
+
+public class HostMeters : HostUnit, IFormattable
+{
+    public string ToString( string format, IFormatProvider provider ) => $"meters as {format}";
 }

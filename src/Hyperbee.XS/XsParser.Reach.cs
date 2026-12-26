@@ -1,4 +1,5 @@
 ﻿using System.Linq.Expressions;
+using System.Runtime.CompilerServices;
 using Hyperbee.XS.Core;
 using Parlot.Fluent;
 using static System.Linq.Expressions.Expression;
@@ -6,219 +7,378 @@ using static Hyperbee.XS.Core.ImplicitConversion;
 
 namespace Hyperbee.XS;
 
-// Finds a case that can never run, because the ones before it take every value that it matches.
-// It knows values, ranges, types and what matches anything. It also adds the cases up: it splits the
-// values that the switch can have where the cases do, as in "less than 5, 5, more than 5", and keeps
-// the parts that no case has taken yet.
+// Finds a case that can never run, because no value matches it, or because the ones before it take
+// every value that does. A case and what the earlier ones leave are tests on the value and on its
+// members. The case can run when one value passes them all. When that is not known, it can.
 
 public partial class XsParser
 {
+    private const int MaxReachWork = 200_000;
+
     private readonly record struct Reach( Pattern Pattern, bool HasGuard, int Offset );
 
-    private static void ThrowIfNeverRuns( ParseContext context, Type input, Reach[] cases )
+    // The value of the switch, or a member of it
+
+    private sealed class Place( Type type, bool isLength = false )
     {
-        var constants = new Dictionary<Expression, object>();
-        var parts = Split();
-        var open = new List<Pattern>( parts );
+        private readonly Dictionary<object, Place> _members = [];
 
-        for ( var i = 0; i < cases.Length; i++ )
+        public Type Type => type;
+        public Type ValueType { get; } = Underlying( type );
+        public bool CanBeNull { get; } = !type.IsValueType || IsNullable( type );
+        public bool IsLength => isLength; // never less than 0
+
+        public Place Member( Expression member, string name )
         {
-            var (pattern, hasGuard, offset) = cases[i];
+            object key = member is MemberExpression { Member: var info } ? (info.DeclaringType, info.Name) : name;
 
-            if ( i > 0 && (IsTaken( pattern, i ) || parts.Exists( part => CanTake( pattern, part ) ) && !open.Exists( part => CanTake( pattern, part ) )) )
-                throw new SyntaxException( "This case never runs, because the ones before it take the same values.", context.Scanner.Cursor, offset );
+            if ( !_members.TryGetValue( key, out var place ) )
+                _members[key] = place = new Place( member.Type, name == "Length" && (ValueType == typeof( string ) || ValueType.IsArray) );
+
+            return place;
+        }
+    }
+
+    private enum TestKind
+    {
+        Null,
+        Type,
+        Value,
+        Range,
+        Unknown
+    }
+
+    private abstract record Claim;
+
+    private sealed record AllOf( params Claim[] Claims ) : Claim;
+
+    private sealed record AnyOf( params Claim[] Claims ) : Claim;
+
+    private sealed record Test( Place Place, TestKind Kind, object Value, bool IsTrue, ExpressionType Operator = default ) : Claim
+    {
+        public Test Opposite => this with { IsTrue = !IsTrue };
+
+        // What a value other than null says
+
+        public bool Holds( object value ) => Kind == TestKind.Unknown || IsTrue == Kind switch
+        {
+            TestKind.Type => ((Type) Value).IsInstanceOfType( value ),
+            TestKind.Value => Value.Equals( value ),
+            TestKind.Range => Value.GetType() == value.GetType() && IsInRange( value ),
+            _ => false
+        };
+
+        private bool IsInRange( object value )
+        {
+            if ( IsNaN( value ) || IsNaN( Value ) )
+                return false;
+
+            var order = ((IComparable) value).CompareTo( Value );
+
+            return Operator switch
+            {
+                ExpressionType.GreaterThan => order > 0,
+                ExpressionType.GreaterThanOrEqual => order >= 0,
+                ExpressionType.LessThan => order < 0,
+                _ => order <= 0
+            };
+        }
+    }
+
+    private static bool IsNaN( object value ) => value is double.NaN or float.NaN;
+
+    // Returns whether the cases take every value, so that a default never runs
+
+    private static bool ThrowIfNeverRuns( ParseContext context, Type input, Reach[] cases )
+    {
+        var (_, resolver) = context;
+        var reader = new ClaimReader( resolver );
+        var value = new Place( input );
+        var left = new List<Claim>();
+        var work = new StrongBox<int>();
+
+        foreach ( var (pattern, hasGuard, offset) in cases )
+        {
+            var matches = reader.Read( pattern, value, input, true );
+
+            if ( !CanHold( [.. left, matches], work ) )
+            {
+                throw new SyntaxException( CanHold( [matches], work )
+                    ? "This case never runs, because the ones before it take the same values."
+                    : $"This case never runs, because no value of type '{input}' matches it.", context.Scanner.Cursor, offset );
+            }
 
             if ( !hasGuard )
-                open.RemoveAll( part => Takes( pattern, part ) );
+                left.Add( reader.Read( pattern, value, input, false ) );
         }
 
-        return;
+        return !CanHold( left, work );
+    }
 
-        // Whether a pattern matches every value of a part. When that is not known, it does not.
+    private sealed class ClaimReader( TypeResolver resolver )
+    {
+        private readonly Dictionary<(Expression, Type), object> _constants = [];
 
-        bool Takes( Pattern pattern, Pattern part ) => pattern switch
+        // What a pattern says about a place, or what it says when it does not match
+
+        public Claim Read( Pattern pattern, Place place, Type type, bool isTrue )
         {
-            OrPattern or => Takes( or.Left, part ) || Takes( or.Right, part ),
-            AndPattern and => Takes( and.Left, part ) && Takes( and.Right, part ),
-            NotPattern not => !CanTake( not.Inner, part ),
-            _ => Covers( pattern, part )
-        };
-
-        // Whether a pattern matches a value of a part. When that is not known, it does.
-
-        bool CanTake( Pattern pattern, Pattern part ) => pattern switch
-        {
-            OrPattern or => CanTake( or.Left, part ) || CanTake( or.Right, part ),
-            AndPattern and => CanTake( and.Left, part ) && CanTake( and.Right, part ),
-            NotPattern not => !Takes( not.Inner, part ),
-            NullPattern => part is NullPattern,
-            TypePattern => part is not NullPattern,
-            ConstantPattern constant => Read( constant.Value ) == null || Covers( pattern, part ),
-            RelationalPattern range => Read( range.Value ) == null || Covers( pattern, part ),
-            _ => true
-        };
-
-        // Null, each value that a case names, and what lies between those
-
-        List<Pattern> Split()
-        {
-            var type = Underlying( input );
-            var split = new List<Pattern>();
-
-            if ( !input.IsValueType || IsNullable( input ) )
-                split.Add( new NullPattern() );
-
-            if ( type == typeof( bool ) )
-                return [.. split, Is( true ), Is( false )];
-
-            var values = cases.SelectMany( part => Values( part.Pattern ) ).Select( Read ).Where( value => value != null ).Distinct();
-
-            if ( !IsOrdered( type ) )
-                return [.. split, .. values.Select( Is ), new TypePattern( null, null, null )];
-
-            var isWhole = type != typeof( float ) && type != typeof( double ) && type != typeof( decimal );
-            var limits = isWhole ? new[] { type.GetField( "MinValue" )!.GetValue( null ), type.GetField( "MaxValue" )!.GetValue( null ) } : [];
-            var points = values.Where( value => value.GetType() == type && value is not (double.NaN or float.NaN) ).Union( limits ).OrderBy( value => value ).ToArray();
-
-            if ( type == typeof( double ) )
-                split.Add( Is( double.NaN ) );
-            else if ( type == typeof( float ) )
-                split.Add( Is( float.NaN ) );
-
-            if ( points.Length == 0 )
-                return [.. split, new TypePattern( null, null, null )];
-
-            if ( !isWhole )
+            switch ( pattern )
             {
-                split.Add( new RelationalPattern( ExpressionType.LessThan, Constant( points[0] ) ) );
-                split.Add( new RelationalPattern( ExpressionType.GreaterThan, Constant( points[^1] ) ) );
+                case OrPattern or:
+                    return Join( !isTrue, Read( or.Left, place, type, isTrue ), Read( or.Right, place, type, isTrue ) );
+
+                case AndPattern and:
+                    return Join( isTrue, Read( and.Left, place, type, isTrue ), Read( and.Right, place, Narrowed( and.Left, type ), isTrue ) );
+
+                case NotPattern not:
+                    return Read( not.Inner, place, type, !isTrue );
+
+                case NullPattern:
+                    return new Test( place, TestKind.Null, null, isTrue );
+
+                case ConstantPattern constant:
+                    return IsNullValue( constant.Value )
+                        ? new Test( place, TestKind.Null, null, isTrue )
+                        : Compare( TestKind.Value, constant.Value, default );
+
+                case RelationalPattern range:
+                    return Compare( TestKind.Range, range.Value, range.Operator );
+
+                case TypePattern test:
+                    var tests = new List<Claim> { new Test( place, TestKind.Null, null, !isTrue ) };
+
+                    if ( test.Type != null )
+                        tests.Add( new Test( place, TestKind.Type, Underlying( test.Type ), isTrue ) );
+
+                    foreach ( var (path, inner) in test.Members ?? [] )
+                        tests.Add( ReadMember( place, Narrowed( test, type ), path, inner, isTrue ) );
+
+                    return Join( isTrue, [.. tests] );
+
+                default: // _ and var x
+                    return Join( isTrue );
             }
 
-            for ( var i = 0; i < points.Length; i++ )
-            {
-                split.Add( Is( points[i] ) );
+            Claim Compare( TestKind kind, Expression constant, ExpressionType comparison ) => Known( constant, type ) is { } known && MayOverlap( known.GetType(), Underlying( type ) )
+                ? new Test( place, kind, known, isTrue, comparison )
+                : new Test( place, TestKind.Unknown, constant, isTrue, comparison );
+        }
 
-                if ( i > 0 && !(isWhole && ToDecimal( points[i] ) - ToDecimal( points[i - 1] ) == 1) )
+        Claim ReadMember( Place place, Type type, ReadOnlySpan<string> path, Pattern pattern, bool isTrue )
+        {
+            var expression = resolver.RewriteMemberExpression( Parameter( type ), path[0], null, null );
+            var member = place.Member( expression, path[0] );
+
+            return path.Length == 1
+                ? Read( pattern, member, expression.Type, isTrue )
+                : Join( isTrue, new Test( member, TestKind.Null, null, !isTrue ), ReadMember( member, Underlying( expression.Type ), path[1..], pattern, isTrue ) );
+        }
+
+        static Claim Join( bool isAll, params Claim[] claims ) => isAll ? new AllOf( claims ) : new AnyOf( claims );
+
+        // The type that the pattern after an "and" sees
+
+        Type Narrowed( Pattern pattern, Type type ) => pattern switch
+        {
+            AndPattern and => Narrowed( and.Right, Narrowed( and.Left, type ) ),
+            TypePattern test => CanBe( type, test.Type ?? Underlying( type ) ) ? test.Type ?? Underlying( type ) : type,
+            ConstantPattern { Value: var constant } => NarrowedTo( constant, type ),
+            RelationalPattern { Value: var limit } => NarrowedTo( limit, type ),
+            _ => type
+        };
+
+        static Type NarrowedTo( Expression constant, Type type ) =>
+            type == typeof( object ) || type.IsInterface || type == typeof( ValueType ) || type == typeof( Enum ) || !TryConvert( constant, type, out _ ) ? constant.Type : type;
+
+        static bool IsNullValue( Expression constant ) =>
+            constant is ConstantExpression { Value: null } || constant is DefaultExpression && (!constant.Type.IsValueType || IsNullable( constant.Type ));
+
+        // The value of a constant as the switch sees it, or null when it is not known
+
+        object Known( Expression constant, Type type )
+        {
+            if ( constant is ConstantExpression { Value: Type named } )
+                return named;
+
+            if ( !_constants.TryGetValue( (constant, type), out var known ) )
+                _constants[(constant, type)] = known = IsConstant( constant ) ? Evaluate( ConvertOrKeep( constant, Underlying( type ) ) ) : null;
+
+            return known;
+        }
+    }
+
+    // Whether some value passes every test. It tries each way that a choice can go, up to a limit.
+
+    private static bool CanHold( IEnumerable<Claim> claims, StrongBox<int> work )
+    {
+        return Search( claims, [] );
+
+        bool Search( IEnumerable<Claim> next, IEnumerable<Test> known )
+        {
+            var tests = new HashSet<Test>( known );
+            var choices = new List<AnyOf>();
+            var open = new Stack<Claim>( next );
+
+            do
+            {
+                while ( open.TryPop( out var claim ) )
                 {
-                    split.Add( new AndPattern(
-                        new RelationalPattern( ExpressionType.GreaterThan, Constant( points[i - 1] ) ),
-                        new RelationalPattern( ExpressionType.LessThan, Constant( points[i] ) ) ) );
+                    if ( claim is AllOf all )
+                        Array.ForEach( all.Claims, open.Push );
+                    else if ( claim is AnyOf any )
+                        choices.Add( any );
+                    else if ( tests.Contains( ((Test) claim).Opposite ) )
+                        return false;
+                    else
+                        tests.Add( (Test) claim );
                 }
-            }
 
-            return split;
+                work.Value += tests.Count + choices.Count;
+
+                // A choice that is already made, or that has one way left, is none
+
+                choices.RemoveAll( choice => Array.Exists( choice.Claims, claim => claim is Test test && tests.Contains( test ) ) );
+
+                for ( var i = choices.Count - 1; i >= 0; i-- )
+                {
+                    var ways = Array.FindAll( choices[i].Claims, claim => claim is not Test test || !tests.Contains( test.Opposite ) );
+
+                    if ( ways.Length == 0 )
+                        return false;
+
+                    choices[i] = new AnyOf( ways );
+
+                    if ( ways.Length > 1 )
+                        continue;
+
+                    open.Push( ways[0] );
+                    choices.RemoveAt( i );
+                }
+            } while ( open.Count > 0 );
+
+            if ( !tests.GroupBy( test => test.Place ).All( place => HasValue( place.Key, [.. place] ) ) )
+                return false;
+
+            // Many cases with many members have more ways than there is time for
+
+            return choices.Count == 0 || work.Value > MaxReachWork || Array.Exists( choices[0].Claims, way => Search( choices.Skip( 1 ).Append( way ), tests ) );
+        }
+    }
+
+    // Whether a place can have a value that passes these tests
+
+    private static bool HasValue( Place place, Test[] tests )
+    {
+        if ( place.CanBeNull && Array.TrueForAll( tests, test => test.Kind == TestKind.Unknown || test.IsTrue == (test.Kind == TestKind.Null) ) )
+            return true;
+
+        if ( Array.Exists( tests, test => test.Kind == TestKind.Null && test.IsTrue ) )
+            return false;
+
+        var types = new List<Type> { place.ValueType };
+
+        foreach ( var test in tests )
+        {
+            if ( test.IsTrue && test.Kind is TestKind.Type )
+                types.Add( (Type) test.Value );
+            else if ( test.IsTrue && (test.Kind is TestKind.Value or TestKind.Range) )
+                types.Add( test.Value.GetType() );
         }
 
-        static ConstantPattern Is( object value ) => new( Constant( value ) );
-
-        static decimal ToDecimal( object value ) => value is char character ? character : System.Convert.ToDecimal( value );
-
-        static bool IsOrdered( Type type ) => !type.IsEnum && Type.GetTypeCode( type ) is >= TypeCode.Char and <= TypeCode.Decimal;
-
-        static IEnumerable<Expression> Values( Pattern pattern ) => pattern switch
+        for ( var i = 1; i < types.Count; i++ )
         {
-            OrPattern or => Values( or.Left ).Concat( Values( or.Right ) ),
-            AndPattern and => Values( and.Left ).Concat( Values( and.Right ) ),
-            NotPattern not => Values( not.Inner ),
-            ConstantPattern constant => [constant.Value],
-            RelationalPattern range => [range.Value],
-            _ => []
-        };
-
-        // Each side of "1 or 2" can be taken by a different case
-
-        bool IsTaken( Pattern pattern, int count ) => pattern switch
-        {
-            OrPattern or => IsTaken( or.Left, count ) && IsTaken( or.Right, count ),
-            _ => Earlier( count ).Any( earlier => Covers( earlier, pattern ) || earlier is NotPattern not && Earlier( count ).Any( other => Covers( other, not.Inner ) ) )
-        };
-
-        IEnumerable<Pattern> Earlier( int count ) => cases.Take( count ).Where( earlier => !earlier.HasGuard ).Select( earlier => earlier.Pattern );
-
-        bool Covers( Pattern earlier, Pattern later )
-        {
-            switch (earlier, later)
+            for ( var j = 0; j < i; j++ )
             {
-                case (_, OrPattern or ):
-                    return Covers( earlier, or.Left ) && Covers( earlier, or.Right );
-
-                case (OrPattern or, _ ):
-                    return Covers( or.Left, later ) || Covers( or.Right, later );
-
-                case (AndPattern and, _ ):
-                    return Covers( and.Left, later ) && Covers( and.Right, later );
-
-                case (_, AndPattern and ):
-                    return Covers( earlier, and.Left ) || Covers( earlier, and.Right );
-
-                case (NotPattern first, NotPattern second ):
-                    return Covers( second.Inner, first.Inner );
-
-                case (RelationalPattern range, ConstantPattern constant ):
-                    return Compare( constant.Value, range.Value ) is { } order && range.Operator switch
-                    {
-                        ExpressionType.GreaterThan => order > 0,
-                        ExpressionType.GreaterThanOrEqual => order >= 0,
-                        ExpressionType.LessThan => order < 0,
-                        _ => order <= 0
-                    };
-
-                case (RelationalPattern first, RelationalPattern second ):
-                    return Compare( second.Value, first.Value ) is { } distance && (first.Operator, second.Operator) switch
-                    {
-                        (ExpressionType.GreaterThan, ExpressionType.GreaterThanOrEqual ) => distance > 0,
-                        (ExpressionType.LessThan, ExpressionType.LessThanOrEqual ) => distance < 0,
-                        (ExpressionType.GreaterThan or ExpressionType.GreaterThanOrEqual, ExpressionType.GreaterThan or ExpressionType.GreaterThanOrEqual ) => distance >= 0,
-                        (ExpressionType.LessThan or ExpressionType.LessThanOrEqual, ExpressionType.LessThan or ExpressionType.LessThanOrEqual ) => distance <= 0,
-                        _ => false
-                    };
-
-                case (DiscardPattern or VarPattern, _ ):
-                    return true;
-
-                case (NullPattern, NullPattern ):
-                    return true;
-
-                case (ConstantPattern first, ConstantPattern second ):
-                    return first.Value == second.Value || Read( first.Value ) is { } value && value.Equals( Read( second.Value ) );
-
-                case (TypePattern { Members: null or { Count: 0 } } test, _ ):
-                    var type = test.Type ?? Underlying( input ); // { } takes everything but null
-
-                    return IsAll( type ) || later switch
-                    {
-                        TypePattern other => type.IsAssignableFrom( other.Type ?? Underlying( input ) ),
-                        ConstantPattern constant => Read( constant.Value ) is { } known && type.IsInstanceOfType( known ),
-                        RelationalPattern => type.IsAssignableFrom( Underlying( input ) ),
-                        _ => false
-                    };
-
-                default:
+                if ( !MayOverlap( types[i], types[j] ) )
                     return false;
             }
         }
 
-        bool IsAll( Type type ) => input.IsValueType && !IsNullable( input ) && type.IsAssignableFrom( input );
+        if ( Array.Exists( tests, test => test.Kind == TestKind.Type && !test.IsTrue && types.Exists( ((Type) test.Value).IsAssignableFrom ) ) )
+            return false;
 
-        // The value of a constant as the switch sees it, or null when it is not known
+        if ( Array.Find( tests, test => test.Kind == TestKind.Value && test.IsTrue ) is { } only )
+            return Array.TrueForAll( tests, test => test.Holds( only.Value ) );
 
-        object Read( Expression constant )
+        return types.Find( type => type.IsValueType ) is not { } type || HasNumber( place, type, tests );
+    }
+
+    private static bool HasNumber( Place place, Type type, Test[] tests )
+    {
+        var code = Type.GetTypeCode( type );
+
+        if ( code is < TypeCode.Boolean or > TypeCode.Decimal )
+            return true;
+
+        // Every whole number is a decimal, and so are an enum, a char and a bool
+
+        var isWhole = code < TypeCode.Single;
+        var isFloating = code is TypeCode.Single or TypeCode.Double;
+
+        if ( isFloating && Array.TrueForAll( tests, test => test.Holds( code == TypeCode.Double ? double.NaN : float.NaN ) ) )
+            return true;
+
+        IComparable low = isFloating ? double.NegativeInfinity : isWhole ? Limit( "MinValue", 0 ) : decimal.MinValue;
+        IComparable high = isFloating ? double.PositiveInfinity : isWhole ? Limit( "MaxValue", 1 ) : decimal.MaxValue;
+        var (hasLow, hasHigh) = (true, true);
+
+        if ( place.IsLength && isWhole )
+            low = 0m;
+
+        foreach ( var test in tests.Where( test => test.Kind == TestKind.Range && test.Value.GetType() == type ) )
         {
-            if ( constants.TryGetValue( constant, out var known ) )
-                return known;
+            if ( IsNaN( test.Value ) )
+            {
+                if ( test.IsTrue )
+                    return false;
 
-            return constants[constant] = IsConstant( constant ) ? Evaluate( ConvertOrKeep( constant, Underlying( input ) ) ) : null;
+                continue;
+            }
+
+            var limit = Number( test.Value );
+            var isLow = (test.Operator is ExpressionType.GreaterThan or ExpressionType.GreaterThanOrEqual) == test.IsTrue;
+            var isIncluded = (test.Operator is ExpressionType.GreaterThanOrEqual or ExpressionType.LessThanOrEqual) == test.IsTrue;
+
+            if ( isWhole && !isIncluded )
+                (limit, isIncluded) = ((decimal) limit + (isLow ? 1 : -1), true);
+
+            if ( isLow && (limit.CompareTo( low ), isIncluded) is ( > 0, _ ) or (0, false ) )
+                (low, hasLow) = (limit, isIncluded);
+            else if ( !isLow && (limit.CompareTo( high ), isIncluded) is ( < 0, _ ) or (0, false ) )
+                (high, hasHigh) = (limit, isIncluded);
         }
 
-        // Null when the two have no order, which NaN never has
+        if ( low.CompareTo( high ) > 0 )
+            return false;
 
-        int? Compare( Expression left, Expression right ) =>
-            Read( left ) is IComparable first and not (double.NaN or float.NaN) &&
-            Read( right ) is { } second and not (double.NaN or float.NaN) &&
-            first.GetType() == second.GetType()
-                ? first.CompareTo( second )
-                : null;
+        var others = tests
+            .Where( test => test.Kind == TestKind.Value && !test.IsTrue && test.Value.GetType() == type && !IsNaN( test.Value ) )
+            .Select( test => Number( test.Value ) )
+            .Where( number => number.CompareTo( low ) >= 0 && number.CompareTo( high ) <= 0 )
+            .Distinct()
+            .Count();
+
+        if ( isWhole )
+            return (decimal) high - (decimal) low + 1 > others;
+
+        // Between two different numbers there is another one
+
+        return low.CompareTo( high ) < 0 || hasLow && hasHigh && others == 0;
+
+        IComparable Number( object value ) => isFloating ? System.Convert.ToDouble( value ) : value is char character ? (decimal) character : System.Convert.ToDecimal( value );
+
+        IComparable Limit( string name, int ofBool ) => type == typeof( bool )
+            ? (decimal) ofBool
+            : Number( (type.IsEnum ? Enum.GetUnderlyingType( type ) : type).GetField( name )!.GetValue( null ) );
     }
+
+    // Whether one value can have both types. A string[] is also an object[] and an IList<object>, and a
+    // delegate can be of two types that do not convert to each other.
+
+    private static bool MayOverlap( Type first, Type second ) => CanBe( first, second ) ||
+        first.IsArray && (second.IsArray || second.IsInterface) || second.IsArray && first.IsInterface ||
+        typeof( Delegate ).IsAssignableFrom( first ) && typeof( Delegate ).IsAssignableFrom( second );
 
     private static object Evaluate( Expression constant )
     {

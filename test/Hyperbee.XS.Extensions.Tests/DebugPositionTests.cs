@@ -242,6 +242,55 @@ public class DebugPositionTests
         Assert.AreEqual( 18, Expression.Lambda<Func<int>>( expression ).Compile()() );
     }
 
+    [TestMethod]
+    [DataRow( BreakMode.Statements )]
+    [DataRow( BreakMode.None )]
+    public void StopPoint_ShouldNotAllocate_WhenTheDebuggerDoesNotStop( BreakMode mode )
+    {
+        const int Turns = 10_000;
+
+        var stops = 0;
+        var debugger = new XsDebugger { BreakMode = BreakMode.Statements, Breakpoints = [new( 98 ), new( 99, new( 1, 5 ) )], Handler = _ => stops++ };
+        var run = Expression.Lambda<Func<int>>( Xs.Parse( $"var t = 0;\nfor ( var i = 0; i < {Turns}; i++ )\n{{\n t += i;\n t -= 1;\n}}\nt;", debugger ) ).Compile();
+
+        debugger.BreakMode = mode;
+        run();
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        run();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.AreEqual( 0, stops );
+        Assert.IsLessThan( Turns, allocated );
+    }
+
+    [TestMethod]
+    public void StopPoint_ShouldGiveTheVariables_WhereABreakpointIs()
+    {
+        var hits = Run( "var a = 1;\nvar b = a + 1;\nb;", out var result, breakpoints: [new( 3 )] );
+
+        Assert.AreEqual( 2, result );
+        Assert.HasCount( 1, hits );
+        Assert.AreEqual( "a=1,b=2", string.Join( ",", hits[0].Variables.OrderBy( item => item.Key ).Select( item => $"{item.Key}={item.Value}" ) ) );
+    }
+
+    [TestMethod]
+    [DataRow( BreakMode.None, true, 1, 1, false )]
+    [DataRow( BreakMode.Statements, false, 1, 1, false )]
+    [DataRow( BreakMode.Statements, true, 1, 1, false )]
+    [DataRow( BreakMode.Statements, true, 2, 3, true )]
+    [DataRow( BreakMode.Call, true, 2, 3, true )]
+    [DataRow( BreakMode.Statements, true, 4, 4, false )]
+    [DataRow( BreakMode.Statements, true, 4, 5, true )]
+    [DataRow( BreakMode.Statements, true, 4, 7, true )]
+    [DataRow( BreakMode.Statements, true, 4, 8, false )]
+    public void TryBreak_ShouldFollowTheModeAndTheBreakpoints( BreakMode mode, bool hasHandler, int line, int column, bool expected )
+    {
+        var debugger = new XsDebugger { BreakMode = mode, Breakpoints = [new( 2 ), new( 4, new( 5, 7 ) )], Handler = hasHandler ? _ => { } : null };
+
+        Assert.AreEqual( expected, debugger.TryBreak( line, column, [], "" ) );
+    }
+
     // Helpers
 
     private static List<DebugBreak> Run( string script, BreakMode mode = BreakMode.Statements, List<XsDebugger.Breakpoint> breakpoints = null )

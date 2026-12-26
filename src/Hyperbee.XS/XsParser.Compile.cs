@@ -54,7 +54,7 @@ public partial class XsParser
         foreach ( var parameter in parameters )
             scope.Variables.Add( parameter.Name!, parameter );
 
-        var body = Parse( script, options.Debugger, scope, options.ParseCancellation, ownScope: true, interrupt: options.Interruptible ? FindInterrupt( parameters ) : null );
+        var body = Parse( script, options, scope, ownScope: true, interrupt: options.Interruptible ? FindInterrupt( parameters ) : null );
 
         return Lambda<TDelegate>( ConvertResult( body, signature.ReturnType ), parameters );
     }

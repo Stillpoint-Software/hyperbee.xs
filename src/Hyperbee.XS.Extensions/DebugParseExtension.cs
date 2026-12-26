@@ -36,14 +36,9 @@ public class DebugParseExtension : IParseExtension
                 if ( context is not XsContext xsContext )
                     throw new InvalidOperationException( $"Context must be of type {nameof( XsContext )}." );
 
-                if ( xsContext.Debugger == null || xsContext.Debugger.BreakMode != BreakMode.Call )
-                    return Empty();
-
-                var debugExpression = XsParsersHelper.DebugBreak( xsContext, position );
-
-                return (condition != null)
-                    ? IfThen( condition, debugExpression )
-                    : debugExpression;
+                return xsContext.Debugger == null
+                    ? Empty()
+                    : XsParsersHelper.DebugBreak( xsContext, position, condition );
             } );
     }
 }

@@ -20,8 +20,12 @@ public class XsKernelShow : XsBaseKernel,
     {
         try
         {
-            Parser.Value
-                .Parse( command.Code )
+            var warnings = new List<XsWarning>();
+            var expression = Parser.Value.Parse( command.Code, null, new XsCompileOptions { Warnings = warnings } );
+
+            Show( warnings );
+
+            expression
                 .ToExpressionString()
                 .Display( PlainTextFormatter.MimeType );
         }

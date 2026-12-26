@@ -117,9 +117,9 @@ public static class FormatText
                 var options = format.ToString( begin, format.Length - begin );
                 var width = options.Split( ':' )[0];
 
-                // Text and a bool have no formats, so .NET would leave this one out
+                // .NET would leave this one out
 
-                if ( options.Length > width.Length + 1 && (hole.Value.Type == typeof( string ) || hole.Value.Type == typeof( bool )) )
+                if ( options.Length > width.Length + 1 && !HasFormats( hole.Value.Type ) )
                     throw new SyntaxException( $"A '{hole.Value.Type}' has no format. A brace in the text is written twice.", cursor, at + width.Length );
 
                 if ( options.Length > width.Length + 1 && !IsFormat( hole.Value.Type, options[(width.Length + 1)..] ) )
@@ -137,6 +137,23 @@ public static class FormatText
         }
     }
 
+    // Text, a bool and a list have no formats. An object or a type of the host can hold a value that has.
+
+    private static bool HasFormats( Type type )
+    {
+        type = Nullable.GetUnderlyingType( type ) ?? type;
+
+        if ( type == typeof( Version ) ) // it takes any format, and leaves it out
+            return false;
+
+        if ( typeof( IFormattable ).IsAssignableFrom( type ) || type == typeof( object ) || type.IsInterface )
+            return true;
+
+        return !type.IsSealed && (type.IsAbstract || !IsOfDotNet( type ));
+    }
+
+    private static bool IsOfDotNet( Type type ) => type.Assembly == typeof( int ).Assembly || type.Assembly.GetName().Name!.StartsWith( "System.", StringComparison.Ordinal );
+
     // The types of .NET refuse a format that they don't have, whatever the value is. Another type can
     // have its own formats, so that one is tried when the script runs.
 
@@ -144,7 +161,7 @@ public static class FormatText
     {
         type = Nullable.GetUnderlyingType( type ) ?? type;
 
-        if ( !type.IsEnum && (!type.IsValueType || type.Assembly != typeof( int ).Assembly) )
+        if ( !type.IsEnum && (!type.IsValueType || !IsOfDotNet( type )) )
             return true;
 
         if ( Activator.CreateInstance( type ) is not IFormattable value )

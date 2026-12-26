@@ -47,6 +47,26 @@ public static partial class XsParsers
         Located( expression ).Then( static ( ctx, located ) => ToCondition( ctx, located.Value, located.Offset ) );
 
     /// <summary>
+    /// Reads an expression that has a value, unlike a call to a method that returns nothing.
+    /// </summary>
+    public static Parser<Expression> Value( Parser<Expression> expression ) =>
+        Located( expression ).Then( static ( ctx, located ) => RequireValue( ctx, located.Value, located.Offset ) );
+
+    internal static Expression RequireValue( ParseContext context, Expression value, int offset ) =>
+        value.Type != typeof( void )
+            ? value
+            : throw new SyntaxException( "A value is needed here, but this has none.", context.Scanner.Cursor, offset );
+
+    /// <summary>
+    /// Refuses a value that takes its type from where it stands, such as <c>x => x</c>, where nothing gives it one.
+    /// </summary>
+    public static Expression RequireType( Expression value )
+    {
+        TargetTypedExpression.ThrowIfNoTarget( value );
+        return value;
+    }
+
+    /// <summary>
     /// Converts a value where the language does it on its own, such as an <c>int</c> to a <c>long</c>.
     /// </summary>
     public static bool TryConvert( Expression value, Type type, out Expression converted ) =>

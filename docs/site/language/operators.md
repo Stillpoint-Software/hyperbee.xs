@@ -1,4 +1,4 @@
----
+﻿---
 layout: default
 title: Operators
 parent: Language
@@ -31,6 +31,44 @@ var product = x * y;   // Multiplication
 var quotient = x / y;  // Division
 var remainder = x % y; // Modulo
 var power = x ** y;    // Exponentiation
+```
+
+`**` works on numbers, and gives the right number or an error:
+
+- **Whole numbers** are worked out exactly, and the result has the type of the left side. A type smaller than `int` gives an `int`.
+- **A result that doesn't fit** is an error: `100000 ** 2` is too large for an `int`. Start with a larger type, as in `100000L ** 2`, or with a `double`, as in `100000.0 ** 2`.
+- **A negative exponent** needs a `double` or a `decimal` on the left. `2 ** -1` is an error, and `2.0 ** -1` is `0.5`.
+- **A `double` or `float` on either side** gives a `double` or `float`: `2 ** 0.5` is `1.414...`.
+- **A `decimal`** is multiplied by itself, so it keeps up to 28 digits, and it needs a whole number as the exponent. It can't be used with a `double`, as in other calculations. For a root, convert it first: `(double) price ** 0.5`.
+
+The error is a syntax error when both sides are constants. With a variable, the script throws an `OverflowException` or an `ArithmeticException` when it runs.
+
+`x **= y` needs a result that fits `x`, so `x **= 0.5` is refused when `x` is an `int`.
+
+### Results that don't fit
+
+A whole number that gets too large or too small for its type wraps around without an error, as in C#. This applies to `+`, `-`, `*`, `++`, `--` and the compound assignments such as `+=`, also when both sides are constants:
+
+```xs
+100000 * 100000;          // 1410065408, because 10000000000 doesn't fit an int
+100000L * 100000;         // 10000000000
+
+var count = int.MaxValue;
+count++;                  // count is now int.MinValue
+```
+
+Use a `long`, `double` or `decimal` when a result can get large. One of them on either side is enough. A `decimal` that gets too large is an error, and a `double` gives infinity.
+
+A cast wraps around too: `(byte) 300` is `44`. A cast from a `decimal` gives an error.
+
+`**` is different: it never wraps around, and gives an error.
+
+### Division by zero
+
+A whole number or a `decimal` can't be divided by zero. `1 / 0` is a syntax error when both sides are constants, and so is a result that never fits, as in `int.MinValue / -1` or `decimal.MaxValue + 1`. With a variable, it throws when it runs. A `float` or `double` gives infinity or `NaN` instead:
+
+```xs
+1.0 / 0 == double.PositiveInfinity; // true
 ```
 
 ## Comparison Operators

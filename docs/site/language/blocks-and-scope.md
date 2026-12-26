@@ -1,4 +1,4 @@
----
+﻿---
 layout: default
 title: Blocks and Scope
 parent: Language
@@ -46,4 +46,16 @@ if ( x > 10 ) return "big";
 "small";
 ```
 
-Every `return` has to give the same type as the last statement. In a [lambda](lambdas.md) or an [`async` block](async-await.md), `return` ends only that.
+Every `return` has to give the same type as the last statement. The last statement needs no value when nothing gets past it, as with a `throw`, a `goto`, or a loop that only a `return` ends:
+
+```xs
+var n = 1;
+
+while ( true )
+{
+    n = n * 2;
+    if ( n > 100 ) return n;
+}
+```
+
+In a [lambda](lambdas.md) or an [`async` block](async-await.md), `return` ends only that.

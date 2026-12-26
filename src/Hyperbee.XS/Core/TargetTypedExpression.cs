@@ -52,9 +52,15 @@ internal abstract class TargetTypedExpression : Expression
 
     public static void ThrowIfNoTarget( Expression value )
     {
-        if ( value is TargetTypedExpression target )
+        if ( Find( value ) is { } target )
             throw target.NoTarget();
     }
+
+    /// <summary>
+    /// The value that still needs a type, which can also be the result of a lambda.
+    /// </summary>
+    public static TargetTypedExpression Find( Expression value ) => value as TargetTypedExpression
+        ?? (value is LambdaExpression lambda ? Find( ScriptLambda.BodyOf( lambda ) ) : null);
 }
 
 /// <summary>
@@ -81,11 +87,16 @@ internal sealed class UntypedLambdaExpression( IReadOnlyList<string> names, Func
     /// </summary>
     public Exception Error { get; private set; }
 
+    /// <summary>
+    /// The result of the last body that parsed, when that has no type.
+    /// </summary>
+    public TargetTypedExpression Result => _parsed.Count > 0 && _parsed[^1].Lambda is { } lambda ? Find( lambda ) : null;
+
     public override Exception NoTarget() =>
         Error ?? new SyntaxException( $"The types of the parameters of '{string.Join( ", ", names )} => ...' can't be inferred here. Write them, as in ( int {names[0]} ) => ..." );
 
     public override Exception CannotBe( Type type ) =>
-        Error ?? new SyntaxException( $"The lambda '{string.Join( ", ", names )} => ...' can't be a '{type}'." );
+        Error ?? Result?.NoTarget() ?? new SyntaxException( $"The lambda '{string.Join( ", ", names )} => ...' can't be a '{type}'." );
 
     public override Expression Bind( Type type )
     {

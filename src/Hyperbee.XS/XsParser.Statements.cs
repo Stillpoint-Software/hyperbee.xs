@@ -91,7 +91,12 @@ public partial class XsParser
                 if ( !frame.TryAddLabel( name, labelName.Offset ) )
                     throw new SyntaxException( $"The label '{name}' is already declared.", ctx.Scanner.Cursor, labelName.Offset );
 
-                return Label( frame.GetOrCreateLabel( name ) );
+                var label = frame.GetOrCreateLabel( name );
+
+                if ( ctx is XsContext xsContext )
+                    xsContext.Labels.Add( label );
+
+                return Label( label );
             }
         );
     }
@@ -109,9 +114,6 @@ public partial class XsParser
         var cursor = context.Scanner.Cursor;
         var text = cursor.Buffer;
         var end = cursor.Offset;
-
-        while ( end > 0 && char.IsWhiteSpace( text[end - 1] ) )
-            end--;
 
         var start = end;
 
@@ -156,6 +158,9 @@ public partial class XsParser
                 if ( frame.InMethod().Any( outer => outer.IsEnumerable ) )
                     throw new SyntaxException( "An enumerable block gives its items with 'yield' and ends with 'break', so it can't have a 'return'." );
 
+                if ( returnValue != null )
+                    TargetTypedExpression.ThrowIfNoTarget( returnValue );
+
                 frame.AddReturn( offset );
 
                 var returnType = returnValue?.Type ?? typeof( void );
@@ -172,7 +177,7 @@ public partial class XsParser
     private static KeywordParserPair<Expression> ThrowParser( Parser<Expression> expression )
     {
         return new( "throw",
-            OneOrDefault( expression )
+            OneOrDefault( Value( expression ) )
             .Then<Expression>( static ( ctx, exception ) =>
             {
                 if ( exception != null )
@@ -239,6 +244,10 @@ public partial class XsParser
                 if ( falseExprs == null )
                     return Condition( test, trueExprs, Default( trueExprs.Type ), trueExprs.Type );
 
+                Expression[] branches = [trueExprs, falseExprs];
+                ImplicitConversion.GiveThrowsAType( branches );
+                (trueExprs, falseExprs) = (branches[0], branches[1]);
+
                 // Branches with no common type are statements, and give no value
                 return ImplicitConversion.TryUnify( ref trueExprs, ref falseExprs )
                     ? Condition( test, trueExprs, falseExprs, trueExprs.Type )
@@ -289,6 +298,7 @@ public partial class XsParser
                 ctx.ThrowIfDeclared( left, ident.Offset + left.Length );
                 ctx.Scope().Variables.Add( left, variable );
 
+                ScriptLambda.SetName( right, left );
                 return Assign( variable, right );
             } )
             .RequireTermination( require: true )
@@ -450,7 +460,12 @@ public partial class XsParser
 
         static Parser<Expression> Default( Deferred<Expression> statement )
         {
-            return Word( "default" )
+            return Located( Word( "default" ) )
+                .Then( static ( ctx, located ) =>
+                {
+                    SwitchFrame( ctx ).DefaultOffset = located.Offset;
+                    return true;
+                } )
                 .SkipAnd( Colon )
                 .SkipAnd( ZeroOrMany( BreakOn( EndCase(), statement ) ) )
                 .Then( CaseBody )
@@ -475,27 +490,47 @@ public partial class XsParser
             return isCall;
         }
 
-        static Expression CaseBody( ParseContext ctx, IReadOnlyList<Expression> statements )
+        static Frame SwitchFrame( ParseContext ctx )
         {
-            // A case ends at its last statement, so a break there has nothing left to do
-
             var frame = ctx.Scope().Frame;
 
             while ( frame.SwitchValue == null )
                 frame = frame.Parent;
+
+            return frame;
+        }
+
+        static Expression CaseBody( ParseContext ctx, IReadOnlyList<Expression> statements )
+        {
+            // A case ends at its last statement, so a break there has nothing left to do
+
+            var frame = SwitchFrame( ctx );
 
             if ( statements.Count == 0 || statements[^1] is not GotoExpression { Kind: GotoExpressionKind.Break } last || last.Target != frame.BreakLabel )
                 return ConvertToSingleExpression( ctx, statements );
 
             frame.BreakCount--;
 
-            var body = ConvertToSingleExpression( ctx, [.. statements.SkipLast( 1 )] );
+            var body = ConvertToSingleExpression( ctx, [.. statements.SkipLast( 1 )], skipped: 1 );
             return body.Type == typeof( void ) ? body : Block( typeof( void ), body );
         }
 
         static Expression CreateSwitch( ParseContext ctx, Expression value, IReadOnlyList<Section> parts, Expression defaultBody )
         {
-            ThrowIfNeverRuns( ctx, value.Type, [.. parts.Select( part => part.Label.Reach )] );
+            var takesAll = ThrowIfNeverRuns( ctx, value.Type, [.. parts.Select( part => part.Label.Reach )] );
+
+            if ( takesAll && defaultBody != null && ctx is XsContext { Warnings: { } warnings } )
+                warnings.Add( ctx.Scope().Frame.DefaultOffset, "This default never runs, because the cases before it take every value." );
+
+            if ( defaultBody != null )
+            {
+                Expression[] bodies = [defaultBody, .. parts.Select( part => part.Body ).OfType<Expression>()];
+                ImplicitConversion.GiveThrowsAType( bodies );
+
+                var next = 1;
+                defaultBody = bodies[0];
+                parts = [.. parts.Select( part => part.Body == null ? part : part with { Body = bodies[next++] } )];
+            }
 
             if ( parts.Any( part => part.Label.IsPattern ) )
                 return CreatePatternSwitch( ctx, value, parts, defaultBody );
@@ -745,6 +780,10 @@ public partial class XsParser
 
                 var tryType = tryParts?.Type ?? typeof( void );
 
+                // A try that throws takes the type of what its catches give
+                if ( tryParts != null && ImplicitConversion.AlwaysThrows( tryParts ) && catchParts.FirstOrDefault( part => !ImplicitConversion.AlwaysThrows( part.Body ) ) is { } other )
+                    tryType = other.Body.Type;
+
                 // Parts that give different types, or no value, make it a statement
                 if ( catchParts.Any( part => !HasTryType( part.Body, tryType ) ) )
                     tryType = typeof( void );
@@ -753,9 +792,12 @@ public partial class XsParser
                     part.Type,
                     part.Variable,
                     // Checked here so that a script cannot catch the interrupt and carry on.
-                    Block( tryType, ctx.WithInterruptCheck( ImplicitConversion.IsThrow( part.Body ) ? ImplicitConversion.GiveType( part.Body, tryType ) : part.Body ) ),
+                    Block( tryType, ctx.WithInterruptCheck( ImplicitConversion.AlwaysThrows( part.Body ) && tryType != typeof( void ) ? ImplicitConversion.GiveType( part.Body, tryType ) : part.Body ) ),
                     part.Condition
                 ) ).ToArray();
+
+                if ( tryParts != null && tryType != typeof( void ) && ImplicitConversion.AlwaysThrows( tryParts ) )
+                    tryParts = ImplicitConversion.GiveType( tryParts, tryType );
 
                 var tryCatch = MakeTry( tryType, tryParts!, finallyParts, fault: null, catchBlocks );
 
@@ -790,7 +832,7 @@ public partial class XsParser
         }
 
         static bool HasTryType( Expression body, Type type ) =>
-            body.Type == type || ImplicitConversion.IsThrow( body ) || !type.IsValueType && !body.Type.IsValueType && type.IsAssignableFrom( body.Type );
+            body.Type == type || ImplicitConversion.AlwaysThrows( body ) || !type.IsValueType && !body.Type.IsValueType && type.IsAssignableFrom( body.Type );
     }
 
     private sealed record CatchClause( Type Type, ParameterExpression Variable, Expression Condition, Expression Body, ParameterExpression[] Variables )
@@ -829,7 +871,8 @@ public partial class XsParser
             Terms.Char( ']' ).ElseError( "Invalid new array expression: expected closing bracket ']'." );
         var closeBraceWithError = Terms.Char( '}' ).ElseError( "Expected closing brace '}' for initializer." );
 
-        var single = expression.Then( static value => new Initializer( null, null, [value] ) );
+        var item = Value( expression );
+        var single = item.Then( static value => new Initializer( null, null, [value] ) );
 
         var initializers =
             Terms.Char( '{' )
@@ -840,18 +883,18 @@ public partial class XsParser
                             // Name = value
                             Terms.Identifier()
                                 .AndSkip( Terms.Char( '=' ).AndSkip( Not( Literals.Char( '=' ) ) ) )
-                                .And( expression )
+                                .And( item )
                                 .Then( static parts => new Initializer( parts.Item1.ToString(), null, [parts.Item2] ) ),
 
                             // [key] = value
-                            Between( Terms.Char( '[' ), Separated( Terms.Char( ',' ), expression ), Terms.Char( ']' ) )
+                            Between( Terms.Char( '[' ), Separated( Terms.Char( ',' ), item ), Terms.Char( ']' ) )
                                 .AndSkip( Terms.Char( '=' ) )
-                                .And( expression )
+                                .And( item )
                                 .Then( static parts => new Initializer( null, parts.Item1, [parts.Item2] ) ),
 
-                            // { key, value }
-                            Between( Terms.Char( '{' ), Separated( Terms.Char( ',' ), expression ), Terms.Char( '}' ) )
-                                .Then( static values => new Initializer( null, null, values ) ),
+                            // { key, value }, which can turn out to be a block with statements
+                            Between( Terms.Char( '{' ), Separated( Terms.Char( ',' ), Located( expression ) ), Terms.Char( '}' ) )
+                                .Then( static ( ctx, values ) => new Initializer( null, null, [.. values.Select( value => RequireValue( ctx, value.Value, value.Offset ) )] ) ),
 
                             single
                         ),
@@ -878,7 +921,7 @@ public partial class XsParser
 
         var arrayConstructor =
             Terms.Char( '[' )
-                .SkipAnd( Separated( Terms.Char( ',' ), expression, 0, int.MaxValue ) )
+                .SkipAnd( Separated( Terms.Char( ',' ), item, 0, int.MaxValue ) )
                 .AndSkip( closeBracketWithError )
                 .And( ZeroOrMany( rankSpecifier ) )
                 .And( OneOrDefault( initializers ) )
@@ -924,11 +967,22 @@ public partial class XsParser
                         "Array bounds initializer requires at least one argument." );
                 }
 
-                return NewArrayBounds( type, arguments.Select( bound => ImplicitConversion.ConvertOrKeep( bound, typeof( int ) ) ) );
+                foreach ( var bound in arguments )
+                    XsParsers.RequireType( bound );
+
+                if ( arguments.Any( IsNegative ) )
+                    throw new SyntaxException( "The size of an array can't be negative." );
+
+                return ScriptError.Build(
+                    () => NewArrayBounds( type, arguments.Select( bound => ImplicitConversion.ConvertOrKeep( bound, typeof( int ) ) ) ),
+                    () => $"The size of an array has to be a whole number, but this is {TypeResolver.Describe( arguments.Select( bound => bound.Type ) )}." );
             } );
 
         return new( "new", OneOf( inferredArray, typedObject ).RequireTermination( require: true ) );
     }
+
+    private static bool IsNegative( Expression size ) =>
+        ImplicitConversion.IsNumber( Underlying( size.Type ) ) && IsConstant( size ) && Evaluate( size ) is { } value and not char && System.Convert.ToDouble( value ) < 0;
 
     // What an initializer gives a member, a key, or the Add method
     private sealed record Initializer( string Member, IReadOnlyList<Expression> Keys, IReadOnlyList<Expression> Values );
@@ -957,10 +1011,12 @@ public partial class XsParser
 
         var elements = initial.Select( item => item.Values[0] ).ToArray();
 
-        if ( elements.All( element => ImplicitConversion.TryConvert( element, elementType, out _ ) ) )
-            return NewArray( elementType, elements );
+        // new int[] { new int[] { 1 } } is an int[][]
 
-        return NewArrayInit( elements[0].Type, elements );
+        if ( elements.Length > 0 && Array.TrueForAll( elements, element => element.Type == elementType.MakeArrayType() ) && !elementType.IsAssignableFrom( elements[0].Type ) )
+            return NewArrayInit( elements[0].Type, elements );
+
+        return NewArray( elementType, elements );
     }
 
     private static Expression NewObject( TypeResolver resolver, Type type, IReadOnlyList<Expression> arguments, IReadOnlyList<Initializer> initial )
@@ -969,7 +1025,11 @@ public partial class XsParser
 
         // A struct needs no constructor of its own to be created empty
         if ( constructor == null && !(type.IsValueType && arguments.Count == 0) )
-            throw new InvalidOperationException( $"No matching constructor found for type {type.Name}." );
+        {
+            throw new InvalidOperationException( type.IsAbstract
+                ? $"A '{type}' can't be created, because it is {(type.IsInterface ? "an interface" : type.IsSealed ? "static" : "abstract")}."
+                : $"No constructor of '{type}' takes {TypeResolver.Describe( arguments.Select( arg => arg is TargetTypedExpression ? null : arg.Type ) )}." );
+        }
 
         var create = constructor == null
             ? New( type )
@@ -985,9 +1045,14 @@ public partial class XsParser
                 var member = resolver.ResolveMember( type, item.Member )
                     ?? throw new InvalidOperationException( $"Member '{item.Member}' not found on type '{type}'." );
 
+                if ( member is PropertyInfo { CanWrite: false } or FieldInfo { IsInitOnly: true } )
+                    throw new InvalidOperationException( $"'{item.Member}' of '{type}' can't be written." );
+
                 var memberType = member is FieldInfo field ? field.FieldType : ((PropertyInfo) member).PropertyType;
 
-                return Bind( member, ImplicitConversion.ConvertOrKeep( item.Values[0], memberType ) );
+                return ScriptError.Build(
+                    () => Bind( member, ImplicitConversion.ConvertOrKeep( item.Values[0], memberType ) ),
+                    () => $"'{item.Member}' is a '{memberType}', and can't be set to a '{item.Values[0].Type}'." );
             } ) );
         }
 

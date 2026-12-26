@@ -14,6 +14,11 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
         return context.Visitor.Visit( node );
     }
 
+    /// <summary>
+    /// Writes what a prefix operator applies to, in parentheses when it has an operator that binds less tightly.
+    /// </summary>
+    public void WriteOperand( Expression node ) => context.Visitor.WriteOperand( node, XsPrecedence.Unary );
+
     [MethodImpl( MethodImplOptions.AggressiveInlining )]
     public void WriteMemberInfo( MemberInfo memberInfo )
     {

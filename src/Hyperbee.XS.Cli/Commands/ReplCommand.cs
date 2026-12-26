@@ -80,9 +80,12 @@ internal class ReplCommand : Command<ReplCommand.Settings>
                 {
                     var parser = new XsParser( xsConfig );
 
-                    var value = parser
-                        .ParseWithState( script, scope, values )
-                        .InvokeWithState( scope );
+                    var warnings = new List<XsWarning>();
+                    var expression = parser.ParseWithState( script, scope, values, new XsCompileOptions { Warnings = warnings } );
+
+                    Script.Show( warnings );
+
+                    var value = expression.InvokeWithState( scope );
 
                     var result = StateExtensions.Describe( StateExtensions.WaitForResultAsync( value ).GetAwaiter().GetResult() );
 

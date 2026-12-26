@@ -32,6 +32,11 @@ internal static class ImplicitConversion
             return isBound;
         }
 
+        // The type of such a lambda says nothing yet, and a Func<object> would take it as it is
+
+        if ( value is LambdaExpression untyped && ScriptLambda.BodyOf( untyped ) is TargetTypedExpression )
+            return TryConvertLambda( untyped, type, out result );
+
         var nullable = Nullable.GetUnderlyingType( type );
 
         if ( IsNull( value ) )
@@ -106,14 +111,14 @@ internal static class ImplicitConversion
         if ( !invoke.GetParameters().Select( parameter => parameter.ParameterType ).SequenceEqual( lambda.Parameters.Select( parameter => parameter.Type ) ) )
             return false;
 
-        var body = lambda.Body;
+        var body = ScriptLambda.BodyOf( lambda );
 
-        if ( IsThrow( body ) )
+        if ( AlwaysThrows( body ) )
             body = GiveType( body, invoke.ReturnType );
-        else if ( invoke.ReturnType != typeof( void ) && !TryConvertExactly( body, invoke.ReturnType, out body ) )
+        else if ( invoke.ReturnType == typeof( void ) ? body is TargetTypedExpression : !TryConvertExactly( body, invoke.ReturnType, out body ) )
             return false;
 
-        result = Lambda( type, body, lambda.Parameters );
+        result = ScriptLambda.Convert( lambda, type, body );
         return true;
     }
 
@@ -136,7 +141,11 @@ internal static class ImplicitConversion
         if ( TryConvert( value, type, out var result ) )
             return result;
 
-        return value is TargetTypedExpression target ? throw target.CannotBe( type ) : value;
+        if ( value is TargetTypedExpression target )
+            throw target.CannotBe( type );
+
+        TargetTypedExpression.ThrowIfNoTarget( value );
+        return value;
     }
 
     /// <summary>
@@ -188,8 +197,51 @@ internal static class ImplicitConversion
     public static bool IsThrow( Expression value ) =>
         value is UnaryExpression { NodeType: ExpressionType.Throw, Operand: not null } && value.Type == typeof( void );
 
-    public static Expression GiveType( Expression thrown, Type type ) =>
-        Throw( ((UnaryExpression) thrown).Operand, type );
+    // x => { Log( x ); throw new Exception(); } fits every delegate, because it returns nothing
+
+    /// <summary>
+    /// True for code that ends with a throw. It has no value of its own, and <see cref="GiveType"/> gives it a type.
+    /// </summary>
+    public static bool AlwaysThrows( Expression value ) => value switch
+    {
+        BlockExpression block when block.Type == typeof( void ) => AlwaysThrows( block.Expressions[^1] ),
+        ConditionalExpression choice when choice.Type == typeof( void ) => AlwaysThrows( choice.IfTrue ) && AlwaysThrows( choice.IfFalse ),
+        SwitchExpression choice when choice.Type == typeof( void ) => AlwaysThrows( choice.DefaultBody ) && choice.Cases.All( item => AlwaysThrows( item.Body ) ),
+        TryExpression region when region.Type == typeof( void ) => AlwaysThrows( region.Body ) && region.Handlers.All( handler => AlwaysThrows( handler.Body ) ),
+        _ => value is UnaryExpression { NodeType: ExpressionType.Throw } && value.Type == typeof( void )
+    };
+
+    /// <summary>
+    /// Gives the parts of a statement that throw the type of the others, when those have one type.
+    /// </summary>
+    public static void GiveThrowsAType( Expression[] parts )
+    {
+        if ( Array.Find( parts, part => !AlwaysThrows( part ) ) is not { } value || value.Type == typeof( void ) )
+            return;
+
+        if ( !Array.TrueForAll( parts, part => part.Type == value.Type || AlwaysThrows( part ) ) )
+            return;
+
+        for ( var i = 0; i < parts.Length; i++ )
+        {
+            if ( AlwaysThrows( parts[i] ) )
+                parts[i] = GiveType( parts[i], value.Type );
+        }
+    }
+
+    /// <summary>
+    /// Gives a type to code that ends with a throw.
+    /// </summary>
+    public static Expression GiveType( Expression thrown, Type type ) => thrown switch
+    {
+        BlockExpression block => Block( type, block.Variables, [.. block.Expressions.Take( block.Expressions.Count - 1 ), GiveType( block.Expressions[^1], type )] ),
+        ConditionalExpression choice => Condition( choice.Test, GiveType( choice.IfTrue, type ), GiveType( choice.IfFalse, type ), type ),
+        SwitchExpression choice => Switch( type, choice.SwitchValue, GiveType( choice.DefaultBody, type ), choice.Comparison,
+            choice.Cases.Select( item => SwitchCase( GiveType( item.Body, type ), item.TestValues ) ) ),
+        TryExpression region => MakeTry( type, GiveType( region.Body, type ), region.Finally, region.Fault,
+            region.Handlers.Select( handler => handler.Update( handler.Variable, handler.Filter, GiveType( handler.Body, type ) ) ) ),
+        _ => Throw( ((UnaryExpression) thrown).Operand, type )
+    };
 
     /// <summary>
     /// Gives values one type that all of them convert to. A throw takes the type of the others.

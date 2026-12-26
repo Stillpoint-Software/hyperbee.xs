@@ -197,15 +197,15 @@ public class StringConcatTests
     }
 
     [TestMethod]
-    [DataRow( "var x = 1; x += \"a\";", "AddAssign" )] // an int can't hold text
-    [DataRow( "\"a\" - \"b\";", "Subtract" )]
-    [DataRow( "1D + 1M;", "Add" )]
-    [DataRow( "\"a\" + Console.WriteLine();", "Add" )]
+    [DataRow( "var x = 1; x += \"a\";", "+=" )] // an int can't hold text
+    [DataRow( "\"a\" - \"b\";", "-" )]
+    [DataRow( "1D + 1M;", "+" )]
+    [DataRow( "\"a\" + Console.WriteLine();", "+" )]
     public void Operator_ShouldBeRefused_WhenItHasNoMeaning( string script, string name )
     {
         var error = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( script ) );
 
-        Assert.Contains( $"The binary operator {name} is not defined", error.Message );
+        Assert.Contains( $"The operator '{name}' can't be used with", error.Message );
         Assert.IsInstanceOfType<InvalidOperationException>( error.InnerException );
     }
 

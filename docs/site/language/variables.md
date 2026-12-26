@@ -1,4 +1,4 @@
----
+﻿---
 layout: default
 title: Variables
 parent: Language
@@ -28,4 +28,16 @@ int[] primes = { 2, 3, 5 };
 int x = 1, y = 2;
 int width, height;             // 0 until they are set
 const int limit = 10;          // can't change
+```
+
+`null` has no type of its own, so `var` makes the variable an `object`. It can then hold any value, but has only the members of `object`. Write the type to get another one:
+
+```xs
+var anything = null;           // an object
+anything = 5;
+anything = "five";
+
+string name = null;
+name = "Arthur";
+name.Length; // 6
 ```

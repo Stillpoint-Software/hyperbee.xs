@@ -1,4 +1,4 @@
----
+﻿---
 layout: default
 title: Repl
 parent: Cli
@@ -8,6 +8,8 @@ nav_order: 3
 # Repl
 
 The `repl` (Read, Eval, Print, and Loop) command is used to start the interactive shell.
+
+The shell also shows the [warnings](../warnings.md) of each script that it runs.
 
 ## Usage
 

@@ -35,6 +35,8 @@ public class UsingParseExtension : IParseExtension, IExpressionWriter, IXsWriter
             {
                 var ((variableType, variableName), disposable) = parts;
 
+                XsParsers.RequireType( disposable );
+
                 var variable = Variable(
                     variableType ?? disposable.Type,
                     variableName );
@@ -42,6 +44,11 @@ public class UsingParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                 if ( disposable is ConstantExpression { Value: null } )
                     disposable = Constant( null, variable.Type );
 
+                if ( !typeof( IDisposable ).IsAssignableFrom( disposable.Type ) )
+                    throw new SyntaxException( $"'using' needs something to dispose, but a '{disposable.Type}' is not an IDisposable." );
+
+                // A new value would leave the first one open
+                ParseScope.SetReadOnly( variable );
                 ctx.Scope().AddDeclared( variableName, variable );
 
                 return (Variable: variable, Disposable: disposable);
@@ -53,7 +60,6 @@ public class UsingParseExtension : IParseExtension, IExpressionWriter, IXsWriter
             .Then<Expression>( static ( ctx, parts ) =>
             {
                 ctx.Scope().Frame.EnterRegion( JumpRegionKind.Try );
-                ParseScope.SetReadOnly( parts.Variable );
                 return new UsingDeclaration( parts.Variable, parts.Disposable );
             } )
             .RequireTermination( require: true );
@@ -67,11 +73,12 @@ public class UsingParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                 },
                 Between( Terms.Char( '(' ), resource, Terms.Char( ')' ) )
                     .And( statement )
-                    .Then<Expression>( static parts =>
+                    .Then<Expression>( static ( ctx, parts ) =>
                     {
                         var ((disposeVariable, disposable), body) = parts;
 
-                        return ExpressionExtensions.Using( disposeVariable, disposable, body );
+                        var result = ExpressionExtensions.Using( disposeVariable, disposable, body );
+                        return ctx.AlwaysLeaves( body ) ? ctx.WithExit( result ) : result;
                     } ),
                 static ctx => ctx.ExitScope()
             );

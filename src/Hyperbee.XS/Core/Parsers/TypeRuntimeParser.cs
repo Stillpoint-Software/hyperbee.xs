@@ -141,7 +141,7 @@ internal class TypeRuntimeParser : Parser<Type>, ISeekable
         if ( resolvedType != null )
         {
             resolvedType = genericArgs.Count > 0
-                ? resolvedType.MakeGenericType( genericArgs.ToArray() )
+                ? Close( context, start, resolvedType, [.. genericArgs] )
                 : resolvedType;
 
             resolvedType = ReadSuffix( context, resolvedType );
@@ -154,6 +154,24 @@ internal class TypeRuntimeParser : Parser<Type>, ISeekable
         cursor.ResetPosition( start );
         context.ExitParser( this );
         return false;
+    }
+
+    private static Type Close( ParseContext context, TextPosition start, Type type, Type[] arguments )
+    {
+        try
+        {
+            return type.MakeGenericType( arguments );
+        }
+        catch ( Exception exception ) when ( exception is ArgumentException or TypeLoadException )
+        {
+            var cursor = context.Scanner.Cursor;
+            var offset = start.Offset;
+
+            while ( char.IsWhiteSpace( cursor.Buffer[offset] ) )
+                offset++;
+
+            throw new SyntaxException( $"The type '{type.Name.Split( '`' )[0]}' can't be used with {TypeResolver.Describe( arguments )}.", cursor, offset );
+        }
     }
 
     // int?, int[], int?[][]

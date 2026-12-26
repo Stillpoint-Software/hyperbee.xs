@@ -1,4 +1,4 @@
----
+﻿---
 layout: default
 title: Try-Catch-Finally
 parent: Language
@@ -68,11 +68,26 @@ try {
 message; // "towel"
 ```
 
-In an `async` block, the condition can't use `await`.
+In an `async` block, the condition can't use `await`, because .NET picks the `catch` before it leaves the `try`. Move the `await` into the body, and throw the exception again when it isn't for you:
+
+```xs
+await async {
+    try {
+        throw new Exception( "No towel" );
+    } catch ( Exception e ) {
+        if ( !( await Task.FromResult( e.Message == "No towel" ) ) ) {
+            throw;
+        }
+        "towel";
+    }
+}; // "towel"
+```
+
+A `catch` after this one doesn't get the exception that `throw;` throws. Put its code in the same `catch`.
 
 ## Throw as a value
 
-`throw` can also stand where a value is expected: after `??`, on one side of `? :`, as the body of a lambda, or in a `switch` arm.
+`throw` can also stand where a value is expected: after `??`, on one side of `? :`, as the body of a lambda, or in a `switch` arm. A part of an `if`, `switch` or `try` that throws needs no value either, as long as the other parts have one of the same type.
 
 ```xs
 string input = "Arthur";

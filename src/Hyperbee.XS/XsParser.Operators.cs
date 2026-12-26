@@ -2,6 +2,8 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Hyperbee.XS.Core;
+using Hyperbee.XS.Core.Parsers;
+using Parlot.Fluent;
 using static System.Linq.Expressions.Expression;
 using static Hyperbee.XS.Core.ImplicitConversion;
 
@@ -13,7 +15,39 @@ namespace Hyperbee.XS;
 public partial class XsParser
 {
     private static Func<Expression, Expression, Expression> Operator( ExpressionType type ) =>
-        ( left, right ) => Operate( type, left, right );
+        ( left, right ) => OperateIfPossible( type, left, right );
+
+    private static Expression OperateIfPossible( ExpressionType type, Expression left, Expression right )
+    {
+        var result = Operate( type, left, right );
+
+        if ( IsConstant( left ) && IsConstant( right ) && (type is ExpressionType.Divide or ExpressionType.Modulo || Underlying( result.Type ) == typeof( decimal )) )
+            ThrowIfFails( result );
+
+        return result;
+    }
+
+    // Tries what has only constants in it
+
+    private static void ThrowIfFails( Expression constant )
+    {
+        try
+        {
+            Evaluate( Convert( constant, typeof( object ) ) );
+        }
+        catch ( DivideByZeroException )
+        {
+            throw new SyntaxException( "This always divides by zero." );
+        }
+        catch ( ArithmeticException exception ) when ( constant.NodeType == ExpressionType.Power )
+        {
+            throw new SyntaxException( exception.Message );
+        }
+        catch ( OverflowException )
+        {
+            throw new SyntaxException( $"The result is always too large for a '{Underlying( constant.Type )}'." );
+        }
+    }
 
     private static Expression Operate( ExpressionType type, Expression left, Expression right )
     {
@@ -56,10 +90,11 @@ public partial class XsParser
         if ( left.Type != right.Type && FindOperator( type, left, right ) is { } method )
         {
             var parameters = method.GetParameters();
+            var isLifted = IsNullable( left.Type ) || IsNullable( right.Type );
 
             return MakeBinary( type,
-                ConvertOrKeep( left, parameters[0].ParameterType ),
-                ConvertOrKeep( right, parameters[1].ParameterType ),
+                Pass( left, parameters[0].ParameterType, isLifted ),
+                Pass( right, parameters[1].ParameterType, isLifted ),
                 liftToNull: false,
                 method );
         }
@@ -74,6 +109,18 @@ public partial class XsParser
         }
 
         return MakeBinary( type, left, right );
+
+        // Beside a nullable, both sides are nullable: DateTime? + TimeSpan
+        static Expression Pass( Expression value, Type type, bool isLifted )
+        {
+            if ( !isLifted )
+                return ConvertOrKeep( value, type );
+
+            if ( !IsNullable( value.Type ) )
+                value = ConvertOrKeep( value, type );
+
+            return ConvertOrKeep( value, typeof( Nullable<> ).MakeGenericType( type ) );
+        }
 
         // C# has no "==" between an object and a value
         static bool IsPlainObject( Expression value ) => value.Type == typeof( object ) && !IsNull( value );
@@ -215,7 +262,7 @@ public partial class XsParser
     }
 
     private static InvalidOperationException NoOperator( ExpressionType type, Expression left, Expression right ) =>
-        new( $"The binary operator {type} is not defined for the types '{left.Type}' and '{right.Type}'." );
+        new( $"{type} has no meaning for '{left.Type}' and '{right.Type}'." ); // the parser names the operator
 
     // An operator that a type defines, for operands it needs converted: TimeSpan * 2
 
@@ -240,17 +287,32 @@ public partial class XsParser
             _ => null
         };
 
-        if ( name == null || IsNullable( left.Type ) || IsNullable( right.Type ) || IsNull( left ) || IsNull( right ) )
+        if ( name == null || IsNull( left ) || IsNull( right ) )
             return null;
+
+        // Beside a nullable, the operators of the type itself count when they take and give values
+
+        var isLifted = IsNullable( left.Type ) || IsNullable( right.Type );
+
+        left = WithoutNullable( left );
+        right = WithoutNullable( right );
 
         var methods = left.Type.GetMethods( BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy )
             .Concat( right.Type.GetMethods( BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy ) )
-            .Where( method => method.Name == name && method.GetParameters().Length == 2 )
+            .Where( method => method.Name == name && method.GetParameters().Length == 2 && (!isLifted || CanLift( method )) )
             .Distinct()
             .ToArray();
 
         return methods.FirstOrDefault( method => Matches( method, exactly: true ) )
             ?? methods.FirstOrDefault( method => Matches( method, exactly: false ) );
+
+        static Expression WithoutNullable( Expression value ) =>
+            IsNullable( value.Type ) ? Default( Underlying( value.Type ) ) : value;
+
+        static bool CanLift( MethodInfo method ) =>
+            IsPlainValue( method.ReturnType ) && method.GetParameters().All( parameter => IsPlainValue( parameter.ParameterType ) );
+
+        static bool IsPlainValue( Type type ) => type.IsValueType && !IsNullable( type );
 
         bool Matches( MethodInfo method, bool exactly )
         {
@@ -270,6 +332,8 @@ public partial class XsParser
     // The variables that "const" declared, which a script can't assign to again
     private static readonly ConditionalWeakTable<Expression, object> Constants = new();
 
+    internal static bool IsConstantVariable( ParameterExpression variable ) => Constants.TryGetValue( variable, out _ );
+
     private static void ThrowIfConstant( Expression target )
     {
         if ( Constants.TryGetValue( target, out _ ) )
@@ -282,7 +346,13 @@ public partial class XsParser
     private static Expression AssignValue( Expression target, Expression value )
     {
         ThrowIfConstant( target );
-        return Assign( target, ConvertOrKeep( value, target.Type ) );
+
+        var converted = ConvertOrKeep( value, target.Type );
+
+        if ( target is ParameterExpression variable )
+            ScriptLambda.SetName( converted, variable.Name );
+
+        return Assign( target, converted );
     }
 
     private static Func<Expression, Expression, Expression> CompoundAssign(
@@ -356,15 +426,22 @@ public partial class XsParser
             return TryConvert( value, type, out var bound ) ? bound : throw target.NoTarget();
 
         // A lambda takes the type it is given
-        return value is LambdaExpression && TryConvert( value, type, out var lambda ) ? lambda : Cast( value, type );
+        return value is LambdaExpression && TryConvert( value, type, out var lambda )
+            ? lambda
+            : ScriptError.Build( () => Cast( value, type ), () => ScriptError.OfConversion( value, type ) );
     }
 
     // test ? left : right
 
+    // A side can throw instead of having a value
+
+    private static Parser<Expression> Choice( Parser<Expression> expression ) =>
+        XsParsers.Located( expression ).Then( static ( ctx, side ) => IsThrow( side.Value ) ? side.Value : XsParsers.RequireValue( ctx, side.Value, side.Offset ) );
+
     private static Expression Choose( Expression test, Expression left, Expression right )
     {
-        if ( IsThrow( left ) && IsThrow( right ) || HasNoValue( left ) || HasNoValue( right ) )
-            throw new SyntaxException( Message() );
+        if ( IsThrow( left ) && IsThrow( right ) )
+            throw new SyntaxException( "The two sides of '?:' have no common type, because both of them throw." );
 
         Expression[] sides = [left, right];
 
@@ -376,14 +453,14 @@ public partial class XsParser
         Expression Build( Type target ) =>
             ConvertAll( sides, target ) is [var whenTrue, var whenFalse] ? Condition( test, whenTrue, whenFalse, target ) : null;
 
-        string Message() => $"The two sides of '?:' have no common type: {left.Type} and {right.Type}.";
-
-        static bool HasNoValue( Expression value ) => value.Type == typeof( void ) && !IsThrow( value );
+        string Message() => (TargetTypedExpression.Find( left ) ?? TargetTypedExpression.Find( right ))?.NoTarget() is SyntaxException mistake
+            ? mistake.Text
+            : $"The two sides of '?:' have no common type: {left.Type} and {right.Type}.";
     }
 
     private static Expression ThrowIfNoException( Expression exception )
     {
-        return typeof( Exception ).IsAssignableFrom( exception.Type )
+        return typeof( Exception ).IsAssignableFrom( XsParsers.RequireType( exception ).Type )
             ? exception
             : throw new InvalidOperationException( $"Invalid throw argument: Expected an exception type, but found {exception.Type}." );
     }

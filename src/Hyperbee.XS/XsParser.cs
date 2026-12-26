@@ -68,28 +68,52 @@ public partial class XsParser
     /// <inheritdoc cref="Parse(string, CancellationToken)"/>
     public Expression Parse( string script, XsDebugger debugger, ParseScope scope, CancellationToken cancellation )
     {
-        return Parse( script, debugger, scope, cancellation, ownScope: scope == null, interrupt: null );
+        return Parse( script, scope, new XsCompileOptions { Debugger = debugger, ParseCancellation = cancellation } );
+    }
+
+    /// <summary>
+    /// Parses a script with the options that <see cref="Compile{TDelegate}(string, IReadOnlyList{string}, XsCompileOptions)"/> takes.
+    /// </summary>
+    /// <param name="script">The script.</param>
+    /// <param name="scope">The scope to parse into, or null for a new one.</param>
+    /// <param name="options">The options, or null for the defaults. A script can only be interruptible when it is compiled to a delegate.</param>
+    public Expression Parse( string script, ParseScope scope, XsCompileOptions options )
+    {
+        options ??= new XsCompileOptions();
+
+        return options.Interruptible
+            ? throw new ArgumentException( $"An interruptible script needs a delegate. Use {nameof( ParseLambda )} or {nameof( Compile )}.", nameof( options ) )
+            : Parse( script, options, scope, ownScope: scope == null, interrupt: null );
     }
 
     // ownScope gives the script a scope inside the given one, instead of parsing into it.
-    private Expression Parse( string script, XsDebugger debugger, ParseScope scope, CancellationToken cancellation, bool ownScope, ParameterExpression interrupt )
+    private Expression Parse( string script, XsCompileOptions options, ParseScope scope, bool ownScope, ParameterExpression interrupt )
     {
+        var cancellation = options.ParseCancellation;
+
         cancellation.ThrowIfCancellationRequested();
 
         if ( !ownScope && scope is { Depth: > 0 } )
             scope.Frame.StartScript();
 
         var scanner = new Scanner( script );
-        var context = new XsContext( _config, debugger, scanner, scope, useNewLines: false, cancellation )
+        var context = new XsContext( _config, options.Debugger, scanner, scope, useNewLines: false, cancellation )
         {
             WhiteSpaceParser = SharedWhiteSpaceParser,
             InitialScope = ownScope,
-            Interrupt = interrupt
+            Interrupt = interrupt,
+            ScriptName = options.ScriptName,
+            Warnings = options.Warnings == null ? null : new WarningCollector()
         };
 
         try
         {
-            return _xs.Parse( context );
+            var result = _xs.Parse( context );
+
+            foreach ( var warning in context.Warnings?.Finish( script, result ) ?? [] )
+                options.Warnings!.Add( warning );
+
+            return result;
         }
         catch ( ParseException ex )
         {
@@ -137,6 +161,15 @@ public partial class XsParser
         ).WithScriptErrors() ).Then( static ( ctx, located ) =>
         {
             ctx.Scope().Frame.LastStatement = located.Offset;
+
+            // Nothing gives a type to the value of a statement
+
+            if ( TargetTypedExpression.Find( XsParsersHelper.WithoutStop( located.Value ) ) is { } target )
+                throw ScriptError.At( ctx, located.Offset, target.NoTarget() );
+
+            if ( ctx is XsContext { Warnings: { } warnings } )
+                warnings.AddStatement( located.Offset );
+
             return located.Value;
         } ).Named( "statement" );
 
@@ -151,7 +184,7 @@ public partial class XsParser
     private static Parser<Expression> ExpressionParser( Deferred<Expression> statement, XsConfig config )
     {
         var expression = Deferred<Expression>();
-        var unary = Deferred<Expression>(); // what a cast applies to
+        var unary = Deferred<Expression>(); // what a cast, or an operator such as await, applies to
         var operand = Deferred<Expression>(); // a constant in a pattern
 
         // Literals
@@ -200,7 +233,7 @@ public partial class XsParser
                 SwitchParser( expression, statement, patterns )
             )
             .Add(
-                config.Extensions.Statements( ExtensionType.Expression, expression, statement )
+                config.Extensions.Statements( ExtensionType.Expression, expression, statement, unary )
             ).WithBody();
 
         // Primary Expressions
@@ -209,7 +242,7 @@ public partial class XsParser
 
         // a ?? throw new Exception()
         var throwExpression = KeywordLookup<Expression>( "keyword-throw" )
-            .Add( "throw", expression.Then<Expression>( static exception => Throw( ThrowIfNoException( exception ) ) ) );
+            .Add( "throw", Value( expression ).Then<Expression>( static exception => Throw( ThrowIfNoException( exception ) ) ) );
 
         var accessorExpression = OneOf(
             new UntypedLambdaParser( expression ),
@@ -260,11 +293,11 @@ public partial class XsParser
             CastParser( unary ),
             primaryExpression
         ).Unary(
-            (Terms.Text( "?" ), IsTrue),
-            (Terms.Text( "!?" ), IsFalse),
+            (Terms.Text( "?" ), Unary( "?", IsTrue )),
+            (Terms.Text( "!?" ), Unary( "!?", IsFalse )),
             (Terms.Text( "!" ), NotValue),
-            (Terms.Text( "-" ).AndSkip( Not( Literals.Char( '-' ) ) ), NegateValue), // "--" is the prefix operator
-            (Terms.Text( "~" ), Complement)
+            (Terms.Text( "-" ).AndSkip( Not( Literals.Char( '-' ) ) ), Unary( "-", NegateValue )), // "--" is the prefix operator
+            (Terms.Text( "~" ), Unary( "~", Complement ))
         ).WithScriptErrors().Named( "unary" );
 
         unary.Parser = unaryExpression;
@@ -340,9 +373,9 @@ public partial class XsParser
             .And( // conditional
                 OneOrDefault(
                     Located( Terms.Char( '?' ) )
-                        .And( expression )
+                        .And( Choice( expression ) )
                         .AndSkip( Terms.Char( ':' ) )
-                        .And( expression )
+                        .And( Choice( expression ) )
                 )
             )
             .Then<Expression>( static ( ctx, parts ) =>
@@ -462,19 +495,22 @@ public partial class XsParser
 
     // Helper methods
 
-    [MethodImpl( MethodImplOptions.AggressiveInlining )]
-    private static Expression ConvertToSingleExpression( ParseContext context, IReadOnlyList<Expression> expressions )
+    private static Expression ConvertToSingleExpression( ParseContext context, IReadOnlyList<Expression> expressions ) =>
+        ConvertToSingleExpression( context, expressions, 0 );
+
+    // skipped: how many statements at the end were left out
+
+    private static Expression ConvertToSingleExpression( ParseContext context, IReadOnlyList<Expression> expressions, int skipped )
     {
         if ( expressions == null || expressions.Count == 0 )
             return Default( typeof( void ) );
 
+        WarnAboutStatements( context, expressions, skipped, hasResult: true );
+
         if ( expressions.Any( IsDeclarations ) )
             expressions = [.. expressions.SelectMany( expression => IsDeclarations( expression ) ? ((BlockExpression) expression).Expressions : (IEnumerable<Expression>) [expression] )];
 
-        foreach ( var expression in expressions )
-            TargetTypedExpression.ThrowIfNoTarget( expression );
-
-        expressions = RestOfBlockExpression.Compose( expressions );
+        expressions = RestOfBlockExpression.ComposeCore( context, expressions );
 
         var scope = context.Scope();
 
@@ -490,7 +526,7 @@ public partial class XsParser
         if ( returnLabel == null )
             return Block( locals, expressions );
 
-        if ( returnLabel.Type != finalType )
+        if ( returnLabel.Type != finalType && !context.AlwaysLeaves( expressions[^1] ) )
             throw new InvalidOperationException( $"Mismatched return types: Expected {returnLabel.Type}, found {finalType}." );
 
         return HasFinalValue( expressions[^1] )
@@ -531,7 +567,7 @@ public partial class XsParser
     private static Expression AddOrConcat( Expression left, Expression right )
     {
         if ( !IsConcat( left, right ) )
-            return Operate( ExpressionType.Add, left, right );
+            return OperateIfPossible( ExpressionType.Add, left, right );
 
         return left.Type == typeof( string ) && right.Type == typeof( string )
             ? Add( left, right, ConcatStrings )
@@ -578,16 +614,39 @@ public partial class XsParser
     [MethodImpl( MethodImplOptions.AggressiveInlining )]
     private static Expression SafePowerAssign( Expression left, Expression right )
     {
-        return AssignOnce( left, target => SafePower( target, right ) );
+        if ( ImplicitConversion.IsNull( right ) && !IsNullable( left.Type ) )
+            throw new InvalidOperationException( ScriptError.OfOperator( "**=", left, right ) );
+
+        return AssignOnce( left, target =>
+        {
+            var power = SafePower( target, right );
+            var from = Underlying( power.Type );
+            var to = Underlying( target.Type );
+
+            // A small type gets its int back, or an error when it doesn't fit
+
+            if ( from != to && !(from == typeof( int ) && (IsSmall( to ) || to == typeof( char ))) )
+                throw new InvalidOperationException( ScriptError.OfOperator( "**=", left, right ) );
+
+            return power.Type == target.Type ? power : ConvertChecked( power, target.Type );
+        } );
     }
 
     private static bool IsTarget( Expression expression ) =>
         expression is ParameterExpression or MemberExpression or IndexExpression;
 
-    private static Expression Step( Expression target, bool increment, bool prefix )
+    internal const string InvalidStepMessage = "The operand of ++ or -- must be a variable, a member or an indexer.";
+
+    private static Func<Expression, Expression> Unary( string text, Func<Expression, Expression> build ) =>
+        value => ScriptError.Build( () => build( XsParsers.RequireType( value ) ), () => ScriptError.OfOperator( text, value ) );
+
+    private static Expression Step( Expression target, bool increment, bool prefix ) =>
+        ScriptError.Build( () => StepValue( target, increment, prefix ), () => ScriptError.OfOperator( increment ? "++" : "--", target ) );
+
+    private static Expression StepValue( Expression target, bool increment, bool prefix )
     {
         if ( !IsTarget( target ) )
-            throw new SyntaxException( "The operand of ++ or -- must be a variable, a member or an indexer." );
+            throw new SyntaxException( InvalidStepMessage );
 
         ThrowIfConstant( target );
 
@@ -688,23 +747,59 @@ public partial class XsParser
         }
     }
 
+    // Whole numbers and decimals are worked out exactly, and a result that doesn't fit is an error.
+    // The type of the result follows the other calculations, except that a whole exponent never changes it.
+
     private static Expression SafePower( Expression left, Expression right )
     {
-        // we have to do some type conversion here because the Power
-        // method only accepts double, and we want to support all numeric
-        // types while preserving the type of the left-hand side variable.
+        if ( ImplicitConversion.IsNull( left ) )
+            left = TypedNull( ExpressionType.Power, right, left );
+        else if ( ImplicitConversion.IsNull( right ) )
+            right = TypedNull( ExpressionType.Power, left, right );
 
-        var leftAsDouble = CastTo( left, typeof( double ) );
-        var rightAsDouble = CastTo( right, typeof( double ) );
-        var powerExpression = Power( leftAsDouble, rightAsDouble );
+        var leftType = Underlying( left.Type );
+        var rightType = Underlying( right.Type );
 
-        return left.Type == typeof( double )
-            ? powerExpression
-            : Convert( powerExpression, left.Type );
+        if ( !ImplicitConversion.IsNumber( leftType ) || !ImplicitConversion.IsNumber( rightType ) )
+            throw new InvalidOperationException( ScriptError.OfOperator( "**", left, right ) );
 
-        static Expression CastTo( Expression value, Type type )
+        var isDecimal = leftType == typeof( decimal ) || rightType == typeof( decimal );
+        var isDouble = leftType == typeof( double ) || rightType == typeof( double );
+        var isFloat = leftType == typeof( float ) || rightType == typeof( float );
+
+        if ( isDecimal && (isDouble || isFloat) )
+            throw new InvalidOperationException( ScriptError.OfOperator( "**", left, right ) );
+
+        // With a nullable on either side, null gives null
+
+        var isLifted = IsNullable( left.Type ) || IsNullable( right.Type );
+
+        if ( isDouble || isFloat )
         {
-            return value.Type == type ? value : Convert( value, type );
+            var power = Power( Pass( left, typeof( double ) ), Pass( right, typeof( double ) ) );
+            return isDouble ? power : Convert( power, Lift( typeof( float ) ) );
+        }
+
+        var valueType = isDecimal ? typeof( decimal ) : IsSmall( leftType ) || leftType == typeof( char ) ? typeof( int ) : leftType;
+        var exponentType = isDecimal ? typeof( decimal ) : rightType == typeof( ulong ) || rightType == typeof( long ) ? rightType : rightType == typeof( uint ) ? typeof( long ) : typeof( int );
+
+        var result = Power( Pass( left, valueType ), Pass( right, exponentType ), Core.Power.MethodFor( valueType, exponentType ) );
+
+        if ( IsConstant( left ) && IsConstant( right ) )
+            ThrowIfFails( result );
+
+        return result;
+
+        Type Lift( Type type ) => isLifted ? typeof( Nullable<> ).MakeGenericType( type ) : type;
+
+        Expression Pass( Expression value, Type type )
+        {
+            if ( !IsNullable( value.Type ) )
+                value = ImplicitConversion.ConvertNumber( value, type );
+
+            return CastTo( value, Lift( type ) );
         }
     }
+
+    private static Expression CastTo( Expression value, Type type ) => value.Type == type ? value : Convert( value, type );
 }

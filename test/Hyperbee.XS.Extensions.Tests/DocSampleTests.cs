@@ -41,6 +41,7 @@ public class DocSampleTests
             var script = "order.Price * order.Quantity;";
             """,
         ["docs/site/debugging.md"] = ParserSetup,
+        ["docs/site/warnings.md"] = ParserSetup,
         ["docs/site/language/config.md"] = ParserSetup,
         [PackagePage] =
             """

@@ -1,7 +1,7 @@
----
+﻿---
 layout: default
 title: Interactive
-nav_order: 6
+nav_order: 7
 ---
 
 # Interactive (Polyglot Notebooks)
@@ -32,6 +32,8 @@ To install `Hyperbee.XS.Interactive` for a notebook using the `#r`:
 |-------------|-----------------------------------------------|
 | `#!xs`      | Switch to the XS kernel                       |
 | `#!xs-show` | Switch to the Show (Outputs Expression Trees) |
+
+A cell also shows the [warnings](warnings.md) of its script.
 
 ### Directives
 

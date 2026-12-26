@@ -1,4 +1,4 @@
----
+﻿---
 layout: default
 title: Grammar
 parent: Language
@@ -216,7 +216,7 @@ Tightest first. Operators on one row share a level.
 |---|---|---|---|
 | Primary | `x.y` `x?.y` `f(x)` `a[i]` `a?[i]` `x++` `x--` | left | |
 | Cast | `as?` `as` | left | binds tighter than unary, so `-x as int` is `-(x as int)` |
-| Unary | `?` `!?` `!` `-` `~` `++x` `--x` `(T) x` | right | `?` and `!?` are XS-only; there is no unary `+` |
+| Unary | `?` `!?` `!` `-` `~` `++x` `--x` `(T) x` `await x` | right | `?` and `!?` are XS-only; there is no unary `+` |
 | Switch | `x switch { ... }` | left | |
 | Exponent | `**` | right | XS-only |
 | Multiplicative | `*` `/` `%` | left | |
@@ -394,7 +394,8 @@ Parameter  = TypeName Identifier ;
 - **The body is read again for each method that could take the lambda**, as the C# compiler does.
 - **A body with statements is a block**, because a block is an expression. `return` inside it
   returns from the lambda. When no `return` is reached, the value is that of the last statement,
-  which must have the same type as the returned values. A script works the same way.
+  which must have the same type as the returned values. A script works the same way. A last
+  statement that nothing gets past, such as `throw`, needs no value.
 
 ```xs
 var add = ( int a, int b ) => a + b;
@@ -564,7 +565,7 @@ ForEachExpr    = 'foreach' '(' ( 'var' | TypeName ) Identifier 'in' Expression '
 UsingExpr      = 'using' '(' ( 'var' | TypeName ) Identifier '=' Expression ')' Statement
                | 'using' ( 'var' | TypeName ) Identifier '=' Expression ';' ;
 AsyncExpr      = 'async' '{' { Statement } '}' ;
-AwaitExpr      = 'await' Expression ;
+AwaitExpr      = 'await' Unary ;
 EnumerableExpr = 'enumerable' '{' { Statement } '}' ;
 YieldExpr      = 'yield' Expression ;
 InjectExpr     = 'inject' '<' TypeName '>' [ '::' QualifiedId ] ;
@@ -587,7 +588,7 @@ FormatLiteral  = '`' { FormatChar | Escape | '\`' | '{{' | '}}' | Hole } '`' ;  
   Its initializer is a declaration, which is an expression, and its last part can hold several:
   `i++, j--`.
 - **`using var x = ...;`** closes `x` when its block ends, whichever way that happens. Several close
-  in reverse order. The variable can't be assigned again. At the end of a script, or of a command in
+  in reverse order. The variable can't be assigned again, and neither can the one of `using ( var x = ... )`. At the end of a script, or of a command in
   the interactive session, it closes too.
 - **`break` and `continue` work in `while`, `for` and `foreach`** as in C#. A `continue` in a
   `for` still runs the iteration expression.
@@ -634,7 +635,7 @@ the extension.
 - **A block may shadow an outer variable.** `var x = 1; { var x = 2; } x;` is `1`.
 - **`++` and `--` need a target that can be assigned**: a variable, a member or an indexer.
 - **The right side of `as` and `as?` must be a type.** Any other expression fails with
-  "The right-side of a cast operator requires a Type".
+  "'as' needs a type after it".
 - **A conversion that can lose data must be written out**, as in C#. `int x = 1.5;` fails. Write
   `(int) 1.5` or `1.5 as int`.
 - **Chained comparison does not work.** `1 < 2 < 3` compares a `bool` with an `int` and fails.
@@ -643,9 +644,10 @@ the extension.
 - **`throw` takes an `Exception`.** Any other type fails with "Invalid throw argument". `throw;`
   needs a `catch` around it.
 - **`catch` takes an `Exception` type.** `catch ( int x )` fails with "is not an exception".
-- **A `catch` or a `case` that can never run is an error**, because the ones before it take
-  everything that it matches. They count together, so `_` after `true` and `false`, or after `> 5`
-  and `<= 5`, never runs. A `default` is always accepted.
+- **A `catch` or a `case` that can never run is an error.** Either no value matches it, as in
+  `> 5 and < 3`, or the ones before it take everything that it matches. They count together, so `_`
+  after `true` and `false`, or after `> 5` and `<= 5`, never runs. Members count too, so
+  `{ Length: 7 }` never runs after `{ Length: > 5 }`. A `default` that is never reached is accepted, with a warning.
 - **A condition must be a `bool`**, in `if`, `while`, `do`, `for`, `when` and `? :`.
 - **`goto` needs a label in the same script, lambda or `async` block**, and a label stands there once.
 - **A jump can't enter a `try`, `using`, `foreach` or `enumerable` block.** It can leave all but the
@@ -659,12 +661,17 @@ the extension.
   four digits, or `\u` with four. Any other, as in `"\d"`, is a syntax error. Write `"\\d"` or `@"\d"`.
 - **A format must be one that the type of the value has**, when that is a type of .NET. `$"{5:Q}"`
   is a syntax error.
+- **`await` binds as tightly as a unary operator**, so `await f() + 1` is `( await f() ) + 1`.
 - **`yield` needs an `enumerable` block**, which can't have a `return`. Its items take the type of
   the first one.
 - **In an `async` block, the condition of a `catch` can't use `await`.**
 - **An `if` has a value only when its branches have a common type.** `if ( c ) 1; else 2.5;` is a
   `double`. Without a common type the `if` still runs, and using its value is an error.
-- **`x is T` is `false` when it can never be true**, such as `5 is string`. C# refuses to compile it.
+- **`x is T` is `false` when it can never be true**, such as `5 is string`. C# refuses to compile it. XS gives a warning.
+- **Code that never runs and statements that do nothing are accepted**, as in `return 1; 2;` and `x == 2;`.
+  They give a [warning](../warnings.md).
+- **Constants that always fail are an error**: `1 / 0`, `1 % 0`, `decimal.MaxValue + 1` and `new int[-1]`.
+  `1.0 / 0` is infinity, and `x / 0` with a variable gives a warning.
 
 ### Future
 

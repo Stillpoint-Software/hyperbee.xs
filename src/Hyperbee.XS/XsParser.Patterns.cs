@@ -463,12 +463,15 @@ public partial class XsParser
 
             var start = context.Scanner.Cursor.Offset;
             var isMatch = TryReadWord( context, "is" );
+            var offset = context.Scanner.Cursor.Offset - 2;
 
             if ( isMatch )
             {
                 ThrowIfNoValue( left, "is", context );
 
                 var pattern = patterns.Read( context );
+                WarnAboutPattern( context, left.Type, pattern, offset );
+
                 result.Set( start, context.Scanner.Cursor.Offset, pattern is TypePattern { Name: null, Members: null } type
                     ? TypeIs( left, type.Type )
                     : Hold( left, held => pattern.Build( context, held ).Test ) );
@@ -483,6 +486,8 @@ public partial class XsParser
 
     private sealed class SwitchExpressionParser( Expression left, PatternReader patterns, Parser<Expression> expression ) : Parser<Expression>
     {
+        private readonly Parser<Expression> _choice = Choice( expression );
+
         private sealed record Arm( Expression Test, IReadOnlyList<ParameterExpression> Variables, Expression Value, Reach Reach );
 
         public override bool Parse( ParseContext context, ref ParseResult<Expression> result )
@@ -564,6 +569,10 @@ public partial class XsParser
             var outerArrow = xsContext.ArmArrow;
 
             context.SkipWhiteSpace();
+
+            if ( TryPeekWord( context, out var word ) && word is "case" or "default" && !context.Scope().Variables.TryGetValue( word, out _ ) && !IsDefaultValue( context, word ) )
+                throw new SyntaxException( "An arm of a switch that gives a value is 'pattern => value', and '_ => value' takes the rest.", cursor );
+
             xsContext.ArmArrow = cursor.Offset + SourceText.SkipExpression( cursor.Span, 0, toArrow: true );
 
             context.EnterScope( FrameType.Block );
@@ -586,13 +595,26 @@ public partial class XsParser
 
             var value = new ParseResult<Expression>();
 
-            if ( !expression.Parse( context, ref value ) )
+            if ( !_choice.Parse( context, ref value ) )
                 throw new SyntaxException( "Invalid switch: expected a value after '=>'.", cursor );
 
             var variables = context.Scope().TakeVariables();
             context.ExitScope();
 
             return new Arm( test, variables, value.Value, new Reach( pattern, hasGuard, offset ) );
+        }
+
+        // default( int ) => ...
+
+        private static bool IsDefaultValue( ParseContext context, string word )
+        {
+            var cursor = context.Scanner.Cursor;
+            var start = cursor.Position;
+
+            var isValue = word == "default" && TryReadWord( context, word ) && TryReadChar( context, '(' );
+
+            cursor.ResetPosition( start );
+            return isValue;
         }
 
         // What C# throws, where the library has it

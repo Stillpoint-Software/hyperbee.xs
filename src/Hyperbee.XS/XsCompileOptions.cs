@@ -24,6 +24,18 @@ public sealed record XsCompileOptions
     public XsDebugger Debugger { get; init; }
 
     /// <summary>
+    /// A name for the script, which the debugger reports at a stop and compares with
+    /// <see cref="XsDebugger.Breakpoint.ScriptName"/>.
+    /// </summary>
+    public string ScriptName { get; init; }
+
+    /// <summary>
+    /// A list that gets a warning for each piece of the script that runs, but is probably a mistake.
+    /// Null for none.
+    /// </summary>
+    public ICollection<XsWarning> Warnings { get; init; }
+
+    /// <summary>
     /// Stops the parse. To stop the script itself, use <see cref="Interruptible"/>.
     /// </summary>
     public CancellationToken ParseCancellation { get; init; }

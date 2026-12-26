@@ -1,9 +1,4 @@
 <Project>
-  <PropertyGroup>
-    <!-- Suppress NU1507 (multiple package sources with CPM) -->
-    <NoWarn>$(NoWarn);NU1507;MSTEST0001</NoWarn>
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);MSTEST0001</WarningsNotAsErrors>
-  </PropertyGroup>
   <!--
     PrivateAssets has to sit on the PackageReference. NuGet reads only Version off a
     PackageVersion item, so the PrivateAssets metadata in Directory.Packages.props

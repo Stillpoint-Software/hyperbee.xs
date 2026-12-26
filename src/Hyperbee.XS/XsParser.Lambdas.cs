@@ -3,6 +3,7 @@ using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
 using Parlot.Fluent;
 using static System.Linq.Expressions.Expression;
+using static Hyperbee.XS.Core.Parsers.XsParsers;
 using static Parlot.Fluent.Parsers;
 
 namespace Hyperbee.XS;
@@ -13,11 +14,11 @@ public partial class XsParser
     {
         return If(
                 ctx => ctx.StartsWith( "(" ),
-                Between(
+                Located( Between(
                     OpenParen,
                     Parameters( typeConstant ),
                     CloseParen
-                )
+                ) )
             )
             // The condition above already means this only runs on "(", but Parlot
             // cannot read a condition, and the Between cannot declare a start char
@@ -35,7 +36,7 @@ public partial class XsParser
 
                 try
                 {
-                    return CreateLambda( ctx, body, parameters );
+                    return CreateLambda( ctx, body, parameters.Value, parameters.Offset );
                 }
                 finally
                 {
@@ -90,7 +91,13 @@ public partial class XsParser
             .Then<Expression>( args =>
             {
                 TargetTypedExpression.ThrowIfNoTarget( targetExpression );
-                return Invoke( targetExpression, TypeResolver.ConvertArguments( targetExpression.Type.GetMethod( "Invoke" ), args ) );
+
+                if ( !typeof( Delegate ).IsAssignableFrom( targetExpression.Type ) || targetExpression.Type.GetMethod( "Invoke" ) is not { } invoke )
+                    throw new SyntaxException( $"Only a function can be called, but this is a '{targetExpression.Type}'." );
+
+                return ScriptError.Build<Expression>(
+                    () => Invoke( targetExpression, TypeResolver.ConvertArguments( invoke, args ) ),
+                    () => $"This function takes {TypeResolver.Describe( invoke.GetParameters().Select( parameter => parameter.ParameterType ) )}, but was given {TypeResolver.Describe( args.Select( arg => arg.Type ) )}." );
             } );
     }
 }

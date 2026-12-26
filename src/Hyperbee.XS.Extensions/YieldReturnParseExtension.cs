@@ -24,17 +24,17 @@ public class YieldReturnParseExtension : IParseExtension, IExpressionWriter, IXs
                 LoopFrame.GetEnumerable( ctx );
                 return true;
             } )
-            .SkipAnd( expression )
+            .SkipAnd( XsParsers.Value( expression ) )
             .Then<Expression>( static ( ctx, value ) =>
             {
                 // The items take their type from the first one
 
                 var frame = LoopFrame.GetEnumerable( ctx );
-                var type = frame.YieldType ??= value.Type;
+                var type = frame.YieldType ??= XsParsers.RequireType( value ).Type;
 
                 return XsParsers.TryConvert( value, type, out var item )
                     ? ctx.WithWait( ExpressionExtensions.YieldReturn( item ), WaitKind.Yield )
-                    : throw new SyntaxException( $"The items of this enumerable are of type '{type}', but this one is a '{value.Type}'." );
+                    : throw new SyntaxException( $"The items of this enumerable are of type '{type}', but this one is a '{XsParsers.RequireType( value ).Type}'." );
             } )
             .Named( "yield" );
     }

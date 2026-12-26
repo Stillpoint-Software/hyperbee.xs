@@ -384,4 +384,76 @@ public class XsParserMethodTests
 
         Assert.AreEqual( "x", result );
     }
+
+    [TestMethod]
+    [DataRow( "new HostDerived().Get();", 2 )]
+    [DataRow( "new HostDerived().Get( 1 );", 2 )]
+    [DataRow( "new HostDerived().All( new List<int>() );", 2 )]
+    [DataRow( "new HostDerived().Of( 5 );", 2 )]
+    [DataRow( "new HostDerived().Of<int>( 5 );", 2 )]
+    [DataRow( "new HostDerived().OfMany( new List<int>(), new int[ 1 ] );", 2 )]
+    [DataRow( "new HostDerived().Name();", "derived" )]
+    [DataRow( "new HostDerived().Pick( 1 );", "int" )]
+    [DataRow( "new HostDerived().Pick( `a` );", "string" )]
+    [DataRow( "new HostDerived().Pick( 1, 2 );", "generic" )]
+    [DataRow( "new HostDerived().Value;", 2 )]
+    [DataRow( "new HostDerived().Field;", 2 )]
+    [DataRow( "new HostDerived()[ 0 ];", 2 )]
+    [DataRow( "new HostDerived().Mix<int>( 5 );", "base" )]
+    [DataRow( "new HostDerived().Mix<int>( `a` );", "derived" )]
+    [DataRow( "new HostDerived().Lists( new int[ 1 ] );", "base" )]
+    [DataRow( "new HostDerived().Lists( 1 );", "derived" )]
+    [DataRow( "new HostDerived().Items( 1 );", "base" )]
+    [DataRow( "new HostDerived().Items( new int[ 1 ] );", "derived" )]
+    [DataRow( "new HostDerived().Refs( new int[ 1 ] );", "base" )]
+    [DataRow( "new HostDerived().Ranks( new int[ 1 ] );", "base" )]
+    [DataRow( "new HostDerived().Ranks( new int[ 1, 1 ] );", "derived" )]
+    [DataRow( "HostBase h = new HostDerived(); h.Get();", "base" )]
+    [DataRow( "HostBase h = new HostDerived(); h.Name();", "derived" )]
+    public void Call_ShouldUseTheMethodThatReplacesTheOneOfItsBase( string script, object expected )
+    {
+        var body = Xs.Parse( script.Replace( '`', '"' ) );
+
+        Assert.AreEqual( expected, Lambda<Func<object>>( Convert( body, typeof( object ) ) ).Compile()() );
+    }
+
+    [TestMethod]
+    [DataRow( "IList<int> l = new List<int> { 1 }; l.Add( 2 ); l.Count;", 2 )]
+    [DataRow( "IList<int> l = new List<int> { 1 }; l.Clear(); l.Count;", 0 )]
+    [DataRow( "IList<int> l = new List<int> { 1, 5 }; l[ 1 ];", 5 )]
+    [DataRow( "IList<int> l = new List<int> { 1 }; l.Contains( 1 );", true )]
+    [DataRow( "IReadOnlyList<int> l = new List<int> { 1 }; l.Count;", 1 )]
+    [DataRow( "IDictionary<string, int> d = new Dictionary<string, int>(); d.Add( `a`, 1 ); d.Count;", 1 )]
+    [DataRow( "IDictionary<string, int> d = new Dictionary<string, int> { [`a`] = 5 }; d[ `a` ];", 5 )]
+    [DataRow( "IEnumerable<int> l = new List<int> { 7 }; var e = l.GetEnumerator(); e.MoveNext(); e.Current;", 7 )]
+    [DataRow( "IEnumerable<int> l = new List<int> { 7, 8 }; l.Count();", 2 )]
+    [DataRow( "IHostHigh h = new HostParts(); h.High();", 3 )]
+    [DataRow( "IHostHigh h = new HostParts(); h.Low( 4 );", 4 )]
+    [DataRow( "IHostHigh h = new HostParts(); h.Get();", 2 )]
+    [DataRow( "IHostHigh h = new HostParts(); h.Kind;", 2 )]
+    [DataRow( "IHostLow h = new HostParts(); h.Get();", "low" )]
+    [DataRow( "IHostLow h = new HostParts(); h.Kind;", "low" )]
+    [DataRow( "IHostHigh h = new HostParts(); h.ToString();", "parts" )]
+    [DataRow( "IHostHigh h = new HostParts(); h.Equals( h );", true )]
+    [DataRow( "IHostHigh h = new HostParts(); h?.Low( 4 );", 4 )]
+    [DataRow( "IHostHigh h = new HostParts(); h switch { { Kind: 2 } => 1, _ => 2 };", 1 )]
+    [DataRow( "IList<int> l = new List<int> { 1 }; l switch { { Count: 1 } => 1, _ => 2 };", 1 )]
+    public void Interface_ShouldHaveTheMembersOfTheOnesBelowIt( string script, object expected )
+    {
+        var body = Xs.Parse( script.Replace( '`', '"' ) );
+
+        foreach ( var compiler in new[] { CompilerType.Hyperbee, CompilerType.System, CompilerType.Interpret } )
+            Assert.AreEqual( expected, Lambda<Func<object>>( Convert( body, typeof( object ) ) ).Compile( compiler )() );
+    }
+
+    [TestMethod]
+    [DataRow( "IList<int> l = new List<int>(); l.Foo();", "Method 'Foo' not found on type" )]
+    [DataRow( "IList<int> l = new List<int>(); l.Foo;", "Member 'Foo' not found on type" )]
+    [DataRow( "IList<int> l = new List<int>(); l.Add( `a` );", "The method 'Add' of" )]
+    public void Interface_ShouldNotHaveOtherMembers( string script, string message )
+    {
+        var error = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( script.Replace( '`', '"' ) ) );
+
+        Assert.Contains( message, error.Message );
+    }
 }

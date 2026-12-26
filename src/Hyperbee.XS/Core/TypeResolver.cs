@@ -3,6 +3,7 @@ using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Hyperbee.Collections;
+using Hyperbee.XS.Core.Parsers;
 using Hyperbee.XS.Internal;
 
 namespace Hyperbee.XS.Core;
@@ -75,9 +76,17 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             if ( type != null )
                 return type;
 
-            return ReferenceManager.Assemblies
+            // SpinLock is the public type, and not the hidden one with that name inside another
+
+            var types = ReferenceManager.Assemblies
                 .SelectMany( GetLoadableTypes )
-                .FirstOrDefault( compare => compare.Name == typeName || compare.FullName == typeName );
+                .Where( compare => compare.Name == typeName || compare.FullName == typeName )
+                .ToArray();
+
+            return types.FirstOrDefault( found => found.FullName == typeName )
+                ?? types.FirstOrDefault( found => found.IsVisible && !found.IsNested )
+                ?? types.FirstOrDefault( found => found.IsVisible )
+                ?? types.FirstOrDefault();
         } );
 
         static Type GetTypeFromKeyword( string typeName )
@@ -211,18 +220,35 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
     public virtual MemberInfo ResolveMember( Type type, string memberName )
     {
         const BindingFlags BindingAttr = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
-        return type.GetMember( memberName, BindingAttr ).FirstOrDefault();
+
+        return WithInterfaces( type )
+            .SelectMany( owner => owner.GetMember( memberName, BindingAttr ) )
+            .FirstOrDefault();
     }
 
     public virtual Expression RewriteIndexerExpression( Expression targetExpression, IReadOnlyList<Expression> indexes )
     {
-        var indexers = targetExpression.Type.GetProperties()
+        var indexers = WithInterfaces( targetExpression.Type )
+            .SelectMany( owner => owner.GetProperties() )
             .Where( p => p.GetIndexParameters().Length == indexes.Count )
             .ToArray();
 
         if ( indexers.Length == 0 )
         {
-            return Expression.ArrayAccess( targetExpression, indexes.Select( ToArrayIndex ) );
+            if ( !targetExpression.Type.IsArray )
+                throw new InvalidOperationException( $"A '{targetExpression.Type}' has no elements to get with [ ]." );
+
+            foreach ( var index in indexes )
+                TargetTypedExpression.ThrowIfNoTarget( index );
+
+            var rank = targetExpression.Type.GetArrayRank();
+
+            if ( rank != indexes.Count )
+                throw new InvalidOperationException( $"This array has {rank} dimension{(rank == 1 ? "" : "s")}, but was given {indexes.Count} indexes." );
+
+            return ScriptError.Build<Expression>(
+                () => Expression.ArrayAccess( targetExpression, indexes.Select( ToArrayIndex ) ),
+                () => $"The index of an array has to be a whole number, but this is {Describe( indexes.Select( index => index.Type ) )}." );
         }
 
         // Find the best match based on parameter types
@@ -237,9 +263,10 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
         if ( indexer == null )
         {
-            throw new InvalidOperationException(
-                $"No matching indexer found on type '{targetExpression.Type}' with parameter types: " +
-                $"{string.Join( ", ", indexes.Select( i => i.Type.Name ) )}." );
+            foreach ( var index in indexes )
+                TargetTypedExpression.ThrowIfNoTarget( index );
+
+            throw new InvalidOperationException( $"The indexer of '{targetExpression.Type}' can't be used with {Describe( indexes.Select( index => index.Type ) )}." );
         }
 
         return Expression.Property( targetExpression, indexer, indexer.GetIndexParameters()
@@ -265,8 +292,13 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             if ( method == null && args.OfType<UntypedLambdaExpression>().FirstOrDefault( lambda => lambda.Error != null ) is { } wrong )
                 throw wrong.Error;
 
+            // The result of the lambda in list.Select( x => x > 0 ? 1 : "a" ) has no type
+
+            if ( method == null && args.Select( FindResult ).FirstOrDefault( result => result != null ) is { } untyped )
+                throw untyped.NoTarget();
+
             if ( method == null )
-                throw new InvalidOperationException( $"Method '{name}' not found on type '{type}'." );
+                throw NoMethod( type, name, args );
 
             var arguments = ConvertArguments( method, IsExtensionCall( method, type ) ? [targetExpression, .. args] : args );
 
@@ -290,6 +322,35 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             FieldInfo field => Expression.Field( field.IsStatic ? null : targetExpression, field ),
             _ => throw new InvalidOperationException( $"Member '{name}' is not a property or field." )
         };
+    }
+
+    private InvalidOperationException NoMethod( Type type, string name, IReadOnlyList<Expression> args )
+    {
+        return GetCandidateMethods( name, type ).Any( method => !IsExtensionCall( method, type ) || TakesInstance( method.GetParameters()[0].ParameterType ) )
+            ? new InvalidOperationException( $"The method '{name}' of '{type}' can't be called with {Describe( args.Select( arg => arg is TargetTypedExpression ? null : arg.Type ) )}." )
+            : new InvalidOperationException( $"Method '{name}' not found on type '{type}'." );
+
+        // Whether an extension method is one of this type: Select is one of a list, and not of an int
+
+        bool TakesInstance( Type parameter ) => parameter.IsGenericParameter || parameter.IsArray && type.IsArray || (parameter.ContainsGenericParameters
+            ? parameter.IsGenericType && type.GetInterfaces().Append( type ).Any( candidate => candidate.IsGenericType && candidate.GetGenericTypeDefinition() == parameter.GetGenericTypeDefinition() )
+            : parameter.IsAssignableFrom( type ));
+    }
+
+    /// <summary>
+    /// The types of arguments, as an error shows them. A null is one that is not known.
+    /// </summary>
+    private static TargetTypedExpression FindResult( Expression arg ) => arg switch
+    {
+        UntypedLambdaExpression lambda => lambda.Result,
+        LambdaExpression => TargetTypedExpression.Find( arg ),
+        _ => null
+    };
+
+    internal static string Describe( IEnumerable<Type> types )
+    {
+        var names = types.Select( type => type == null ? "?" : $"'{type}'" ).ToArray();
+        return names.Length == 0 ? "no arguments" : string.Join( ", ", names );
     }
 
     // An extension method can also be called as the static method it is: Enumerable.Count( list )
@@ -614,9 +675,57 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             ? extensions
             : Enumerable.Empty<MethodInfo>();
 
-        return type.GetMethods( BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static )
+        var methods = WithInterfaces( type )
+            .SelectMany( owner => owner.GetMethods( BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static ) )
             .Where( method => method.Name == methodName )
+            .ToArray();
+
+        return methods
+            .Where( method => !Array.Exists( methods, other => Replaces( other, method ) ) )
             .Concat( extensionMethods.Where( method => method.DeclaringType != type ) ); // Enumerable.Count( list )
+    }
+
+    // .NET lists only the members that an interface declares itself. A value of that type also has the ones
+    // of the interfaces below it, the nearest first, and those of an object.
+
+    private static IEnumerable<Type> WithInterfaces( Type type ) => type.IsInterface
+        ? [type, .. type.GetInterfaces().OrderByDescending( other => other.GetInterfaces().Length ), typeof( object )]
+        : [type];
+
+    // Whether a method takes the place of one of a base type, as Task<T>.ConfigureAwait does. .NET lists
+    // both when they return different types.
+
+    private static bool Replaces( MethodInfo method, MethodInfo other )
+    {
+        return method.DeclaringType != other.DeclaringType &&
+            (other.DeclaringType!.IsAssignableFrom( method.DeclaringType ) || other.DeclaringType == typeof( object )) &&
+            method.GetGenericArguments().Length == other.GetGenericArguments().Length &&
+            method.GetParameters().Select( parameter => parameter.ParameterType )
+                .SequenceEqual( other.GetParameters().Select( parameter => parameter.ParameterType ), new SignatureComparer() );
+    }
+
+    // The T of one generic method is the T of another when it has the same position
+
+    private sealed class SignatureComparer : IEqualityComparer<Type>
+    {
+        public bool Equals( Type first, Type second )
+        {
+            if ( first == second )
+                return true;
+
+            if ( first!.IsGenericMethodParameter && second!.IsGenericMethodParameter )
+                return first.GenericParameterPosition == second.GenericParameterPosition;
+
+            if ( first.HasElementType && second!.HasElementType )
+                return first.IsArray == second.IsArray && first.IsByRef == second.IsByRef &&
+                    (!first.IsArray || first.GetArrayRank() == second.GetArrayRank()) &&
+                    Equals( first.GetElementType(), second.GetElementType() );
+
+            return first.IsGenericType && second!.IsGenericType && first.GetGenericTypeDefinition() == second.GetGenericTypeDefinition() &&
+                first.GetGenericArguments().SequenceEqual( second.GetGenericArguments(), this );
+        }
+
+        public int GetHashCode( Type type ) => 0;
     }
 
     private static bool IsApplicable( ParameterInfo[] parameters, ReadOnlySpan<Type> argumentTypes )
@@ -779,7 +888,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                             return null;
                     }
 
-                    if ( typed.ReturnType != typeof( void ) && typed.Body is not TargetTypedExpression && !TryInferTypes( signature.ReturnType, typed.ReturnType, genericParameters, inferredTypes ) )
+                    if ( typed.ReturnType != typeof( void ) && ScriptLambda.BodyOf( typed ) is not TargetTypedExpression && !TryInferTypes( signature.ReturnType, typed.ReturnType, genericParameters, inferredTypes ) )
                         return null;
 
                     continue;
@@ -808,7 +917,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                 if ( types.Length != lambda.ParameterCount || types.Any( type => type == null || type.IsByRef ) )
                     continue;
 
-                if ( lambda.Parse( types ) is not { } parsed || parsed.ReturnType == typeof( void ) || ImplicitConversion.IsNull( parsed.Body ) || parsed.Body is TargetTypedExpression )
+                if ( lambda.Parse( types ) is not { } parsed || parsed.ReturnType == typeof( void ) || ImplicitConversion.IsNull( ScriptLambda.BodyOf( parsed ) ) || ScriptLambda.BodyOf( parsed ) is TargetTypedExpression )
                     return null;
 
                 var count = inferredTypes.Count( type => type != null );

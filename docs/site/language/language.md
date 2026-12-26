@@ -1,4 +1,4 @@
----
+﻿---
 layout: default
 title: Language
 has_children: true
@@ -11,4 +11,4 @@ This document provides an overview of the XS language's capabilities, including 
 
 For the exact syntax, including operator precedence and every keyword, see [Grammar](grammar.md).
 
-To pause a script while it runs, see [Debugging](../debugging.md).
+To pause a script while it runs, see [Debugging](../debugging.md). For code that runs but is probably a mistake, see [Warnings](../warnings.md).

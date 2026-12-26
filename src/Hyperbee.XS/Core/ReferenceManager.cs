@@ -30,7 +30,10 @@ public class ReferenceManager
     private readonly ConcurrentSet<Assembly> _assemblyReferences =
     [
         typeof(string).Assembly,
-        typeof(Enumerable).Assembly
+        typeof(Enumerable).Assembly,
+
+        // Without it, "Console" is Internal.Console of the core library, which only writes text
+        typeof(Console).Assembly
     ];
 
     public static ReferenceManager Create( params Assembly[] references )

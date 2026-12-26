@@ -9,8 +9,7 @@ using static System.Linq.Expressions.Expression;
 namespace Hyperbee.XS.Core.Parsers;
 
 /// <summary>
-/// Records where a statement starts, and puts a call to the debugger before the statement
-/// when the debugger breaks on statements.
+/// Records where a statement starts, and lets the debugger stop before the statement.
 /// </summary>
 public sealed class DebuggableParser : Parser<Expression>, ISeekable
 {
@@ -63,10 +62,10 @@ public sealed class DebuggableParser : Parser<Expression>, ISeekable
 
         var isSameLine = outer.Line == position.Line && cursor.Buffer[position.Offset] == '{';
 
-        if ( xsContext.Debugger.BreakMode == BreakMode.Statements && !isSameLine )
+        if ( !isSameLine )
         {
             var rest = result.Value as RestOfBlockExpression;
-            var debugBreak = XsParsersHelper.DebugBreak( xsContext, position, rest?.Variables ?? [] );
+            var debugBreak = XsParsersHelper.DebugBreak( xsContext, position, BreakMode.Statements, rest?.Variables ?? [] );
 
             result.Set( result.Start, result.End, rest != null ? rest.After( debugBreak ) : Block( debugBreak, result.Value ) );
         }
@@ -86,59 +85,79 @@ public static partial class XsParsers
 
 public static class XsParsersHelper
 {
-    private static readonly MethodInfo AddMethod;
-    private static readonly ConstructorInfo Constructor;
-
-    static XsParsersHelper()
-    {
-        // The (name, BindingFlags, Type[]) overload is .NET 8; netstandard2.1 has only
-        // the five-argument form, so pass a null binder and no parameter modifiers.
-#if NETSTANDARD
-        AddMethod = typeof( Dictionary<string, object> ).GetMethod( "Add", BindingFlags.Instance | BindingFlags.Public, null, [typeof( string ), typeof( object )], null );
-#else
-        AddMethod = typeof( Dictionary<string, object> ).GetMethod( "Add", BindingFlags.Instance | BindingFlags.Public, [typeof( string ), typeof( object )] );
-#endif
-        Constructor = typeof( Dictionary<string, object> ).GetConstructor( Type.EmptyTypes )!;
-    }
+    private static readonly MethodInfo StopsMethod = typeof( StopPoint ).GetMethod( nameof( StopPoint.Stops ) );
+    private static readonly MethodInfo StopMethod = typeof( StopPoint ).GetMethod( nameof( StopPoint.Stop ) );
+    private static readonly MethodInfo AddMethod = typeof( Dictionary<string, object> ).GetMethod( nameof( Dictionary<string, object>.Add ) );
+    private static readonly MethodInfo ContainsMethod = typeof( HashSet<string> ).GetMethod( nameof( HashSet<string>.Contains ) );
+    private static readonly PropertyInfo Item = typeof( Dictionary<string, object> ).GetProperty( "Item" );
+    private static readonly ConstructorInfo Constructor = typeof( Dictionary<string, object> ).GetConstructor( Type.EmptyTypes )!;
 
     /// <summary>
-    /// Creates the call that offers the debugger a break at a position in the script.
+    /// Creates the call that offers the debugger a break at a position in the script, as <c>debug()</c> does.
     /// </summary>
-    public static Expression DebugBreak( XsContext context, TextPosition position ) => DebugBreak( context, position, [] );
+    public static Expression DebugBreak( XsContext context, TextPosition position ) => DebugBreak( context, position, null );
 
-    internal static Expression DebugBreak( XsContext context, TextPosition position, IReadOnlyCollection<ParameterExpression> except )
+    /// <inheritdoc cref="DebugBreak(XsContext, TextPosition)"/>
+    /// <param name="context">The context of the parse.</param>
+    /// <param name="position">Where the script stops.</param>
+    /// <param name="condition">What has to be true for a stop, or null. It is read only where the debugger would stop.</param>
+    public static Expression DebugBreak( XsContext context, TextPosition position, Expression condition ) =>
+        DebugBreak( context, position, BreakMode.Call, [], condition );
+
+    // if ( point.Stops() ) { var changed = point.Stop( values ); if ( changed != null ) { x = (int) values[ "x" ]; } }
+
+    internal static Expression DebugBreak( XsContext context, TextPosition position, BreakMode mode, IReadOnlyCollection<ParameterExpression> except, Expression condition = null )
     {
-        var tryBreak = context.Debugger.TryBreak;
+        var variables = Nearest( context.Scope.Variables, except );
+        var sourceLine = BufferHelper.GetLine( context.Scanner.Buffer, position.Offset ).ToString();
+        var point = Constant( new StopPoint( context.Debugger, mode, context.ScriptName, position.Line, position.Column, sourceLine, variables ) );
 
-        var target = tryBreak.Target != null
-            ? Constant( tryBreak.Target )
-            : null;
+        var values = Variable( typeof( Dictionary<string, object> ), "values" );
+        var changed = Variable( typeof( HashSet<string> ), "changed" );
 
-        return Call(
-            target,
-            tryBreak.Method,
-            Constant( position.Line ),
-            Constant( position.Column ),
-            CaptureVariables( context.Scope.Variables, except ),
-            Constant( BufferHelper.GetLine( context.Scanner.Buffer, position.Offset ).ToString() )
-        );
+        var assignments = variables
+            .Where( item => !XsParser.IsConstantVariable( item.Value ) && !ParseScope.IsReadOnly( item.Value ) )
+            .Select( item => (Expression) IfThen(
+                Call( changed, ContainsMethod, Constant( item.Key ) ),
+                Assign( item.Value, Convert( Property( values, Item, Constant( item.Key ) ), item.Value.Type ) ) ) )
+            .ToArray();
+
+        var stops = (Expression) Call( point, StopsMethod );
+
+        var stop = assignments.Length == 0
+            ? Block( typeof( void ), Call( point, StopMethod, Capture( variables ) ) )
+            : Block(
+                typeof( void ),
+                [values, changed],
+                Assign( values, Capture( variables ) ),
+                Assign( changed, Call( point, StopMethod, values ) ),
+                IfThen( ReferenceNotEqual( changed, Constant( null, changed.Type ) ), Block( typeof( void ), assignments ) ) );
+
+        return IfThen( condition == null ? stops : AndAlso( stops, condition ), stop );
     }
 
-    public static Expression CaptureVariables( LinkedDictionary<string, ParameterExpression> variables ) => CaptureVariables( variables, [] );
+    // The statement that a stop was put before
 
-    private static Expression CaptureVariables( LinkedDictionary<string, ParameterExpression> variables, IReadOnlyCollection<ParameterExpression> except )
+    internal static Expression WithoutStop( Expression statement ) =>
+        statement is BlockExpression { Expressions: [ConditionalExpression { Test: MethodCallExpression { Method: var method } }, var inner] } && method == StopsMethod
+            ? inner
+            : statement;
+
+    public static Expression CaptureVariables( LinkedDictionary<string, ParameterExpression> variables ) => Capture( Nearest( variables, [] ) );
+
+    // Only the nearest variable of each name
+
+    private static Dictionary<string, ParameterExpression> Nearest( LinkedDictionary<string, ParameterExpression> variables, IReadOnlyCollection<ParameterExpression> except ) =>
+        variables.EnumerateItems( LinkedNode.Single, item => !except.Contains( item.Value ) ).ToDictionary( item => item.Key, item => item.Value );
+
+    private static Expression Capture( Dictionary<string, ParameterExpression> variables )
     {
-        // Only the nearest variable of each name
+        if ( variables.Count == 0 )
+            return New( Constructor );
 
         return ListInit(
             New( Constructor ),
-            variables.EnumerateItems( LinkedNode.Single, item => !except.Contains( item.Value ) ).Select(
-                kvp => ElementInit(
-                    AddMethod,
-                    Constant( kvp.Key ),
-                    Convert( kvp.Value, typeof( object ) )
-                )
-            )
+            variables.Select( item => ElementInit( AddMethod, Constant( item.Key ), Convert( item.Value, typeof( object ) ) ) )
         );
     }
 }

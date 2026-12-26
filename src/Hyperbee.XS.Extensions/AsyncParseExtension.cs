@@ -34,14 +34,14 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
             .Then<Expression>( static ( ctx, parts ) =>
             {
                 ctx.ThrowIfJumpFails();
-                parts = RestOfBlockExpression.Compose( parts );
+                parts = RestOfBlockExpression.Compose( ctx, parts );
                 ctx.ThrowIfJumpEntersValue( [.. parts] );
 
                 var vars = new System.Collections.ObjectModel.ReadOnlyCollection<ParameterExpression>(
                     [.. ctx.Scope().TakeVariables()]
                 );
                 var exprs = new System.Collections.ObjectModel.ReadOnlyCollection<Expression>(
-                    AddReturnLabel( parts, ctx.Scope().Frame.ReturnLabel )
+                    AddReturnLabel( ctx, parts, ctx.Scope().Frame.ReturnLabel )
                 );
                 return ExpressionExtensions.BlockAsync( vars, exprs );
             } ),
@@ -56,14 +56,14 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
 
     // Gives a return somewhere to go. A block that ends without one has the value of its last
     // statement.
-    private static Expression[] AddReturnLabel( IReadOnlyList<Expression> statements, LabelTarget returnLabel )
+    private static Expression[] AddReturnLabel( ParseContext context, IReadOnlyList<Expression> statements, LabelTarget returnLabel )
     {
         if ( returnLabel == null )
             return [.. statements];
 
         var last = statements[^1];
 
-        if ( last.Type != returnLabel.Type )
+        if ( last.Type != returnLabel.Type && !context.AlwaysLeaves( last ) )
             throw new InvalidOperationException( $"Mismatched return types: Expected {returnLabel.Type}, found {last.Type}." );
 
         return last is GotoExpression || last.Type == typeof( void )

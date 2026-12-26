@@ -171,7 +171,7 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
 
     // Writes an expression inside a larger one, in parentheses when it binds less tightly than
     // its place needs.
-    private void WriteOperand( Expression node, int precedence )
+    internal void WriteOperand( Expression node, int precedence )
     {
         using var writer = context.GetWriter();
 
@@ -229,18 +229,6 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
     protected override Expression VisitConditional( ConditionalExpression node )
     {
         using var writer = context.GetWriter();
-
-        // An if has no value when one of its branches throws
-
-        if ( node.Type != typeof( void ) && (node.IfTrue.NodeType == ExpressionType.Throw || node.IfFalse.NodeType == ExpressionType.Throw) )
-        {
-            WriteOperand( node.Test, XsPrecedence.Coalesce );
-            writer.Write( " ? " );
-            WriteOperand( node.IfTrue, XsPrecedence.Coalesce );
-            writer.Write( " : " );
-            WriteOperand( node.IfFalse, XsPrecedence.Coalesce );
-            return node;
-        }
 
         writer.Write( "if(" );//, indent: true );
         writer.WriteExpression( node.Test );
@@ -786,16 +774,22 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
     {
         using var writer = context.GetWriter();
 
-        writer.Write( "catch (", indent: true );
-
-        writer.WriteType( node.Test );
+        writer.Write( "catch", indent: true );
 
         var (exception, body, filter) = CapturedExceptions.Read( node );
 
-        if ( exception != null )
-            writer.Write( $" {writer.GetParameterName( exception )}" );
+        // "catch" alone takes every exception
 
-        writer.Write( ")" );
+        if ( exception != null || node.Test != typeof( Exception ) )
+        {
+            writer.Write( " (" );
+            writer.WriteType( node.Test );
+
+            if ( exception != null )
+                writer.Write( $" {writer.GetParameterName( exception )}" );
+
+            writer.Write( ")" );
+        }
 
         if ( filter != null )
         {

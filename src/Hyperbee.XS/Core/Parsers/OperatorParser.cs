@@ -1,4 +1,5 @@
-﻿using Parlot;
+﻿using System.Linq.Expressions;
+using Parlot;
 using Parlot.Fluent;
 using Parlot.Rewriting;
 
@@ -48,7 +49,7 @@ internal sealed class OperatorParser<T> : Parser<T>, ISeekable
 
         var start = result.Start;
         var value = result.Value;
-        Stack<(T Left, int Offset, Func<T, T, T> Combine)> waiting = null;
+        Stack<(T Left, int Offset, (string Text, Func<T, T, T> Combine) Operator)> waiting = null;
 
         while ( true )
         {
@@ -65,7 +66,7 @@ internal sealed class OperatorParser<T> : Parser<T>, ISeekable
             if ( !_operand.Parse( context, ref right ) )
             {
                 if ( context is XsContext xs && xs.Missing.End < cursor.Offset )
-                    xs.Missing = ($"The operator '{found.Value.Text}' needs a value after it.", cursor.Offset - found.Value.Text.Length, cursor.Offset);
+                    xs.Missing = (IsStep( cursor.Buffer, cursor.Offset, found.Value.Text ) ? XsParser.InvalidStepMessage : $"The operator '{found.Value.Text}' needs a value after it.", cursor.Offset - found.Value.Text.Length, cursor.Offset);
 
                 cursor.ResetPosition( end );
                 break;
@@ -73,19 +74,19 @@ internal sealed class OperatorParser<T> : Parser<T>, ISeekable
 
             if ( _isRight )
             {
-                (waiting ??= []).Push( (value, offset, found.Value.Combine) );
+                (waiting ??= []).Push( (value, offset, found.Value) );
                 value = right.Value;
             }
             else
             {
-                value = Combine( context, found.Value.Combine, value, right.Value, offset );
+                value = Combine( context, found.Value, value, right.Value, offset );
             }
         }
 
         while ( waiting is { Count: > 0 } )
         {
-            var (left, offset, combine) = waiting.Pop();
-            value = Combine( context, combine, left, value, offset );
+            var (left, offset, found) = waiting.Pop();
+            value = Combine( context, found, left, value, offset );
         }
 
         result.Set( start, cursor.Offset, value );
@@ -93,11 +94,27 @@ internal sealed class OperatorParser<T> : Parser<T>, ISeekable
         return true;
     }
 
-    private static T Combine( ParseContext context, Func<T, T, T> combine, T left, T right, int offset )
+    // "5++" reads as 5 + with a "+" after it
+
+    private static bool IsStep( string text, int offset, string found ) => found is "+" or "-" && offset < text.Length && text[offset] == found[0];
+
+    private static T Combine( ParseContext context, (string Text, Func<T, T, T> Combine) found, T left, T right, int offset )
     {
         try
         {
-            return combine( left, right );
+            var result = found.Combine( left, right );
+
+            if ( left is Expression a && right is Expression b )
+                XsParser.WarnAboutOperator( context, found.Text, a, b, offset );
+
+            return result;
+        }
+        catch ( Exception exception ) when ( exception is not SyntaxException && ScriptError.IsMistake( exception ) && left is Expression first && right is Expression second )
+        {
+            var mistake = (first as TargetTypedExpression ?? second as TargetTypedExpression)?.NoTarget()
+                ?? new InvalidOperationException( ScriptError.OfOperator( found.Text, first, second ) );
+
+            throw ScriptError.At( context, offset, mistake );
         }
         catch ( Exception exception ) when ( ScriptError.IsMistake( exception ) )
         {

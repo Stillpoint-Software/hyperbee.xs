@@ -1,7 +1,7 @@
----
+﻿---
 layout: default
 title: Extensions
-nav_order: 5
+nav_order: 6
 ---
 # Extensions
 
@@ -60,6 +60,12 @@ public class RepeatExpression : Expression
 `CanReduce` has to be `true`, or the compiler does not call `Reduce`.
 
 An expression that waits or yields in an `async` or `enumerable` block has to say so, because it changes where `goto` and `break` can go. Its parser returns it with `ctx.WithWait( expression, WaitKind.Await )`, or with `WaitKind.Yield`.
+
+An expression that always ends its block, as `break` does in an `enumerable` block, is returned with `ctx.WithExit( expression )`. A statement after it then gets a [warning](warnings.md), and a script with a `return` can end there. For a loop, `ctx.WithExit( loop, condition, body, breakLabel )` does this only when the condition is the constant `true` and the body has no `break`. `ctx.AlwaysLeaves( expression )` says whether an expression, such as the body of a statement, always leaves.
+
+An extension that is an operator, as `await` is, reads its operand with `binder.OperandParser`. `binder.ExpressionParser` also takes the operators after it. To write such an expression as XS text, use `writer.WriteOperand( expression )`, which adds the parentheses that it needs.
+
+An extension that needs a value wraps its parser in `XsParsers.Value( expression )`. A call that returns nothing then gives a clear error with its place. An extension that uses the type of a value calls `XsParsers.RequireType( value )` first. A lambda such as `x => x` then gives a clear error, because nothing gives `x` a type. An extension that reads the statements of a block itself passes them to `RestOfBlockExpression.Compose( ctx, statements )`, which gives the warnings and handles `using var`.
 
 ### **2. Create a Parser Extension**
 

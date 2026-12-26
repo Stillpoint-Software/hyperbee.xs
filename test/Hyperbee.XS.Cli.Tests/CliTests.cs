@@ -80,6 +80,49 @@ public class CliTests
     [DataRow( "Enumerable.Range( 0, 1000 ).Take( 101 ).Count();", "101" )]
     public void Script_ShouldRun( string script, string expected ) => Assert.AreEqual( expected, Script.Execute( script, Config() ) );
 
+    private const string Warning = "Warning: (1 1) This statement does nothing, because its value isn't used.";
+
+    [TestMethod]
+    public void Run_ShouldShowWarnings_AndTheResult()
+    {
+        Assert.AreEqual( 0, Run( "5; 6;" ) );
+        Assert.Contains( Warning, _console.Output );
+        Assert.Contains( "Result: 6", _console.Output );
+    }
+
+    [TestMethod]
+    public void Run_ShouldShowNoWarning_ForAScriptWithoutOne()
+    {
+        Assert.AreEqual( 0, Run( Loop ) );
+        Assert.DoesNotContain( "Warning", _console.Output );
+    }
+
+    [TestMethod]
+    public void Show_ShouldShowWarnings()
+    {
+        Assert.Contains( "var expression", Script.Show( "5; 6;", Config() ) );
+        Assert.Contains( Warning, _console.Output );
+    }
+
+    [TestMethod]
+    public void Compile_ShouldShowWarnings_AndWriteTheFile()
+    {
+        Assert.AreEqual( 0, Compile( "5; 6;" ) );
+        Assert.Contains( Warning, _console.Output );
+        Assert.AreEqual( 6, Invoke( "out.dll" ) );
+    }
+
+    [TestMethod]
+    public void Repl_ShouldShowWarnings_AndTheResult()
+    {
+        foreach ( var line in new[] { "5; 6;", "run", "exit" } )
+            _console.Input.PushTextWithEnter( line );
+
+        Assert.AreEqual( 0, new ReplCommand().Execute( null, new ReplCommand.Settings(), default ) );
+        Assert.Contains( Warning, _console.Output );
+        Assert.Contains( "6", _console.Output[_console.Output.IndexOf( "Result:" )..] );
+    }
+
     [TestMethod]
     public void Run_ShouldSayWhatIsMissing_ForAnEnumerableWithNoYield()
     {

@@ -84,6 +84,25 @@ public class SubmitCodeTests
     }
 
     [TestMethod]
+    [DataRow( "xs", "6" )]
+    [DataRow( "xs-show", "var expression = " )]
+    public async Task SubmitCode_ShouldShowWarnings_AndTheResult( string kernel, string expected )
+    {
+        using var events = _kernel.KernelEvents.ToSubscribedList();
+
+        await _kernel.SubmitCodeAsync( $"#!{kernel}\n5; 6;" );
+
+        AssertSuccess( events );
+
+        var shown = events.OfType<DisplayedValueProduced>().Select( x => (string) x.Value ).ToArray();
+
+        Assert.HasCount( 2, shown );
+        Assert.EndsWith( "This statement does nothing, because its value isn't used.", shown[0] );
+        Assert.StartsWith( "Warning: (", shown[0] );
+        Assert.Contains( expected, shown[1] );
+    }
+
+    [TestMethod]
     [DataRow( "try { 1; } catch ( int x ) { 2; }", "'System.Int32' is not an exception", "(1 20)" )]
     [DataRow( "int a, a;", "The name 'a' is already declared", "(1 8)" )]
     [DataRow( "for ( ; 5; ) { }", "A condition needs a 'bool'", "(1 9)" )]

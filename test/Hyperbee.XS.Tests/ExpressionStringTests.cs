@@ -115,7 +115,7 @@ public class ExpressionStringTests
             var result = 0;
             try
             {
-                var x = 1 / 0;
+                var x = 1 / result;
             }
             catch (Exception)
             {
