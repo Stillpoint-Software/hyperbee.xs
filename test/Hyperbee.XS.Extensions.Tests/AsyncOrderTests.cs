@@ -69,6 +69,14 @@ public class AsyncOrderTests
             "var t = new HostText( 3 ); ( t ?? { #( 2 ); new HostText( 4 ); } ).Value;",
             "HostText t = null; ( t ?? { #( 2 ); new HostText( 4 ); } ).Value;",
             "HostText t = null; ( t ?? new HostText( #( 4 ) ) ).Value;",
+            "HostPair? p = new HostPair { First = 3 }; ( p ?? { #( 2 ); new HostPair { First = 4 }; } ).First;",
+            "HostPair? p = null; ( p ?? { #( 2 ); new HostPair { First = 4 }; } ).First;",
+            "HostPair? p = null; ( p ?? new HostPair { First = #( 4 ) } ).First;",
+            "HostPair? p = null; ( p ?? new HostPair( #( 4 ), 1 ) ).First;",
+            "HostPair? p = new HostPair( 3, 1 ); ( p ?? new HostPair( #( 4 ), 1 ) ).First;",
+            "HostPair? p = null; HostPair? q = p ?? { #( 2 ); (HostPair?) new HostPair( 4, 1 ); }; q.Value.First;",
+            "int? n = null; n ?? #( 4 );",
+            "int? n = 3; n ?? #( 4 );",
 
             // elements and members
             "var a = new int[] { 10, 20 }; a[ #( 1 ) ]++; a[ 1 ];",
