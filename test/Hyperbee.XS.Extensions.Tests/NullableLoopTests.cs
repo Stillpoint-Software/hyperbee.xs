@@ -87,6 +87,10 @@ public class NullableLoopTests
     [DataRow( "int? a = null; ( a ** 2 ) ?? 7;", 7 )]
     [DataRow( "var a = 5; a ** 2;", 25 )]
     [DataRow( "var a = 5; a **= 2; a;", 25 )]
+    [DataRow( "var a = 5; int? b = 2; a **= b; a;", 25 )]
+    [DataRow( "var a = 5L; int? b = 2; a **= b; a;", 25L )]
+    [DataRow( "object a = 5.0; int? b = 2; a ** b;", 25.0 )]
+    [DataRow( "object a = 5.0; int? b = null; a ** b;", null )]
     [DataRow( "DateTime? a = DateTime.MinValue; ( a + TimeSpan.FromDays( 1 ) ).Value.Day;", 2 )]
     [DataRow( "DateTime? a = null; a + TimeSpan.Zero;", null )]
     [DataRow( "TimeSpan? b = TimeSpan.FromDays( 1 ); ( DateTime.MinValue + b ).Value.Day;", 2 )]
@@ -126,7 +130,6 @@ public class NullableLoopTests
     [TestMethod]
     [DataRow( "DateTime? a = null; a + 1;", "'+'" )]
     [DataRow( "DateTime? a = null; a * TimeSpan.Zero;", "'*'" )]
-    [DataRow( "var a = 5; int? b = 2; a **= b;", "" )]
     [DataRow( "HostAmount? a = null; a + new Version( 1, 0 );", "'+'" )]
     [DataRow( "HostAmount? a = null; a - true;", "'-'" )]
     public void Operator_ShouldBeRefused_WhenTheTypeHasNone( string script, string part )
@@ -135,6 +138,14 @@ public class NullableLoopTests
 
         StringAssert.Contains( error.Message, part );
         Assert.IsGreaterThan( 0, error.Line );
+    }
+
+    [TestMethod]
+    public void PowerAssign_ShouldThrow_WhenTheTargetCannotBeNull()
+    {
+        var run = Xs.Compile<Func<int>>( "var a = 5; int? b = null; a **= b; a;" );
+
+        Assert.ThrowsExactly<InvalidOperationException>( () => run() );
     }
 
     public static IEnumerable<object[]> Scripts => Operators.Select( item => new object[] { item } );

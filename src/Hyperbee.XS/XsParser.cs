@@ -614,7 +614,7 @@ public partial class XsParser
     [MethodImpl( MethodImplOptions.AggressiveInlining )]
     private static Expression SafePowerAssign( Expression left, Expression right )
     {
-        return AssignOnce( left, target => SafePower( target, right ) );
+        return AssignOnce( left, target => CastTo( SafePower( target, right ), target.Type ) );
     }
 
     private static bool IsTarget( Expression expression ) =>
@@ -742,10 +742,10 @@ public partial class XsParser
 
         var isLifted = IsNullable( left.Type ) || IsNullable( right.Type );
         var operandType = isLifted ? typeof( double? ) : typeof( double );
-        var resultType = isLifted && !IsNullable( left.Type ) ? typeof( Nullable<> ).MakeGenericType( left.Type ) : left.Type;
+        var resultType = isLifted && left.Type.IsValueType && !IsNullable( left.Type ) ? typeof( Nullable<> ).MakeGenericType( left.Type ) : left.Type;
 
         return CastTo( Power( CastTo( left, operandType ), CastTo( right, operandType ) ), resultType );
-
-        static Expression CastTo( Expression value, Type type ) => value.Type == type ? value : Convert( value, type );
     }
+
+    private static Expression CastTo( Expression value, Type type ) => value.Type == type ? value : Convert( value, type );
 }
