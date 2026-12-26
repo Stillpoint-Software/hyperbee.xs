@@ -117,6 +117,21 @@ public class OpenBugTests
     }
 
     [TestMethod]
+
+    // A struct in a variable, a field or an array is no copy. The .NET interpreter loses these writes.
+
+    [DataRow( "var t = ( a: 1, b: ( c: 2, d: 3 ) ); t.b.c = 42; t.b.c;" )]
+    [DataRow( "var a = new[] { ( x: 1, y: 2 ) }; a[0].x = 42; a[0].x;" )]
+    [DataRow( "var a = new[] { ( x: 41, y: 2 ) }; a[0].x++; a[0].x;" )]
+    [DataRow( "var b = new System.Runtime.CompilerServices.StrongBox<( int a, int b )>( ( 1, 2 ) ); b.Value.a = 42; b.Value.a;" )]
+    public void MemberOfAStruct_ShouldChange_WhereTheStructIsKept( string script )
+    {
+        var lambda = Lambda<Func<int>>( Xs.Parse( script ) );
+        Assert.AreEqual( 42, lambda.Compile()() );
+        Assert.AreEqual( 42, HyperbeeCompiler.Compile( lambda )() );
+    }
+
+    [TestMethod]
     [DataRow( "foreach ( string x in new[] { 1 } ) { x; }", "can't be converted" )]
     [DataRow( "const int k = 300; byte b = k;", "can't be set to" )]
     [DataRow( "var k = 5; byte b = k;", "can't be set to" )]
@@ -129,6 +144,16 @@ public class OpenBugTests
     [DataRow( "if ( true ) ^int F() => 1;", "A function has to stand directly in a block" )]
     [DataRow( "if ( true ) 1; else ^int F() => 1;", "A function has to stand directly in a block" )]
     [DataRow( "while ( true ) ^int F() { return 1; }", "A function has to stand directly in a block" )]
+    [DataRow( "( 1, 2 ).Item1 = 3;", "changes a copy" )]
+    [DataRow( "( 1, 2 ).Item1++;", "changes a copy" )]
+    [DataRow( "( 1, 2 ).Item1 += 3;", "changes a copy" )]
+    [DataRow( "var l = new List<( int a, int b )> { ( 1, 2 ) }; l[0].a = 3;", "changes a copy" )]
+    [DataRow( "var l = new List<( int a, int b )> { ( 1, 2 ) }; l[0].a++;", "changes a copy" )]
+    [DataRow( "var l = new List<( int a, ( int c, int d ) b )> { ( 1, ( 2, 3 ) ) }; l[0].b.c = 3;", "changes a copy" )]
+    [DataRow( "var l = new List<( int a, int b )> { ( 1, 2 ) }; ( l[0].a, l[0].b ) = ( 3, 4 );", "changes a copy" )]
+    [DataRow( "var d = new Dictionary<int, ( int a, int b )>(); d[1].a = 3;", "changes a copy" )]
+    [DataRow( "( int a, int b )? t = ( 1, 2 ); t.Value.a = 3;", "changes a copy" )]
+    [DataRow( "( int a, int b ) F() => ( 1, 2 ); F().a = 3;", "changes a copy" )]
     public void Mistake_ShouldSayWhatIsWrong( string script, string message )
     {
         var at = script.IndexOf( '^' );

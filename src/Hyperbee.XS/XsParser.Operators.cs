@@ -357,6 +357,19 @@ public partial class XsParser
 
         if ( target is ParameterExpression variable && ParseScope.IsReadOnly( variable ) )
             throw new SyntaxException( $"'{target}' cannot be changed, because 'using' closes it." );
+
+        if ( target is MemberExpression { Expression: { Type.IsValueType: true } owner } && !IsPlace( owner ) )
+            throw new SyntaxException( $"This changes a copy of a '{owner.Type}', so the change would be lost. Put the value in a variable first." );
+
+        // Whether a struct is read where it is kept. Any other expression gives a copy of it.
+
+        static bool IsPlace( Expression value ) => value switch
+        {
+            ParameterExpression => true,
+            MemberExpression { Member: System.Reflection.FieldInfo } member => member.Expression is not { Type.IsValueType: true } owner || IsPlace( owner ),
+            IndexExpression index => index.Indexer == null,
+            _ => value.NodeType == ExpressionType.ArrayIndex
+        };
     }
 
     private static Expression AssignValue( Expression target, Expression value )

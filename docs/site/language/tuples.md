@@ -22,6 +22,17 @@ person.Item2 += 1;
 
 A value that is a function can be called through its name, as in `t.Item1( 2 )`.
 
+A tuple can be changed where it is kept: in a variable, a field or an array. Anywhere else, such as
+an item of a list, a change would be made to a copy and lost, so it is refused:
+
+```xs
+var points = new List<( int x, int y )> { ( 1, 2 ) };
+var point = points[0];         // points[0].x = 5; is refused
+point.x = 5;
+points[0] = point;
+points[0].x; // 5
+```
+
 One value in parentheses is only a group: `( 5 )` is `5`.
 
 A type is written the same way, wherever a type can stand:
