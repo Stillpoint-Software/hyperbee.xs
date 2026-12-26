@@ -5,18 +5,21 @@ using Parlot.Rewriting;
 
 namespace Hyperbee.XS.Core.Parsers;
 
-internal class TypeRuntimeParser : Parser<Type>, ISeekable
+internal class TypeRuntimeParser : Parser<NamedType>, ISeekable
 {
     // Parse skips white space, then reads the dot-separated type name, whose
     // first segment is an identifier. Nothing resolves without that segment: a
     // name starting at the generic argument list is the empty string, which no
-    // resolver matches.
+    // resolver matches. Where nothing but a type can stand, it can be that of a
+    // tuple, which starts with "(".
     public bool CanSeek => true;
-    public char[] ExpectedChars => SeekHints.IdentifierStart;
+    public char[] ExpectedChars => TakesTuple ? SeekHints.TypeStart : SeekHints.IdentifierStart;
     public bool SkipWhitespace => true;
 
     private readonly bool _backtrack;
     private readonly TypeSuffix _suffix;
+
+    private bool TakesTuple => !_backtrack && _suffix is TypeSuffix.Declared or TypeSuffix.New;
 
     public TypeRuntimeParser( bool backtrack, TypeSuffix suffix = TypeSuffix.None )
     {
@@ -25,7 +28,7 @@ internal class TypeRuntimeParser : Parser<Type>, ISeekable
         Name = "TypeRuntime";
     }
 
-    public override bool Parse( ParseContext context, ref ParseResult<Type> result )
+    public override bool Parse( ParseContext context, ref ParseResult<NamedType> result )
     {
         context.EnterParser( this );
 
@@ -40,6 +43,19 @@ internal class TypeRuntimeParser : Parser<Type>, ISeekable
         var position = start;
 
         context.SkipWhiteSpace();
+
+        if ( TakesTuple && cursor.Current == '(' )
+        {
+            var isTuple = TryReadTuple( context, out var tuple );
+
+            if ( isTuple )
+                result.Set( start.Offset, cursor.Offset, ReadSuffix( context, tuple ) );
+            else
+                cursor.ResetPosition( start );
+
+            context.ExitParser( this );
+            return isTuple;
+        }
 
         // get dot-separated type-name
 
@@ -72,7 +88,7 @@ internal class TypeRuntimeParser : Parser<Type>, ISeekable
 
         // get any generic argument types
 
-        var genericArgs = new List<Type>();
+        var genericArgs = new List<NamedType>();
 
         if ( scanner.ReadChar( '<' ) )
         {
@@ -80,9 +96,9 @@ internal class TypeRuntimeParser : Parser<Type>, ISeekable
 
             do
             {
-                var genericArgResult = new ParseResult<Type>();
+                var genericArgResult = new ParseResult<NamedType>();
 
-                if ( XsParsers.TypeRuntime( TypeSuffix.Declared ).Parse( context, ref genericArgResult ) ) // generic arguments cannot be backtracked
+                if ( XsParsers.NamedType( TypeSuffix.Declared ).Parse( context, ref genericArgResult ) ) // generic arguments cannot be backtracked
                 {
                     genericArgs.Add( genericArgResult.Value );
                 }
@@ -140,13 +156,13 @@ internal class TypeRuntimeParser : Parser<Type>, ISeekable
 
         if ( resolvedType != null )
         {
-            resolvedType = genericArgs.Count > 0
-                ? Close( context, start, resolvedType, [.. genericArgs] )
-                : resolvedType;
+            var named = genericArgs.Count > 0
+                ? new NamedType( Close( context, start, resolvedType, [.. genericArgs.Select( arg => arg.Type )] ), TupleShape.Create( null, [.. genericArgs.Select( arg => arg.Shape )] ) )
+                : new NamedType( resolvedType, null );
 
-            resolvedType = ReadSuffix( context, resolvedType );
+            named = ReadSuffix( context, named );
 
-            result.Set( start.Offset, cursor.Position.Offset, resolvedType );
+            result.Set( start.Offset, cursor.Position.Offset, named );
             context.ExitParser( this );
             return true;
         }
@@ -174,25 +190,85 @@ internal class TypeRuntimeParser : Parser<Type>, ISeekable
         }
     }
 
+    // ( int, string ), or ( int id, string name )
+
+    private static bool TryReadTuple( ParseContext context, out NamedType tuple )
+    {
+        var cursor = context.Scanner.Cursor;
+        var offset = cursor.Offset;
+        var end = 0;
+
+        tuple = default;
+
+        // Looking at the text first costs less than resolving a type for every group
+        if ( !SourceText.SkipTupleType( cursor.Span, ref end ) )
+            return false;
+
+        // The parameters of a lambda look the same: ( int x, int y ) => x + y
+
+        SourceText.SkipSpace( cursor.Span, ref end );
+
+        if ( cursor.Span[end..].StartsWith( "=>" ) && (context as XsContext)?.ArmArrow != offset + end )
+            return false;
+
+        var types = new List<NamedType>();
+        var names = new List<string>();
+        cursor.Advance();
+
+        do
+        {
+            var type = new ParseResult<NamedType>();
+
+            if ( !XsParsers.NamedType( TypeSuffix.Declared ).Parse( context, ref type ) )
+                return false;
+
+            types.Add( type.Value );
+            context.SkipWhiteSpace();
+
+            var place = cursor.Offset;
+            var name = IdentifierReader.TryRead( cursor, out var identifier ) ? identifier.ToString() : null;
+
+            if ( name != null && TupleNames.FindMistake( names, name ) is { } mistake )
+                throw new SyntaxException( mistake, cursor, place );
+
+            names.Add( name );
+            context.SkipWhiteSpace();
+        } while ( context.Scanner.ReadChar( ',' ) );
+
+        if ( !context.Scanner.ReadChar( ')' ) )
+            return false;
+
+        try
+        {
+            tuple = new( TupleValue.MakeType( [.. types.Select( type => type.Type )] ), TupleShape.Create( [.. names], [.. types.Select( type => type.Shape )] ) );
+            return true;
+        }
+        catch ( SyntaxException exception )
+        {
+            throw ScriptError.At( context, offset, exception );
+        }
+    }
+
     // int?, int[], int?[][]
 
-    private Type ReadSuffix( ParseContext context, Type type )
+    private NamedType ReadSuffix( ParseContext context, NamedType named )
     {
+        var (type, shape) = named;
         var cursor = context.Scanner.Cursor;
 
         if ( _suffix == TypeSuffix.None )
-            return type;
+            return named;
 
         if ( cursor.Current == '?' && IsNullable() )
         {
             cursor.Advance();
 
             if ( type.IsValueType && type != typeof( void ) && Nullable.GetUnderlyingType( type ) == null )
-                type = typeof( Nullable<> ).MakeGenericType( type );
+                (type, shape) = (typeof( Nullable<> ).MakeGenericType( type ), Inside( shape ));
         }
 
         if ( _suffix == TypeSuffix.New )
-            return type;
+            return new( type, shape );
 
         // The first brackets are the outermost array: int[][,] is an array of int[,]
 
@@ -202,9 +278,11 @@ internal class TypeRuntimeParser : Parser<Type>, ISeekable
             ranks.Push( rank );
 
         foreach ( var rank in ranks )
-            type = rank == 1 ? type.MakeArrayType() : type.MakeArrayType( rank );
+            (type, shape) = (rank == 1 ? type.MakeArrayType() : type.MakeArrayType( rank ), Inside( shape ));
 
-        return type;
+        return new( type, shape );
+
+        static TupleShape Inside( TupleShape shape ) => TupleShape.Create( null, [shape] );
 
         // "x is int? 1 : 2" chooses, and "x is int?" does not
 
@@ -286,6 +364,29 @@ internal class TypeRuntimeParser : Parser<Type>, ISeekable
     }
 }
 
+// The type alone, for where the names of its tuples have no use
+
+internal sealed class PlainTypeParser( Parser<NamedType> type ) : Parser<Type>, ISeekable
+{
+    public bool CanSeek => true;
+    public char[] ExpectedChars => SeekHints.Of( type ).ExpectedChars;
+    public bool SkipWhitespace => true;
+
+    public override bool Parse( ParseContext context, ref ParseResult<Type> result )
+    {
+        context.EnterParser( this );
+
+        var named = new ParseResult<NamedType>();
+        var parsed = type.Parse( context, ref named );
+
+        if ( parsed )
+            result.Set( named.Start, named.End, named.Value.Type );
+
+        context.ExitParser( this );
+        return parsed;
+    }
+}
+
 /// <summary>
 /// What can follow the name of a type and belong to it.
 /// </summary>
@@ -311,11 +412,16 @@ public static partial class XsParsers
 {
     public static Parser<Type> TypeRuntime( TypeSuffix suffix, bool backtrack = false )
     {
-        return new TypeRuntimeParser( backtrack, suffix );
+        return new PlainTypeParser( NamedType( suffix, backtrack ) );
     }
 
     public static Parser<Type> TypeRuntime( bool backtrack = false )
     {
-        return new TypeRuntimeParser( backtrack );
+        return new PlainTypeParser( new TypeRuntimeParser( backtrack ) );
+    }
+
+    internal static Parser<NamedType> NamedType( TypeSuffix suffix, bool backtrack = false )
+    {
+        return new TypeRuntimeParser( backtrack, suffix );
     }
 }

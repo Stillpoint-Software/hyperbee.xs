@@ -21,8 +21,8 @@ public class UsingParseExtension : IParseExtension, IExpressionWriter, IXsWriter
 
         var resource =
             OneOf(
-                Terms.Text( "var" ).SkipAnd( Terms.Identifier() ).Then( static name => (Type: (Type) null, Name: name.ToString()) ),
-                XsParsers.TypedName( "=" )
+                Terms.Text( "var" ).SkipAnd( Terms.Identifier() ).Then( static name => (Declared: (ParameterExpression) null, Name: name.ToString()) ),
+                XsParsers.DeclaredVariable( "=" ).Then( static variable => (Declared: variable, variable.Name) )
             )
             .Then( static ( ctx, named ) =>
             {
@@ -33,13 +33,11 @@ public class UsingParseExtension : IParseExtension, IExpressionWriter, IXsWriter
             .And( expression )
             .Then( static ( ctx, parts ) =>
             {
-                var ((variableType, variableName), disposable) = parts;
+                var ((declared, variableName), disposable) = parts;
 
                 XsParsers.RequireType( disposable );
 
-                var variable = Variable(
-                    variableType ?? disposable.Type,
-                    variableName );
+                var variable = declared ?? Variable( disposable.Type, variableName ).WithTupleNames( disposable );
 
                 if ( disposable is ConstantExpression { Value: null } )
                     disposable = Constant( null, variable.Type );
@@ -77,7 +75,7 @@ public class UsingParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                     {
                         var ((disposeVariable, disposable), body) = parts;
 
-                        var result = ExpressionExtensions.Using( disposeVariable, disposable, body );
+                        var result = ExpressionExtensions.Using( disposeVariable, disposable, body ).WithTupleNames( body );
                         return ctx.AlwaysLeaves( body ) ? ctx.WithExit( result ) : result;
                     } ),
                 static ctx => ctx.ExitScope()
@@ -122,7 +120,7 @@ public class UsingParseExtension : IParseExtension, IExpressionWriter, IXsWriter
 
         if ( writer.NeedsType( usingExpression.DisposeVariable, usingExpression.Disposable ) )
         {
-            writer.WriteType( usingExpression.DisposeVariable.Type );
+            writer.WriteTypeOf( usingExpression.DisposeVariable );
             writer.Write( $" {writer.GetParameterName( usingExpression.DisposeVariable )}" );
         }
         else

@@ -35,6 +35,9 @@ public class XsContext : ParseContext
     // Where the last block, or keyword form that ends with its body, starts and ends
     internal (int Start, int End) Body { get; set; } = (-1, -1);
 
+    // Where the statement being read starts, with or without a debugger
+    internal int StatementStart { get; set; } = -1;
+
     // Where the last keyword form ends, and where the white space and comments after it end
     private (TextPosition End, int Next) _keyword = (default, -1);
 
@@ -63,6 +66,9 @@ public class XsContext : ParseContext
     /// </summary>
     public string ScriptName { get; init; }
 
+    // Where the types of anonymous objects are defined, or null
+    internal string AssemblyName { get; init; }
+
     // Null when nobody asked for warnings
     internal WarningCollector Warnings { get; init; }
 
@@ -71,6 +77,23 @@ public class XsContext : ParseContext
 
     // Expressions of extensions that always end their block
     internal HashSet<Expression> Exits { get; } = [];
+
+    /// <summary>
+    /// The places of the functions in the text that is being parsed.
+    /// </summary>
+    internal FunctionTable GetFunctions( IReadOnlyCollection<string> keywords )
+    {
+        var text = Scanner.Buffer;
+
+        if ( ReferenceEquals( text, _functionText ) )
+            return _functionTable;
+
+        (_functionText, _functionTable) = (text, new FunctionTable( text, keywords ));
+        return _functionTable;
+    }
+
+    private string _functionText;
+    private FunctionTable _functionTable;
 
     internal bool HasChecks => Debugger != null || Interrupt != null;
 

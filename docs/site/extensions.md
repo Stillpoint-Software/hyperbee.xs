@@ -67,6 +67,15 @@ An extension that is an operator, as `await` is, reads its operand with `binder.
 
 An extension that needs a value wraps its parser in `XsParsers.Value( expression )`. A call that returns nothing then gives a clear error with its place. An extension that uses the type of a value calls `XsParsers.RequireType( value )` first. A lambda such as `x => x` then gives a clear error, because nothing gives `x` a type. An extension that reads the statements of a block itself passes them to `RestOfBlockExpression.Compose( ctx, statements )`, which gives the warnings and handles `using var`.
 
+#### Tuple Names
+
+A script can give the values of a tuple names, as in `( id: 1, name: "a" )`. .NET doesn't keep them in the type, so an extension passes them on:
+
+- `result.WithTupleNames( source )` gives an expression the names of the one it comes from. One of them can also be a collection or a task of the other, as with `await` and `foreach`.
+- `XsParsers.DeclaredVariable( "in" )` reads a declaration such as `( int id, string name ) row` when `in` follows, and gives the variable. `XsParsers.TypedName` reads the same, but gives only the type and the name.
+- `writer.WriteTypeOf( expression )` writes the type of an expression with its names, where `writer.WriteType( type )` leaves them out.
+- `variable.HasTupleNamesOf( source )` says whether `var` would give a variable its names, so that a writer knows when to write the type.
+
 ### **2. Create a Parser Extension**
 
 An extension class includes logic to parse the `repeat` syntax and instantiate the custom `RepeatExpression`.

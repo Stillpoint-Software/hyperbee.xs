@@ -83,14 +83,14 @@ public partial class XsParser
             var cursor = context.Scanner.Cursor;
             var scope = context.Scope();
 
-            if ( keyword == "out" && TryReadDeclaration( context, out var type, out var name ) )
+            if ( keyword == "out" && TryReadNewVariable( context, out var declared, out var name ) )
             {
                 if ( name != "_" )
                     context.ThrowIfDeclared( name );
 
-                return new ByRefArgumentExpression( keyword, type, argumentType =>
+                return new ByRefArgumentExpression( keyword, declared.Type, ( argumentType, shape ) =>
                 {
-                    var variable = Variable( argumentType, name );
+                    var variable = TupleNames.Set( Variable( argumentType, name ), declared.Type == null ? shape : declared.Shape );
 
                     if ( name == "_" )
                         scope.Frame.Undeclared.Add( variable );
@@ -111,49 +111,51 @@ public partial class XsParser
             if ( keyword != "in" )
                 ThrowIfConstant( target );
 
-            return new ByRefArgumentExpression( keyword, target.Type, _ => target );
+            return new ByRefArgumentExpression( keyword, target.Type, ( _, _ ) => target );
         }
+    }
 
-        private static bool TryReadDeclaration( ParseContext context, out Type type, out string name )
+    // var x, int x, or "_" for a value that nothing uses
+
+    private static bool TryReadNewVariable( ParseContext context, out NamedType type, out string name )
+    {
+        var cursor = context.Scanner.Cursor;
+        var start = cursor.Position;
+
+        type = default;
+
+        if ( IdentifierReader.TryRead( cursor, out var first ) )
         {
-            var cursor = context.Scanner.Cursor;
-            var start = cursor.Position;
-
-            type = null;
-
-            if ( IdentifierReader.TryRead( cursor, out var first ) )
+            if ( first.SequenceEqual( "_" ) && !context.Scope().Variables.TryGetValue( "_", out _ ) )
             {
-                if ( first.SequenceEqual( "_" ) && !context.Scope().Variables.TryGetValue( "_", out _ ) )
-                {
-                    name = "_";
-                    return true;
-                }
-
-                if ( first.SequenceEqual( "var" ) )
-                {
-                    context.SkipWhiteSpace();
-
-                    if ( IdentifierReader.TryRead( cursor, out var variable ) )
-                    {
-                        name = variable.ToString();
-                        return true;
-                    }
-                }
-            }
-
-            cursor.ResetPosition( start );
-
-            var typed = new ParseResult<(Type Type, string Name)>();
-
-            if ( XsParsers.TypedName( ",", ")" ).Parse( context, ref typed ) )
-            {
-                (type, name) = typed.Value;
+                name = "_";
                 return true;
             }
 
-            name = null;
-            return false;
+            if ( first.SequenceEqual( "var" ) )
+            {
+                context.SkipWhiteSpace();
+
+                if ( IdentifierReader.TryRead( cursor, out var variable ) )
+                {
+                    name = variable.ToString();
+                    return true;
+                }
+            }
         }
+
+        cursor.ResetPosition( start );
+
+        var typed = new ParseResult<(NamedType Type, string Name)>();
+
+        if ( XsParsers.NamedTypeAndName( ",", ")" ).Parse( context, ref typed ) )
+        {
+            (type, name) = typed.Value;
+            return true;
+        }
+
+        name = null;
+        return false;
     }
 
     // x => x + 1, and ( x, y ) => x + y
@@ -204,11 +206,11 @@ public partial class XsParser
             var visible = context.Scope().Variables.EnumerateItems().ToArray();
             var end = cursor.Offset;
 
-            result.Set( start.Offset, end, new UntypedLambdaExpression( names, types => xsContext.Warnings == null ? Parse( types ) : xsContext.Warnings.CollectApart( () => Parse( types ) ) ) );
+            result.Set( start.Offset, end, new UntypedLambdaExpression( names, ( types, shapes ) => xsContext.Warnings == null ? Parse( types, shapes ) : xsContext.Warnings.CollectApart( () => Parse( types, shapes ) ) ) );
             context.ExitParser( this );
             return true;
 
-            LambdaExpression Parse( Type[] types ) => ParseBody( xsContext, offset, names, types, body, end, visible );
+            LambdaExpression Parse( Type[] types, TupleShape[] shapes ) => ParseBody( xsContext, offset, names, types, shapes, body, end, visible );
         }
 
         private static bool TryReadNames( ReadOnlySpan<char> text, ref int at, out List<string> names )
@@ -249,14 +251,14 @@ public partial class XsParser
             }
         }
 
-        private LambdaExpression ParseBody( XsContext context, int offset, List<string> names, Type[] types, TextPosition start, int end, KeyValuePair<string, ParameterExpression>[] visible )
+        private LambdaExpression ParseBody( XsContext context, int offset, List<string> names, Type[] types, TupleShape[] shapes, TextPosition start, int end, KeyValuePair<string, ParameterExpression>[] visible )
         {
             var cursor = context.Scanner.Cursor;
             var scope = context.Scope();
 
             var position = cursor.Position;
             var depth = scope.Depth;
-            var (arrow, termination) = (context.ArmArrow, context.RequireTermination);
+            var (arrow, termination, statement) = (context.ArmArrow, context.RequireTermination, context.StatementStart);
 
             try
             {
@@ -271,7 +273,7 @@ public partial class XsParser
 
                 scope.EnterScope( FrameType.Method );
 
-                var parameters = types.Select( ( type, i ) => Parameter( type, names[i] ) ).ToArray();
+                var parameters = types.Select( ( type, i ) => TupleNames.Set( Parameter( type, names[i] ), shapes[i] ) ).ToArray();
 
                 foreach ( var parameter in parameters )
                 {
@@ -312,7 +314,7 @@ public partial class XsParser
                 while ( scope.Depth > depth )
                     scope.ExitScope();
 
-                (context.ArmArrow, context.RequireTermination) = (arrow, termination);
+                (context.ArmArrow, context.RequireTermination, context.StatementStart) = (arrow, termination, statement);
                 cursor.ResetPosition( position );
             }
         }

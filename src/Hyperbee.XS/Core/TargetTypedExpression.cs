@@ -10,6 +10,11 @@ internal abstract class TargetTypedExpression : Expression
 {
     private static readonly ConditionalWeakTable<Expression, Func<Type, Expression>> Choices = new();
 
+    /// <summary>
+    /// The call that this is an argument of, if any.
+    /// </summary>
+    public CallSite Site { get; set; }
+
     public override ExpressionType NodeType => ExpressionType.Extension;
     public override Type Type => typeof( TargetTypedExpression );
     public override bool CanReduce => true;
@@ -66,8 +71,10 @@ internal abstract class TargetTypedExpression : Expression
 /// <summary>
 /// A choice between values that have no common type: object o = x ? 1 : "a".
 /// </summary>
-internal sealed class UntypedChoiceExpression( string message, Func<Type, Expression> bind ) : TargetTypedExpression
+internal sealed class UntypedChoiceExpression( string message, IReadOnlyList<Expression> values, Func<Type, Expression> bind ) : TargetTypedExpression
 {
+    public IReadOnlyList<Expression> Values => values;
+
     public override Exception NoTarget() => new SyntaxException( message );
     public override Expression Bind( Type type ) => bind( type );
 }
@@ -76,9 +83,10 @@ internal sealed class UntypedChoiceExpression( string message, Func<Type, Expres
 /// A lambda whose parameters have no types: x => x + 1. Its body is parsed again for each set of
 /// parameter types that a call tries.
 /// </summary>
-internal sealed class UntypedLambdaExpression( IReadOnlyList<string> names, Func<Type[], LambdaExpression> parse ) : TargetTypedExpression
+internal sealed class UntypedLambdaExpression( IReadOnlyList<string> names, Func<Type[], TupleShape[], LambdaExpression> parse ) : TargetTypedExpression
 {
-    private readonly List<(Type[] Types, LambdaExpression Lambda)> _parsed = [];
+    private readonly List<(Type[] Types, TupleShape[] Shapes, LambdaExpression Lambda)> _parsed = [];
+    private TupleShape[] _shapes;
 
     public int ParameterCount => names.Count;
 
@@ -98,8 +106,21 @@ internal sealed class UntypedLambdaExpression( IReadOnlyList<string> names, Func
     public override Exception CannotBe( Type type ) =>
         Error ?? Result?.NoTarget() ?? new SyntaxException( $"The lambda '{string.Join( ", ", names )} => ...' can't be a '{type}'." );
 
+    /// <summary>
+    /// The last body that parsed, if any.
+    /// </summary>
+    public LambdaExpression Last => _parsed.FindLast( parsed => parsed.Lambda != null ).Lambda;
+
+    /// <summary>
+    /// Gives the names of the tuples in the parameters, for when the types are given.
+    /// </summary>
+    public void ExpectNames( TupleShape[] shapes ) => _shapes = shapes;
+
     public override Expression Bind( Type type )
     {
+        if ( Site == null )
+            _shapes ??= TupleNames.OfDelegateParameters( type, null );
+
         return GetParameterTypes( type ) is { } types && Parse( types ) is { } lambda && ImplicitConversion.TryConvert( lambda, type, out var result )
             ? result
             : null;
@@ -123,9 +144,11 @@ internal sealed class UntypedLambdaExpression( IReadOnlyList<string> names, Func
     /// </summary>
     public LambdaExpression Parse( Type[] types )
     {
+        var shapes = _shapes != null && _shapes.Length == types.Length && types.Any( TupleNames.HoldsTuple ) ? _shapes : new TupleShape[types.Length];
+
         foreach ( var parsed in _parsed )
         {
-            if ( parsed.Types.SequenceEqual( types ) )
+            if ( parsed.Types.SequenceEqual( types ) && parsed.Shapes.Zip( shapes, TupleShape.AreEqual ).All( equal => equal ) )
                 return parsed.Lambda;
         }
 
@@ -133,22 +156,28 @@ internal sealed class UntypedLambdaExpression( IReadOnlyList<string> names, Func
 
         try
         {
-            lambda = parse( types );
+            lambda = parse( types, shapes );
         }
         catch ( Exception ex ) when ( ex is not OperationCanceledException )
         {
             Error = ex;
         }
 
-        _parsed.Add( (types, lambda) );
+        _parsed.Add( (types, shapes, lambda) );
         return lambda;
     }
+
+    /// <summary>
+    /// The type that the lambda returns for these parameter types, which names have no part in.
+    /// </summary>
+    public Type GetReturnType( Type[] types ) =>
+        (_parsed.FindLast( parsed => parsed.Lambda != null && parsed.Types.SequenceEqual( types ) ).Lambda ?? Parse( types ))?.ReturnType;
 }
 
 /// <summary>
 /// An argument that a method can change: out var x, out int x, out x, ref x.
 /// </summary>
-internal sealed class ByRefArgumentExpression( string keyword, Type declaredType, Func<Type, Expression> bind ) : TargetTypedExpression
+internal sealed class ByRefArgumentExpression( string keyword, Type declaredType, Func<Type, TupleShape, Expression> bind ) : TargetTypedExpression
 {
     /// <summary>
     /// The type that the parameter must have, or null for "out var".
@@ -175,5 +204,12 @@ internal sealed class ByRefArgumentExpression( string keyword, Type declaredType
     /// <summary>
     /// The variable to pass, which "out var" declares now that its type is known.
     /// </summary>
-    public override Expression Bind( Type type ) => bind( type );
+    public override Expression Bind( Type type ) => bind( type, _shape );
+
+    /// <summary>
+    /// Gives the names of the tuples in what the method returns here.
+    /// </summary>
+    public void ExpectNames( TupleShape shape ) => _shape = shape;
+
+    private TupleShape _shape;
 }

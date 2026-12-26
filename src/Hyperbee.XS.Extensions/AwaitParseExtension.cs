@@ -22,7 +22,7 @@ public class AwaitParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                 return true;
             } )
             .SkipAnd( binder.OperandParser )
-            .Then<Expression>( static ( ctx, awaited ) => ctx.WithWait( Await( awaited ), WaitKind.Await ) )
+            .Then<Expression>( static ( ctx, awaited ) => ctx.WithWait( Await( awaited ).WithTupleNames( awaited ), WaitKind.Await ) )
             .RequireTermination( require: true )
             .Named( "await" );
     }

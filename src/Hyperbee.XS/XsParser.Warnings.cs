@@ -171,7 +171,7 @@ public partial class XsParser
     {
         // "x is var y" gives a value a name
 
-        if ( context is not XsContext { Warnings: { } warnings } || pattern is not (OrPattern or AndPattern or NotPattern or NullPattern or ConstantPattern or RelationalPattern or TypePattern) )
+        if ( context is not XsContext { Warnings: { } warnings } || pattern is not (OrPattern or AndPattern or NotPattern or NullPattern or ConstantPattern or RelationalPattern or TypePattern or ListPattern) )
             return;
 
         var (_, resolver) = context;

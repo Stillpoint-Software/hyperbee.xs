@@ -71,6 +71,17 @@ switch ( ready ) {
 
 A `case` that never runs is a syntax error, and not a warning. See [Pattern Matching](language/pattern-matching.md).
 
+### A name in a tuple that is ignored
+
+Values go by their place, so a name that differs from the one in that place has no effect:
+
+```xs
+( int x, int y ) p = ( y: 1, x: 2 ); // The name 'y' is ignored, because this value is 'x' where the tuple goes. The values go by their place.
+p.x; // 1
+```
+
+Only the first such name in a tuple gets a warning. See [Tuples](language/tuples.md#names).
+
 ### Dividing a variable by zero
 
 ```xs

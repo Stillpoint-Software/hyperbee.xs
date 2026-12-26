@@ -25,7 +25,9 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
         Write( memberInfo.Name );
     }
 
-    public void WriteMethodInfo( MethodInfo methodInfo )
+    public void WriteMethodInfo( MethodInfo methodInfo ) => WriteMethodInfo( methodInfo, null );
+
+    internal void WriteMethodInfo( MethodInfo methodInfo, TupleShape[] shapes )
     {
         Write( methodInfo.Name );
 
@@ -37,10 +39,13 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
         var definition = methodInfo.GetGenericMethodDefinition();
         var parameters = definition.GetParameters();
 
-        if ( Array.TrueForAll( definition.GetGenericArguments(), argument => parameters.Any( parameter => Mentions( parameter.ParameterType, argument ) ) ) )
+        if ( Array.Exists( methodInfo.GetGenericArguments(), AnonymousTypes.HasNoName ) )
             return;
 
-        Write( $"<{string.Join( ", ", methodInfo.GetGenericArguments().Select( GetTypeString ) )}>" );
+        if ( shapes == null && Array.TrueForAll( definition.GetGenericArguments(), argument => parameters.Any( parameter => Mentions( parameter.ParameterType, argument ) ) ) )
+            return;
+
+        Write( $"<{string.Join( ", ", methodInfo.GetGenericArguments().Select( ( type, i ) => GetTypeString( type, shapes?[i] ) ) )}>" );
 
         static bool Mentions( Type type, Type argument ) =>
             type == argument ||
@@ -56,8 +61,14 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
     /// </summary>
     public bool NeedsType( ParameterExpression variable, Expression value )
     {
+        // var f = ( int x ) => new { Id = x }, because the type can't be written
+
+        if ( AnonymousTypes.HasNoName( variable.Type ) && value.Type == variable.Type &&
+             value is LambdaExpression lambda && !lambda.Parameters.Any( parameter => AnonymousTypes.HasNoName( parameter.Type ) ) )
+            return false;
+
         return !context.Parameters.ContainsKey( variable ) &&
-            (value.Type != variable.Type || value is LambdaExpression or ConstantExpression { Value: null });
+            (value.Type != variable.Type || !TupleShape.AreEqual( TupleNames.Of( variable ), TupleNames.Of( value ) ) || value is LambdaExpression or ConstantExpression { Value: null });
     }
 
     /// <summary>
@@ -76,7 +87,7 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
             if ( first == null || first is BinaryExpression { NodeType: ExpressionType.Assign } assign && assign.Left == variable && !Finder.Mentions( assign.Right, variable ) )
                 continue;
 
-            WriteType( variable.Type );
+            WriteTypeOf( variable );
             Write( $" {GetParameterName( variable )};\n" );
         }
     }
@@ -202,6 +213,37 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
         context.SkipTerminated = true;
     }
 
+    /// <summary>
+    /// Writes the type of an expression, with the names of its tuples: ( int id, string name ).
+    /// </summary>
+    public void WriteTypeOf( Expression node ) => Write( GetTypeString( node.Type, TupleNames.Of( node ) ) );
+
+    internal string GetTypeString( Type type, TupleShape shape )
+    {
+        if ( shape == null )
+            return GetTypeString( type );
+
+        if ( type.IsArray )
+        {
+            var ranks = string.Empty;
+
+            for ( ; type.IsArray; type = type.GetElementType()! )
+            {
+                ranks += $"[{new string( ',', type.GetArrayRank() - 1 )}]";
+                shape = shape?.Parts[0];
+            }
+
+            return GetTypeString( type, shape ) + ranks;
+        }
+
+        var arguments = type.GetGenericArguments().Select( ( argument, i ) => GetTypeString( argument, shape.Parts[i] ) ).ToArray();
+
+        if ( shape.Names != null )
+            return $"( {string.Join( ", ", arguments.Select( ( argument, i ) => shape.Names[i] == null ? argument : $"{argument} {shape.Names[i]}" ) )} )";
+
+        return Nullable.GetUnderlyingType( type ) != null ? $"{arguments[0]}?" : $"{type.Name.Split( '`' )[0]}<{string.Join( ", ", arguments )}>";
+    }
+
     public string GetTypeString( Type type )
     {
         // int[][,] is an array of int[,], so the outermost array comes first
@@ -220,6 +262,9 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
         {
             return typeName;
         }
+
+        if ( AnonymousTypes.IsAnonymous( type ) )
+            throw new NotSupportedException( "XS has no text form here, because the type of an anonymous object has no name." );
 
         if ( type.IsGenericType )
         {

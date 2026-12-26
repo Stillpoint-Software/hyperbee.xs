@@ -137,6 +137,39 @@ public class CSharpSyntaxTests
     [TestMethod]
     public void ThrowAndUsing_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpNewerCases.ThrowAndUsing );
 
+    [TestMethod]
+    public void TupleValues_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpTupleCases.Values );
+
+    [TestMethod]
+    public void TupleTypes_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpTupleCases.Types );
+
+    [TestMethod]
+    public void TupleComparisons_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpTupleCases.Comparisons );
+
+    [TestMethod]
+    public void AnonymousObjects_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpAnonymousCases.Objects );
+
+    [TestMethod]
+    public void Functions_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpFunctionCases.Functions );
+
+    [TestMethod]
+    public void Lists_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpListCases.Lists );
+
+    [TestMethod]
+    public void Spreads_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpListCases.Spreads );
+
+    [TestMethod]
+    public void ListPatterns_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpListCases.Patterns );
+
+    [TestMethod]
+    public void TuplePatterns_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpTupleCases.Patterns );
+
+    [TestMethod]
+    public void TupleNames_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpTupleCases.Names );
+
+    [TestMethod]
+    public void TupleParts_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpTupleCases.Parts );
+
     private static void ShouldMatchCSharp( (string Setup, string Result)[] cases )
     {
         var expected = CSharpOracle.Run( cases );

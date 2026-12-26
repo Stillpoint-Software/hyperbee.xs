@@ -68,7 +68,7 @@ public partial class XsParser
                         var type = (Type) ((ConstantExpression) typeName).Value;
 
                         var name = paramName.ToString()!;
-                        var parameter = Parameter( type, name );
+                        var parameter = TupleNames.Set( Parameter( type, name ), TupleNames.Of( typeName ) );
 
                         ctx.ThrowIfDeclared( name, paramName.Offset + name.Length );
                         scope.Variables.Add( name, parameter );
@@ -82,10 +82,13 @@ public partial class XsParser
 
     private static Parser<Expression> LambdaInvokeParser( Expression targetExpression, Parser<Expression> expression )
     {
-        return Between(
-                Terms.Char( '(' ),
-                ArgsParser( expression ),
-                Terms.Char( ')' )
+        return If(
+                ctx => ctx.StartsWith( "(" ) && !ctx.IsAfterBody(),
+                Between(
+                    Terms.Char( '(' ),
+                    ArgsParser( expression ),
+                    Terms.Char( ')' )
+                )
             )
             .Named( "invoke" )
             .Then<Expression>( args =>
@@ -94,6 +97,8 @@ public partial class XsParser
 
                 if ( !typeof( Delegate ).IsAssignableFrom( targetExpression.Type ) || targetExpression.Type.GetMethod( "Invoke" ) is not { } invoke )
                     throw new SyntaxException( $"Only a function can be called, but this is a '{targetExpression.Type}'." );
+
+                TupleNames.Prepare( targetExpression, args );
 
                 return ScriptError.Build<Expression>(
                     () => Invoke( targetExpression, TypeResolver.ConvertArguments( invoke, args ) ),

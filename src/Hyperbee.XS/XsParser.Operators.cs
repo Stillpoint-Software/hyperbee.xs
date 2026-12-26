@@ -51,6 +51,9 @@ public partial class XsParser
 
     private static Expression Operate( ExpressionType type, Expression left, Expression right )
     {
+        if ( type is ExpressionType.Equal or ExpressionType.NotEqual && (IsTupleOperand( left ) || IsTupleOperand( right )) )
+            return CompareTuples( type, left, right );
+
         if ( IsNull( left ) )
             left = TypedNull( type, right, left );
         else if ( IsNull( right ) )
@@ -339,13 +342,20 @@ public partial class XsParser
         if ( Constants.TryGetValue( target, out _ ) )
             throw new SyntaxException( $"The constant '{target}' cannot be changed." );
 
+        if ( target is ParameterExpression named && Functions.TryGetValue( named, out var function ) )
+            throw new SyntaxException( $"'{function.Name}' is a function, so it can't be changed." );
+
         if ( target is ParameterExpression variable && ParseScope.IsReadOnly( variable ) )
             throw new SyntaxException( $"'{target}' cannot be changed, because 'using' closes it." );
     }
 
     private static Expression AssignValue( Expression target, Expression value )
     {
+        if ( target is TupleTarget tuple )
+            return tuple.Assign( value );
+
         ThrowIfConstant( target );
+        TupleNames.Expect( value, target.Type, TupleNames.Of( target ) );
 
         var converted = ConvertOrKeep( value, target.Type );
 
@@ -408,6 +418,9 @@ public partial class XsParser
         if ( IsNull( value ) && TryConvert( value, type, out var none ) )
             return none;
 
+        if ( value.Type != type && TupleValue.ConvertTuple( value, type, TryCast ) is { } tuple )
+            return tuple;
+
         var from = Underlying( value.Type );
         var to = Underlying( type );
 
@@ -423,12 +436,21 @@ public partial class XsParser
         }
 
         if ( value is TargetTypedExpression target )
-            return TryConvert( value, type, out var bound ) ? bound : throw target.NoTarget();
+            return TryConvert( value, type, out var bound ) ? bound : throw target.CannotBe( type );
+
+        if ( ListValue.IsList( value ) && TryConvertExactly( value, type, out var list ) )
+            return list;
 
         // A lambda takes the type it is given
         return value is LambdaExpression && TryConvert( value, type, out var lambda )
             ? lambda
             : ScriptError.Build( () => Cast( value, type ), () => ScriptError.OfConversion( value, type ) );
+
+        static bool TryCast( Expression value, Type type, out Expression result )
+        {
+            result = CastValue( type, value );
+            return true;
+        }
     }
 
     // test ? left : right
@@ -445,9 +467,12 @@ public partial class XsParser
 
         Expression[] sides = [left, right];
 
-        return FindCommonType( sides ) is { } type
-            ? Build( type )
-            : new UntypedChoiceExpression( Message(), Build );
+        if ( FindCommonType( sides ) is not { } type )
+            return new UntypedChoiceExpression( Message(), sides, Build );
+
+        // int[] a = x ? [1] : [2], but not byte b = x ? 1 : 2, which C# refuses too
+
+        return Array.Exists( sides, ListValue.IsList ) ? TargetTypedExpression.WithChoice( Build( type ), Build ) : Build( type );
 
         // object o = x ? 1 : "a" gives each side the type of o
         Expression Build( Type target ) =>

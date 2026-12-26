@@ -34,9 +34,16 @@ public class XsWriterContext
 
         if ( expression is BlockExpression block && !XsWriter.IsPatternSwitch( block ) )
         {
+            // The directives of a script come before anything else
+
+            var directives = block.Expressions.TakeWhile( statement => statement is DirectiveExpression ).Count();
+
+            foreach ( var directive in block.Expressions.Take( directives ) )
+                writer.WriteStatement( directive );
+
             writer.WriteDeclarations( block.Variables, block.Expressions );
 
-            foreach ( var e in block.Expressions )
+            foreach ( var e in block.Expressions.Skip( directives ) )
             {
                 writer.WriteStatement( e );
             }

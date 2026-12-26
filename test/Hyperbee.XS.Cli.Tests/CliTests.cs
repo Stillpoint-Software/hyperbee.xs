@@ -213,11 +213,27 @@ public class CliTests
     [DataRow( "var r = 0; try { throw new Exception( \"a\" ); } catch ( Exception e ) when ( new[] { \"a\", \"b\" }.Any( x => x == e.Message ) ) { r = 5; } r;", 5 )]
     [DataRow( "var r = 0; try { throw new Exception( \"abc\" ); } catch ( Exception e ) { Func<int> f = () => e.Message.Length; r = f(); } r;", 3 )]
     [DataRow( "enumerable { for ( var i = 1; ; i++ ) { if ( i > 3 ) break; yield i; } }.Sum();", 6 )]
+    [DataRow( "var o = new { A = 1, B = \"x\" }; o.ToString();", "{ A = 1, B = x }" )]
+    [DataRow( "new[] { 1, 2, 3 }.Select( x => new { x, Odd = x % 2 == 1 } ).GroupBy( p => new { p.Odd } ).Select( g => new { g.Key.Odd, Sum = g.Sum( p => p.x ) } ).First().ToString();", "{ Odd = True, Sum = 4 }" )]
+    [DataRow( "await async { var o = new { A = await Task.FromResult( 40 ) }; await Task.Delay( 1 ); o.A + 2; };", 42 )]
+    [DataRow( "int Fact( int n ) => n < 2 ? 1 : n * Fact( n - 1 ); Fact( 5 );", 120 )]
+    [DataRow( "var r = Even( 4 ); bool Even( int n ) => n == 0 || Odd( n - 1 ); bool Odd( int n ) => n != 0 && Even( n - 1 ); r;", true )]
+    [DataRow( "var l = [1, 2, 3]; l is [1, .., var last] ? last : 0;", 3 )]
+    [DataRow( "int[] a = [1, .. [2, 3], 4]; a.Length;", 4 )]
+    [DataRow( "var t = ( id: 40, n: 2 ); var ( a, b ) = t; ( a, b ) = ( b, a ); a * 100 + b + t.id;", 280 )]
+    [DataRow( "( 1, \"a\" ) is ( > 0, \"a\" ) ? 5 : 6;", 5 )]
     public void Compile_ShouldSaveWhatRunRuns( string script, object expected )
     {
         Assert.AreEqual( 0, Compile( script ), _console.Output );
         Assert.AreEqual( expected, Invoke( "out.dll" ) );
         Assert.AreEqual( expected?.ToString() ?? "null", Script.Execute( script, Config() ) );
+    }
+
+    [TestMethod]
+    public void Compile_ShouldNotSayThatAFileNeedsItself()
+    {
+        Assert.AreEqual( 0, Compile( "new { A = 1 }.A;" ), _console.Output );
+        Assert.IsFalse( _console.Output.Contains( "Needs when it runs" ), _console.Output );
     }
 
     [TestMethod]

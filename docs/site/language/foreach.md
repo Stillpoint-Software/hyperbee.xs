@@ -2,7 +2,7 @@
 layout: default
 title: Foreach
 parent: Language
-nav_order: 7
+nav_order: 8
 ---
 
 # Foreach Loop
@@ -34,6 +34,17 @@ foreach ( var number in numbers ) {
     sum += number;
 }
 sum + numbers[0]; // 61
+```
+
+A tuple, or an item of a dictionary, can be [taken apart](tuples.md) into variables of its own:
+
+```xs
+var ages = new Dictionary<string, int> { { "Ada", 36 }, { "Alan", 41 } };
+var text = "";
+foreach ( var ( name, age ) in ages ) {
+    text += `{name}: {age} `;
+}
+text; // "Ada: 36 Alan: 41 "
 ```
 
 To change an array or a list, use its index in a [`for`](for.md) loop.

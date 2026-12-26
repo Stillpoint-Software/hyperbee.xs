@@ -2,7 +2,7 @@
 layout: default
 title: Grammar
 parent: Language
-nav_order: 32
+nav_order: 35
 ---
 
 # Grammar
@@ -139,10 +139,13 @@ NullLiteral    = 'null' ;
 
 A statement ends with one or more `;`. Only a statement that is a block, or that ends with its
 own body, needs none: `if`, `switch`, `try`, `loop`, `while`, `for`, `foreach`, `using ( ... )`,
-`async` and `enumerable`.
+`async` and `enumerable`. A local function with its body in braces needs none either.
 
 When one of these is only part of a statement, the statement still needs its `;`. So do a
 lambda with a block body, an initializer, a `switch` expression and `do ... while ( ... )`.
+
+A `(` or `[` after such a statement starts the next one, as in C#. `if ( a ) { f; } ( 2 );` is two
+statements, not a call. As part of a value the block goes on: `var x = { f; } ( 2 );` is a call.
 
 ```xs
 var a = 1;;
@@ -177,7 +180,10 @@ list.Count;
 ## 4. Statements
 
 ```ebnf
-Statement       = TerminatedStmt | ExpressionStmt | LabelStmt ;
+Statement       = Function | TerminatedStmt | ExpressionStmt | LabelStmt ;
+
+Function        = ( 'void' | TypeName ) Identifier '(' [ Parameter { ',' Parameter } ] ')'
+                  ( Block | '=>' Expression ';' ) ;     (* Parameter: see 5.4 *)
 
 TerminatedStmt  = 'break' ';'
                 | 'continue' ';'
@@ -192,6 +198,8 @@ LabelStmt       = Identifier ':' ;
 
 - **There is no separate statement grammar.** `if`, `switch`, `loop`, `try` and blocks are
   expressions (section 5.5), so they appear wherever an expression can.
+- **A function** stands directly in a script, a block or the body of a lambda. The whole block can
+  call it, also above its declaration. See [Local functions](local-functions.md).
 - **A label** marks the statement after it. `goto` may jump forward or backward within the
   method.
 
@@ -253,7 +261,8 @@ var e = x > 1 && x < 10 || false;
 
 ```ebnf
 Expression     = Assignment ;
-Assignment     = Choice [ AssignOp Assignment ] ;
+Assignment     = Choice [ AssignOp Assignment ]
+               | TupleTarget '=' Assignment ;
 Choice         = Coalesce [ '?' OrThrow ':' OrThrow ] ;
 Coalesce       = OrElse [ '??' ( Coalesce | Throw ) ] ;
 OrThrow        = Expression | Throw ;                     (* not both sides of one choice *)
@@ -294,10 +303,16 @@ NotPattern   = { 'not' } ( '_'                                (* anything; not a
                          | 'null'
                          | 'var' Identifier
                          | ( '<' | '<=' | '>' | '>=' ) Constant
-                         | TypeName [ Members ] [ Identifier ]
+                         | 'var' TupleNames
+                         | TypeName [ Parts ] [ Members ] [ Identifier ]
+                         | Parts [ Members ] [ Identifier ]     (* with a ',' or a name in it *)
                          | Members [ Identifier ]
+                         | '[' [ ItemPattern { ',' ItemPattern } [ ',' ] ] ']' [ Identifier ]
                          | Constant
                          | '(' Pattern ')' ) ;
+ItemPattern  = Pattern | '..' ;                               (* one '..' at most *)
+Parts        = '(' Part { ',' Part } ')' ;
+Part         = [ Identifier ':' ] Pattern ;
 Members      = '{' [ Member { ',' Member } [ ',' ] ] '}' ;    (* '{ }' is anything but null *)
 Member       = QualifiedId ':' Pattern ;
 ```
@@ -339,6 +354,8 @@ Primary    = Variable
            | Literal
            | TypeName                       (* a type, for static member access *)
            | '(' Expression ')'
+           | Tuple
+           | List
            | Block
            | KeywordExpr
            | Lambda ;
@@ -348,6 +365,14 @@ Literal    = NumericLiteral | RawStringLiteral | CharLiteral | StringLiteral
 
 Variable   = Identifier ;                   (* only a name already declared in scope *)
 Block      = '{' { Statement } '}' ;
+Tuple      = '(' TupleValue ',' TupleValue { ',' TupleValue } ')' ;     (* up to seven *)
+TupleValue = [ Identifier ':' ] Expression ;
+List       = '[' [ ListItem { ',' ListItem } [ ',' ] ] ']' ;
+ListItem   = [ '..' ] Expression ;
+
+TupleTarget = '(' TuplePart ',' TuplePart { ',' TuplePart } ')' ;
+TuplePart   = 'var' Identifier | TypeName Identifier | '_' | Target | TupleTarget | 'var' TupleNames ;
+TupleNames  = '(' ( Identifier | TupleNames ) ',' ( Identifier | TupleNames ) { ',' ( Identifier | TupleNames ) } ')' ;
 
 MemberSuffix = '.' Identifier [ '<' TypeList '>' ] [ '(' [ Arguments ] ')' ] ;
 InvokeSuffix = '(' [ Arguments ] ')' ;
@@ -365,6 +390,8 @@ Target       = Expression ;                  (* a variable, a field or an array 
   name and over a keyword expression. Section 10 shows what that shadows.
 - **A block is an expression.** Its value is its last statement's value, and its variables are
   scoped to it.
+- **A `,` between parentheses makes a tuple.** With a `=>` after them they are the parameters of a
+  lambda, and with a `=` they are what a tuple is taken apart into. See [Tuples](tuples.md).
 - **A method's type arguments are inferred** from its arguments, as in C#. When the arguments say
   nothing about one, name it: `list.OfType<string>()`.
 - **`out var x` declares `x`** in the scope around the call, as in C#. `out _` ignores the value.
@@ -415,13 +442,13 @@ can.
 KeywordExpr = Declaration | IfExpr | SwitchExpr | LoopExpr | DoExpr | TryExpr
             | NewExpr | DefaultExpr | TypeOfExpr | NameOfExpr | ExtensionExpr ;
 
-Declaration = 'var' Identifier '=' Expression
+Declaration = 'var' ( Identifier | TupleNames ) '=' Expression
             | [ 'const' ] TypeName Declarator { ',' Declarator } ;
 Declarator  = Identifier [ '=' ( Expression | Elements ) ] ;     (* 'const' needs the value *)
 
 IfExpr      = 'if' '(' Expression ')' Statement [ 'else' Statement ] ;
 
-SwitchExpr  = 'switch' '(' Expression ')' '{' { Case } [ DefaultCase ] '}' ;
+SwitchExpr  = 'switch' ( '(' Expression ')' | Tuple ) '{' { Case } [ DefaultCase ] '}' ;
 Case        = 'case' ( Expression | Pattern [ 'when' Expression ] ) ':' { Statement } ;
 DefaultCase = 'default' ':' { Statement } ;
 
@@ -431,7 +458,9 @@ DoExpr      = 'do' Statement 'while' '(' Expression ')' ;
 TryExpr     = 'try' Statement { Catch } [ 'finally' Statement ] ;
 Catch       = 'catch' [ '(' TypeName [ Identifier ] ')' ] [ 'when' '(' Expression ')' ] Statement ;
 
-NewExpr     = 'new' ( TypeName ( ObjectCtor | ArrayCtor ) | '[' ']' Elements ) ;
+NewExpr     = 'new' ( TypeName ( ObjectCtor | ArrayCtor ) | '[' ']' Elements | Anonymous ) ;
+Anonymous   = '{' [ Member { ',' Member } [ ',' ] ] '}' ;
+Member      = [ Identifier '=' ] Expression ;           (* the name can be left out for a variable or a member *)
 ObjectCtor  = '(' [ Arguments ] ')' [ Initializer ] | Initializer ;
 ArrayCtor   = '[' Arguments ']' { '[' ']' } | '[' ']' { '[' ']' } Elements ;
 Elements    = '{' [ Expression { ',' Expression } [ ',' ] ] '}' ;
@@ -445,6 +474,7 @@ TypeOfExpr  = 'typeof' '(' TypeName ')' ;
 NameOfExpr  = 'nameof' '(' QualifiedId ')' ;
 ```
 
+- **`new { Id = 1 }` makes an [anonymous object](anonymous-objects.md)**, whose type has no name.
 - **`if` and `switch` produce values.** `var y = if ( c ) 1; else 2;` takes the value of the
   branch that ran.
 - **Switch cases do not fall through.** `break` ends one, as in C#, and is optional. Labels stack:
@@ -496,7 +526,8 @@ var caught = try {
 ## 6. Types
 
 ```ebnf
-TypeName = QualifiedId [ '<' TypeList '>' ] [ '?' ] { '[' { ',' } ']' } ;
+TypeName = ( QualifiedId [ '<' TypeList '>' ] | '(' TupleItem ',' TupleItem { ',' TupleItem } ')' ) [ '?' ] { '[' { ',' } ']' } ;
+TupleItem = TypeName [ Identifier ] ;
 TypeList = TypeName { ',' TypeName } ;
 ```
 
@@ -523,6 +554,8 @@ TypeList = TypeName { ',' TypeName } ;
   references. Without it, step 3 finds `Internal.Console` instead, and member lookup fails.
 - **Nested generics close cleanly.** `List<List<int>>` parses; the `>>` is not read as a
   shift there.
+- **The type of a tuple** is written `( int, string )`, or `( int id, string name )` with names. After `as`, `as?`, `is` and `out`, name it
+  instead: `ValueTuple<int, string>`.
 - **Nullable value types** are written `int?` or `Nullable<int>`. After `as`, `as?` and `is`, a
   `?` starts a choice when an operand follows it, as in `x is int ? 1 : 2`.
 
@@ -561,7 +594,7 @@ narrows a keyword instead of replacing it. Yield-break works this way (section 7
 (* Expression extensions *)
 WhileExpr      = 'while' '(' Expression ')' Statement ;
 ForExpr        = 'for' '(' [ Expression ] ';' [ Expression ] ';' [ Expression { ',' Expression } ] ')' Statement ;
-ForEachExpr    = 'foreach' '(' ( 'var' | TypeName ) Identifier 'in' Expression ')' Statement ;
+ForEachExpr    = 'foreach' '(' ( ( 'var' | TypeName ) Identifier | 'var' TupleNames | TupleTarget ) 'in' Expression ')' Statement ;
 UsingExpr      = 'using' '(' ( 'var' | TypeName ) Identifier '=' Expression ')' Statement
                | 'using' ( 'var' | TypeName ) Identifier '=' Expression ';' ;
 AsyncExpr      = 'async' '{' { Statement } '}' ;
@@ -679,10 +712,7 @@ XS does not have this C# yet. Each is a syntax error today.
 
 | Syntax | Until then |
 |---|---|
-| Tuples: `( a, b )`, `var ( a, b ) = t`, and positional patterns | `Tuple.Create( a, b )`, see [Tuples](tuples.md) |
-| Collection expressions `[1, 2]` and list patterns | `new[] { 1, 2 }` |
-| Local functions | a lambda in a variable |
-| Anonymous types `new { A = 1 }` | a type of the host, or a dictionary |
+| `.. var rest` in a list pattern | `Skip` and `Take` |
 | Named arguments `f( x: 1 )` | arguments in order |
 | `a[^1]` and `a[1..3]` | `a[a.Length - 1]`, `Skip` and `Take` |
 | `checked` and `unchecked` | a wider type |
@@ -694,7 +724,12 @@ XS does not have this C# yet. Each is a syntax error today.
 
 ## 9. Known defects
 
-None are known.
+These come from the Hyperbee expression compiler, version 1.7.9. .NET's own compiler, `Compile()`, gives the right result.
+
+- **A lambda or function that reads the variable of a `for` or `foreach` loop** can see 0, or the default of its type.
+- **A lambda or function that reads the variable of a `using`** can throw a `NullReferenceException`.
+
+Copy the variable to avoid both: `var copy = i;`.
 
 ## 10. Keywords
 

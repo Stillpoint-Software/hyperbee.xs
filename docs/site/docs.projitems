@@ -18,6 +18,7 @@
     <None Include="$(MSBuildThisFileDirectory)interactive.md" />
     <None Include="$(MSBuildThisFileDirectory)running-scripts.md" />
     <None Include="$(MSBuildThisFileDirectory)warnings.md" />
+    <None Include="$(MSBuildThisFileDirectory)language\anonymous-objects.md" />
     <None Include="$(MSBuildThisFileDirectory)language\async-await.md" />
     <None Include="$(MSBuildThisFileDirectory)language\casting.md" />
     <None Include="$(MSBuildThisFileDirectory)language\conditionals.md" />
@@ -31,6 +32,8 @@
     <None Include="$(MSBuildThisFileDirectory)index.md" />
     <None Include="$(MSBuildThisFileDirectory)language\lambdas.md" />
     <None Include="$(MSBuildThisFileDirectory)language\language.md" />
+    <None Include="$(MSBuildThisFileDirectory)language\lists.md" />
+    <None Include="$(MSBuildThisFileDirectory)language\local-functions.md" />
     <None Include="$(MSBuildThisFileDirectory)language\loop.md" />
     <None Include="$(MSBuildThisFileDirectory)language\method-calls.md" />
     <None Include="$(MSBuildThisFileDirectory)language\operators.md" />

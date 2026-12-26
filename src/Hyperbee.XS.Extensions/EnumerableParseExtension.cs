@@ -46,6 +46,9 @@ public class EnumerableParseExtension : IParseExtension, IExpressionWriter, IXsW
                 if ( block == null || block.EnumerableType == typeof( void ) )
                     throw new SyntaxException( "An enumerable block needs at least one yield.", ctx.Scanner.Cursor );
 
+                if ( LoopFrame.GetEnumerable( ctx ).YieldValue is { } item )
+                    block.WithTupleNames( item );
+
                 return ctx.WithWait( block, WaitKind.EnumerableBlock );
             } ),
             static ctx =>

@@ -103,6 +103,7 @@ public partial class XsParser
             InitialScope = ownScope,
             Interrupt = interrupt,
             ScriptName = options.ScriptName,
+            AssemblyName = options.AssemblyName,
             Warnings = options.Warnings == null ? null : new WarningCollector()
         };
 
@@ -153,7 +154,7 @@ public partial class XsParser
                 config.Extensions.Statements( ExtensionType.Terminated, expression, statement )
             );
 
-        statement.Parser = Located( OneOf(
+        statement.Parser = new FunctionOrStatementParser( Located( OneOf(
             terminatedStatements.Debuggable(),
             LabelParser(), // before an expression, because a label can have the name of a variable
             expressionStatement,
@@ -171,7 +172,7 @@ public partial class XsParser
                 warnings.AddStatement( located.Offset );
 
             return located.Value;
-        } ).Named( "statement" );
+        } ), expression, BlockParser( statement ), config ).Named( "statement" );
 
         // Create the final parser
 
@@ -206,11 +207,18 @@ public partial class XsParser
 
         // Grouped
 
-        var groupedExpression = Between(
-            Terms.Char( '(' ),
-            expression,
-            Terms.Char( ')' )
-        ).Named( "group" );
+        // Reading the parameters of a lambda as a group would declare them around it
+
+        var groupedExpression = If(
+                static ctx => !StartsLambda( ctx ),
+                Between(
+                    Terms.Char( '(' ),
+                    expression,
+                    Terms.Char( ')' )
+                )
+            )
+            .Lookup( skipWhiteSpace: true, '(' )
+            .Named( "group" );
 
         // Block
 
@@ -249,6 +257,8 @@ public partial class XsParser
             variable,
             literal,
             identifier,
+            new TupleParser( expression ),
+            new ListParser( expression ), // after the literals, because an extension can have one with brackets
             groupedExpression,
             blockExpression,
             complexExpression,
@@ -262,8 +272,8 @@ public partial class XsParser
         .Named( "accessor" );
 
         var primaryExpression = accessorExpression.LeftOperators( // casting
-            (Terms.Text( "as?" ), ( left, right ) => TypeAs( left, CastToType( right, nullable: true ) )),
-            (Terms.Text( "as" ), ( left, right ) => Convert( left, CastToType( right ) ))
+            (Terms.Text( "as?" ), ( left, right ) => TupleNames.Set( TypeAs( left, CastToType( right, nullable: true ) ), TupleNames.Of( right ) )),
+            (Terms.Text( "as" ), ( left, right ) => TupleNames.Set( Convert( left, CastToType( right ) ), TupleNames.Of( right ) ))
         )
         .Named( "primary" );
 
@@ -406,6 +416,20 @@ public partial class XsParser
 
     // Helper parsers
 
+    private static bool StartsLambda( ParseContext context )
+    {
+        var cursor = context.Scanner.Cursor;
+        var start = cursor.Position;
+
+        context.SkipWhiteSpace();
+        SourceText.TrySkipTuple( cursor.Span, out var end );
+
+        var isLambda = end > 0 && cursor.Span[end..].StartsWith( "=>" ) && context is XsContext xsContext && cursor.Offset + end != xsContext.ArmArrow;
+
+        cursor.ResetPosition( start );
+        return isLambda;
+    }
+
     // Only a target that can be assigned takes a postfix operator. Anything else leaves it for the
     // next statement, as in "if ( a ) { b; } ++c;".
 
@@ -424,9 +448,9 @@ public partial class XsParser
             .Named( "postfix" );
     }
 
-    private static Parser<IReadOnlyList<Type>> TypeArgsParser()
+    private static Parser<IReadOnlyList<NamedType>> TypeArgsParser()
     {
-        return Separated( Terms.Char( ',' ), TypeRuntime( TypeSuffix.Declared ), 0, int.MaxValue );
+        return Separated( Terms.Char( ',' ), NamedType( TypeSuffix.Declared ), 0, int.MaxValue );
     }
 
     private static KeywordParserPair<Expression> UsingDirectiveParser()
@@ -505,12 +529,14 @@ public partial class XsParser
         if ( expressions == null || expressions.Count == 0 )
             return Default( typeof( void ) );
 
+        expressions = FunctionDeclaration.TakeFrom( expressions, out var functions );
+
         WarnAboutStatements( context, expressions, skipped, hasResult: true );
 
         if ( expressions.Any( IsDeclarations ) )
             expressions = [.. expressions.SelectMany( expression => IsDeclarations( expression ) ? ((BlockExpression) expression).Expressions : (IEnumerable<Expression>) [expression] )];
 
-        expressions = RestOfBlockExpression.ComposeCore( context, expressions );
+        expressions = RestOfBlockExpression.ComposeCore( context, FunctionDeclaration.Place( expressions, functions ) );
 
         var scope = context.Scope();
 
@@ -540,7 +566,7 @@ public partial class XsParser
     // return is reached. A jump never gets that far, and a default is what the label gives anyway.
     private static bool HasFinalValue( Expression final )
     {
-        while ( final is BlockExpression block )
+        while ( final is BlockExpression block && block.Type != typeof( void ) )
             final = block.Expressions[^1];
 
         return final.Type != typeof( void ) && final is not (GotoExpression or DefaultExpression);
@@ -700,11 +726,11 @@ public partial class XsParser
         var variables = new List<ParameterExpression>();
         var body = new List<Expression>();
 
-        var target = HoldTarget( left );
+        var target = HoldTarget( left, variables, body );
 
         if ( givePrevious )
         {
-            var previous = Variable( target.Type );
+            var previous = TupleNames.Variable( target );
             variables.Add( previous );
 
             return Block( variables, [.. body, Assign( previous, target ), AssignValue( target, value( previous ) ), previous] );
@@ -713,33 +739,35 @@ public partial class XsParser
         var assign = AssignValue( target, value( target ) );
 
         return variables.Count == 0 ? assign : Block( variables, [.. body, assign] );
+    }
 
-        Expression HoldTarget( Expression expression )
+    // Works out what a target refers to, and gives the target to assign to
+
+    private static Expression HoldTarget( Expression target, List<ParameterExpression> variables, List<Expression> body )
+    {
+        switch ( target )
         {
-            switch ( expression )
-            {
-                case MemberExpression { Expression: not null } member:
-                    return member.Update( HoldObject( member.Expression ) );
+            case MemberExpression { Expression: not null } member:
+                return member.Update( HoldObject( member.Expression ) );
 
-                case IndexExpression index:
-                    var instance = index.Object == null ? null : HoldObject( index.Object );
-                    return index.Update( instance!, index.Arguments.Select( Hold ).ToArray() );
+            case IndexExpression index:
+                var instance = index.Object == null ? null : HoldObject( index.Object );
+                return index.Update( instance!, index.Arguments.Select( Hold ).ToArray() );
 
-                default:
-                    return expression;
-            }
+            default:
+                return target;
         }
 
         // Holding a struct would assign to a copy of it
         Expression HoldObject( Expression expression ) =>
-            expression.Type.IsValueType ? HoldTarget( expression ) : Hold( expression );
+            expression.Type.IsValueType ? HoldTarget( expression, variables, body ) : Hold( expression );
 
         Expression Hold( Expression expression )
         {
             if ( expression is ParameterExpression or ConstantExpression )
                 return expression;
 
-            var variable = Variable( expression.Type );
+            var variable = TupleNames.Variable( expression );
             variables.Add( variable );
             body.Add( Assign( variable, expression ) );
 

@@ -2,7 +2,7 @@
 layout: default
 title: Type System
 parent: Language
-nav_order: 25
+nav_order: 28
 ---
 
 # Type System
