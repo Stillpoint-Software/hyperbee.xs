@@ -204,6 +204,13 @@ internal class TypeRuntimeParser : Parser<NamedType>, ISeekable
         if ( !SourceText.SkipTupleType( cursor.Span, ref end ) )
             return false;
 
+        // The parameters of a lambda look the same: ( int x, int y ) => x + y
+
+        SourceText.SkipSpace( cursor.Span, ref end );
+
+        if ( cursor.Span[end..].StartsWith( "=>" ) && (context as XsContext)?.ArmArrow != offset + end )
+            return false;
+
         var types = new List<NamedType>();
         var names = new List<string>();
         cursor.Advance();

@@ -2,7 +2,7 @@
 layout: default
 title: Yield
 parent: Language
-nav_order: 32
+nav_order: 33
 ---
 
 # Yield

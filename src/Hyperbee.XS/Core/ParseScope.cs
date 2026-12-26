@@ -125,6 +125,9 @@ public class Frame
     private JumpRegion LastRegion { get; set; } // of a method: what was read before that
     private readonly JumpRegion _outerRegion;
     internal Expression SwitchValue { get; set; } // what the patterns of a switch are tested on
+    internal FunctionGroup Functions { get; set; } // the ones that this scope has declared
+    internal Dictionary<int, LocalFunction> DeclaredFunctions { get; } = [];
+    internal LocalFunction Function { get; set; } // whose body this is
     internal List<ParameterExpression> Undeclared { get; } = [];
     internal List<ParameterExpression> Declared { get; } = [];
     public LabelTarget ContinueLabel { get; }

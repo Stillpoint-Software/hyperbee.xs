@@ -153,7 +153,7 @@ public partial class XsParser
                 config.Extensions.Statements( ExtensionType.Terminated, expression, statement )
             );
 
-        statement.Parser = Located( OneOf(
+        statement.Parser = new FunctionOrStatementParser( Located( OneOf(
             terminatedStatements.Debuggable(),
             LabelParser(), // before an expression, because a label can have the name of a variable
             expressionStatement,
@@ -171,7 +171,7 @@ public partial class XsParser
                 warnings.AddStatement( located.Offset );
 
             return located.Value;
-        } ).Named( "statement" );
+        } ), expression, BlockParser( statement ), config ).Named( "statement" );
 
         // Create the final parser
 
@@ -528,12 +528,14 @@ public partial class XsParser
         if ( expressions == null || expressions.Count == 0 )
             return Default( typeof( void ) );
 
+        expressions = FunctionDeclaration.TakeFrom( expressions, out var functions );
+
         WarnAboutStatements( context, expressions, skipped, hasResult: true );
 
         if ( expressions.Any( IsDeclarations ) )
             expressions = [.. expressions.SelectMany( expression => IsDeclarations( expression ) ? ((BlockExpression) expression).Expressions : (IEnumerable<Expression>) [expression] )];
 
-        expressions = RestOfBlockExpression.ComposeCore( context, expressions );
+        expressions = RestOfBlockExpression.ComposeCore( context, FunctionDeclaration.Place( expressions, functions ) );
 
         var scope = context.Scope();
 
@@ -563,7 +565,7 @@ public partial class XsParser
     // return is reached. A jump never gets that far, and a default is what the label gives anyway.
     private static bool HasFinalValue( Expression final )
     {
-        while ( final is BlockExpression block )
+        while ( final is BlockExpression block && block.Type != typeof( void ) )
             final = block.Expressions[^1];
 
         return final.Type != typeof( void ) && final is not (GotoExpression or DefaultExpression);

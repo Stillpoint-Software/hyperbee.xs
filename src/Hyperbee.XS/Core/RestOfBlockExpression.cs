@@ -67,8 +67,9 @@ public abstract class RestOfBlockExpression : Expression
     /// <param name="hasResult">Whether the last statement is the result of the block.</param>
     public static IReadOnlyList<Expression> Compose( ParseContext context, IReadOnlyList<Expression> statements, bool hasResult = true )
     {
+        statements = FunctionDeclaration.TakeFrom( statements, out var functions );
         XsParser.WarnAboutStatements( context, statements, skipped: 0, hasResult );
-        return ComposeCore( context, statements );
+        return ComposeCore( context, FunctionDeclaration.Place( statements, functions ) );
     }
 
     private sealed class Sequel( Expression first, RestOfBlockExpression statement ) : RestOfBlockExpression

@@ -147,6 +147,9 @@ public class CSharpSyntaxTests
     public void TupleComparisons_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpTupleCases.Comparisons );
 
     [TestMethod]
+    public void Functions_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpFunctionCases.Functions );
+
+    [TestMethod]
     public void Lists_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpListCases.Lists );
 
     [TestMethod]

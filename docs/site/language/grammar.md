@@ -2,7 +2,7 @@
 layout: default
 title: Grammar
 parent: Language
-nav_order: 33
+nav_order: 34
 ---
 
 # Grammar
@@ -139,7 +139,7 @@ NullLiteral    = 'null' ;
 
 A statement ends with one or more `;`. Only a statement that is a block, or that ends with its
 own body, needs none: `if`, `switch`, `try`, `loop`, `while`, `for`, `foreach`, `using ( ... )`,
-`async` and `enumerable`.
+`async` and `enumerable`. A local function with its body in braces needs none either.
 
 When one of these is only part of a statement, the statement still needs its `;`. So do a
 lambda with a block body, an initializer, a `switch` expression and `do ... while ( ... )`.
@@ -180,7 +180,10 @@ list.Count;
 ## 4. Statements
 
 ```ebnf
-Statement       = TerminatedStmt | ExpressionStmt | LabelStmt ;
+Statement       = Function | TerminatedStmt | ExpressionStmt | LabelStmt ;
+
+Function        = ( 'void' | TypeName ) Identifier '(' [ Parameter { ',' Parameter } ] ')'
+                  ( Block | '=>' Expression ';' ) ;     (* Parameter: see 5.4 *)
 
 TerminatedStmt  = 'break' ';'
                 | 'continue' ';'
@@ -195,6 +198,8 @@ LabelStmt       = Identifier ':' ;
 
 - **There is no separate statement grammar.** `if`, `switch`, `loop`, `try` and blocks are
   expressions (section 5.5), so they appear wherever an expression can.
+- **A function** stands directly in a script, a block or the body of a lambda. The whole block can
+  call it, also above its declaration. See [Local functions](local-functions.md).
 - **A label** marks the statement after it. `goto` may jump forward or backward within the
   method.
 
@@ -705,7 +710,6 @@ XS does not have this C# yet. Each is a syntax error today.
 | Syntax | Until then |
 |---|---|
 | `.. var rest` in a list pattern | `Skip` and `Take` |
-| Local functions | a lambda in a variable |
 | Anonymous types `new { A = 1 }` | a type of the host, or a dictionary |
 | Named arguments `f( x: 1 )` | arguments in order |
 | `a[^1]` and `a[1..3]` | `a[a.Length - 1]`, `Skip` and `Take` |
@@ -718,7 +722,12 @@ XS does not have this C# yet. Each is a syntax error today.
 
 ## 9. Known defects
 
-None are known.
+These come from the Hyperbee expression compiler, version 1.7.9. .NET's own compiler, `Compile()`, gives the right result.
+
+- **A lambda or function that reads the variable of a `for` or `foreach` loop** can see 0, or the default of its type.
+- **A lambda or function that reads the variable of a `using`** can throw a `NullReferenceException`.
+
+Copy the variable to avoid both: `var copy = i;`.
 
 ## 10. Keywords
 

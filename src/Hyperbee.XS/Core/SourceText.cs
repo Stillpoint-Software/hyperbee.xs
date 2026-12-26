@@ -257,7 +257,7 @@ internal static class SourceText
 
     // Skips the white space after the type too
 
-    private static bool SkipType( ReadOnlySpan<char> text, ref int at )
+    public static bool SkipType( ReadOnlySpan<char> text, ref int at )
     {
         if ( !SkipTupleType( text, ref at ) )
         {
@@ -315,7 +315,33 @@ internal static class SourceText
         return true;
     }
 
-    private static bool SkipString( ReadOnlySpan<char> text, ref int at )
+    /// <summary>
+    /// Skips the "&lt;T&gt;" after the name of a function, and the white space after it.
+    /// </summary>
+    public static void SkipTypeParameters( ReadOnlySpan<char> text, ref int at )
+    {
+        var end = at;
+
+        if ( end >= text.Length || text[end] != '<' )
+            return;
+
+        do
+        {
+            end++;
+            SkipSpace( text, ref end );
+
+            if ( !SkipType( text, ref end ) )
+                return;
+        } while ( end < text.Length && text[end] == ',' );
+
+        if ( end == text.Length || text[end] != '>' )
+            return;
+
+        at = end + 1;
+        SkipSpace( text, ref at );
+    }
+
+    public static bool SkipString( ReadOnlySpan<char> text, ref int at )
     {
         var rest = text[at..];
 

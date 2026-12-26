@@ -158,7 +158,9 @@ public partial class XsParser
                 if ( frame.InMethod().Any( outer => outer.IsEnumerable ) )
                     throw new SyntaxException( "An enumerable block gives its items with 'yield' and ends with 'break', so it can't have a 'return'." );
 
-                if ( returnValue != null )
+                if ( frame.Method.Function is { } function )
+                    returnValue = ReturnFrom( function, returnValue, ctx, offset );
+                else if ( returnValue != null )
                     TargetTypedExpression.ThrowIfNoTarget( returnValue );
 
                 frame.AddReturn( offset );
@@ -171,8 +173,32 @@ public partial class XsParser
                     ? Return( returnLabel )
                     : Return( returnLabel, returnValue, returnType );
             } )
-            .AndSkip( Terminator )
+            .Then( static ( ctx, jump ) =>
+            {
+                // In "return if ( a ) 1; else 2;" the last branch has read the ';' already
+
+                var cursor = ctx.Scanner.Cursor;
+
+                if ( BodyParser.LastChar( cursor.Buffer, 0, cursor.Offset ) != ';' && !TryReadChar( ctx, ';' ) )
+                    throw ctx.FindMistake( InvalidTerminationMessage );
+
+                return jump;
+            } )
         );
+    }
+
+    private static Expression ReturnFrom( LocalFunction function, Expression value, ParseContext context, int offset )
+    {
+        if ( function.ReturnType != typeof( void ) )
+        {
+            return value == null
+                ? throw new SyntaxException( $"This 'return' needs a value, because the function '{function.Name}' gives a '{function.ReturnType}'.", context.Scanner.Cursor, offset )
+                : ConvertResult( function, value, context, offset );
+        }
+
+        return value == null
+            ? null
+            : throw new SyntaxException( $"This 'return' can't have a value, because the function '{function.Name}' is 'void'.", context.Scanner.Cursor, offset );
     }
 
     private static KeywordParserPair<Expression> ThrowParser( Parser<Expression> expression )

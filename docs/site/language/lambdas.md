@@ -46,3 +46,5 @@ describe( 5 ); // 5
 In a body with a block, every `return` has to give the same type. Convert the value, as in `return ( object ) x;`.
 
 `var f = x => x;` is refused, because nothing says what `x` is. Write `( int x ) => x`.
+
+To give a function a name, and to call it above its declaration, use a [local function](local-functions.md).

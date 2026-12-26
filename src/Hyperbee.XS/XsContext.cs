@@ -75,6 +75,23 @@ public class XsContext : ParseContext
     // Expressions of extensions that always end their block
     internal HashSet<Expression> Exits { get; } = [];
 
+    /// <summary>
+    /// The places of the functions in the text that is being parsed.
+    /// </summary>
+    internal FunctionTable GetFunctions( IReadOnlyCollection<string> keywords )
+    {
+        var text = Scanner.Buffer;
+
+        if ( ReferenceEquals( text, _functionText ) )
+            return _functionTable;
+
+        (_functionText, _functionTable) = (text, new FunctionTable( text, keywords ));
+        return _functionTable;
+    }
+
+    private string _functionText;
+    private FunctionTable _functionTable;
+
     internal bool HasChecks => Debugger != null || Interrupt != null;
 
     /// <summary>

@@ -1,0 +1,369 @@
+﻿using System.Linq.Expressions;
+using System.Runtime.CompilerServices;
+using Hyperbee.XS.Core;
+using Hyperbee.XS.Core.Parsers;
+using Parlot;
+using Parlot.Fluent;
+using static System.Linq.Expressions.Expression;
+using static Hyperbee.XS.Core.ImplicitConversion;
+
+namespace Hyperbee.XS;
+
+// Functions inside a script: int Twice( int x ) => x * 2;
+
+public partial class XsParser
+{
+    // Words that are neither the type nor the name of a function, as in "catch when ( a ) { ... }"
+
+    private static readonly string[] NoNames =
+    [
+        "new", "return", "throw", "else", "await", "yield", "goto", "case", "const", "in", "is", "as", "not", "and", "or", "when", "do", "using",
+        "if", "loop", "switch", "try", "catch", "finally", "break", "continue", "typeof", "default", "nameof"
+    ];
+
+    private static readonly ConditionalWeakTable<ParameterExpression, LocalFunction> Functions = new();
+
+    // Reads a function, or any other statement. The first statement of a block declares all the
+    // functions of the block, so that it can call them.
+
+    private sealed class FunctionOrStatementParser( Parser<Expression> statement, Parser<Expression> expression, Parser<Expression> block, XsConfig config ) : Parser<Expression>
+    {
+        private static readonly Parser<NamedType> TypeName = XsParsers.NamedType( TypeSuffix.Declared );
+
+        private readonly HashSet<string> _keywords = [.. NoNames, .. config.Extensions.Select( extension => extension.Key ).Where( key => key != null )];
+
+        public override bool Parse( ParseContext context, ref ParseResult<Expression> result )
+        {
+            if ( context is not XsContext xsContext || xsContext.GetFunctions( _keywords ) is not { IsEmpty: false } table )
+                return statement.Parse( context, ref result );
+
+            var cursor = context.Scanner.Cursor;
+            var start = cursor.Position;
+
+            context.SkipWhiteSpace();
+
+            var offset = cursor.Offset;
+
+            if ( cursor.Eof || table.FindGroup( offset ) is not { } group )
+            {
+                cursor.ResetPosition( start );
+                return statement.Parse( context, ref result );
+            }
+
+            if ( group.IsSwitch )
+            {
+                if ( group.Offsets.Contains( offset ) )
+                    throw new SyntaxException( "A function can't stand directly in a 'case'. Put braces around the statements of the case.", cursor );
+            }
+            else
+            {
+                DeclareAll( xsContext, group );
+            }
+
+            if ( !group.Offsets.Contains( offset ) || group.IsSwitch )
+            {
+                cursor.ResetPosition( start );
+                return statement.Parse( context, ref result );
+            }
+
+            if ( !context.Scope().Frame.DeclaredFunctions.TryGetValue( offset, out var function ) )
+                throw new SyntaxException( "A function has to stand directly in a block.", cursor );
+
+            context.EnterParser( this );
+            context.Scope().Frame.LastStatement = offset;
+            result.Set( start.Offset, cursor.Offset, ReadFunction( xsContext, function ) );
+            context.ExitParser( this );
+            return true;
+        }
+
+        private static void DeclareAll( XsContext context, FunctionGroup group )
+        {
+            for ( var frame = context.Scope.Frame; frame != null; frame = frame.Parent )
+            {
+                if ( frame.Functions == group )
+                    return;
+            }
+
+            var cursor = context.Scanner.Cursor;
+            var start = cursor.Position;
+            var scope = context.Scope;
+
+            scope.Frame.Functions = group;
+
+            foreach ( var offset in group.Offsets )
+            {
+                cursor.Advance( offset - cursor.Offset );
+
+                var function = ReadHeader( context );
+                scope.Variables.Add( function.Name, function.Variable );
+                scope.Frame.DeclaredFunctions[offset] = function;
+            }
+
+            cursor.ResetPosition( start );
+        }
+
+        private static LocalFunction ReadHeader( XsContext context )
+        {
+            var cursor = context.Scanner.Cursor;
+            var offset = cursor.Offset;
+            var (returnType, returnShape) = TryReadWord( context, "void" ) ? new NamedType( typeof( void ), null ) : ReadType( context );
+
+            context.SkipWhiteSpace();
+            IdentifierReader.TryRead( cursor, out var word );
+
+            var name = word.ToString();
+
+            context.ThrowIfDeclared( name );
+
+            if ( TryPeekChar( context, '<' ) )
+                throw new SyntaxException( "A function in a script can't have type parameters.", cursor );
+
+            TryReadChar( context, '(' );
+
+            var parameters = new List<(string Name, Type Type, TupleShape Shape)>();
+
+            while ( !TryReadChar( context, ')' ) )
+            {
+                context.SkipWhiteSpace();
+
+                if ( TryPeekWord( context, out var modifier ) && modifier is "ref" or "out" or "in" or "params" or "this" )
+                    throw new SyntaxException( $"A parameter of a function in a script can't have '{modifier}'.", cursor );
+
+                var (type, shape) = ReadType( context );
+
+                context.SkipWhiteSpace();
+
+                if ( !IdentifierReader.TryRead( cursor, out var parameter ) )
+                    throw new SyntaxException( "Invalid syntax: expected the name of a parameter.", cursor );
+
+                parameters.Add( (parameter.ToString(), type, shape) );
+
+                context.SkipWhiteSpace();
+
+                if ( TryPeekChar( context, '=' ) )
+                    throw new SyntaxException( "A parameter of a function in a script can't have a default value.", cursor );
+
+                if ( TryReadChar( context, ',' ) )
+                    continue;
+
+                if ( TryReadChar( context, ')' ) )
+                    break;
+
+                throw context.FindMistake( "Invalid syntax: expected ',' or ')' after a parameter." );
+            }
+
+            Type[] types = [.. parameters.Select( parameter => parameter.Type ), returnType];
+
+            if ( Array.Exists( types, type => type.IsByRefLike ) )
+                throw new SyntaxException( $"A function in a script can't take or return a '{Array.Find( types, type => type.IsByRefLike )}'.", cursor, offset );
+
+            var delegateType = GetDelegateType( types );
+            var variable = Variable( delegateType, name );
+
+            // An Action has no place for "void" among its types
+
+            var shapes = parameters.Select( parameter => parameter.Shape );
+
+            if ( returnType != typeof( void ) )
+                shapes = shapes.Append( returnShape );
+
+            if ( delegateType.IsGenericType && shapes.ToArray() is { Length: > 0 } all && all.Length == delegateType.GetGenericArguments().Length )
+                TupleNames.Set( variable, TupleShape.Create( null, all ) );
+
+            var function = new LocalFunction( name, variable, [.. parameters], returnType, returnShape, offset );
+
+            Functions.Add( variable, function );
+            TargetTypedExpression.WithChoice( variable, type => ConvertFunction( variable, type ) );
+
+            return function;
+        }
+
+        private static NamedType ReadType( XsContext context )
+        {
+            context.SkipWhiteSpace();
+
+            if ( TryPeekWord( context, out var word ) && word == "var" )
+                throw new SyntaxException( "A function needs its types written out, so 'var' can't be used here.", context.Scanner.Cursor );
+
+            var type = new ParseResult<NamedType>();
+
+            if ( !TypeName.Parse( context, ref type ) )
+                throw context.FindUnknownType() ?? new SyntaxException( InvalidTypeMessage, context.Scanner.Cursor );
+
+            return type.Value.Type == typeof( void )
+                ? throw new SyntaxException( "A parameter can't be 'void'.", context.Scanner.Cursor )
+                : type.Value;
+        }
+
+        private FunctionDeclaration ReadFunction( XsContext context, LocalFunction function )
+        {
+            var cursor = context.Scanner.Cursor;
+            var scope = context.Scope;
+            var depth = scope.Depth;
+            var (arrow, statementStart) = (context.ArmArrow, context.StatementStart);
+
+            // The header was read when the block started
+
+            var header = cursor.Offset;
+            SourceText.SkipType( cursor.Buffer, ref header );
+            header = cursor.Buffer.IndexOf( '(', header );
+            SourceText.TrySkipTuple( cursor.Buffer.AsSpan( header ), out var length );
+            cursor.Advance( header + length - cursor.Offset );
+
+            context.ArmArrow = -1;
+            scope.EnterScope( FrameType.Method );
+            scope.Frame.Function = function;
+
+            try
+            {
+                var parameters = new List<ParameterExpression>();
+
+                foreach ( var (name, type, shape) in function.Parameters )
+                {
+                    context.ThrowIfDeclared( name, header + length );
+
+                    var parameter = TupleNames.Set( Parameter( type, name ), shape );
+                    scope.Variables.Add( name, parameter );
+                    parameters.Add( parameter );
+                }
+
+                var body = ReadBody( context, function );
+                var lambda = CreateLambda( context, body, [.. parameters], function.Offset );
+
+                if ( lambda.Type != function.Variable.Type )
+                    lambda = ScriptLambda.Convert( lambda, function.Variable.Type, ScriptLambda.BodyOf( lambda ) );
+
+                ScriptLambda.SetName( lambda, function.Name );
+                return new FunctionDeclaration( function, lambda );
+            }
+            finally
+            {
+                while ( scope.Depth > depth )
+                    scope.ExitScope();
+
+                (context.ArmArrow, context.StatementStart) = (arrow, statementStart);
+            }
+        }
+
+        private Expression ReadBody( XsContext context, LocalFunction function )
+        {
+            var cursor = context.Scanner.Cursor;
+            var body = new ParseResult<Expression>();
+            var type = function.ReturnType;
+
+            if ( cursor.Match( "=>" ) )
+            {
+                cursor.Advance( 2 );
+                context.SkipWhiteSpace();
+
+                var offset = cursor.Offset;
+
+                if ( !expression.Parse( context, ref body ) )
+                    throw context.FindMistake( InvalidExpressionMessage );
+
+                if ( BodyParser.LastChar( cursor.Buffer, offset, cursor.Offset ) != ';' && !TryReadChar( context, ';' ) )
+                    throw context.FindMistake( InvalidTerminationMessage );
+
+                return type == typeof( void )
+                    ? WithoutValue( body.Value )
+                    : IsThrow( body.Value ) ? GiveType( body.Value, type ) : ConvertResult( function, XsParsers.RequireValue( context, body.Value, offset ), context, offset );
+            }
+
+            var start = cursor.Offset;
+            block.Parse( context, ref body );
+
+            while ( TryReadChar( context, ';' ) )
+            {
+                // As after any block
+            }
+
+            if ( type == typeof( void ) )
+                return WithoutValue( body.Value );
+
+            if ( AlwaysThrows( body.Value ) )
+                return GiveType( body.Value, type );
+
+            // The last statement gives the value, as it does in a script, unless the function never gets there
+
+            if ( context.AlwaysLeaves( body.Value ) )
+            {
+                return context.Scope.Frame.ReturnLabel == null
+                    ? Block( type, body.Value, Default( type ) )
+                    : WithoutValue( body.Value );
+            }
+
+            if ( body.Value.Type == typeof( void ) || CanSkipReturn( body.Value, context ) )
+                throw new SyntaxException( $"The function '{function.Name}' can end without a value. It has to give a '{type}'.", cursor, function.Offset );
+
+            return ConvertLast( body.Value );
+
+            Expression ConvertLast( Expression value ) => value is BlockExpression inner
+                ? Block( type, inner.Variables, [.. inner.Expressions.SkipLast( 1 ), ConvertLast( inner.Expressions[^1] )] )
+                : ConvertResult( function, value, context, context.Scope.Frame.LastStatement is > 0 and var last ? last : start );
+
+            static Expression WithoutValue( Expression value ) => value.Type == typeof( void ) ? value : Block( typeof( void ), value );
+        }
+    }
+
+    // if ( a ) return 1; has a value when it is last, but only because "return" has the type of its value
+
+    private static bool CanSkipReturn( Expression value, XsContext context )
+    {
+        while ( value is BlockExpression block )
+            value = block.Expressions[^1];
+
+        if ( value is not ConditionalExpression choice )
+            return false;
+
+        return choice.IfFalse is DefaultExpression && context.AlwaysLeaves( choice.IfTrue ) ||
+               CanSkipReturn( choice.IfTrue, context ) ||
+               CanSkipReturn( choice.IfFalse, context );
+    }
+
+    // What a function gives has the type that it declares
+
+    private static Expression ConvertResult( LocalFunction function, Expression value, ParseContext context, int offset )
+    {
+        TupleNames.Expect( value, function.ReturnType, function.ReturnShape );
+
+        if ( TryConvertExactly( value, function.ReturnType, out var converted ) )
+            return converted;
+
+        throw value is TargetTypedExpression target
+            ? ScriptError.At( context, offset, target.CannotBe( function.ReturnType ) )
+            : new SyntaxException( $"The function '{function.Name}' gives a '{function.ReturnType}', but this is a '{value.Type}'.", context.Scanner.Cursor, offset );
+    }
+
+    // A function goes where any delegate with fitting types is asked for: Predicate<int> p = IsEven
+
+    private static Expression ConvertFunction( ParameterExpression function, Type type )
+    {
+        if ( !typeof( Delegate ).IsAssignableFrom( type ) || type.ContainsGenericParameters || type.GetMethod( "Invoke" ) is not { } invoke )
+            return null;
+
+        var own = function.Type.GetMethod( "Invoke" )!;
+        var parameters = invoke.GetParameters().Select( parameter => Parameter( parameter.ParameterType, parameter.Name ) ).ToArray();
+        var expected = own.GetParameters();
+
+        if ( expected.Length != parameters.Length || Array.Exists( parameters, parameter => parameter.IsByRef ) )
+            return null;
+
+        var arguments = new Expression[parameters.Length];
+
+        for ( var i = 0; i < arguments.Length; i++ )
+        {
+            if ( !IsReferenceOrSame( parameters[i].Type, expected[i].ParameterType ) )
+                return null;
+
+            arguments[i] = parameters[i].Type == expected[i].ParameterType ? parameters[i] : Convert( parameters[i], expected[i].ParameterType );
+        }
+
+        if ( invoke.ReturnType != typeof( void ) && !IsReferenceOrSame( own.ReturnType, invoke.ReturnType ) || invoke.ReturnType == typeof( void ) && own.ReturnType != typeof( void ) )
+            return null;
+
+        Expression call = Invoke( function, arguments );
+        return Lambda( type, call.Type == invoke.ReturnType ? call : Convert( call, invoke.ReturnType ), parameters );
+
+        static bool IsReferenceOrSame( Type from, Type to ) => from == to || !from.IsValueType && !to.IsValueType && to.IsAssignableFrom( from );
+    }
+}
