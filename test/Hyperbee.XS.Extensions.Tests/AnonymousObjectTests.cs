@@ -76,7 +76,7 @@ public class AnonymousObjectTests
     [TestMethod]
     public void ToXS_ShouldSayWhy_WhenItNeedsTheNameOfTheType()
     {
-        var tree = Xs.Parse( "var ( a, b ) = ( new { A = 40 }, new { A = 2 } ); a.A + b.A;" );
+        var tree = Xs.Parse( "var ( a, b ) = ( new[] { new { A = 40 } }, new[] { new { A = 2 } } ); a[0].A + b[0].A;" );
 
         Assert.AreEqual( 42, Lambda<Func<int>>( tree ).Compile()() );
         StringAssert.Contains( Assert.ThrowsExactly<NotSupportedException>( () => tree.ToXS( WriterConfig ) ).Message, "anonymous object has no name" );

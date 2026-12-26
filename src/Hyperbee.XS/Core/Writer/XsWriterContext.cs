@@ -52,6 +52,18 @@ public class XsWriterContext
         {
             writer.WriteStatement( expression );
         }
+
+        // if ( a ) { 1; } else { 2; } has a value when it is last, and this script has none
+
+        if ( expression.Type == typeof( void ) && GivesValue( expression ) )
+            writer.Write( "{ }\n" );
+
+        static bool GivesValue( Expression node ) => node switch
+        {
+            BlockExpression block => GivesValue( block.Expressions[^1] ),
+            ConditionalExpression choice => GivesValue( choice.IfTrue ) && GivesValue( choice.IfFalse ),
+            _ => node.Type != typeof( void )
+        };
     }
 
     public XsWriter GetWriter()

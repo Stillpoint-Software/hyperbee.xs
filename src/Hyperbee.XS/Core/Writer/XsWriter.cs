@@ -67,6 +67,11 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
              value is LambdaExpression lambda && !lambda.Parameters.Any( parameter => AnonymousTypes.HasNoName( parameter.Type ) ) )
             return false;
 
+        // .NET makes a delegate type without a name for more than 16 parameters
+
+        if ( variable.Type.Name.Contains( '$' ) && value.Type == variable.Type )
+            return false;
+
         return !context.Parameters.ContainsKey( variable ) &&
             (value.Type != variable.Type || !TupleShape.AreEqual( TupleNames.Of( variable ), TupleNames.Of( value ) ) || value is LambdaExpression or ConstantExpression { Value: null });
     }
@@ -87,9 +92,37 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
             if ( first == null || first is BinaryExpression { NodeType: ExpressionType.Assign } assign && assign.Left == variable && !Finder.Mentions( assign.Right, variable ) )
                 continue;
 
+            if ( AnonymousTypes.IsAnonymous( variable.Type ) )
+            {
+                // Its type has no name, so an object of the same shape gives it
+
+                Write( $"var {GetParameterName( variable )} = false ? " );
+                WriteEmptyObject( variable.Type );
+                Write( " : null;\n" );
+                continue;
+            }
+
             WriteTypeOf( variable );
             Write( $" {GetParameterName( variable )};\n" );
         }
+    }
+
+    private void WriteEmptyObject( Type type )
+    {
+        var separator = "new { ";
+
+        foreach ( var property in type.GetProperties() )
+        {
+            Write( $"{separator}{property.Name} = " );
+            separator = ", ";
+
+            if ( AnonymousTypes.IsAnonymous( property.PropertyType ) )
+                WriteEmptyObject( property.PropertyType );
+            else
+                Write( $"default( {GetTypeString( property.PropertyType )} )" );
+        }
+
+        Write( separator == ", " ? " }" : "new { }" );
     }
 
     private sealed class Finder( ParameterExpression variable ) : System.Linq.Expressions.ExpressionVisitor

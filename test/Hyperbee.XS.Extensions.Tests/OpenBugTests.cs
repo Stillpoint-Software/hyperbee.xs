@@ -139,4 +139,24 @@ public class OpenBugTests
         if ( at >= 0 )
             StringAssert.Contains( exception.Message, $"(1 {at + 1})" );
     }
+
+    [TestMethod]
+    [DataRow( "switch ( 3 ) { case 1: \"a\"; break; case > 2: \"b\"; break; default: \"c\"; break; }" )]
+    [DataRow( "var x = 3; if ( x > 1 ) { \"a\"; } else { x = 2; }" )]
+    public void ToXS_ShouldGiveNoValue_WhenTheScriptHasNone( string script )
+    {
+        var tree = Xs.Parse( script );
+        Assert.AreEqual( typeof( void ), tree.Type );
+        Assert.AreEqual( typeof( void ), Xs.Parse( tree.ToXS( WriterConfig ) ).Type );
+    }
+
+    [TestMethod]
+    [DataRow( "var ( a, b ) = ( new { A = 40 }, new { B = 2 } ); a.A + b.B;" )]
+    [DataRow( "var ( a, b ) = ( new { A = 40, S = \"x\", In = new { C = 1 } }, 2 ); a.A + b;" )]
+    [DataRow( "var f = ( int a, int b, int c, int d, int e, int g, int h, int i, int j, int k, int l, int m, int n, int o, int p, int q, int r ) => a + r; f( 40, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2 );" )]
+    public void ToXS_ShouldWrite_TypesWithoutAName( string script )
+    {
+        var text = Xs.Parse( script ).ToXS( WriterConfig );
+        Assert.AreEqual( 42, Lambda<Func<int>>( Xs.Parse( text ) ).Compile()(), text );
+    }
 }
