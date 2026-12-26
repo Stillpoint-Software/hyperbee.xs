@@ -213,7 +213,38 @@ public class Frame
 
     internal void AddBreak( int offset ) => Method.Jumps.Add( new( offset, Method.Region, FindStatementFrame()?._outerRegion ) );
 
-    internal void AddReturn( int offset ) => Method.Jumps.Add( new( offset, Method.Region, null ) );
+    // The same place can be read more than once, so each return is known by where it is
+
+    internal Dictionary<int, (LabelTarget Label, Expression Value)> Returns { get; } = [];
+
+    /// <summary>
+    /// Adds a return, and gives the jump for it. Its label has the type of the value, and
+    /// <see cref="ReturnValues"/> puts one label in the place of them all when their types differ.
+    /// </summary>
+    internal Expression AddReturn( int offset, Expression value )
+    {
+        var method = Method;
+        var type = value?.Type ?? typeof( void );
+
+        method.Jumps.Add( new( offset, method.Region, null ) );
+
+        if ( method.ReturnLabel == null || method.ReturnLabel.Type == typeof( void ) || type == typeof( void ) )
+        {
+            var label = GetOrCreateReturnLabel( type );
+            method.Returns[offset] = (label, value);
+
+            return value == null ? Return( label ) : Return( label, value, ExpressionType() );
+        }
+
+        var known = method.ReturnLabel.Type == type ? method.ReturnLabel : Label( type, method.ReturnLabel.Name );
+        method.Returns[offset] = (known, value);
+
+        return Return( known, value, ExpressionType() );
+
+        // What is around the returns sees one type
+
+        Type ExpressionType() => method.ReturnLabel.Type == typeof( TargetTypedExpression ) ? typeof( object ) : method.ReturnLabel.Type;
+    }
 
     /// <summary>
     /// Adds a label, or returns false when it stands somewhere else already. The same place can be
@@ -234,6 +265,7 @@ public class Frame
     internal void StartScript()
     {
         ReturnLabel = null;
+        Returns.Clear();
         Labels.Clear();
         DeclaredLabels.Clear();
         Jumps.Clear();

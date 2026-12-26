@@ -9,6 +9,7 @@ namespace Hyperbee.XS.Core;
 internal abstract class TargetTypedExpression : Expression
 {
     private static readonly ConditionalWeakTable<Expression, Func<Type, Expression>> Choices = new();
+    private static readonly ConditionalWeakTable<Expression, object> Preferred = new();
 
     /// <summary>
     /// The call that this is an argument of, if any.
@@ -45,6 +46,18 @@ internal abstract class TargetTypedExpression : Expression
         Choices.Add( value, bind );
         return value;
     }
+
+    /// <summary>
+    /// The same, for a value that takes the type of its target first: x => { if ( x > 1 ) return 1; return 2.5; }
+    /// returns the int as it is when it goes to a Func that returns an object.
+    /// </summary>
+    public static Expression WithPreferredChoice( Expression value, Func<Type, Expression> bind )
+    {
+        Preferred.Add( value, null );
+        return WithChoice( value, bind );
+    }
+
+    public static bool PrefersTarget( Expression value ) => Preferred.TryGetValue( value, out _ );
 
     public static bool TryBind( Expression value, Type type, out Expression result )
     {

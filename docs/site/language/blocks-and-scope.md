@@ -46,7 +46,7 @@ if ( x > 10 ) return "big";
 "small";
 ```
 
-Every `return` has to give the same type as the last statement. The last statement needs no value when nothing gets past it, as with a `throw`, a `goto`, or a loop that only a `return` ends:
+When the values have different types, the script gives the one type among them that all the others convert to: `1` and `2.5` give a `double`. `1` and `"a"` are refused, because neither converts to the other. The last statement needs no value when nothing gets past it, as with a `throw`, a `goto`, or a loop that only a `return` ends:
 
 ```xs
 var n = 1;

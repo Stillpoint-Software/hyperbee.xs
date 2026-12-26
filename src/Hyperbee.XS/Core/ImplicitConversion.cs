@@ -127,6 +127,11 @@ internal static class ImplicitConversion
 
         if ( AlwaysThrows( body ) )
             body = GiveType( body, invoke.ReturnType );
+        else if ( TargetTypedExpression.PrefersTarget( body ) && invoke.ReturnType != typeof( void ) && body.Type != invoke.ReturnType )
+        {
+            if ( !TargetTypedExpression.TryBind( body, invoke.ReturnType, out body ) )
+                return false;
+        }
         else if ( invoke.ReturnType == typeof( void ) ? body is TargetTypedExpression : !TryConvertExactly( body, invoke.ReturnType, out body ) )
             return false;
 
@@ -242,7 +247,29 @@ internal static class ImplicitConversion
     }
 
     /// <summary>
-    /// Gives a type to code that ends with a throw.
+    /// Gives the parts of a statement that end with a return the type of the first one that has a value of its own.
+    /// </summary>
+    public static void GiveReturnsAType( Expression[] parts )
+    {
+        if ( Array.Find( parts, part => !AlwaysReturns( part ) && !AlwaysThrows( part ) ) is not { } value || value.Type == typeof( void ) )
+            return;
+
+        for ( var i = 0; i < parts.Length; i++ )
+        {
+            if ( parts[i].Type != value.Type && AlwaysReturns( parts[i] ) )
+                parts[i] = GiveType( parts[i], value.Type );
+        }
+    }
+
+    private static bool AlwaysReturns( Expression value ) => value.Type != typeof( void ) && value switch
+    {
+        BlockExpression block => AlwaysReturns( block.Expressions[^1] ),
+        ConditionalExpression choice => AlwaysReturns( choice.IfTrue ) && AlwaysReturns( choice.IfFalse ),
+        _ => value is GotoExpression { Kind: GotoExpressionKind.Return }
+    };
+
+    /// <summary>
+    /// Gives a type to code that ends with a throw or a return.
     /// </summary>
     public static Expression GiveType( Expression thrown, Type type ) => thrown switch
     {
@@ -252,6 +279,7 @@ internal static class ImplicitConversion
             choice.Cases.Select( item => SwitchCase( GiveType( item.Body, type ), item.TestValues ) ) ),
         TryExpression region => MakeTry( type, GiveType( region.Body, type ), region.Finally, region.Fault,
             region.Handlers.Select( handler => handler.Update( handler.Variable, handler.Filter, GiveType( handler.Body, type ) ) ) ),
+        GotoExpression jump => Return( jump.Target, jump.Value, type ),
         _ => Throw( ((UnaryExpression) thrown).Operand, type )
     };
 

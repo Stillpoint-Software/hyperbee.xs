@@ -330,27 +330,11 @@ public partial class XsParser
         context.ThrowIfJumpFails();
         context.ThrowIfJumpEntersValue( body );
 
-        var returnLabel = context.Scope().Frame.ReturnLabel;
-
-        if ( returnLabel != null )
-        {
-            if ( returnLabel.Type != typeof( void ) && !context.AlwaysLeaves( body ) && (body.Type == typeof( void ) || CanSkipReturn( body, context )) )
-                throw new InvalidOperationException( EndsWithoutValue( returnLabel.Type ) );
-
-            if ( returnLabel.Type == typeof( void ) || !HasFinalValue( body ) )
-                body = Block( body, Label( returnLabel, Default( returnLabel.Type ) ) );
-            else if ( returnLabel.Type == body.Type )
-                body = Block( Label( returnLabel, body ) );
-            else
-                throw new InvalidOperationException( $"Mismatched return types: Expected {returnLabel.Type}, found {body.Type}." );
-        }
-
         // ( object o ) => o is string s ? s.Length : 0
 
         var variables = context.Scope().TakeVariables().Except( parameters ).ToArray();
 
-        if ( variables.Length > 0 )
-            body = Block( body.Type, variables, body );
+        body = AddReturns( context, body, WithVariables );
 
         if ( context is not XsContext { HasChecks: true } xsContext )
             return Lambda( body, parameters );
@@ -363,6 +347,8 @@ public partial class XsParser
 
         return ScriptLambda.Create( body, parameters, AddCall, point );
 
+        Expression WithVariables( Expression value ) => variables.Length > 0 ? Block( value.Type, variables, value ) : value;
+
         // var depth = point.Enter(); try { body } finally { point.Exit( depth ); }
 
         Expression AddCall( Expression value )
@@ -373,5 +359,37 @@ public partial class XsParser
                 Assign( depth, Call( Constant( point ), EnterFunction ) ),
                 TryFinally( xsContext.WithInterruptCheck( value ), Call( Constant( point ), ExitFunction, depth ) ) );
         }
+    }
+
+    // Gives the returns of a lambda somewhere to go, and one type
+
+    private static Expression AddReturns( ParseContext context, Expression body, Func<Expression, Expression> finish )
+    {
+        if ( context.Scope().Frame.ReturnLabel is not { } returnLabel )
+            return finish( body );
+
+        var returns = ReturnValues.Find( context, body );
+        var isMixed = returns is { AreMixed: true };
+        var type = isMixed ? returns.FindType() : returnLabel.Type;
+
+        if ( returnLabel.Type != typeof( void ) && !context.AlwaysLeaves( body ) && (body.Type == typeof( void ) || CanSkipReturn( body, context )) )
+            throw isMixed && type == null ? returns.FindMistake() : new InvalidOperationException( EndsWithoutValue( type ) );
+
+        if ( !isMixed )
+        {
+            var result = finish( returnLabel.Type == typeof( void ) || !HasFinalValue( body )
+                ? Block( body, Label( returnLabel, Default( returnLabel.Type ) ) )
+                : Block( Label( returnLabel, body ) ) );
+
+            // Func<byte> f = () => { if ( a ) return 1; return 2; }
+
+            return returns == null ? result : TargetTypedExpression.WithChoice( result, Convert );
+        }
+
+        return type != null
+            ? TargetTypedExpression.WithPreferredChoice( Convert( type ), Convert )
+            : new UntypedReturnsExpression( returns.FindMistake(), returns.Values, Convert );
+
+        Expression Convert( Type target ) => returns.Convert( [body], target ) is { } code ? finish( Block( target, code ) ) : null;
     }
 }

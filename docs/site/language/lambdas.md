@@ -43,7 +43,29 @@ Func<int, object> describe = x => x > 9 ? "big" : x;
 describe( 5 ); // 5
 ```
 
-In a body with a block, every `return` has to give the same type. Convert the value, as in `return ( object ) x;`. A body that can end without a value is refused when a `return` gives one.
+The same goes for each `return` in a body with a block:
+
+```xs
+Func<int, object> describe = x => {
+    if ( x > 9 ) return "big";
+    return x;
+};
+describe( 5 ); // 5
+```
+
+Without a delegate, the lambda returns the one type among its values that all the others convert to, as in C#. The value at the end of the body counts too:
+
+```xs
+var half = ( int x ) => {
+    if ( x == 0 ) return 0; // becomes 0.0
+    return x / 2.0;
+};
+half( 5 ); // 2.5
+```
+
+- **When there is no such type, the lambda is refused**, as with `1` and `"a"`. Convert a value, as in `return ( object ) x;`, or give the lambda a delegate type.
+- **A `null` has no type of its own.** It goes with a `string`, but not with an `int`. Write `return ( int? ) x;` for that.
+- **A body that can end without a value is refused** when a `return` gives one.
 
 `new Func<int, int>( x => x + 1 )` gives a lambda its type too.
 

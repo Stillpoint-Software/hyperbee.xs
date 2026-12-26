@@ -540,7 +540,6 @@ public partial class XsParser
 
         var scope = context.Scope();
 
-        var finalType = expressions[^1].Type;
         var returnLabel = scope.Frame.ReturnLabel;
         var locals = scope.TakeVariables();
 
@@ -549,18 +548,34 @@ public partial class XsParser
         if ( expressions.Count == 1 && locals.Count == 0 && returnLabel == null )
             return expressions[0];
 
-        if ( returnLabel == null )
-            return Block( locals, expressions );
+        return Block( locals, AddReturns( context, expressions ) );
+    }
 
-        if ( returnLabel.Type != finalType && !context.AlwaysLeaves( expressions[^1] ) )
-            throw new InvalidOperationException( $"Mismatched return types: Expected {returnLabel.Type}, found {finalType}." );
+    // Gives the returns of a script or an async block somewhere to go, and one type
 
-        if ( returnLabel.Type != typeof( void ) && CanSkipReturn( expressions[^1], context ) )
-            throw new InvalidOperationException( EndsWithoutValue( returnLabel.Type ) );
+    internal static IReadOnlyList<Expression> AddReturns( ParseContext context, IReadOnlyList<Expression> statements )
+    {
+        if ( context.Scope().Frame.ReturnLabel is not { } returnLabel )
+            return statements;
 
-        return HasFinalValue( expressions[^1] )
-            ? Block( locals, expressions.SkipLast( 1 ).Concat( [Label( returnLabel, expressions[^1] )] ) )
-            : Block( locals, expressions.Concat( [Label( returnLabel, Default( returnLabel.Type ) )] ) );
+        var last = statements[^1];
+        var returns = ReturnValues.Find( context, last );
+        var isMixed = returns is { AreMixed: true };
+
+        if ( !isMixed && returnLabel.Type != last.Type && !context.AlwaysLeaves( last ) )
+            throw new InvalidOperationException( $"Mismatched return types: Expected {returnLabel.Type}, found {last.Type}." );
+
+        var type = isMixed ? returns.FindType() ?? throw returns.FindMistake() : returnLabel.Type;
+
+        if ( type != typeof( void ) && CanSkipReturn( last, context ) )
+            throw new InvalidOperationException( EndsWithoutValue( type ) );
+
+        if ( isMixed )
+            return returns.Convert( statements, type );
+
+        return HasFinalValue( last )
+            ? [.. statements.SkipLast( 1 ), Label( returnLabel, last )]
+            : [.. statements, Label( returnLabel, Default( returnLabel.Type ) )];
     }
 
     private static string EndsWithoutValue( Type type ) => $"This can end without a value, but a 'return' gives a '{type}'.";
@@ -569,7 +584,7 @@ public partial class XsParser
 
     // True when the return label has to carry the value of the final statement, for when no
     // return is reached. A jump never gets that far, and a default is what the label gives anyway.
-    private static bool HasFinalValue( Expression final )
+    internal static bool HasFinalValue( Expression final )
     {
         while ( final is BlockExpression block && block.Type != typeof( void ) )
             final = block.Expressions[^1];

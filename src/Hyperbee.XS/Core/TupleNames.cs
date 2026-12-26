@@ -122,6 +122,11 @@ public static class TupleNames
                     Expect( item, type, shape );
                 return;
 
+            case UntypedReturnsExpression returns:
+                foreach ( var item in returns.Values )
+                    Expect( item, type, shape );
+                return;
+
             case UntypedTupleExpression tuple when TupleValue.IsTuple( type ) && type.GetGenericArguments() is { } types && types.Length == tuple.Values.Count:
                 for ( var i = 0; i < types.Length; i++ )
                     Expect( tuple.Values[i], types[i], shape?.Parts[i] );

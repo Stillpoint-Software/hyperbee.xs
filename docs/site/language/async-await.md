@@ -20,7 +20,7 @@ async {
 }
 ```
 
-A `return` ends the async block, and its value is the result of the block's task. It does not end the script around it. Without a `return`, the result is the value of the last statement.
+A `return` ends the async block, and its value is the result of the block's task. It does not end the script around it. Without a `return`, the result is the value of the last statement. When the values have different types, the block gives the one that all the others convert to, as a [lambda](lambdas.md) does.
 
 ```xs
 var task = async {

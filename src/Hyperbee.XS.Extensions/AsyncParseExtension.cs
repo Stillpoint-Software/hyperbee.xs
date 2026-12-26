@@ -41,7 +41,7 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                     [.. ctx.Scope().TakeVariables()]
                 );
                 var exprs = new System.Collections.ObjectModel.ReadOnlyCollection<Expression>(
-                    AddReturnLabel( ctx, parts, ctx.Scope().Frame.ReturnLabel )
+                    [.. ctx.WithReturns( parts )]
                 );
                 return ExpressionExtensions.BlockAsync( vars, exprs ).WithTupleNames( exprs[^1] );
             } ),
@@ -52,26 +52,6 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
         )
         .Then<Expression>( static ( ctx, block ) => ctx.WithWait( block, WaitKind.AsyncBlock ) )
         .Named( "async" );
-    }
-
-    // Gives a return somewhere to go. A block that ends without one has the value of its last
-    // statement.
-    private static Expression[] AddReturnLabel( ParseContext context, IReadOnlyList<Expression> statements, LabelTarget returnLabel )
-    {
-        if ( returnLabel == null )
-            return [.. statements];
-
-        var last = statements[^1];
-
-        if ( last.Type != returnLabel.Type && !context.AlwaysLeaves( last ) )
-            throw new InvalidOperationException( $"Mismatched return types: Expected {returnLabel.Type}, found {last.Type}." );
-
-        if ( returnLabel.Type != typeof( void ) && context.CanSkipReturn( last ) )
-            throw new InvalidOperationException( $"This can end without a value, but a 'return' gives a '{returnLabel.Type}'." );
-
-        return last is GotoExpression || last.Type == typeof( void )
-            ? [.. statements, Expression.Label( returnLabel, Expression.Default( returnLabel.Type ) )]
-            : [.. statements.Take( statements.Count - 1 ), Expression.Label( returnLabel, last )];
     }
 
     public bool CanWrite( Expression node )

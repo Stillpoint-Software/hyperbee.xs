@@ -420,10 +420,13 @@ Parameter  = TypeName Identifier ;
   type and is refused; write `( int x ) => x`.
 - **The body is read again for each method that could take the lambda**, as the C# compiler does.
 - **A body with statements is a block**, because a block is an expression. `return` inside it
-  returns from the lambda. When no `return` is reached, the value is that of the last statement,
-  which must have the same type as the returned values. A script works the same way. A body or
-  script that can end without a value is refused when a `return` gives one. A last
+  returns from the lambda. When no `return` is reached, the value is that of the last statement.
+  A body or script that can end without a value is refused when a `return` gives one. A last
   statement that nothing gets past, such as `throw`, needs no value.
+- **The values can have different types.** Each converts to what the delegate returns, when the
+  lambda goes to one. Without a delegate, the lambda returns the one type among the values that all
+  the others convert to, as in C#: `1` and `2.5` give a `double`, and `1` and `"a"` are refused.
+  A script and an `async` block find their type the same way.
 
 ```xs
 var add = ( int a, int b ) => a + b;

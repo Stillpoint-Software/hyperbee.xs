@@ -311,17 +311,19 @@ public static class XsContextExtensions
     {
         if ( context.AlwaysLeaves( last ) )
             context.WithExit( expression );
-        else if ( context.CanSkipReturn( last ) )
+        else if ( XsParser.CanSkipReturn( last, context ) )
             (context as XsContext)?.SkippableReturns.Add( expression );
 
         return expression;
     }
 
     /// <summary>
-    /// Whether an expression has a value only because one of its branches ends with a <c>return</c>, as in
-    /// <c>if ( a ) return 1;</c>. When that branch doesn't run, there is no value.
+    /// Gives each <c>return</c> in a block somewhere to go, and one type to what they and the last statement
+    /// give. An extension with a block that its own <c>return</c> ends, like <c>async</c>, calls this.
     /// </summary>
-    public static bool CanSkipReturn( this ParseContext context, Expression expression ) => XsParser.CanSkipReturn( expression, context );
+    /// <param name="context">The context.</param>
+    /// <param name="statements">All the statements of the block.</param>
+    public static IReadOnlyList<Expression> WithReturns( this ParseContext context, IReadOnlyList<Expression> statements ) => XsParser.AddReturns( context, statements );
 
     // A parser that finds nothing it knows only says where it stopped. What it tried last says more,
     // when that is at the same place or after it.

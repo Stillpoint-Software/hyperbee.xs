@@ -160,18 +160,11 @@ public partial class XsParser
 
                 if ( frame.Method.Function is { } function )
                     returnValue = ReturnFrom( function, returnValue, ctx, offset );
-                else if ( returnValue != null )
-                    TargetTypedExpression.ThrowIfNoTarget( returnValue );
 
-                frame.AddReturn( offset );
+                var jump = (GotoExpression) frame.AddReturn( offset, returnValue );
+                TupleNames.AddReturn( jump.Target, returnValue );
 
-                var returnType = returnValue?.Type ?? typeof( void );
-                var returnLabel = frame.GetOrCreateReturnLabel( returnType );
-                TupleNames.AddReturn( returnLabel, returnValue );
-
-                return returnType == typeof( void )
-                    ? Return( returnLabel )
-                    : Return( returnLabel, returnValue, returnType );
+                return jump;
             } )
             .Then( static ( ctx, jump ) =>
             {
@@ -272,6 +265,7 @@ public partial class XsParser
                     return Condition( test, trueExprs, Default( trueExprs.Type ), trueExprs.Type );
 
                 Expression[] branches = [trueExprs, falseExprs];
+                ImplicitConversion.GiveReturnsAType( branches );
                 ImplicitConversion.GiveThrowsAType( branches );
                 (trueExprs, falseExprs) = (branches[0], branches[1]);
 
@@ -557,6 +551,7 @@ public partial class XsParser
             if ( defaultBody != null )
             {
                 Expression[] bodies = [defaultBody, .. parts.Select( part => part.Body ).OfType<Expression>()];
+                ImplicitConversion.GiveReturnsAType( bodies );
                 ImplicitConversion.GiveThrowsAType( bodies );
 
                 var next = 1;
@@ -809,6 +804,15 @@ public partial class XsParser
                     throw new SyntaxException( "A try needs a catch or a finally.", ctx.Scanner.Cursor, start );
 
                 ThrowIfCatchNeverRuns( ctx, catchParts );
+
+                if ( tryParts != null )
+                {
+                    Expression[] bodies = [tryParts, .. catchParts.Select( part => part.Body )];
+                    ImplicitConversion.GiveReturnsAType( bodies );
+
+                    tryParts = bodies[0];
+                    catchParts = [.. catchParts.Select( ( part, i ) => part with { Body = bodies[i + 1] } )];
+                }
 
                 var tryType = tryParts?.Type ?? typeof( void );
 
