@@ -39,6 +39,10 @@ public partial class XsParser
         {
             throw new SyntaxException( "This always divides by zero." );
         }
+        catch ( ArithmeticException exception ) when ( constant.NodeType == ExpressionType.Power )
+        {
+            throw new SyntaxException( exception.Message );
+        }
         catch ( OverflowException )
         {
             throw new SyntaxException( $"The result is always too large for a '{Underlying( constant.Type )}'." );

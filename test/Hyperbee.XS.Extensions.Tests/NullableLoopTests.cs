@@ -95,7 +95,7 @@ public class NullableLoopTests
     [DataRow( "int? a = 5; a **= null; a;", null )]
     [DataRow( "2.0 ** null;", null )]
     [DataRow( "( null ** 5 ) ?? 7;", 7 )]
-    [DataRow( "2 ** 'a' == int.MaxValue;", true )]
+    [DataRow( "1 ** 'a';", 1 )]
     [DataRow( "( 2.5m ** 2 ) == 6.25m;", true )]
     [DataRow( "byte a = 2; ( a ** 3 ) == 8;", true )]
     [DataRow( "DateTime? a = DateTime.MinValue; ( a + TimeSpan.FromDays( 1 ) ).Value.Day;", 2 )]

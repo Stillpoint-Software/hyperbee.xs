@@ -617,7 +617,19 @@ public partial class XsParser
         if ( ImplicitConversion.IsNull( right ) && !IsNullable( left.Type ) )
             throw new InvalidOperationException( ScriptError.OfOperator( "**=", left, right ) );
 
-        return AssignOnce( left, target => CastTo( SafePower( target, right ), target.Type ) );
+        return AssignOnce( left, target =>
+        {
+            var power = SafePower( target, right );
+            var from = Underlying( power.Type );
+            var to = Underlying( target.Type );
+
+            // A small type gets its int back, or an error when it doesn't fit
+
+            if ( from != to && !(from == typeof( int ) && (IsSmall( to ) || to == typeof( char ))) )
+                throw new InvalidOperationException( ScriptError.OfOperator( "**=", left, right ) );
+
+            return power.Type == target.Type ? power : ConvertChecked( power, target.Type );
+        } );
     }
 
     private static bool IsTarget( Expression expression ) =>
@@ -735,29 +747,58 @@ public partial class XsParser
         }
     }
 
+    // Whole numbers and decimals are worked out exactly, and a result that doesn't fit is an error.
+    // The type of the result follows the other calculations, except that a whole exponent never changes it.
+
     private static Expression SafePower( Expression left, Expression right )
     {
-        // we have to do some type conversion here because the Power
-        // method only accepts double, and we want to support all numeric
-        // types while preserving the type of the left-hand side variable.
-
         if ( ImplicitConversion.IsNull( left ) )
             left = TypedNull( ExpressionType.Power, right, left );
         else if ( ImplicitConversion.IsNull( right ) )
             right = TypedNull( ExpressionType.Power, left, right );
 
-        // Math.Pow would also take a bool, an enum or an object, which no other calculation does
+        var leftType = Underlying( left.Type );
+        var rightType = Underlying( right.Type );
 
-        if ( !ImplicitConversion.IsNumber( Underlying( left.Type ) ) || !ImplicitConversion.IsNumber( Underlying( right.Type ) ) )
+        if ( !ImplicitConversion.IsNumber( leftType ) || !ImplicitConversion.IsNumber( rightType ) )
+            throw new InvalidOperationException( ScriptError.OfOperator( "**", left, right ) );
+
+        var isDecimal = leftType == typeof( decimal ) || rightType == typeof( decimal );
+        var isDouble = leftType == typeof( double ) || rightType == typeof( double );
+        var isFloat = leftType == typeof( float ) || rightType == typeof( float );
+
+        if ( isDecimal && (isDouble || isFloat) )
             throw new InvalidOperationException( ScriptError.OfOperator( "**", left, right ) );
 
         // With a nullable on either side, null gives null
 
         var isLifted = IsNullable( left.Type ) || IsNullable( right.Type );
-        var operandType = isLifted ? typeof( double? ) : typeof( double );
-        var resultType = isLifted && !IsNullable( left.Type ) ? typeof( Nullable<> ).MakeGenericType( left.Type ) : left.Type;
 
-        return CastTo( Power( CastTo( left, operandType ), CastTo( right, operandType ) ), resultType );
+        if ( isDouble || isFloat )
+        {
+            var power = Power( Pass( left, typeof( double ) ), Pass( right, typeof( double ) ) );
+            return isDouble ? power : Convert( power, Lift( typeof( float ) ) );
+        }
+
+        var valueType = isDecimal ? typeof( decimal ) : IsSmall( leftType ) || leftType == typeof( char ) ? typeof( int ) : leftType;
+        var exponentType = isDecimal ? typeof( decimal ) : rightType == typeof( ulong ) || rightType == typeof( long ) ? rightType : rightType == typeof( uint ) ? typeof( long ) : typeof( int );
+
+        var result = Power( Pass( left, valueType ), Pass( right, exponentType ), Core.Power.MethodFor( valueType, exponentType ) );
+
+        if ( IsConstant( left ) && IsConstant( right ) )
+            ThrowIfFails( result );
+
+        return result;
+
+        Type Lift( Type type ) => isLifted ? typeof( Nullable<> ).MakeGenericType( type ) : type;
+
+        Expression Pass( Expression value, Type type )
+        {
+            if ( !IsNullable( value.Type ) )
+                value = ImplicitConversion.ConvertNumber( value, type );
+
+            return CastTo( value, Lift( type ) );
+        }
     }
 
     private static Expression CastTo( Expression value, Type type ) => value.Type == type ? value : Convert( value, type );
