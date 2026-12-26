@@ -39,7 +39,7 @@ var power = x ** y;    // Exponentiation
 - **A result that doesn't fit** is an error: `100000 ** 2` is too large for an `int`. Start with a larger type, as in `100000L ** 2`, or with a `double`, as in `100000.0 ** 2`.
 - **A negative exponent** needs a `double` or a `decimal` on the left. `2 ** -1` is an error, and `2.0 ** -1` is `0.5`.
 - **A `double` or `float` on either side** gives a `double` or `float`: `2 ** 0.5` is `1.414...`.
-- **A `decimal`** keeps its digits, and needs a whole number as the exponent. It can't be used with a `double`, as in other calculations. For a root, convert it first: `(double) price ** 0.5`.
+- **A `decimal`** is multiplied by itself, so it keeps up to 28 digits, and it needs a whole number as the exponent. It can't be used with a `double`, as in other calculations. For a root, convert it first: `(double) price ** 0.5`.
 
 The error is a syntax error when both sides are constants. With a variable, the script throws an `OverflowException` or an `ArithmeticException` when it runs.
 

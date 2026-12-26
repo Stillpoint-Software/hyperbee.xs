@@ -53,10 +53,7 @@ public static class Power
         if ( value == -1 )
             return isOdd ? -1 : 1;
 
-        // From here on the result is too large, or rounds to 0, long before the exponent is
-
         var size = Math.Abs( value );
-        var count = (uint) Math.Min( Math.Abs( exponent ), uint.MaxValue );
 
         // The side of 1 where a decimal has its digits
 
@@ -69,7 +66,7 @@ public static class Power
 
         try
         {
-            result = Multiply( size, count );
+            result = Multiply( size, Math.Abs( exponent ) );
         }
         catch ( OverflowException ) when ( exponent < 0 && !isInverted )
         {
@@ -85,16 +82,16 @@ public static class Power
 
         return value < 0 && isOdd ? -result : result;
 
-        static decimal Multiply( decimal size, uint count )
+        static decimal Multiply( decimal size, decimal count )
         {
             var result = 1m;
 
             while ( true )
             {
-                if ( (count & 1) != 0 )
+                if ( count % 2 != 0 )
                     result *= size;
 
-                count >>= 1;
+                count = decimal.Truncate( count / 2 );
 
                 if ( count == 0 )
                     return result;

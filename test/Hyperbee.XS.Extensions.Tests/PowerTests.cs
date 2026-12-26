@@ -124,6 +124,7 @@ public class PowerTests
     [DataRow( "0.5m ** 2000000000;", "0" )]
     [DataRow( "1m ** ulong.MaxValue;", "1" )]
     [DataRow( "( -1m ) ** ulong.MaxValue;", "-1" )]
+    [DataRow( "( -1m ) ** 4;", "1" )]
     [DataRow( "0m ** 0;", "1" )]
     [DataRow( "5m ** 0;", "1" )]
     [DataRow( "3m ** 2.0m;", "9" )]
@@ -134,6 +135,20 @@ public class PowerTests
     [DataRow( "var x = 1.5m; x **= 2m; x;", "2.25" )]
     public void Power_ShouldKeepTheDigitsOfADecimal( string script, string expected ) =>
         AssertResult( script, decimal.Parse( expected, CultureInfo.InvariantCulture ) );
+
+    // Close to 1, a large exponent still counts. Each step rounds to 28 digits, as "*" does
+
+    [TestMethod]
+    [DataRow( "1.0001m ** 1000;", "1.1051653926032326972401842" )]
+    [DataRow( "0.999m ** 1000;", "0.36769542477096404462680613" )]
+    [DataRow( "0.999m ** -1000;", "2.7196422164428503653975534" )]
+    [DataRow( "1.0000000001m ** 10000000000;", "2.718281828323" )]
+    [DataRow( "1.0000000000000000001m ** 10000000000000000000m;", "2.71828182" )]
+    public void Power_ShouldCountALargeExponentOfADecimal( string script, string digits )
+    {
+        foreach ( var (name, run) in Compiled( Xs.Parse( script ) ) )
+            StringAssert.StartsWith( ( (decimal) run() ).ToString( CultureInfo.InvariantCulture ), digits, name );
+    }
 
     [TestMethod]
     [DataRow( "2 ** 3;", typeof( int ) )]
