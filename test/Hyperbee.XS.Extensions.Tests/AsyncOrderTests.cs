@@ -64,6 +64,12 @@ public class AsyncOrderTests
             "HostPair? p = new HostPair { First = 3 }; ( p ?? new HostPair { First = #( 1 ) } ).First;",
             "HostPair? p = null; ( p ?? new HostPair { First = #( 1 ) } ).First;",
 
+            // "??" asks for null only, and not a "!=" of the type
+            "( ( c.Get( 1 ) > 0 ? new HostText( 3 ) : null ) ?? { #( 2 ); new HostText( 4 ); } ).Value;",
+            "var t = new HostText( 3 ); ( t ?? { #( 2 ); new HostText( 4 ); } ).Value;",
+            "HostText t = null; ( t ?? { #( 2 ); new HostText( 4 ); } ).Value;",
+            "HostText t = null; ( t ?? new HostText( #( 4 ) ) ).Value;",
+
             // elements and members
             "var a = new int[] { 10, 20 }; a[ #( 1 ) ]++; a[ 1 ];",
             "var a = new int[] { 10, 20 }; a[ c.Get( 1 ) ] += #( 9 ); a[ 1 ];",
@@ -204,4 +210,16 @@ public struct HostPair( int first, int second )
 
     public readonly int Sum() => First + Second;
     public void Add( int value ) => First += value;
+}
+
+// Its "!=" says that nothing differs, not even null
+
+public class HostText( int value )
+{
+    public int Value => value;
+
+    public static bool operator ==( HostText left, HostText right ) => true;
+    public static bool operator !=( HostText left, HostText right ) => false;
+    public override bool Equals( object other ) => true;
+    public override int GetHashCode() => 0;
 }

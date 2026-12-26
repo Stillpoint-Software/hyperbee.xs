@@ -44,6 +44,7 @@ public class ThrowingBranchTests
             ("var x = try { throw Fail(); } catch ( ArgumentException ) { throw; } catch { 5; } finally { n = 9; }; x + n;", 14),
             ("var x = try { try { throw Fail(); } catch { throw; } } catch { 5; }; x;", 5),
             ("try { throw Fail(); } catch { 5; }", 5),
+            ("var x = try { throw Fail(); (object) 1; } catch { \"a\"; }; x;", "a"),
             ("var x = if ( n == 0 ) { 5; } else { try { throw Fail(); } catch ( Exception e ) { throw new Exception( e.Message ); } finally { n = 2; } }; x;", 5),
             ("var x = if ( n == 0 ) { 5; } else { switch ( n ) { case 1: throw Fail(); default: n = 3; throw Fail(); } }; x;", 5),
             ("var x = if ( n == 0 ) { 5; } else { switch ( n ) { case > 1: throw Fail(); default: n = 3; throw Fail(); } }; x;", 5),
@@ -99,6 +100,12 @@ public class ThrowingBranchTests
     [DataRow( "var x = switch ( 1 ) { case 1: 5; case 2: \"a\"; default: throw new Exception(); };", "has no value" )]
     [DataRow( "var x = switch ( 1 ) { case 1: 5; case 2: throw new Exception(); };", "has no value" )]
     [DataRow( "var x = try { throw new Exception(); } catch ( ArgumentException ) { 5; } catch { \"a\"; };", "has no value" )]
+    [DataRow( "var x = if ( true ) { 5; } else { switch ( 1 ) { case 1: throw new Exception(); default: Console.WriteLine(); } };", "has no value" )]
+    [DataRow( "var x = if ( true ) { 5; } else { switch ( 1 ) { case 1: Console.WriteLine(); default: throw new Exception(); } };", "has no value" )]
+    [DataRow( "var x = if ( true ) { 5; } else { switch ( 1 ) { case 1: throw new Exception(); case 2: Console.WriteLine(); default: throw new Exception(); } };", "has no value" )]
+    [DataRow( "var x = if ( true ) { 5; } else { try { throw new Exception(); } catch ( ArgumentException ) { throw; } catch { Console.WriteLine(); } };", "has no value" )]
+    [DataRow( "var x = try { \"a\"; } catch { new List<int>(); };", "has no value" )]
+    [DataRow( "var x = try { (object) 1; } catch { 5; };", "has no value" )]
     public void Script_ShouldBeRefused_WhenNoPartOrNotEachOtherPartHasTheValue( string script, string message )
     {
         Assert.Contains( message, Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( script ) ).Message );

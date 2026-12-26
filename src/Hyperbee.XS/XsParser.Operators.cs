@@ -86,10 +86,11 @@ public partial class XsParser
         if ( left.Type != right.Type && FindOperator( type, left, right ) is { } method )
         {
             var parameters = method.GetParameters();
+            var isLifted = IsNullable( left.Type ) || IsNullable( right.Type );
 
             return MakeBinary( type,
-                ConvertOrKeep( left, parameters[0].ParameterType ),
-                ConvertOrKeep( right, parameters[1].ParameterType ),
+                Pass( left, parameters[0].ParameterType, isLifted ),
+                Pass( right, parameters[1].ParameterType, isLifted ),
                 liftToNull: false,
                 method );
         }
@@ -104,6 +105,18 @@ public partial class XsParser
         }
 
         return MakeBinary( type, left, right );
+
+        // Beside a nullable, both sides are nullable: DateTime? + TimeSpan
+        static Expression Pass( Expression value, Type type, bool isLifted )
+        {
+            if ( !isLifted )
+                return ConvertOrKeep( value, type );
+
+            if ( !IsNullable( value.Type ) )
+                value = ConvertOrKeep( value, type );
+
+            return ConvertOrKeep( value, typeof( Nullable<> ).MakeGenericType( type ) );
+        }
 
         // C# has no "==" between an object and a value
         static bool IsPlainObject( Expression value ) => value.Type == typeof( object ) && !IsNull( value );
@@ -270,17 +283,32 @@ public partial class XsParser
             _ => null
         };
 
-        if ( name == null || IsNullable( left.Type ) || IsNullable( right.Type ) || IsNull( left ) || IsNull( right ) )
+        if ( name == null || IsNull( left ) || IsNull( right ) )
             return null;
+
+        // Beside a nullable, the operators of the type itself count when they take and give values
+
+        var isLifted = IsNullable( left.Type ) || IsNullable( right.Type );
+
+        left = WithoutNullable( left );
+        right = WithoutNullable( right );
 
         var methods = left.Type.GetMethods( BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy )
             .Concat( right.Type.GetMethods( BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy ) )
-            .Where( method => method.Name == name && method.GetParameters().Length == 2 )
+            .Where( method => method.Name == name && method.GetParameters().Length == 2 && (!isLifted || CanLift( method )) )
             .Distinct()
             .ToArray();
 
         return methods.FirstOrDefault( method => Matches( method, exactly: true ) )
             ?? methods.FirstOrDefault( method => Matches( method, exactly: false ) );
+
+        static Expression WithoutNullable( Expression value ) =>
+            IsNullable( value.Type ) ? Default( Underlying( value.Type ) ) : value;
+
+        static bool CanLift( MethodInfo method ) =>
+            IsPlainValue( method.ReturnType ) && method.GetParameters().All( parameter => IsPlainValue( parameter.ParameterType ) );
+
+        static bool IsPlainValue( Type type ) => type.IsValueType && !IsNullable( type );
 
         bool Matches( MethodInfo method, bool exactly )
         {

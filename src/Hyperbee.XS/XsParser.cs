@@ -738,17 +738,14 @@ public partial class XsParser
         // method only accepts double, and we want to support all numeric
         // types while preserving the type of the left-hand side variable.
 
-        var leftAsDouble = CastTo( left, typeof( double ) );
-        var rightAsDouble = CastTo( right, typeof( double ) );
-        var powerExpression = Power( leftAsDouble, rightAsDouble );
+        // With a nullable on either side, null gives null
 
-        return left.Type == typeof( double )
-            ? powerExpression
-            : Convert( powerExpression, left.Type );
+        var isLifted = IsNullable( left.Type ) || IsNullable( right.Type );
+        var operandType = isLifted ? typeof( double? ) : typeof( double );
+        var resultType = isLifted && !IsNullable( left.Type ) ? typeof( Nullable<> ).MakeGenericType( left.Type ) : left.Type;
 
-        static Expression CastTo( Expression value, Type type )
-        {
-            return value.Type == type ? value : Convert( value, type );
-        }
+        return CastTo( Power( CastTo( left, operandType ), CastTo( right, operandType ) ), resultType );
+
+        static Expression CastTo( Expression value, Type type ) => value.Type == type ? value : Convert( value, type );
     }
 }
