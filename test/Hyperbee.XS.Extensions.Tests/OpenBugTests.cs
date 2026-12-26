@@ -84,6 +84,13 @@ public class OpenBugTests
 
     // new Func
 
+    [DataRow( "var f = new Func<int, int>( v => v + 1 ); f( 41 );" )]
+    [DataRow( "var f = new Func<int, int>( ( int v ) => v + 1 ); f( 41 );" )]
+    [DataRow( "int F( int v ) => v + 1; var f = new Func<int, int>( F ); f( 41 );" )]
+    [DataRow( "Func<int, int> g = v => v + 1; var f = new Func<int, int>( g ); f( 41 );" )]
+    [DataRow( "Func<int, bool> g = v => v > 1; var f = new Predicate<int>( g ); f( 2 ) ? 42 : 0;" )]
+    [DataRow( "var x = 0; var f = new Action( () => { x = 42; } ); f(); x;" )]
+
     // A member that holds a function
     public void Script_ShouldGiveItsValue_WithEveryCompiler_AndAsText( string script )
     {
@@ -103,6 +110,8 @@ public class OpenBugTests
     [DataRow( "foreach ( string x in new[] { 1 } ) { x; }", "can't be converted" )]
     [DataRow( "const int k = 300; byte b = k;", "can't be set to" )]
     [DataRow( "var k = 5; byte b = k;", "can't be set to" )]
+    [DataRow( "new Func<int, int>( 5 );", "No constructor of" )]
+    [DataRow( "new Func<int, int>( ( string s ) => 1 );", "No constructor of" )]
     public void Mistake_ShouldSayWhatIsWrong( string script, string message )
     {
         var at = script.IndexOf( '^' );

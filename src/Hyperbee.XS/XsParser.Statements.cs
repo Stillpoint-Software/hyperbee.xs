@@ -1051,8 +1051,40 @@ public partial class XsParser
         return NewArray( elementType, elements, shape );
     }
 
+    private static Expression ToDelegate( Expression value, Type type )
+    {
+        if ( ImplicitConversion.IsNull( value ) )
+            return null;
+
+        if ( ImplicitConversion.TryConvertExactly( value, type, out var converted ) )
+            return converted;
+
+        // One delegate can take what another of the same shape does
+
+        if ( !typeof( Delegate ).IsAssignableFrom( value.Type ) || value.Type.GetMethod( "Invoke" ) is not { } from || type.GetMethod( "Invoke" ) is not { } to )
+            return null;
+
+        var types = from.GetParameters().Select( parameter => parameter.ParameterType ).ToArray();
+
+        if ( from.ReturnType != to.ReturnType || Array.Exists( types, parameter => parameter.IsByRef ) || !types.SequenceEqual( to.GetParameters().Select( parameter => parameter.ParameterType ) ) )
+            return null;
+
+        var function = Variable( value.Type, "function" );
+        var parameters = types.Select( ( parameter, i ) => Parameter( parameter, $"p{i + 1}" ) ).ToArray();
+
+        return Block( [function], Assign( function, value ), Lambda( type, Invoke( function, parameters ), parameters ) );
+    }
+
     private static Expression NewObject( TypeResolver resolver, Type type, TupleShape shape, IReadOnlyList<Expression> arguments, IReadOnlyList<Initializer> initial )
     {
+        // new Func<int, int>( x => x + 1 )
+
+        if ( arguments.Count == 1 && !type.IsAbstract && typeof( Delegate ).IsAssignableFrom( type ) && initial is null or { Count: 0 } &&
+             ToDelegate( arguments[0], type ) is { } function )
+        {
+            return function;
+        }
+
         var constructor = TypeResolver.ResolveConstructor( type, arguments );
 
         // A struct needs no constructor of its own to be created empty
