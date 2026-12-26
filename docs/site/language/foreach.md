@@ -57,4 +57,16 @@ foreach ( var ( name, age ) in ages ) {
 text; // "Ada: 36 Alan: 41 "
 ```
 
+Each pass has a loop variable of its own, as in C#. A lambda that uses it keeps the item of its pass:
+
+```xs
+var actions = new List<Func<int>>();
+foreach ( var number in new[] { 1, 2, 3 } ) {
+    actions.Add( () => number );
+}
+actions[0]() * 100 + actions[1]() * 10 + actions[2](); // 123
+```
+
+All passes of a [`for`](for.md#lambdas-in-the-loop) loop share one variable instead.
+
 To change an array or a list, use its index in a [`for`](for.md) loop.

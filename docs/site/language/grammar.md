@@ -628,6 +628,8 @@ FormatLiteral  = '`' { FormatChar | Escape | '\`' | '{{' | '}}' | Hole } '`' ;  
 - **`using var x = ...;`** closes `x` when its block ends, whichever way that happens. Several close
   in reverse order. The variable can't be assigned again, and neither can the one of `using ( var x = ... )`. At the end of a script, or of a command in
   the interactive session, it closes too.
+- **Each pass of a `foreach` has a variable of its own**, and all passes of a `for` share one, as in
+  C#. A lambda that uses the variable of a `foreach` keeps the item of its pass.
 - **`break` and `continue` work in `while`, `for` and `foreach`** as in C#. A `continue` in a
   `for` still runs the iteration expression.
 - **`break` in an `enumerable` block** ends the enumeration, like C#'s `yield break`. Inside a

@@ -43,3 +43,20 @@ for ( ; ; ) {
 }
 i; // 42
 ```
+
+## Lambdas in the loop
+
+All passes of a `for` loop share its variable, as in C#. A lambda that uses the variable sees the value it has when the lambda runs. Give the lambda a variable of the body to keep the value of a pass:
+
+```xs
+var shared = new List<Func<int>>();
+var kept = new List<Func<int>>();
+for ( var i = 0; i < 3; i++ ) {
+    var copy = i;
+    shared.Add( () => i );
+    kept.Add( () => copy );
+}
+shared[0]() * 10 + kept[0](); // 30
+```
+
+Each pass of a [`foreach`](foreach.md) loop has a variable of its own.

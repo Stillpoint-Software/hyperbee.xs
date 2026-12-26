@@ -222,6 +222,10 @@ public class CliTests
     [DataRow( "int[] a = [1, .. [2, 3], 4]; a.Length;", 4 )]
     [DataRow( "var t = ( id: 40, n: 2 ); var ( a, b ) = t; ( a, b ) = ( b, a ); a * 100 + b + t.id;", 280 )]
     [DataRow( "( 1, \"a\" ) is ( > 0, \"a\" ) ? 5 : 6;", 5 )]
+    [DataRow( "var fs = new List<Func<int>>(); foreach ( var x in new[] { 1, 2, 3 } ) { fs.Add( () => x ); } fs[0]() * 100 + fs[1]() * 10 + fs[2]();", 123 )]
+    [DataRow( "await async { var fs = new List<Func<int>>(); foreach ( var x in new[] { 1, 2, 3 } ) { await Task.Yield(); fs.Add( () => x ); await Task.Yield(); } fs[0]() * 100 + fs[1]() * 10 + fs[2](); };", 123 )]
+    [DataRow( "var fs = enumerable { foreach ( var x in new[] { 1, 2, 3 } ) { Func<int> f = () => x; yield f; } }.ToList(); fs[0]() * 100 + fs[1]() * 10 + fs[2]();", 123 )]
+    [DataRow( "var i = 5; var t = async { var s = 0; for ( i = 0; i < 3; i++ ) { await Task.Yield(); s += i; } return s; }; t.Result * 10 + i;", 33 )]
     public void Compile_ShouldSaveWhatRunRuns( string script, object expected )
     {
         Assert.AreEqual( 0, Compile( script ), _console.Output );
@@ -303,6 +307,10 @@ public class CliTests
     [DataRow( "var r = 0; try { throw new Exception( \"a\" ); } catch ( Exception e ) when ( new[] { \"a\" }.Contains( e.Message ) ) { r = 484; } r;", "484" )]
     [DataRow( "int a, b; a = 480; b = 5; `<{a + b}>`;", "<485>" )]
     [DataRow( "var i = 480; for ( ; ; ) { i++; if ( i == 486 ) break; } i;", "486" )]
+    [DataRow( "var fs = new List<Func<int>>(); foreach ( var x in new[] { 1, 2, 3 } ) { fs.Add( () => x ); } fs[0]() * 100 + fs[1]() * 10 + fs[2]();", "123" )]
+    [DataRow( "await async { var fs = new List<Func<int>>(); foreach ( var x in new[] { 1, 2, 3 } ) { await Task.Yield(); fs.Add( () => x ); } fs[0]() * 100 + fs[1]() * 10 + fs[2](); };", "123" )]
+    [DataRow( "var fs = enumerable { foreach ( var x in new[] { 1, 2, 3 } ) { Func<int> f = () => x; yield f; } }.ToList(); fs[0]() * 100 + fs[1]() * 10 + fs[2]();", "123" )]
+    [DataRow( "var i = 5; var t = async { var s = 0; for ( i = 0; i < 3; i++ ) { await Task.Yield(); s += i; } return s; }; t.Result * 10 + i;", "33" )]
     public void Repl_ShouldRunTheNewSyntax( string script, string expected )
     {
         _console.Input.PushTextWithEnter( script );
@@ -359,6 +367,24 @@ public class CliTests
 
         foreach ( var option in options )
             Assert.IsNotNull( Attribute.GetCustomAttribute( option, typeof( System.ComponentModel.DescriptionAttribute ) ), option.Name );
+    }
+
+    [TestMethod]
+    [DataRow( "fs = new List<Func<int>>();", "foreach ( var x in new[] { 1, 2, 3 } ) { fs.Add( () => x ); }", "fs[0]() * 100 + fs[1]() * 10 + fs[2]();", "123" )]
+    [DataRow( "i = 5;", "t = async { var s = 0; for ( i = 0; i < 3; i++ ) { await Task.Yield(); s += i; } return s; }; t.Wait();", "t.Result * 10 + i;", "33" )]
+    [DataRow( "i = 5;", "t = async { var s = 0; for ( var i = 0; i < 3; i++ ) { await Task.Yield(); s += i; } return s; };", "t.Result * 10 + i;", "35" )]
+    public void Repl_ShouldKeepLoopVariablesApart_BetweenCommands( string first, string second, string third, string expected )
+    {
+        foreach ( var command in new[] { "var " + first, second.StartsWith( 't' ) ? "var " + second : second, third } )
+        {
+            _console.Input.PushTextWithEnter( command );
+            _console.Input.PushTextWithEnter( "run" );
+        }
+
+        _console.Input.PushTextWithEnter( "exit" );
+
+        Assert.AreEqual( 0, new ReplCommand().Execute( null, new ReplCommand.Settings(), default ) );
+        Assert.Contains( $"│ {expected} ", _console.Output );
     }
 
     [TestMethod]
