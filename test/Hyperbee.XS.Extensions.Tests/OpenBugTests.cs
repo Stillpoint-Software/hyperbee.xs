@@ -64,6 +64,17 @@ public class OpenBugTests
 
     // foreach with a type of its own
 
+    [DataRow( "var n = 0L; foreach ( long x in new List<int> { 40, 2 } ) { n += x; } ( int ) n;" )]
+    [DataRow( "var n = 0L; foreach ( long x in new[] { 40, 2 } ) n += x; ( int ) n;" )]
+    [DataRow( "var n = 0; foreach ( byte x in new[] { 40, 2 } ) { n += x; } n;" )]
+    [DataRow( "var n = 0; foreach ( int x in new object[] { 40, 2 } ) { n += x; } n;" )]
+    [DataRow( "var n = 0; foreach ( int? x in new[] { 40, 2 } ) { n += x ?? 0; } n;" )]
+    [DataRow( "var n = 0; foreach ( string x in new object[] { \"40\", \"2\" } ) { n += int.Parse( x ); } n;" )]
+    [DataRow( "var n = 0; foreach ( object x in new[] { 40, 2 } ) { n += ( int ) x; } n;" )]
+    [DataRow( "var n = 0L; foreach ( ( long a, long b ) x in new[] { ( 1, 2 ), ( 9, 30 ) } ) { n += x.a + x.b; } ( int ) n;" )]
+    [DataRow( "var n = 0L; foreach ( long x in new[] { 40, 1, 2, 9 } ) { if ( x == 1 ) continue; if ( x == 9 ) break; n += x; } ( int ) n;" )]
+    [DataRow( "async { var n = 0L; foreach ( long x in new[] { 40, 2 } ) { n += await Task.FromResult( x ); } ( int ) n; }.Result;" )]
+
     // A constant is worth its value
 
     // new Func
@@ -81,5 +92,18 @@ public class OpenBugTests
             foreach ( var run in new[] { HyperbeeCompiler.Compile( lambda ), lambda.Compile(), lambda.Compile( preferInterpretation: true ) } )
                 Assert.AreEqual( 42, run(), text );
         }
+    }
+
+    [TestMethod]
+    [DataRow( "foreach ( string x in new[] { 1 } ) { x; }", "can't be converted" )]
+    public void Mistake_ShouldSayWhatIsWrong( string script, string message )
+    {
+        var at = script.IndexOf( '^' );
+        var exception = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( script.Replace( "^", "" ) ) );
+
+        StringAssert.Contains( exception.Message, message );
+
+        if ( at >= 0 )
+            StringAssert.Contains( exception.Message, $"(1 {at + 1})" );
     }
 }

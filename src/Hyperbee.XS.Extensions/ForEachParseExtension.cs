@@ -57,7 +57,17 @@ public class ForEachParseExtension : IParseExtension, IExpressionWriter, IXsWrit
                     ctx.Scope().Variables
                         .Add( elementName, elementVariable );
 
-                    return (elementVariable, collection, takeApart: null, variables: null);
+                    // foreach ( long x in ints ) converts each item
+
+                    var itemType = GetItemType( collection.Type );
+
+                    if ( elementVariable.Type != itemType && itemType.IsValueType )
+                    {
+                        var item = Variable( itemType, "item" );
+                        return (item, collection, Assign( elementVariable, XsParsers.Cast( item, elementVariable.Type ) ), [elementVariable]);
+                    }
+
+                    return (elementVariable, collection, takeApart: (Expression) null, variables: (IReadOnlyList<ParameterExpression>) null);
                 } )
                 .And( LoopFrame.Body( statement ) )
                 .Then<Expression>( static parts =>

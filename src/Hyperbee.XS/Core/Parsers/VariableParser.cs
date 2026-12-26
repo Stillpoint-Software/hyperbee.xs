@@ -53,5 +53,10 @@ public static partial class XsParsers
     {
         return new VariableParser();
     }
+
+    /// <summary>
+    /// Converts a value as <c>( T ) value</c> does in a script.
+    /// </summary>
+    public static Expression Cast( Expression value, Type type ) => XsParser.CastValue( type, value );
 }
 

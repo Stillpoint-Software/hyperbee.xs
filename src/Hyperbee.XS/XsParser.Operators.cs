@@ -413,7 +413,7 @@ public partial class XsParser
 
     // ( long ) 5
 
-    private static Expression CastValue( Type type, Expression value )
+    internal static Expression CastValue( Type type, Expression value )
     {
         if ( IsNull( value ) && TryConvert( value, type, out var none ) )
             return none;

@@ -24,6 +24,16 @@ sum; // 6
 
 The collection can be an array, a string, or anything that implements `IEnumerable`. The loop variable has the type of the items. It is `object` when the collection does not say what its items are, as with `ArrayList`, or implements more than one `IEnumerable<T>`.
 
+A type of its own converts each item, as a cast does:
+
+```xs
+var total = 0L;
+foreach ( long number in new List<int> { 1, 2, 3 } ) {
+    total += number;
+}
+total; // 6
+```
+
 The loop variable can be assigned, as C# doesn't allow. That changes only the variable, for the rest of that pass. The collection stays the same:
 
 ```xs
