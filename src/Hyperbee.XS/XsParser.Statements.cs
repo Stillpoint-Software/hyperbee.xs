@@ -967,6 +967,9 @@ public partial class XsParser
                         "Array bounds initializer requires at least one argument." );
                 }
 
+                foreach ( var bound in arguments )
+                    XsParsers.RequireType( bound );
+
                 if ( arguments.Any( IsNegative ) )
                     throw new SyntaxException( "The size of an array can't be negative." );
 

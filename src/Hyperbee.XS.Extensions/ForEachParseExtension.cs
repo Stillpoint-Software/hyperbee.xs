@@ -41,6 +41,8 @@ public class ForEachParseExtension : IParseExtension, IExpressionWriter, IXsWrit
                 {
                     var ((elementType, elementName), collection) = parts;
 
+                    XsParsers.RequireType( collection );
+
                     var elementVariable = Variable(
                         elementType ?? GetItemType( collection.Type ),
                         elementName );

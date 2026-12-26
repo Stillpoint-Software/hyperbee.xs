@@ -238,6 +238,9 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             if ( !targetExpression.Type.IsArray )
                 throw new InvalidOperationException( $"A '{targetExpression.Type}' has no elements to get with [ ]." );
 
+            foreach ( var index in indexes )
+                TargetTypedExpression.ThrowIfNoTarget( index );
+
             var rank = targetExpression.Type.GetArrayRank();
 
             if ( rank != indexes.Count )
@@ -260,6 +263,9 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
         if ( indexer == null )
         {
+            foreach ( var index in indexes )
+                TargetTypedExpression.ThrowIfNoTarget( index );
+
             throw new InvalidOperationException( $"The indexer of '{targetExpression.Type}' can't be used with {Describe( indexes.Select( index => index.Type ) )}." );
         }
 

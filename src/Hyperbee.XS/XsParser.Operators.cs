@@ -449,12 +449,14 @@ public partial class XsParser
         Expression Build( Type target ) =>
             ConvertAll( sides, target ) is [var whenTrue, var whenFalse] ? Condition( test, whenTrue, whenFalse, target ) : null;
 
-        string Message() => $"The two sides of '?:' have no common type: {left.Type} and {right.Type}.";
+        string Message() => (TargetTypedExpression.Find( left ) ?? TargetTypedExpression.Find( right ))?.NoTarget() is SyntaxException mistake
+            ? mistake.Text
+            : $"The two sides of '?:' have no common type: {left.Type} and {right.Type}.";
     }
 
     private static Expression ThrowIfNoException( Expression exception )
     {
-        return typeof( Exception ).IsAssignableFrom( exception.Type )
+        return typeof( Exception ).IsAssignableFrom( XsParsers.RequireType( exception ).Type )
             ? exception
             : throw new InvalidOperationException( $"Invalid throw argument: Expected an exception type, but found {exception.Type}." );
     }

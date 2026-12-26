@@ -35,6 +35,8 @@ public class UsingParseExtension : IParseExtension, IExpressionWriter, IXsWriter
             {
                 var ((variableType, variableName), disposable) = parts;
 
+                XsParsers.RequireType( disposable );
+
                 var variable = Variable(
                     variableType ?? disposable.Type,
                     variableName );

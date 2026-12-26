@@ -31,7 +31,7 @@ public class AwaitParseExtension : IParseExtension, IExpressionWriter, IXsWriter
     {
         try
         {
-            return ExpressionExtensions.Await( awaited );
+            return ExpressionExtensions.Await( XsParsers.RequireType( awaited ) );
         }
         catch ( ArgumentException )
         {

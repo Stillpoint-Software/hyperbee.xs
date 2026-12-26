@@ -623,7 +623,7 @@ public partial class XsParser
     internal const string InvalidStepMessage = "The operand of ++ or -- must be a variable, a member or an indexer.";
 
     private static Func<Expression, Expression> Unary( string text, Func<Expression, Expression> build ) =>
-        value => ScriptError.Build( () => build( value ), () => ScriptError.OfOperator( text, value ) );
+        value => ScriptError.Build( () => build( XsParsers.RequireType( value ) ), () => ScriptError.OfOperator( text, value ) );
 
     private static Expression Step( Expression target, bool increment, bool prefix ) =>
         ScriptError.Build( () => StepValue( target, increment, prefix ), () => ScriptError.OfOperator( increment ? "++" : "--", target ) );

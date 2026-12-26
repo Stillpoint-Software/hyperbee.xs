@@ -321,7 +321,7 @@ public partial class XsParser
     private static Expression NewArray( Type elementType, IReadOnlyList<Expression> elements ) =>
         NewArrayInit( elementType, elements.Select( element => ImplicitConversion.TryConvert( element, elementType, out var converted )
             ? converted
-            : throw new SyntaxException( $"An array of '{elementType}' can't hold a '{element.Type}'." ) ) );
+            : throw new SyntaxException( $"An array of '{elementType}' can't hold a '{XsParsers.RequireType( element ).Type}'." ) ) );
 
     // new[] { 1, 2.5 } has the one type that every element converts to
 
