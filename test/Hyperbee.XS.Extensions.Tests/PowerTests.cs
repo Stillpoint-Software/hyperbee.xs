@@ -147,7 +147,7 @@ public class PowerTests
     public void Power_ShouldCountALargeExponentOfADecimal( string script, string digits )
     {
         foreach ( var (name, run) in Compiled( Xs.Parse( script ) ) )
-            StringAssert.StartsWith( ( (decimal) run() ).ToString( CultureInfo.InvariantCulture ), digits, name );
+            StringAssert.StartsWith( ((decimal) run()).ToString( CultureInfo.InvariantCulture ), digits, name );
     }
 
     [TestMethod]
