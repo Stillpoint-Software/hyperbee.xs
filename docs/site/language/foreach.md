@@ -2,7 +2,7 @@
 layout: default
 title: Foreach
 parent: Language
-nav_order: 7
+nav_order: 8
 ---
 
 # Foreach Loop

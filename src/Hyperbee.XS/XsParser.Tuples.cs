@@ -144,32 +144,32 @@ public partial class XsParser
             cursor.Advance( at + 1 );
             return name;
         }
+    }
 
-        // The last name of a variable or a member that is written on its own: total, order.Id, order?.Id
+    // The last name of a variable or a member that is written on its own: total, order.Id, order?.Id
 
-        private static string InferName( Expression value, ReadOnlySpan<char> text )
+    private static string InferName( Expression value, ReadOnlySpan<char> text )
+    {
+        var at = 0;
+        string name;
+
+        do
         {
-            var at = 0;
-            string name;
+            SourceText.SkipSpace( text, ref at );
+            var start = at;
 
-            do
-            {
-                SourceText.SkipSpace( text, ref at );
-                var start = at;
+            if ( !SourceText.SkipIdentifier( text, ref at ) )
+                return null;
 
-                if ( !SourceText.SkipIdentifier( text, ref at ) )
-                    return null;
+            name = text[start..at].ToString();
+            SourceText.SkipSpace( text, ref at );
 
-                name = text[start..at].ToString();
-                SourceText.SkipSpace( text, ref at );
+            if ( at < text.Length && text[at] == '?' )
+                at++;
+        } while ( at < text.Length && text[at++] == '.' );
 
-                if ( at < text.Length && text[at] == '?' )
-                    at++;
-            } while ( at < text.Length && text[at++] == '.' );
-
-            // "true" is no name, and neither is a type
-            return at < text.Length || value is ConstantExpression ? null : name;
-        }
+        // "true" is no name, and neither is a type
+        return at < text.Length || value is ConstantExpression ? null : name;
     }
 
     // var ( a, b ) = t;

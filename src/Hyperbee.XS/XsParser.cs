@@ -103,6 +103,7 @@ public partial class XsParser
             InitialScope = ownScope,
             Interrupt = interrupt,
             ScriptName = options.ScriptName,
+            AssemblyName = options.AssemblyName,
             Warnings = options.Warnings == null ? null : new WarningCollector()
         };
 

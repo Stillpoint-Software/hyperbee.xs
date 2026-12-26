@@ -2,7 +2,7 @@
 layout: default
 title: Grammar
 parent: Language
-nav_order: 34
+nav_order: 35
 ---
 
 # Grammar
@@ -458,7 +458,9 @@ DoExpr      = 'do' Statement 'while' '(' Expression ')' ;
 TryExpr     = 'try' Statement { Catch } [ 'finally' Statement ] ;
 Catch       = 'catch' [ '(' TypeName [ Identifier ] ')' ] [ 'when' '(' Expression ')' ] Statement ;
 
-NewExpr     = 'new' ( TypeName ( ObjectCtor | ArrayCtor ) | '[' ']' Elements ) ;
+NewExpr     = 'new' ( TypeName ( ObjectCtor | ArrayCtor ) | '[' ']' Elements | Anonymous ) ;
+Anonymous   = '{' [ Member { ',' Member } [ ',' ] ] '}' ;
+Member      = [ Identifier '=' ] Expression ;           (* the name can be left out for a variable or a member *)
 ObjectCtor  = '(' [ Arguments ] ')' [ Initializer ] | Initializer ;
 ArrayCtor   = '[' Arguments ']' { '[' ']' } | '[' ']' { '[' ']' } Elements ;
 Elements    = '{' [ Expression { ',' Expression } [ ',' ] ] '}' ;
@@ -472,6 +474,7 @@ TypeOfExpr  = 'typeof' '(' TypeName ')' ;
 NameOfExpr  = 'nameof' '(' QualifiedId ')' ;
 ```
 
+- **`new { Id = 1 }` makes an [anonymous object](anonymous-objects.md)**, whose type has no name.
 - **`if` and `switch` produce values.** `var y = if ( c ) 1; else 2;` takes the value of the
   branch that ran.
 - **Switch cases do not fall through.** `break` ends one, as in C#, and is optional. Labels stack:
@@ -710,7 +713,6 @@ XS does not have this C# yet. Each is a syntax error today.
 | Syntax | Until then |
 |---|---|
 | `.. var rest` in a list pattern | `Skip` and `Take` |
-| Anonymous types `new { A = 1 }` | a type of the host, or a dictionary |
 | Named arguments `f( x: 1 )` | arguments in order |
 | `a[^1]` and `a[1..3]` | `a[a.Length - 1]`, `Skip` and `Take` |
 | `checked` and `unchecked` | a wider type |

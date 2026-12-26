@@ -39,6 +39,9 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
         var definition = methodInfo.GetGenericMethodDefinition();
         var parameters = definition.GetParameters();
 
+        if ( Array.Exists( methodInfo.GetGenericArguments(), AnonymousTypes.HasNoName ) )
+            return;
+
         if ( shapes == null && Array.TrueForAll( definition.GetGenericArguments(), argument => parameters.Any( parameter => Mentions( parameter.ParameterType, argument ) ) ) )
             return;
 
@@ -58,6 +61,12 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
     /// </summary>
     public bool NeedsType( ParameterExpression variable, Expression value )
     {
+        // var f = ( int x ) => new { Id = x }, because the type can't be written
+
+        if ( AnonymousTypes.HasNoName( variable.Type ) && value.Type == variable.Type &&
+             value is LambdaExpression lambda && !lambda.Parameters.Any( parameter => AnonymousTypes.HasNoName( parameter.Type ) ) )
+            return false;
+
         return !context.Parameters.ContainsKey( variable ) &&
             (value.Type != variable.Type || !TupleShape.AreEqual( TupleNames.Of( variable ), TupleNames.Of( value ) ) || value is LambdaExpression or ConstantExpression { Value: null });
     }
@@ -253,6 +262,9 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
         {
             return typeName;
         }
+
+        if ( AnonymousTypes.IsAnonymous( type ) )
+            throw new NotSupportedException( "XS has no text form here, because the type of an anonymous object has no name." );
 
         if ( type.IsGenericType )
         {

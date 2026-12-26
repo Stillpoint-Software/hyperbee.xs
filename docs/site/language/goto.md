@@ -2,7 +2,7 @@
 layout: default
 title: Goto
 parent: Language
-nav_order: 9
+nav_order: 10
 ---
 
 # Goto and Labels

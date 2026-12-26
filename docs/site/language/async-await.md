@@ -2,7 +2,7 @@
 layout: default
 title: Async-Await
 parent: Language
-nav_order: 1
+nav_order: 2
 ---
 
 # Async/Await

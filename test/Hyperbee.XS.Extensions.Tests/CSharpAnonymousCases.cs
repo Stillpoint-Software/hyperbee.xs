@@ -1,0 +1,55 @@
+﻿namespace Hyperbee.XS.Extensions.Tests;
+
+// Objects such as new { Id = 1 }.
+
+public static class CSharpAnonymousCases
+{
+    public static readonly (string Setup, string Result)[] Objects =
+    [
+        ("var o = new { A = 1, B = \"x\" };", "o.A"),
+        ("var o = new { A = 1, B = \"x\" };", "o.B"),
+        ("var o = new { A = 1, B = \"x\" };", "o.ToString()"),
+        ("var o = new { A = 1, B = (string) null };", "o.ToString()"),
+        ("var o = new { };", "o.ToString()"),
+        ("var o = new { A = 1.5, };", "o.ToString()"),
+        ("var x = 5; var s = \"abc\"; var o = new { x, s.Length };", "o.x + o.Length"),
+        ("var d = new DateTime( 2020, 1, 2 ); var o = new { d.Year, d.Date.Month };", "o.Year + o.Month"),
+        ("string s = null; var o = new { s?.Length };", "o.Length == null"),
+        ("var a = new { A = 1, B = \"x\" }; var b = new { A = 1, B = \"x\" };", "a.Equals( b )"),
+        ("var a = new { A = 1, B = \"x\" }; var b = new { A = 1, B = \"x\" };", "a == b"),
+        ("var a = new { A = 1, B = \"x\" }; var b = new { A = 1, B = \"x\" };", "a.GetHashCode() == b.GetHashCode()"),
+        ("var a = new { A = 1, B = \"x\" }; var b = new { A = 1, B = \"y\" };", "a.Equals( b )"),
+        ("var a = new { A = 1 }; var b = new { A = 1 };", "a.GetType() == b.GetType()"),
+        ("var a = new { A = 1, B = 2 }; var b = new { B = 2, A = 1 };", "a.GetType() == b.GetType()"),
+        ("var a = new { A = 1 }; object b = new { A = 1L };", "a.Equals( b )"),
+        ("var a = new { A = 1 };", "a.Equals( null )"),
+        ("var a = new { A = (string) null }; var b = new { A = (string) null };", "a.Equals( b ) && a.GetHashCode() == b.GetHashCode()"),
+        ("var o = new { A = 1 }; o = new { A = 2 };", "o.A"),
+        ("var c = true; var o = c ? new { A = 1 } : new { A = 2 };", "o.A"),
+        ("var c = true; var o = c ? new { A = 1 } : null;", "o.A"),
+        ("var o = new { A = new { B = 3 } };", "o.A.B"),
+        ("var o = new { A = new { B = 3 } };", "o.ToString()"),
+        ("var a = new[] { new { A = 1 }, new { A = 2 } };", "a[1].A"),
+        ("var a = new[] { new { A = 1 }, new { A = 2 } };", "a.Sum( x => x.A )"),
+        ("var l = new List<int> { 1, 2, 3 };", "l.Select( x => new { x, Twice = x * 2 } ).Where( p => p.Twice > 2 ).Sum( p => p.x + p.Twice )"),
+        ("var l = new List<int> { 1, 2, 3 };", "l.Select( x => new { x, Odd = x % 2 == 1 } ).GroupBy( p => p.Odd ).Select( g => new { g.Key, Sum = g.Sum( p => p.x ) } ).First( p => p.Key ).Sum"),
+        ("var l = new List<int> { 1, 2, 3, 1 };", "l.GroupBy( x => new { Odd = x % 2 == 1 } ).Count()"),
+        ("var l = new List<int> { 1, 2, 3, 1 };", "l.Select( x => new { x } ).Distinct().Count()"),
+        ("var l = new List<int> { 3, 1, 2 };", "l.Select( x => new { x } ).OrderBy( p => p.x ).First().ToString()"),
+        ("var l = new List<int> { 1, 2 }; var s = 0; foreach ( var p in l.Select( x => new { x } ) ) s += p.x;", "s"),
+        ("var l = new List<int> { 1, 2 };", "l.Select( x => new { x, y = x * 2 } ).ToDictionary( p => p.x, p => p.y )[2]"),
+        ("var l = new List<int> { 1, 2 };", "l.Select( x => new { x } ).ToList()[1].x"),
+        ("object o = new { A = 5 };", "o is { }"),
+        ("var o = new { A = 5, B = \"x\" };", "o is { A: > 3, B: \"x\" }"),
+        ("var o = new { A = 5 };", "o switch { { A: 5 } => \"five\", _ => \"no\" }"),
+        ("var o = new { T = ( x: 1, y: 2 ) };", "o.T.y"),
+        ("var o = new { A = (int?) null };", "o.A == null"),
+        ("var o = new { F = (Func<int, int>) ( x => x + 1 ) };", "o.F.Invoke( 2 )"),
+        ("var o = new { A = new[] { 1, 2 } };", "o.A[1]"),
+        ("var o = new { A = 1 }; var n = o.GetType().GetProperties()[0].Name;", "n"),
+        ("var o = new { A = 1, B = 2 };", "o.GetType().GetConstructors()[0].GetParameters()[1].Name"),
+        ("int k = 0; var o = new { A = ++k, B = ++k };", "o.A * 10 + o.B"),
+        ("var x = 1; var o = new { x = x + 1 };", "o.x"),
+        ("var a = new { A = 1 }; var b = new { a.A, B = a };", "b.B.A + b.A"),
+    ];
+}

@@ -2,7 +2,7 @@
 layout: default
 title: String Interpolation
 parent: Language
-nav_order: 23
+nav_order: 24
 ---
 
 # String Interpolation

@@ -1010,7 +1010,7 @@ public partial class XsParser
                     () => $"The size of an array has to be a whole number, but this is {TypeResolver.Describe( arguments.Select( bound => bound.Type ) )}." ), TupleShape.Create( null, [shape] ) );
             } );
 
-        return new( "new", OneOf( inferredArray, typedObject ).RequireTermination( require: true ) );
+        return new( "new", OneOf( inferredArray, new AnonymousObjectParser( expression ), typedObject ).RequireTermination( require: true ) );
     }
 
     private static bool IsNegative( Expression size ) =>

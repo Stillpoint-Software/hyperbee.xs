@@ -2,7 +2,7 @@
 layout: default
 title: Local functions
 parent: Language
-nav_order: 14
+nav_order: 15
 ---
 
 # Local functions

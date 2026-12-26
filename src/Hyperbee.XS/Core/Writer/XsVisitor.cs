@@ -416,11 +416,21 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
         writer.Write( "(" );
         var count = node.Parameters.Count;
 
+        // The type of an anonymous object has no name, so what takes the lambda has to say it: x => x.Id
+
+        var hasTypes = !node.Parameters.Any( parameter => AnonymousTypes.HasNoName( parameter.Type ) );
+
         for ( var i = 0; i < count; i++ )
         {
             var parameter = node.Parameters[i];
-            writer.WriteTypeOf( parameter );
-            writer.Write( $" {writer.GetParameterName( parameter )}" );
+
+            if ( hasTypes )
+            {
+                writer.WriteTypeOf( parameter );
+                writer.Write( " " );
+            }
+
+            writer.Write( writer.GetParameterName( parameter ) );
             if ( i < count - 1 )
             {
                 writer.Write( ", " );
@@ -437,6 +447,16 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
     protected override Expression VisitListInit( ListInitExpression node )
     {
         using var writer = context.GetWriter();
+
+        // [new { Id = 1 }]
+
+        if ( AnonymousTypes.HasNoName( node.Type ) && node.Type.GetGenericTypeDefinition() == typeof( List<> ) && node.Initializers.All( item => item.Arguments.Count == 1 ) )
+        {
+            writer.Write( "[" );
+            WriteItems( [.. node.Initializers.Select( item => item.Arguments[0] )] );
+            writer.Write( "]" );
+            return node;
+        }
 
         writer.WriteExpression( node.NewExpression );
 
@@ -598,6 +618,14 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
 
         writer.Write( "new " );
 
+        if ( AnonymousTypes.NamesOf( node.Type ) is { } anonymous )
+        {
+            writer.Write( "{ " );
+            WriteItems( node.Arguments, anonymous );
+            writer.Write( " }" );
+            return node;
+        }
+
         // A struct need not have a constructor.
         writer.WriteTypeOf( node );
 
@@ -632,6 +660,16 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
         using var writer = context.GetWriter();
 
         writer.Write( "new " );
+
+        // new[] { new { Id = 1 } }
+
+        if ( AnonymousTypes.HasNoName( node.Type ) && node.NodeType == ExpressionType.NewArrayInit && node.Expressions.Count > 0 )
+        {
+            writer.Write( "[] { " );
+            WriteItems( node.Expressions );
+            writer.Write( " }" );
+            return node;
+        }
 
         // The size of the outermost array comes first: new int[2][]
 
@@ -683,6 +721,25 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
         context.SkipTerminated = true;
 
         return node;
+    }
+
+    private void WriteItems( IReadOnlyList<Expression> items, string[] names = null )
+    {
+        using var writer = context.GetWriter();
+
+        for ( var i = 0; i < items.Count; i++ )
+        {
+            if ( i > 0 )
+                writer.Write( ", " );
+
+            if ( names != null )
+                writer.Write( $"{names[i]} = " );
+
+            if ( items[i] is ConstantExpression { Value: null } empty && names != null )
+                writer.Write( $"null as {writer.GetTypeString( empty.Type )}" );
+            else
+                writer.WriteExpression( items[i] );
+        }
     }
 
     protected override Expression VisitParameter( ParameterExpression node )

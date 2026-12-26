@@ -18,6 +18,7 @@
     <None Include="$(MSBuildThisFileDirectory)interactive.md" />
     <None Include="$(MSBuildThisFileDirectory)running-scripts.md" />
     <None Include="$(MSBuildThisFileDirectory)warnings.md" />
+    <None Include="$(MSBuildThisFileDirectory)language\anonymous-objects.md" />
     <None Include="$(MSBuildThisFileDirectory)language\async-await.md" />
     <None Include="$(MSBuildThisFileDirectory)language\casting.md" />
     <None Include="$(MSBuildThisFileDirectory)language\conditionals.md" />

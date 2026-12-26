@@ -30,6 +30,12 @@ public sealed record XsCompileOptions
     public string ScriptName { get; init; }
 
     /// <summary>
+    /// The name of the assembly that the script will be saved to, or null when it only runs. The
+    /// types of its anonymous objects go there, when the host calls <see cref="Core.AnonymousTypes.Save"/>.
+    /// </summary>
+    public string AssemblyName { get; init; }
+
+    /// <summary>
     /// A list that gets a warning for each piece of the script that runs, but is probably a mistake.
     /// Null for none.
     /// </summary>

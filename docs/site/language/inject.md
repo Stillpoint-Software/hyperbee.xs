@@ -2,7 +2,7 @@
 layout: default
 title: Inject
 parent: Language
-nav_order: 10
+nav_order: 11
 ---
 
 # Inject (dependency injection)

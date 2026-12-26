@@ -2,7 +2,7 @@
 layout: default
 title: Blocks and Scope
 parent: Language
-nav_order: 2
+nav_order: 3
 ---
 
 # Blocks and Scope

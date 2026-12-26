@@ -66,6 +66,9 @@ public class XsContext : ParseContext
     /// </summary>
     public string ScriptName { get; init; }
 
+    // Where the types of anonymous objects are defined, or null
+    internal string AssemblyName { get; init; }
+
     // Null when nobody asked for warnings
     internal WarningCollector Warnings { get; init; }
 

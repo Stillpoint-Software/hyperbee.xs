@@ -37,7 +37,7 @@ internal static class Script
             {
                 ctx.Status( "Parsing..." );
 
-                var expression = Parse( script, config );
+                var expression = Parse( script, config, outputAssemblyName );
 
                 ctx.Status( "Building Types..." );
 
@@ -84,6 +84,7 @@ internal static class Script
 
                 // Create the type
                 typeBuilder.CreateType();
+                AnonymousTypes.Save( moduleBuilder, outputAssemblyName );
 
                 ctx.Status( "Saving..." );
 
@@ -111,20 +112,23 @@ internal static class Script
 
         var context = new AssemblyLoadContext( "xs compile", isCollectible: true );
 
-        // A reference or package that the script loaded is already in memory
-        context.Resolving += ( _, name ) => AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault( loaded => loaded.GetName().Name == name.Name );
+        Assembly saved = null;
+
+        // The file refers to itself by name for its anonymous types. A reference or package that the
+        // script loaded is already in memory.
+        context.Resolving += ( _, name ) => saved?.GetName().Name == name.Name ? saved : AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault( loaded => loaded.GetName().Name == name.Name );
 
         try
         {
             assembly.Position = 0;
 
-            var saved = context.LoadFromStream( assembly );
+            saved = context.LoadFromStream( assembly );
 
             foreach ( var type in saved.GetTypes() )
             {
                 foreach ( var method in type.GetMethods( Declared ).Cast<MethodBase>().Concat( type.GetConstructors( Declared ) ) )
                 {
-                    if ( !method.IsAbstract )
+                    if ( !method.IsAbstract && !type.ContainsGenericParameters )
                         RuntimeHelpers.PrepareMethod( method.MethodHandle );
                 }
             }
@@ -133,7 +137,7 @@ internal static class Script
             [
                 .. saved.GetReferencedAssemblies()
                     .Select( reference => reference.Name )
-                    .Where( name => !File.Exists( Path.Combine( frameworkPath, $"{name}.dll" ) ) )
+                    .Where( name => name != saved.GetName().Name && !File.Exists( Path.Combine( frameworkPath, $"{name}.dll" ) ) )
                     .Order()
             ];
         }
@@ -164,10 +168,10 @@ internal static class Script
 
     internal static string ErrorMessage( Exception ex ) => (ex as TargetInvocationException)?.InnerException?.Message ?? ex.Message;
 
-    private static Expression Parse( string script, XsConfig config )
+    private static Expression Parse( string script, XsConfig config, string assemblyName = null )
     {
         var warnings = new List<XsWarning>();
-        var expression = new XsParser( config ).Parse( script, null, new XsCompileOptions { Warnings = warnings } );
+        var expression = new XsParser( config ).Parse( script, null, new XsCompileOptions { Warnings = warnings, AssemblyName = assemblyName } );
 
         Show( warnings );
         return expression;
