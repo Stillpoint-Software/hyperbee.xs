@@ -100,7 +100,6 @@ public class FunctionTests
     }
 
     [TestMethod]
-    [Ignore( "Hyperbee.Expressions.Compiler 1.7.9 loses the variables of For, ForEach and Using nodes that a lambda reads." )]
     [DataRow( "using var m = new System.IO.MemoryStream(); m.WriteByte( 1 ); int F() => (int) m.Length + 41; F();" )]
     [DataRow( "using var m = new System.IO.MemoryStream(); m.WriteByte( 1 ); int G() => F() + 1; int F() => (int) m.Length + 40; G();" )]
     [DataRow( "var s = 0; for ( var i = 0; i < 4; i++ ) { int F() => i * 7; s += F(); } s;" )]

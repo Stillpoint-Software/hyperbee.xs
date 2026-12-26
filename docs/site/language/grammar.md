@@ -728,12 +728,10 @@ XS does not have this C# yet. Each is a syntax error today.
 
 ## 9. Known defects
 
-These come from the Hyperbee expression compiler, version 1.7.9. .NET's own compiler, `Compile()`, gives the right result.
+No defects are known with version 1.7.10 of the Hyperbee expression compiler, which XS uses.
 
-- **A lambda or function that reads the variable of a `for` or `foreach` loop** can see 0, or the default of its type.
-- **A lambda or function that reads the variable of a `using`** can throw a `NullReferenceException`.
-
-Copy the variable to avoid both: `var copy = i;`.
+With version 1.7.9 or older, a lambda or function that reads the variable of a `for`, `foreach` or
+`using` can see the wrong value or throw a `NullReferenceException`. Update the compiler package.
 
 ## 10. Keywords
 
