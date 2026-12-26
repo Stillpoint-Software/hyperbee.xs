@@ -77,6 +77,11 @@ public class OpenBugTests
 
     // A constant is worth its value
 
+    [DataRow( "const int k = 42; byte b = k; b;" )]
+    [DataRow( "const int k = 42; byte F( byte b ) => b; F( k );" )]
+    [DataRow( "const long k = 42; ulong b = k; ( int ) b;" )]
+    [DataRow( "const int k = 42; Math.Max( k, ( byte ) 1 );" )]
+
     // new Func
 
     // A member that holds a function
@@ -96,6 +101,8 @@ public class OpenBugTests
 
     [TestMethod]
     [DataRow( "foreach ( string x in new[] { 1 } ) { x; }", "can't be converted" )]
+    [DataRow( "const int k = 300; byte b = k;", "can't be set to" )]
+    [DataRow( "var k = 5; byte b = k;", "can't be set to" )]
     public void Mistake_ShouldSayWhatIsWrong( string script, string message )
     {
         var at = script.IndexOf( '^' );

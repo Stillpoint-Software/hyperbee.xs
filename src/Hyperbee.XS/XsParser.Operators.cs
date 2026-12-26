@@ -337,6 +337,16 @@ public partial class XsParser
 
     internal static bool IsConstantVariable( ParameterExpression variable ) => Constants.TryGetValue( variable, out _ );
 
+    // const int k = 5; byte b = k;
+
+    internal static Expression ValueOfConstant( Expression value )
+    {
+        while ( value is ParameterExpression && Constants.TryGetValue( value, out var constant ) )
+            value = (Expression) constant;
+
+        return value;
+    }
+
     private static void ThrowIfConstant( Expression target )
     {
         if ( Constants.TryGetValue( target, out _ ) )

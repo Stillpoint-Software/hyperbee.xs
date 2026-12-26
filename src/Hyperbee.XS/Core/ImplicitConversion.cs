@@ -326,6 +326,8 @@ internal static class ImplicitConversion
     // C# converts an int constant to a narrower type when its value fits
     private static bool IsConstantInRange( Expression value, Type type )
     {
+        value = XsParser.ValueOfConstant( value );
+
         if ( type.IsEnum || !TryGetInteger( value, out var number ) || value.Type != typeof( int ) && value.Type != typeof( long ) )
             return false;
 
