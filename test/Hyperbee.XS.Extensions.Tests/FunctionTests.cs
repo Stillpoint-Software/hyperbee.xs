@@ -48,6 +48,8 @@ public class FunctionTests
     [DataRow( "var x = 40; int F() => x + 2; F();" )]
     [DataRow( "int F( bool b ) { return if ( b ) { 42; } else { 1; }; } F( true );" )]
     [DataRow( "return if ( true ) 42; else 1;" )]
+    [DataRow( "using System; using System.Linq; var ( a, b ) = ( 40, 2 ); a + b;" )]
+    [DataRow( "using System; int F( int x ) => x + 2; var r = 0; if ( int.TryParse( \"40\", out var n ) ) { r = F( n ); } r;" )]
     [DataRow( "int F( int x ) { return x; }; F( 42 );" )]
     [DataRow( "Predicate<int> p = Big; p( 2 ) ? 42 : 0; bool Big( int x ) => x > 1;" )]
     [DataRow( "bool Big( int x ) => x > 1; var c = true; Func<int, bool> p = c ? Big : null; p( 2 ) ? 42 : 0;" )]
