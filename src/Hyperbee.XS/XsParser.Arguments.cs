@@ -83,7 +83,7 @@ public partial class XsParser
             var cursor = context.Scanner.Cursor;
             var scope = context.Scope();
 
-            if ( keyword == "out" && TryReadDeclaration( context, out var type, out var name ) )
+            if ( keyword == "out" && TryReadNewVariable( context, out var type, out var name ) )
             {
                 if ( name != "_" )
                     context.ThrowIfDeclared( name );
@@ -113,47 +113,49 @@ public partial class XsParser
 
             return new ByRefArgumentExpression( keyword, target.Type, _ => target );
         }
+    }
 
-        private static bool TryReadDeclaration( ParseContext context, out Type type, out string name )
+    // var x, int x, or "_" for a value that nothing uses
+
+    private static bool TryReadNewVariable( ParseContext context, out Type type, out string name )
+    {
+        var cursor = context.Scanner.Cursor;
+        var start = cursor.Position;
+
+        type = null;
+
+        if ( IdentifierReader.TryRead( cursor, out var first ) )
         {
-            var cursor = context.Scanner.Cursor;
-            var start = cursor.Position;
-
-            type = null;
-
-            if ( IdentifierReader.TryRead( cursor, out var first ) )
+            if ( first.SequenceEqual( "_" ) && !context.Scope().Variables.TryGetValue( "_", out _ ) )
             {
-                if ( first.SequenceEqual( "_" ) && !context.Scope().Variables.TryGetValue( "_", out _ ) )
-                {
-                    name = "_";
-                    return true;
-                }
-
-                if ( first.SequenceEqual( "var" ) )
-                {
-                    context.SkipWhiteSpace();
-
-                    if ( IdentifierReader.TryRead( cursor, out var variable ) )
-                    {
-                        name = variable.ToString();
-                        return true;
-                    }
-                }
-            }
-
-            cursor.ResetPosition( start );
-
-            var typed = new ParseResult<(Type Type, string Name)>();
-
-            if ( XsParsers.TypedName( ",", ")" ).Parse( context, ref typed ) )
-            {
-                (type, name) = typed.Value;
+                name = "_";
                 return true;
             }
 
-            name = null;
-            return false;
+            if ( first.SequenceEqual( "var" ) )
+            {
+                context.SkipWhiteSpace();
+
+                if ( IdentifierReader.TryRead( cursor, out var variable ) )
+                {
+                    name = variable.ToString();
+                    return true;
+                }
+            }
         }
+
+        cursor.ResetPosition( start );
+
+        var typed = new ParseResult<(Type Type, string Name)>();
+
+        if ( XsParsers.TypedName( ",", ")" ).Parse( context, ref typed ) )
+        {
+            (type, name) = typed.Value;
+            return true;
+        }
+
+        name = null;
+        return false;
     }
 
     // x => x + 1, and ( x, y ) => x + y

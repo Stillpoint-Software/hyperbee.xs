@@ -31,15 +31,16 @@ public class ForEachParseExtension : IParseExtension, IExpressionWriter, IXsWrit
                 Between(
                     Terms.Char( '(' ),
                         OneOf(
-                                Terms.Text( "var" ).SkipAnd( Terms.Identifier() ).Then( static name => (Type: (Type) null, Name: name.ToString()) ),
-                                XsParsers.TypedName( "in" )
+                                XsParsers.TypedName( "in" ).Then( static typed => (typed.Type, typed.Name, Parts: (TupleParts) null) ),
+                                XsParsers.TupleParts().Then( static parts => (Type: (Type) null, Name: (string) null, Parts: parts) ),
+                                Terms.Text( "var" ).SkipAnd( Terms.Identifier() ).Then( static name => (Type: (Type) null, Name: name.ToString(), Parts: (TupleParts) null) )
                             )
                             .AndSkip( Terms.Text( "in" ) )
                             .And( XsParsers.Value( expression ) ),
                     Terms.Char( ')' )
                 ).Then( static ( ctx, parts ) =>
                 {
-                    var ((elementType, elementName), collection) = parts;
+                    var ((elementType, elementName, tuple), collection) = parts;
 
                     XsParsers.RequireType( collection );
 
@@ -47,15 +48,26 @@ public class ForEachParseExtension : IParseExtension, IExpressionWriter, IXsWrit
                         elementType ?? GetItemType( collection.Type ),
                         elementName );
 
+                    // foreach ( var ( a, b ) in items ) takes each item apart, before the body
+
+                    if ( tuple != null )
+                    {
+                        var takeApart = tuple.TakeApart( elementVariable, out var variables );
+                        return (elementVariable, collection, takeApart, variables);
+                    }
+
                     ctx.Scope().Variables
                         .Add( elementName, elementVariable );
 
-                    return (elementVariable, collection);
+                    return (elementVariable, collection, takeApart: null, variables: null);
                 } )
                 .And( LoopFrame.Body( statement ) )
                 .Then<Expression>( static parts =>
                 {
-                    var ((element, collection), (body, breakLabel, continueLabel)) = parts;
+                    var ((element, collection, takeApart, variables), (body, breakLabel, continueLabel)) = parts;
+
+                    if ( takeApart != null )
+                        body = Block( typeof( void ), variables, takeApart, body );
 
                     return ExpressionExtensions.ForEach( collection, element, body, breakLabel, continueLabel );
                 } ),

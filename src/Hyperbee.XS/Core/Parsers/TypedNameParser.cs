@@ -9,9 +9,9 @@ namespace Hyperbee.XS.Core.Parsers;
 
 internal sealed class TypedNameParser : Parser<(Type Type, string Name)>, ISeekable
 {
-    // Parse skips white space, then reads a type, which starts with an identifier.
+    // Parse skips white space, then reads a type, which starts with an identifier or a "(".
     public bool CanSeek => true;
-    public char[] ExpectedChars => SeekHints.IdentifierStart;
+    public char[] ExpectedChars => SeekHints.TypeStart;
     public bool SkipWhitespace => true;
 
     private readonly string[] _followedBy;
@@ -57,10 +57,11 @@ internal sealed class TypedNameParser : Parser<(Type Type, string Name)>, ISeeka
     private bool IsDeclaration( ReadOnlySpan<char> text )
     {
         var at = 0;
+        var isTuple = SourceText.SkipTupleType( text, ref at ); // ( int, string )
 
         // a.b.C
 
-        while ( true )
+        while ( !isTuple )
         {
             if ( !SourceText.SkipIdentifier( text, ref at ) )
                 return false;
@@ -71,16 +72,19 @@ internal sealed class TypedNameParser : Parser<(Type Type, string Name)>, ISeeka
             at++;
         }
 
-        var hasSpace = SourceText.SkipSpace( text, ref at );
+        var hasSpace = SourceText.SkipSpace( text, ref at ) || isTuple;
 
         // <int, string>
 
-        if ( at < text.Length && text[at] == '<' )
+        if ( !isTuple && at < text.Length && text[at] == '<' )
         {
             var depth = 0;
 
             do
             {
+                if ( depth > 0 && SourceText.SkipTupleType( text, ref at ) )
+                    continue;
+
                 if ( text[at] == '<' )
                     depth++;
                 else if ( text[at] == '>' )

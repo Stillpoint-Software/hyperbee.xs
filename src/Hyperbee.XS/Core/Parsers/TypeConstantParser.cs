@@ -9,7 +9,7 @@ internal class TypeConstantParser : Parser<Expression>, ISeekable
 {
     // Parse does nothing but run TypeRuntime, so it starts where that does.
     public bool CanSeek => true;
-    public char[] ExpectedChars => SeekHints.IdentifierStart;
+    public char[] ExpectedChars => SeekHints.Of( _type ).ExpectedChars;
     public bool SkipWhitespace => true;
 
     private readonly Parser<Type> _type;

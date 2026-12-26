@@ -10,13 +10,16 @@ internal class TypeRuntimeParser : Parser<Type>, ISeekable
     // Parse skips white space, then reads the dot-separated type name, whose
     // first segment is an identifier. Nothing resolves without that segment: a
     // name starting at the generic argument list is the empty string, which no
-    // resolver matches.
+    // resolver matches. Where nothing but a type can stand, it can be that of a
+    // tuple, which starts with "(".
     public bool CanSeek => true;
-    public char[] ExpectedChars => SeekHints.IdentifierStart;
+    public char[] ExpectedChars => TakesTuple ? SeekHints.TypeStart : SeekHints.IdentifierStart;
     public bool SkipWhitespace => true;
 
     private readonly bool _backtrack;
     private readonly TypeSuffix _suffix;
+
+    private bool TakesTuple => !_backtrack && _suffix is TypeSuffix.Declared or TypeSuffix.New;
 
     public TypeRuntimeParser( bool backtrack, TypeSuffix suffix = TypeSuffix.None )
     {
@@ -40,6 +43,19 @@ internal class TypeRuntimeParser : Parser<Type>, ISeekable
         var position = start;
 
         context.SkipWhiteSpace();
+
+        if ( TakesTuple && cursor.Current == '(' )
+        {
+            var isTuple = TryReadTuple( context, out var tuple );
+
+            if ( isTuple )
+                result.Set( start.Offset, cursor.Offset, ReadSuffix( context, tuple ) );
+            else
+                cursor.ResetPosition( start );
+
+            context.ExitParser( this );
+            return isTuple;
+        }
 
         // get dot-separated type-name
 
@@ -171,6 +187,48 @@ internal class TypeRuntimeParser : Parser<Type>, ISeekable
                 offset++;
 
             throw new SyntaxException( $"The type '{type.Name.Split( '`' )[0]}' can't be used with {TypeResolver.Describe( arguments )}.", cursor, offset );
+        }
+    }
+
+    // ( int, string )
+
+    private static bool TryReadTuple( ParseContext context, out Type tuple )
+    {
+        var cursor = context.Scanner.Cursor;
+        var offset = cursor.Offset;
+        var end = 0;
+
+        tuple = null;
+
+        // Looking at the text first costs less than resolving a type for every group
+        if ( !SourceText.SkipTupleType( cursor.Span, ref end ) )
+            return false;
+
+        var types = new List<Type>();
+        cursor.Advance();
+
+        do
+        {
+            var type = new ParseResult<Type>();
+
+            if ( !XsParsers.TypeRuntime( TypeSuffix.Declared ).Parse( context, ref type ) )
+                return false;
+
+            types.Add( type.Value );
+            context.SkipWhiteSpace();
+        } while ( context.Scanner.ReadChar( ',' ) );
+
+        if ( !context.Scanner.ReadChar( ')' ) )
+            return false;
+
+        try
+        {
+            tuple = TupleValue.MakeType( types );
+            return true;
+        }
+        catch ( SyntaxException exception )
+        {
+            throw ScriptError.At( context, offset, exception );
         }
     }
 

@@ -137,6 +137,18 @@ public class CSharpSyntaxTests
     [TestMethod]
     public void ThrowAndUsing_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpNewerCases.ThrowAndUsing );
 
+    [TestMethod]
+    public void TupleValues_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpTupleCases.Values );
+
+    [TestMethod]
+    public void TupleTypes_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpTupleCases.Types );
+
+    [TestMethod]
+    public void TupleComparisons_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpTupleCases.Comparisons );
+
+    [TestMethod]
+    public void TupleParts_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpTupleCases.Parts );
+
     private static void ShouldMatchCSharp( (string Setup, string Result)[] cases )
     {
         var expected = CSharpOracle.Run( cases );

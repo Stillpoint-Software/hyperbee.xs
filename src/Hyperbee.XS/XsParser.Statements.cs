@@ -279,6 +279,7 @@ public partial class XsParser
     private static KeywordParserPair<Expression> DeclarationParser( Parser<Expression> expression )
     {
         return new( "var",
+            TupleDeclarationParser( expression ).Or(
             Terms.Identifier()
             .AndSkip( Assignment )
             .And( expression.ElseInvalidExpression() )
@@ -302,7 +303,7 @@ public partial class XsParser
                 return Assign( variable, right );
             } )
             .RequireTermination( require: true )
-            .Named( "declaration" )
+            .Named( "declaration" ) )
         );
     }
 

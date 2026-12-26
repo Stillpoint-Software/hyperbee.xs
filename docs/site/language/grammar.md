@@ -256,7 +256,8 @@ var e = x > 1 && x < 10 || false;
 
 ```ebnf
 Expression     = Assignment ;
-Assignment     = Choice [ AssignOp Assignment ] ;
+Assignment     = Choice [ AssignOp Assignment ]
+               | TupleTarget '=' Assignment ;
 Choice         = Coalesce [ '?' OrThrow ':' OrThrow ] ;
 Coalesce       = OrElse [ '??' ( Coalesce | Throw ) ] ;
 OrThrow        = Expression | Throw ;                     (* not both sides of one choice *)
@@ -342,6 +343,7 @@ Primary    = Variable
            | Literal
            | TypeName                       (* a type, for static member access *)
            | '(' Expression ')'
+           | Tuple
            | Block
            | KeywordExpr
            | Lambda ;
@@ -351,6 +353,11 @@ Literal    = NumericLiteral | RawStringLiteral | CharLiteral | StringLiteral
 
 Variable   = Identifier ;                   (* only a name already declared in scope *)
 Block      = '{' { Statement } '}' ;
+Tuple      = '(' Expression ',' Expression { ',' Expression } ')' ;     (* up to seven *)
+
+TupleTarget = '(' TuplePart ',' TuplePart { ',' TuplePart } ')' ;
+TuplePart   = 'var' Identifier | TypeName Identifier | '_' | Target | TupleTarget | 'var' TupleNames ;
+TupleNames  = '(' ( Identifier | TupleNames ) ',' ( Identifier | TupleNames ) { ',' ( Identifier | TupleNames ) } ')' ;
 
 MemberSuffix = '.' Identifier [ '<' TypeList '>' ] [ '(' [ Arguments ] ')' ] ;
 InvokeSuffix = '(' [ Arguments ] ')' ;
@@ -368,6 +375,8 @@ Target       = Expression ;                  (* a variable, a field or an array 
   name and over a keyword expression. Section 10 shows what that shadows.
 - **A block is an expression.** Its value is its last statement's value, and its variables are
   scoped to it.
+- **A `,` between parentheses makes a tuple.** With a `=>` after them they are the parameters of a
+  lambda, and with a `=` they are what a tuple is taken apart into. See [Tuples](tuples.md).
 - **A method's type arguments are inferred** from its arguments, as in C#. When the arguments say
   nothing about one, name it: `list.OfType<string>()`.
 - **`out var x` declares `x`** in the scope around the call, as in C#. `out _` ignores the value.
@@ -418,7 +427,7 @@ can.
 KeywordExpr = Declaration | IfExpr | SwitchExpr | LoopExpr | DoExpr | TryExpr
             | NewExpr | DefaultExpr | TypeOfExpr | NameOfExpr | ExtensionExpr ;
 
-Declaration = 'var' Identifier '=' Expression
+Declaration = 'var' ( Identifier | TupleNames ) '=' Expression
             | [ 'const' ] TypeName Declarator { ',' Declarator } ;
 Declarator  = Identifier [ '=' ( Expression | Elements ) ] ;     (* 'const' needs the value *)
 
@@ -499,7 +508,7 @@ var caught = try {
 ## 6. Types
 
 ```ebnf
-TypeName = QualifiedId [ '<' TypeList '>' ] [ '?' ] { '[' { ',' } ']' } ;
+TypeName = ( QualifiedId [ '<' TypeList '>' ] | '(' TypeName ',' TypeList ')' ) [ '?' ] { '[' { ',' } ']' } ;
 TypeList = TypeName { ',' TypeName } ;
 ```
 
@@ -526,6 +535,8 @@ TypeList = TypeName { ',' TypeName } ;
   references. Without it, step 3 finds `Internal.Console` instead, and member lookup fails.
 - **Nested generics close cleanly.** `List<List<int>>` parses; the `>>` is not read as a
   shift there.
+- **The type of a tuple** is written `( int, string )`. After `as`, `as?`, `is` and `out`, name it
+  instead: `ValueTuple<int, string>`.
 - **Nullable value types** are written `int?` or `Nullable<int>`. After `as`, `as?` and `is`, a
   `?` starts a choice when an operand follows it, as in `x is int ? 1 : 2`.
 
@@ -564,7 +575,7 @@ narrows a keyword instead of replacing it. Yield-break works this way (section 7
 (* Expression extensions *)
 WhileExpr      = 'while' '(' Expression ')' Statement ;
 ForExpr        = 'for' '(' [ Expression ] ';' [ Expression ] ';' [ Expression { ',' Expression } ] ')' Statement ;
-ForEachExpr    = 'foreach' '(' ( 'var' | TypeName ) Identifier 'in' Expression ')' Statement ;
+ForEachExpr    = 'foreach' '(' ( ( 'var' | TypeName ) Identifier | 'var' TupleNames | TupleTarget ) 'in' Expression ')' Statement ;
 UsingExpr      = 'using' '(' ( 'var' | TypeName ) Identifier '=' Expression ')' Statement
                | 'using' ( 'var' | TypeName ) Identifier '=' Expression ';' ;
 AsyncExpr      = 'async' '{' { Statement } '}' ;
@@ -682,7 +693,8 @@ XS does not have this C# yet. Each is a syntax error today.
 
 | Syntax | Until then |
 |---|---|
-| Tuples: `( a, b )`, `var ( a, b ) = t`, and positional patterns | `Tuple.Create( a, b )`, see [Tuples](tuples.md) |
+| Names for the values of a tuple: `( x: 1, y: 2 )` | `Item1` and `Item2`, or `var ( x, y ) = t` |
+| Positional patterns: `t is ( 1, var y )` | `t.Item1 == 1`, see [Tuples](tuples.md) |
 | Collection expressions `[1, 2]` and list patterns | `new[] { 1, 2 }` |
 | Local functions | a lambda in a variable |
 | Anonymous types `new { A = 1 }` | a type of the host, or a dictionary |

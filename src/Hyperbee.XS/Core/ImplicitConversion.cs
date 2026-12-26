@@ -52,6 +52,12 @@ internal static class ImplicitConversion
         {
             var fromNullable = Nullable.GetUnderlyingType( from );
 
+            if ( fromNullable != null && TupleValue.ConvertTuple( value, type, TryConvertExactly ) is { } lifted )
+            {
+                result = lifted;
+                return true;
+            }
+
             if ( fromNullable != null )
             {
                 result = Convert( value, type );
@@ -89,6 +95,12 @@ internal static class ImplicitConversion
         if ( TargetTypedExpression.TryBind( value, type, out var choice ) )
         {
             result = choice;
+            return true;
+        }
+
+        if ( TupleValue.ConvertTuple( value, type, TryConvertExactly ) is { } tuple )
+        {
+            result = tuple;
             return true;
         }
 

@@ -146,6 +146,12 @@ internal static class SourceText
                 continue;
             }
 
+            if ( current == '(' && depth > 0 && SkipTupleType( text, ref end ) )
+            {
+                needsName = false;
+                continue;
+            }
+
             if ( needsName )
                 return false;
 
@@ -181,6 +187,130 @@ internal static class SourceText
             return false;
 
         at = end;
+        return true;
+    }
+
+    /// <summary>
+    /// Finds the end of parentheses that have a ',' between them, which are those of a tuple or of the
+    /// parameters of a lambda. White space after them is skipped too.
+    /// </summary>
+    public static bool TrySkipTuple( ReadOnlySpan<char> text, out int end )
+    {
+        end = 0;
+
+        if ( text.IsEmpty || text[0] != '(' )
+            return false;
+
+        var hasComma = false;
+
+        for ( var at = 1; at < text.Length; at++ )
+        {
+            at = SkipExpression( text, at );
+
+            if ( at == text.Length || text[at] is not (',' or ':' or ')') )
+                return false;
+
+            hasComma |= text[at] == ',';
+
+            if ( text[at] != ')' )
+                continue;
+
+            end = at + 1;
+            SkipSpace( text, ref end );
+            return hasComma;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Skips the type of a tuple, such as ( int, List&lt;string&gt; ), without checking its names.
+    /// </summary>
+    public static bool SkipTupleType( ReadOnlySpan<char> text, ref int at )
+    {
+        if ( at >= text.Length || text[at] != '(' )
+            return false;
+
+        var end = at;
+        var count = 0;
+
+        do
+        {
+            end++;
+            SkipSpace( text, ref end );
+
+            if ( !SkipType( text, ref end ) )
+                return false;
+
+            count++;
+            SkipIdentifier( text, ref end );
+            SkipSpace( text, ref end );
+        } while ( end < text.Length && text[end] == ',' );
+
+        if ( count < 2 || end == text.Length || text[end] != ')' )
+            return false;
+
+        at = end + 1;
+        return true;
+    }
+
+    // Skips the white space after the type too
+
+    private static bool SkipType( ReadOnlySpan<char> text, ref int at )
+    {
+        if ( !SkipTupleType( text, ref at ) )
+        {
+            do
+            {
+                if ( !SkipIdentifier( text, ref at ) )
+                    return false;
+            } while ( at < text.Length && text[at] == '.' && at++ >= 0 );
+
+            SkipSpace( text, ref at );
+
+            if ( at < text.Length && text[at] == '<' )
+            {
+                do
+                {
+                    at++;
+                    SkipSpace( text, ref at );
+
+                    if ( !SkipType( text, ref at ) )
+                        return false;
+                } while ( at < text.Length && text[at] == ',' );
+
+                if ( at == text.Length || text[at] != '>' )
+                    return false;
+
+                at++;
+            }
+        }
+
+        // int?, int[], int[,]
+
+        SkipSpace( text, ref at );
+
+        if ( at < text.Length && text[at] == '?' )
+        {
+            at++;
+            SkipSpace( text, ref at );
+        }
+
+        while ( at < text.Length && text[at] == '[' )
+        {
+            do
+            {
+                at++;
+                SkipSpace( text, ref at );
+            } while ( at < text.Length && text[at] == ',' );
+
+            if ( at == text.Length || text[at] != ']' )
+                return false;
+
+            at++;
+            SkipSpace( text, ref at );
+        }
+
         return true;
     }
 

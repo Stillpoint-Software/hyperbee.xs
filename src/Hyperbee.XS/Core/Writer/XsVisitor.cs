@@ -548,6 +548,20 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
     {
         using var writer = context.GetWriter();
 
+        // ( 1, "a" ), unless a value is written without the type it has here
+
+        if ( TupleValue.ValuesOf( node ) is { } values && !values.Any( value => value is LambdaExpression or ConstantExpression { Value: null } ) )
+        {
+            for ( var i = 0; i < values.Count; i++ )
+            {
+                writer.Write( i == 0 ? "( " : ", " );
+                writer.WriteExpression( values[i] );
+            }
+
+            writer.Write( " )" );
+            return node;
+        }
+
         writer.Write( "new " );
 
         // A struct need not have a constructor.

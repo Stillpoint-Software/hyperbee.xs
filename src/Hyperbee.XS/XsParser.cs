@@ -249,6 +249,7 @@ public partial class XsParser
             variable,
             literal,
             identifier,
+            new TupleParser( expression ),
             groupedExpression,
             blockExpression,
             complexExpression,
@@ -700,7 +701,7 @@ public partial class XsParser
         var variables = new List<ParameterExpression>();
         var body = new List<Expression>();
 
-        var target = HoldTarget( left );
+        var target = HoldTarget( left, variables, body );
 
         if ( givePrevious )
         {
@@ -713,26 +714,28 @@ public partial class XsParser
         var assign = AssignValue( target, value( target ) );
 
         return variables.Count == 0 ? assign : Block( variables, [.. body, assign] );
+    }
 
-        Expression HoldTarget( Expression expression )
+    // Works out what a target refers to, and gives the target to assign to
+
+    private static Expression HoldTarget( Expression target, List<ParameterExpression> variables, List<Expression> body )
+    {
+        switch ( target )
         {
-            switch ( expression )
-            {
-                case MemberExpression { Expression: not null } member:
-                    return member.Update( HoldObject( member.Expression ) );
+            case MemberExpression { Expression: not null } member:
+                return member.Update( HoldObject( member.Expression ) );
 
-                case IndexExpression index:
-                    var instance = index.Object == null ? null : HoldObject( index.Object );
-                    return index.Update( instance!, index.Arguments.Select( Hold ).ToArray() );
+            case IndexExpression index:
+                var instance = index.Object == null ? null : HoldObject( index.Object );
+                return index.Update( instance!, index.Arguments.Select( Hold ).ToArray() );
 
-                default:
-                    return expression;
-            }
+            default:
+                return target;
         }
 
         // Holding a struct would assign to a copy of it
         Expression HoldObject( Expression expression ) =>
-            expression.Type.IsValueType ? HoldTarget( expression ) : Hold( expression );
+            expression.Type.IsValueType ? HoldTarget( expression, variables, body ) : Hold( expression );
 
         Expression Hold( Expression expression )
         {

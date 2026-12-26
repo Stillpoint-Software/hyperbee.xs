@@ -51,6 +51,9 @@ public partial class XsParser
 
     private static Expression Operate( ExpressionType type, Expression left, Expression right )
     {
+        if ( type is ExpressionType.Equal or ExpressionType.NotEqual && (IsTupleOperand( left ) || IsTupleOperand( right )) )
+            return CompareTuples( type, left, right );
+
         if ( IsNull( left ) )
             left = TypedNull( type, right, left );
         else if ( IsNull( right ) )
@@ -345,6 +348,9 @@ public partial class XsParser
 
     private static Expression AssignValue( Expression target, Expression value )
     {
+        if ( target is TupleTarget tuple )
+            return tuple.Assign( value );
+
         ThrowIfConstant( target );
 
         var converted = ConvertOrKeep( value, target.Type );
@@ -408,6 +414,9 @@ public partial class XsParser
         if ( IsNull( value ) && TryConvert( value, type, out var none ) )
             return none;
 
+        if ( value.Type != type && TupleValue.ConvertTuple( value, type, TryCast ) is { } tuple )
+            return tuple;
+
         var from = Underlying( value.Type );
         var to = Underlying( type );
 
@@ -429,6 +438,12 @@ public partial class XsParser
         return value is LambdaExpression && TryConvert( value, type, out var lambda )
             ? lambda
             : ScriptError.Build( () => Cast( value, type ), () => ScriptError.OfConversion( value, type ) );
+
+        static bool TryCast( Expression value, Type type, out Expression result )
+        {
+            result = CastValue( type, value );
+            return true;
+        }
     }
 
     // test ? left : right
