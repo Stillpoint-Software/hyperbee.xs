@@ -614,6 +614,9 @@ public partial class XsParser
     [MethodImpl( MethodImplOptions.AggressiveInlining )]
     private static Expression SafePowerAssign( Expression left, Expression right )
     {
+        if ( ImplicitConversion.IsNull( right ) && !IsNullable( left.Type ) )
+            throw new InvalidOperationException( ScriptError.OfOperator( "**=", left, right ) );
+
         return AssignOnce( left, target => CastTo( SafePower( target, right ), target.Type ) );
     }
 
@@ -738,11 +741,21 @@ public partial class XsParser
         // method only accepts double, and we want to support all numeric
         // types while preserving the type of the left-hand side variable.
 
+        if ( ImplicitConversion.IsNull( left ) )
+            left = TypedNull( ExpressionType.Power, right, left );
+        else if ( ImplicitConversion.IsNull( right ) )
+            right = TypedNull( ExpressionType.Power, left, right );
+
+        // Math.Pow would also take a bool, an enum or an object, which no other calculation does
+
+        if ( !ImplicitConversion.IsNumber( Underlying( left.Type ) ) || !ImplicitConversion.IsNumber( Underlying( right.Type ) ) )
+            throw new InvalidOperationException( ScriptError.OfOperator( "**", left, right ) );
+
         // With a nullable on either side, null gives null
 
         var isLifted = IsNullable( left.Type ) || IsNullable( right.Type );
         var operandType = isLifted ? typeof( double? ) : typeof( double );
-        var resultType = isLifted && left.Type.IsValueType && !IsNullable( left.Type ) ? typeof( Nullable<> ).MakeGenericType( left.Type ) : left.Type;
+        var resultType = isLifted && !IsNullable( left.Type ) ? typeof( Nullable<> ).MakeGenericType( left.Type ) : left.Type;
 
         return CastTo( Power( CastTo( left, operandType ), CastTo( right, operandType ) ), resultType );
     }

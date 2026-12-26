@@ -33,6 +33,8 @@ var remainder = x % y; // Modulo
 var power = x ** y;    // Exponentiation
 ```
 
+`**` works on numbers, like the other calculations, and the result has the type of the left side: `2 ** 0.5` is `1`, and `2.0 ** 0.5` is `1.414...`. Start with a `double` for a large result, because one that doesn't fit the type is wrong: `100000 ** 2` is not 10000000000, but `100000.0 ** 2` is.
+
 A whole number or a `decimal` can't be divided by zero. `1 / 0` is a syntax error when both sides are constants, and so is a result that never fits, as in `int.MinValue / -1` or `decimal.MaxValue + 1`. With a variable, it throws when it runs. A `float` or `double` gives infinity or `NaN` instead:
 
 ```xs
