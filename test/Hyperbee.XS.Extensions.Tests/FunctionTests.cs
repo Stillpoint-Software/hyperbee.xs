@@ -142,7 +142,7 @@ public class FunctionTests
     [DataRow( "var x = F(); using var m = new System.IO.MemoryStream(); long F() => m.Length;", "'F' is used above a 'using'" )]
     [DataRow( "int F() => ^zz;", "'zz' does not exist" )]
     [DataRow( "int F() => ^x; var x = 5; F();", "'x' does not exist" )]
-    [DataRow( "if ( true ) int^ F() => 1;", "missing ';'" )]
+    [DataRow( "if ( true ) ^int F() => 1;", "A function has to stand directly in a block" )]
     [DataRow( "int F() => 1^", "missing ';'" )]
     [DataRow( "^Foo F() => 1;", "'Foo'" )]
     [DataRow( "while ( true ) { int F() { ^break; } }", "break" )]

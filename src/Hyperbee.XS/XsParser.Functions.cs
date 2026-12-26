@@ -44,6 +44,9 @@ public partial class XsParser
 
             var offset = cursor.Offset;
 
+            if ( table.IsMisplaced( offset ) )
+                throw new SyntaxException( "A function has to stand directly in a block.", cursor );
+
             if ( cursor.Eof || table.FindGroup( offset ) is not { } group )
             {
                 cursor.ResetPosition( start );

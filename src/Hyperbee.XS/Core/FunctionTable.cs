@@ -18,7 +18,14 @@ internal sealed class FunctionTable
 {
     private readonly List<FunctionGroup> _groups = [];
 
-    public bool IsEmpty => _groups.Count == 0;
+    private readonly HashSet<int> _misplaced = [];
+
+    public bool IsEmpty => _groups.Count == 0 && _misplaced.Count == 0;
+
+    /// <summary>
+    /// Whether a function is the whole body of an if or a loop, where nothing could call it.
+    /// </summary>
+    public bool IsMisplaced( int offset ) => _misplaced.Contains( offset );
 
     /// <summary>
     /// The innermost group with functions around a place, or null.
@@ -41,6 +48,7 @@ internal sealed class FunctionTable
         var open = new Stack<(char Bracket, FunctionGroup Group)>();
         var group = new FunctionGroup( -1 );
         var isStart = true; // of a statement
+        var isBody = false; // of an if or a loop
         var at = 0;
 
         while ( at < text.Length )
@@ -55,8 +63,13 @@ internal sealed class FunctionTable
                 else if ( IsFunction( text, at, keywords ) )
                     group.Offsets.Add( at );
             }
+            else if ( isBody && IsFunction( text, at, keywords ) )
+            {
+                _misplaced.Add( at );
+            }
 
             isStart = false;
+            isBody = IsWord( text, at, "else" );
 
             if ( SourceText.SkipString( text, ref at ) || SourceText.SkipIdentifier( text, ref at ) )
                 continue;
@@ -78,6 +91,7 @@ internal sealed class FunctionTable
                     Close( group, at );
                     group = open.Pop().Group;
                     isStart = text[at] == '}';
+                    isBody = text[at] == ')';
                     break;
 
                 case ';' or ':':

@@ -192,7 +192,7 @@ public partial class XsParser
         if ( function.ReturnType != typeof( void ) )
         {
             return value == null
-                ? throw new SyntaxException( $"This 'return' needs a value, because the function '{function.Name}' gives a '{function.ReturnType}'.", context.Scanner.Cursor, offset )
+                ? throw context.FindMissing() ?? new SyntaxException( $"This 'return' needs a value, because the function '{function.Name}' gives a '{function.ReturnType}'.", context.Scanner.Cursor, offset )
                 : ConvertResult( function, value, context, offset );
         }
 

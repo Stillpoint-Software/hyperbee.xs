@@ -125,6 +125,10 @@ public class OpenBugTests
     [DataRow( "var t = ( ( int a ) => a, 1 ); t.Item1( \"a\" );", "This function takes" )]
     [DataRow( "var t = ( 1, 2 ); t.Item1( 1 );", "Method 'Item1' not found" )]
     [DataRow( "var a = new List<int>(); a.Clear<int>();", "can't be called with" )]
+    [DataRow( "int F() { return ^k; } var k = 5; F();", "The name 'k' does not exist" )]
+    [DataRow( "if ( true ) ^int F() => 1;", "A function has to stand directly in a block" )]
+    [DataRow( "if ( true ) 1; else ^int F() => 1;", "A function has to stand directly in a block" )]
+    [DataRow( "while ( true ) ^int F() { return 1; }", "A function has to stand directly in a block" )]
     public void Mistake_ShouldSayWhatIsWrong( string script, string message )
     {
         var at = script.IndexOf( '^' );
