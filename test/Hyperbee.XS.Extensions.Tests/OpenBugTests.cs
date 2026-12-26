@@ -1,0 +1,85 @@
+﻿using System.Linq.Expressions;
+using Hyperbee.Expressions.Compiler;
+using Hyperbee.Xs.Extensions;
+using Hyperbee.XS.Core;
+using Hyperbee.XS.Core.Writer;
+using static System.Linq.Expressions.Expression;
+
+namespace Hyperbee.XS.Extensions.Tests;
+
+/// <summary>
+/// Scripts that gave a wrong result, or that were refused without a good reason.
+/// </summary>
+[TestClass]
+public class OpenBugTests
+{
+    private static readonly XsParser Xs = new( TestInitializer.XsConfig );
+    private static readonly XsVisitorConfig WriterConfig = new( "  ", [.. XsExtensions.Extensions().OfType<IXsWriter>()] );
+
+    [TestMethod]
+    [DataRow( "^if ( 1 > 2 ) return 5;" )]
+    [DataRow( "var x = 1; ^if ( x > 5 ) { return x; }" )]
+    [DataRow( "var x = 1; ^if ( x > 5 ) { return x; } else if ( x > 3 ) { return 2; }" )]
+    [DataRow( "var x = 1; ^if ( x > 5 ) { if ( x > 6 ) { return x; } } else { 2; }" )]
+    [DataRow( "async { var x = 1; if ( x > 5 ) { return x; } };" )]
+    [DataRow( "var x = 1; ^try { if ( x > 5 ) { return 1; } } finally { x = 2; }" )]
+    [DataRow( "var x = 1; ^try { 1; } catch { if ( x > 5 ) { return 1; } }" )]
+    [DataRow( "var x = 1; ^using ( var m = new System.IO.MemoryStream() ) { if ( x > 5 ) { return 1; } }" )]
+    [DataRow( "var x = 1; { using var m = new System.IO.MemoryStream(); if ( x > 5 ) { return 1; } }" )]
+    [DataRow( "var x = 1; using var m = new System.IO.MemoryStream(); if ( x > 5 ) { return 1; }" )]
+    [DataRow( "var x = 1; ^switch ( x ) { case 1: 5; default: if ( x > 5 ) { return 1; } }" )]
+    [DataRow( "var f = ( int x ) => { using var m = new System.IO.MemoryStream(); if ( x > 5 ) { return 1; } }; f( 1 );" )]
+    [DataRow( "async { var x = 1; using var m = new System.IO.MemoryStream(); if ( x > 5 ) { return 1; } };" )]
+    [DataRow( "var f = ( int x ) => { if ( x > 5 ) { return x; } }; f( 1 );" )]
+    [DataRow( "Func<int, int> f = x => { if ( x > 5 ) { return x; } }; f( 1 );" )]
+    [DataRow( "var f = ( int x ) => { while ( x > 9 ) { return 5; } }; f( 1 );" )]
+    public void EndWithoutValue_ShouldBeRefused( string script )
+    {
+        var at = script.IndexOf( '^' );
+        var exception = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( script.Replace( "^", "" ) ) );
+
+        StringAssert.Contains( exception.Message, "can end without a value" );
+
+        if ( at >= 0 )
+            StringAssert.Contains( exception.Message, $"(1 {at + 1})" );
+    }
+
+    [TestMethod]
+
+    // A path that ends without a value is fine when no return gives one, or when nothing gets there
+
+    [DataRow( "var x = 42; if ( x > 5 ) { return x; } else { return 1; }" )]
+    [DataRow( "var x = 42; if ( x > 5 ) { return x; } else { 1; }" )]
+    [DataRow( "var x = 42; if ( x > 5 ) { return x; } throw new Exception();" )]
+    [DataRow( "var x = 0; var f = () => { if ( x > 5 ) { return; } x = 42; }; f(); x;" )]
+    [DataRow( "var x = 0; var f = () => { x = 42; if ( x > 5 ) { return; } }; f(); x;" )]
+    [DataRow( "var x = 42; if ( x > 5 ) { x; }" )]
+    [DataRow( "var x = 42; using var m = new System.IO.MemoryStream(); if ( x > 5 ) { return x; } 1;" )]
+    [DataRow( "var x = 42; try { if ( x > 5 ) { return x; } 1; } catch { 2; }" )]
+    [DataRow( "var x = 42; switch ( x ) { case 1: return 5; default: if ( x > 5 ) { return x; } else { 1; } }" )]
+    [DataRow( "var f = ( int x ) => { while ( true ) { if ( x > 5 ) { return x; } x++; } }; f( 42 );" )]
+    [DataRow( "if ( true ) { if ( false ) { return 1; } return 42; }" )]
+    [DataRow( "int F() { if ( true ) { return 42; } } F();" )]
+    [DataRow( "async { var x = 42; if ( x > 5 ) { return x; } 1; }.Result;" )]
+
+    // foreach with a type of its own
+
+    // A constant is worth its value
+
+    // new Func
+
+    // A member that holds a function
+    public void Script_ShouldGiveItsValue_WithEveryCompiler_AndAsText( string script )
+    {
+        var tree = Xs.Parse( script );
+        var text = tree.ToXS( WriterConfig );
+
+        foreach ( var parsed in new[] { tree, Xs.Parse( text ) } )
+        {
+            var lambda = Lambda<Func<int>>( parsed.Type == typeof( int ) ? parsed : Convert( parsed, typeof( int ) ) );
+
+            foreach ( var run in new[] { HyperbeeCompiler.Compile( lambda ), lambda.Compile(), lambda.Compile( preferInterpretation: true ) } )
+                Assert.AreEqual( 42, run(), text );
+        }
+    }
+}

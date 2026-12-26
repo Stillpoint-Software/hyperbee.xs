@@ -334,6 +334,9 @@ public partial class XsParser
 
         if ( returnLabel != null )
         {
+            if ( returnLabel.Type != typeof( void ) && !context.AlwaysLeaves( body ) && (body.Type == typeof( void ) || CanSkipReturn( body, context )) )
+                throw new InvalidOperationException( EndsWithoutValue( returnLabel.Type ) );
+
             if ( returnLabel.Type == typeof( void ) || !HasFinalValue( body ) )
                 body = Block( body, Label( returnLabel, Default( returnLabel.Type ) ) );
             else if ( returnLabel.Type == body.Type )

@@ -307,13 +307,31 @@ public partial class XsParser
 
     // if ( a ) return 1; has a value when it is last, but only because "return" has the type of its value
 
-    private static bool CanSkipReturn( Expression value, XsContext context )
+    internal static bool CanSkipReturn( Expression value, ParseContext context )
     {
-        while ( value is BlockExpression block )
-            value = block.Expressions[^1];
+        value = XsParsersHelper.WithoutStop( value );
 
-        if ( value is not ConditionalExpression choice )
-            return false;
+        switch ( value )
+        {
+            case BlockExpression block:
+                return CanSkipReturn( block.Expressions[^1], context );
+
+            case TryExpression region:
+                return CanSkipReturn( region.Body, context ) || region.Handlers.Any( handler => CanSkipReturn( handler.Body, context ) );
+
+            case SwitchExpression { DefaultBody: not null } cases:
+                return CanSkipReturn( cases.DefaultBody, context ) || cases.Cases.Any( item => CanSkipReturn( item.Body, context ) );
+
+            case not ConditionalExpression:
+                return context is XsContext { SkippableReturns: var skippable } && skippable.Contains( value );
+        }
+
+        var choice = (ConditionalExpression) value;
+
+        // if ( true ) always runs its body
+
+        if ( XsParsersHelper.WithoutStop( choice.Test ) is ConstantExpression { Value: true } )
+            return CanSkipReturn( choice.IfTrue, context );
 
         return choice.IfFalse is DefaultExpression && context.AlwaysLeaves( choice.IfTrue ) ||
                CanSkipReturn( choice.IfTrue, context ) ||

@@ -78,6 +78,9 @@ public class XsContext : ParseContext
     // Expressions of extensions that always end their block
     internal HashSet<Expression> Exits { get; } = [];
 
+    // The expressions around a statement that has a value only when its "return" runs
+    internal HashSet<Expression> SkippableReturns { get; } = [];
+
     /// <summary>
     /// The places of the functions in the text that is being parsed.
     /// </summary>
@@ -299,6 +302,26 @@ public static class XsContextExtensions
     public static bool AlwaysLeaves( this ParseContext context, Expression expression ) =>
         context is XsContext xsContext &&
         (XsParser.AlwaysLeaves( expression, xsContext ) || XsParser.AlwaysLeaves( XsParsersHelper.WithoutStop( expression ), xsContext ));
+
+    /// <summary>
+    /// Tells the parser that an expression ends as the last statement inside it does. An extension with an
+    /// expression around a statement, like <c>using</c>, calls this.
+    /// </summary>
+    public static T WithEndOf<T>( this ParseContext context, T expression, Expression last ) where T : Expression
+    {
+        if ( context.AlwaysLeaves( last ) )
+            context.WithExit( expression );
+        else if ( context.CanSkipReturn( last ) )
+            (context as XsContext)?.SkippableReturns.Add( expression );
+
+        return expression;
+    }
+
+    /// <summary>
+    /// Whether an expression has a value only because one of its branches ends with a <c>return</c>, as in
+    /// <c>if ( a ) return 1;</c>. When that branch doesn't run, there is no value.
+    /// </summary>
+    public static bool CanSkipReturn( this ParseContext context, Expression expression ) => XsParser.CanSkipReturn( expression, context );
 
     // A parser that finds nothing it knows only says where it stopped. What it tried last says more,
     // when that is at the same place or after it.

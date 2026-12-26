@@ -43,7 +43,7 @@ Func<int, object> describe = x => x > 9 ? "big" : x;
 describe( 5 ); // 5
 ```
 
-In a body with a block, every `return` has to give the same type. Convert the value, as in `return ( object ) x;`.
+In a body with a block, every `return` has to give the same type. Convert the value, as in `return ( object ) x;`. A body that can end without a value is refused when a `return` gives one.
 
 `var f = x => x;` is refused, because nothing says what `x` is. Write `( int x ) => x`.
 

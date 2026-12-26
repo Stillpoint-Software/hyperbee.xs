@@ -421,7 +421,8 @@ Parameter  = TypeName Identifier ;
 - **The body is read again for each method that could take the lambda**, as the C# compiler does.
 - **A body with statements is a block**, because a block is an expression. `return` inside it
   returns from the lambda. When no `return` is reached, the value is that of the last statement,
-  which must have the same type as the returned values. A script works the same way. A last
+  which must have the same type as the returned values. A script works the same way. A body or
+  script that can end without a value is refused when a `return` gives one. A last
   statement that nothing gets past, such as `throw`, needs no value.
 
 ```xs

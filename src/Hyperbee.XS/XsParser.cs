@@ -555,10 +555,15 @@ public partial class XsParser
         if ( returnLabel.Type != finalType && !context.AlwaysLeaves( expressions[^1] ) )
             throw new InvalidOperationException( $"Mismatched return types: Expected {returnLabel.Type}, found {finalType}." );
 
+        if ( returnLabel.Type != typeof( void ) && CanSkipReturn( expressions[^1], context ) )
+            throw new InvalidOperationException( EndsWithoutValue( returnLabel.Type ) );
+
         return HasFinalValue( expressions[^1] )
             ? Block( locals, expressions.SkipLast( 1 ).Concat( [Label( returnLabel, expressions[^1] )] ) )
             : Block( locals, expressions.Concat( [Label( returnLabel, Default( returnLabel.Type ) )] ) );
     }
+
+    private static string EndsWithoutValue( Type type ) => $"This can end without a value, but a 'return' gives a '{type}'.";
 
     private static bool IsDeclarations( Expression expression ) => Declarations.TryGetValue( expression, out _ );
 

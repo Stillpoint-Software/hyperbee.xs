@@ -76,7 +76,7 @@ public class UsingParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                         var ((disposeVariable, disposable), body) = parts;
 
                         var result = ExpressionExtensions.Using( disposeVariable, disposable, body ).WithTupleNames( body );
-                        return ctx.AlwaysLeaves( body ) ? ctx.WithExit( result ) : result;
+                        return ctx.WithEndOf( result, body );
                     } ),
                 static ctx => ctx.ExitScope()
             );

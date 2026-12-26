@@ -50,8 +50,8 @@ public abstract class RestOfBlockExpression : Expression
             if ( rest.Count > 0 )
                 enclosed.WithTupleNames( rest[^1] );
 
-            if ( rest.Count > 0 && context?.AlwaysLeaves( rest[^1] ) == true )
-                context.WithExit( enclosed );
+            if ( rest.Count > 0 )
+                context?.WithEndOf( enclosed, rest[^1] );
 
             return [.. statements.Take( i ), enclosed];
         }

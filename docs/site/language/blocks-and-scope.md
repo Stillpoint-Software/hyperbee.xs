@@ -58,4 +58,6 @@ while ( true )
 }
 ```
 
+A script that can end without a value is refused when a `return` gives one. `if ( x > 10 ) return "big";` can't be the last statement, because nothing says what the script gives when `x` is 10.
+
 In a [lambda](lambdas.md) or an [`async` block](async-await.md), `return` ends only that.

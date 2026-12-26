@@ -66,6 +66,9 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
         if ( last.Type != returnLabel.Type && !context.AlwaysLeaves( last ) )
             throw new InvalidOperationException( $"Mismatched return types: Expected {returnLabel.Type}, found {last.Type}." );
 
+        if ( returnLabel.Type != typeof( void ) && context.CanSkipReturn( last ) )
+            throw new InvalidOperationException( $"This can end without a value, but a 'return' gives a '{returnLabel.Type}'." );
+
         return last is GotoExpression || last.Type == typeof( void )
             ? [.. statements, Expression.Label( returnLabel, Expression.Default( returnLabel.Type ) )]
             : [.. statements.Take( statements.Count - 1 ), Expression.Label( returnLabel, last )];
