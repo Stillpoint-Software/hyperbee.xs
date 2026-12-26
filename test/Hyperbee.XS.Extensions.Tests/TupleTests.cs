@@ -37,6 +37,10 @@ public class TupleTests
     [DataRow( "async { var s = 0; foreach ( var t in new[] { ( id: 40, n: 2 ) } ) { s += await Task.FromResult( t.id ); s += t.n; } s; }.Result;" )]
     [DataRow( "enumerable { yield ( id: 40, n: 2 ); yield ( id: 0, n: 0 ); }.Select( t => t.id + t.n ).First();" )]
     [DataRow( "var x = { ( id: 42, n: 2 ); }; x.id;" )]
+    [DataRow( "object o = ( 1, 41 ); o is ( _, _ ) q ? ( ( ( int, int ) ) q ).Item2 + 1 : 0;" )] // C# refuses the name
+    [DataRow( "var t = ( 40, 2 ); if ( t is not var ( a, b ) ) return 0; a + b;" )]
+    [DataRow( "var l = new List<( int id, int n )> { ( 40, 1 ), ( 2, 1 ) }; var s = 0; foreach ( var r in l ) if ( r is ( var id, 1 ) ) s += id; s;" )]
+    [DataRow( "var t = await async { await Task.Yield(); ( 40, 2 ); }; t is ( var a, > 1 and var b ) ? a + b : 0;" )]
     [DataRow( "var a = true; Func<( int id, int n ), int> f = a ? r => r.id : r => r.n; f( ( 42, 2 ) );" )]
     [DataRow( "var a = 1; Func<( int id, int n ), int> f = a switch { 1 => r => r.id, _ => r => r.n }; f( ( 42, 2 ) );" )]
     [DataRow( "var f = ( int x, int y ) => x; var g = ( int x, int y ) => y; var x = 40; f( x, 1 ) + g( 1, 2 );" )]
@@ -130,6 +134,15 @@ public class TupleTests
     [DataRow( "var b = true; var t = b ? ( x: 1, y: 2 ) : ( a: 3, y: 4 ); t.^x;", "'x' not found" )]
     [DataRow( "var x = 1; var t = ( x, x ); t.^x;", "'x' not found" )]
     [DataRow( "( 1, ^zz );", "'zz' does not exist" )]
+    [DataRow( "var t = ( 1, 2 ); t is ^( 1, 2, 3 );", "The pattern has 3 values, but the tuple has 2" )]
+    [DataRow( "var t = 5; t is ^( 1, 2 );", "'System.Int32' can't be taken apart into 2 values" )]
+    [DataRow( "var t = ( x: 1, y: 2 ); t is ( ^y: 1, x: 2 );", "The value in place 1 is not called 'y'" )]
+    [DataRow( "object o = ( x: 1, y: 2 ); o is ( ^x: 1, y: 2 );", "The value in place 1 is not called 'x'" )]
+    [DataRow( "var t = ( 1, 2 ); t switch { ( _, _ ) => 1, ^( 1, 2 ) => 2 };", "This case never runs" )]
+    [DataRow( "var t = ( true, 2 ); t switch { ( true, _ ) => 1, ( false, _ ) => 2, ^_ => 3 };", "This case never runs" )]
+    [DataRow( "object o = ( 1, 2 ); o switch { ( _, _ ) => 1, ^( 1, 2 ) => 2, _ => 3 };", "This case never runs" )]
+    [DataRow( "var p = new KeyValuePair<int, int>( 1, 2 ); p switch { ( 1, _ ) => 1, ^( 1, 2 ) => 2, _ => 3 };", "This case never runs" )]
+    [DataRow( "var t = ( 1, 2 ); t switch { ( 1, _ ) => 1, ^{ Item1: 1 } => 2, _ => 3 };", "This case never runs" )]
     public void Mistake_ShouldSayWhatIsWrong( string marked, string message )
     {
         var offset = marked.IndexOf( '^' );

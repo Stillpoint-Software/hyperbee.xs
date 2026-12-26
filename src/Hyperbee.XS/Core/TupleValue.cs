@@ -78,7 +78,13 @@ internal static class TupleValue
     };
 
     public static Expression[] Fields( Expression tuple ) =>
-        [.. tuple.Type.GetGenericArguments().Select( ( _, i ) => Field( tuple, $"Item{i + 1}" ) )];
+        [.. tuple.Type.GetGenericArguments().Select( ( _, i ) => PropertyOrField( tuple, $"Item{i + 1}" ) )];
+
+    /// <summary>
+    /// Whether this is a System.Tuple, which has its values in properties.
+    /// </summary>
+    public static bool IsReferenceTuple( Type type ) =>
+        type.IsClass && type.IsGenericType && type.Namespace == nameof( System ) && type.Name.StartsWith( "Tuple`" ) && type.GetGenericArguments().Length is > 1 and <= MaxCount;
 
     public delegate bool Conversion( Expression value, Type type, out Expression result );
 

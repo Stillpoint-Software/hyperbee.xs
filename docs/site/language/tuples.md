@@ -121,6 +121,17 @@ total; // 77
 
 A tuple that can be `null` has to be read first, as in `var ( a, b ) = t.Value;`.
 
+## Testing the values
+
+A pattern can test each value, and name it:
+
+```xs
+var result = ( ok: true, value: 42 );
+result is ( true, var found ) ? found : 0; // 42
+```
+
+See [Pattern Matching](pattern-matching.md#tuples).
+
 ## Comparing
 
 `==` and `!=` compare value by value:

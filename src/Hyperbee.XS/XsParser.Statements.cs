@@ -386,11 +386,15 @@ public partial class XsParser
 
     private static KeywordParserPair<Expression> SwitchParser( Parser<Expression> expression, Deferred<Expression> statement, PatternReader patterns )
     {
+        // The parentheses of a tuple can be those of the switch: switch ( a, b ) { ... }
+
         return new( "switch",
-            Between(
-                OpenParen,
-                expression,
-                CloseParen
+            new TupleParser( expression ).Or(
+                Between(
+                    OpenParen,
+                    expression,
+                    CloseParen
+                )
             )
             .Then( static ( ctx, value ) =>
             {
@@ -676,7 +680,7 @@ public partial class XsParser
             var isConstant = pattern is NullPattern || pattern is ConstantPattern { Value: var constant } && IsConstant( constant );
             var isBoxed = input.Type == typeof( object ) || input.Type.IsInterface;
 
-            if ( !hasGuard && !(isConstant && isBoxed) && pattern is ConstantPattern or NullPattern or TypePattern { Name: null, Members: null } && (pattern is not TypePattern || input.Type == typeof( Type )) )
+            if ( !hasGuard && !(isConstant && isBoxed) && pattern is ConstantPattern or NullPattern or TypePattern { IsPlain: true } && (pattern is not TypePattern || input.Type == typeof( Type )) )
             {
                 // "case string:" is the type itself when the switch is on a type
 

@@ -298,10 +298,14 @@ NotPattern   = { 'not' } ( '_'                                (* anything; not a
                          | 'null'
                          | 'var' Identifier
                          | ( '<' | '<=' | '>' | '>=' ) Constant
-                         | TypeName [ Members ] [ Identifier ]
+                         | 'var' TupleNames
+                         | TypeName [ Parts ] [ Members ] [ Identifier ]
+                         | Parts [ Members ] [ Identifier ]     (* with a ',' or a name in it *)
                          | Members [ Identifier ]
                          | Constant
                          | '(' Pattern ')' ) ;
+Parts        = '(' Part { ',' Part } ')' ;
+Part         = [ Identifier ':' ] Pattern ;
 Members      = '{' [ Member { ',' Member } [ ',' ] ] '}' ;    (* '{ }' is anything but null *)
 Member       = QualifiedId ':' Pattern ;
 ```
@@ -434,7 +438,7 @@ Declarator  = Identifier [ '=' ( Expression | Elements ) ] ;     (* 'const' need
 
 IfExpr      = 'if' '(' Expression ')' Statement [ 'else' Statement ] ;
 
-SwitchExpr  = 'switch' '(' Expression ')' '{' { Case } [ DefaultCase ] '}' ;
+SwitchExpr  = 'switch' ( '(' Expression ')' | Tuple ) '{' { Case } [ DefaultCase ] '}' ;
 Case        = 'case' ( Expression | Pattern [ 'when' Expression ] ) ':' { Statement } ;
 DefaultCase = 'default' ':' { Statement } ;
 
@@ -695,7 +699,6 @@ XS does not have this C# yet. Each is a syntax error today.
 
 | Syntax | Until then |
 |---|---|
-| Positional patterns: `t is ( 1, var y )` | `t.Item1 == 1`, see [Tuples](tuples.md) |
 | Collection expressions `[1, 2]` and list patterns | `new[] { 1, 2 }` |
 | Local functions | a lambda in a variable |
 | Anonymous types `new { A = 1 }` | a type of the host, or a dictionary |

@@ -515,8 +515,8 @@ public partial class XsParser
             if ( TupleValue.IsTuple( right.Type ) )
                 return Require( TupleValue.Fields( held ) );
 
-            if ( IsReferenceTuple( right.Type ) )
-                return Require( [.. right.Type.GetGenericArguments().Select( ( _, i ) => Property( held, $"Item{i + 1}" ) )] );
+            if ( TupleValue.IsReferenceTuple( right.Type ) )
+                return Require( TupleValue.Fields( held ) );
 
             return Deconstruct( held, work );
         }
@@ -526,30 +526,33 @@ public partial class XsParser
                 ? values
                 : throw new SyntaxException( $"The left side takes {parts.Count} values, but the right side gives {values.Count}." );
 
-        private static bool IsReferenceTuple( Type type ) =>
-            type.IsClass && type.IsGenericType && type.Namespace == nameof( System ) && type.Name.StartsWith( "Tuple`" ) && type.GetGenericArguments().Length is > 1 and <= TupleValue.MaxCount;
-
-        // Any type can say how to take it apart, with a method that gives the values in "out" parameters
-
         private Expression[] Deconstruct( Expression value, Work work )
         {
-            var (_, resolver) = context;
-            var given = new ParameterExpression[parts.Count];
-
-            var arguments = given.Select( ( _, i ) => (Expression) new ByRefArgumentExpression( "out", null, ( type, shape ) => given[i] = TupleNames.Set( Variable( type ), shape ) ) ).ToArray();
-            TupleNames.Prepare( value, arguments );
-
-            try
-            {
-                work.Body.Add( resolver.RewriteMemberExpression( value, "Deconstruct", null, arguments ) );
-            }
-            catch ( Exception exception ) when ( ScriptError.IsMistake( exception ) )
-            {
-                throw new SyntaxException( $"A value of type '{value.Type}' can't be taken apart into {parts.Count} values." );
-            }
-
+            work.Body.Add( CallDeconstruct( context, value, parts.Count, out var given ) );
             work.Variables.AddRange( given );
             return given;
+        }
+    }
+
+    // Any type can say how to take it apart, with a method that gives the values in "out" parameters
+
+    private static Expression CallDeconstruct( ParseContext context, Expression value, int count, out ParameterExpression[] given )
+    {
+        var (_, resolver) = context;
+        var variables = new ParameterExpression[count];
+
+        var arguments = variables.Select( ( _, i ) => (Expression) new ByRefArgumentExpression( "out", null, ( type, shape ) => variables[i] = TupleNames.Set( Variable( type ), shape ) ) ).ToArray();
+        TupleNames.Prepare( value, arguments );
+
+        try
+        {
+            var call = resolver.RewriteMemberExpression( value, "Deconstruct", null, arguments );
+            given = variables;
+            return call;
+        }
+        catch ( Exception exception ) when ( ScriptError.IsMistake( exception ) )
+        {
+            throw new SyntaxException( $"A value of type '{value.Type}' can't be taken apart into {count} values." );
         }
     }
 

@@ -37,6 +37,18 @@ public partial class XsParser
 
             return place;
         }
+
+        // What a type gives when it is taken apart into a number of values
+
+        public Place Part( Type from, int count, int index, Type given )
+        {
+            var key = (from, count, index);
+
+            if ( !_members.TryGetValue( key, out var place ) )
+                _members[key] = place = new Place( given );
+
+            return place;
+        }
     }
 
     private enum TestKind
@@ -148,11 +160,19 @@ public partial class XsParser
                 case TypePattern test:
                     var tests = new List<Claim> { new Test( place, TestKind.Null, null, !isTrue ) };
 
+                    var narrowed = Narrowed( test, type );
+
                     if ( test.Type != null )
                         tests.Add( new Test( place, TestKind.Type, Underlying( test.Type ), isTrue ) );
 
+                    if ( test.ReadsAnyTuple( type ) )
+                        tests.Add( new Test( place, TestKind.Type, typeof( ITuple ), isTrue ) );
+
+                    if ( test.Parts != null )
+                        tests.AddRange( ReadParts( place, test.ReadsAnyTuple( type ) ? typeof( ITuple ) : narrowed, test, isTrue ) );
+
                     foreach ( var (path, inner) in test.Members ?? [] )
-                        tests.Add( ReadMember( place, Narrowed( test, type ), path, inner, isTrue ) );
+                        tests.Add( ReadMember( place, narrowed, path, inner, isTrue ) );
 
                     return Join( isTrue, [.. tests] );
 
@@ -163,6 +183,26 @@ public partial class XsParser
             Claim Compare( TestKind kind, Expression constant, ExpressionType comparison ) => Known( constant, type ) is { } known && MayOverlap( known.GetType(), Underlying( type ) )
                 ? new Test( place, kind, known, isTrue, comparison )
                 : new Test( place, TestKind.Unknown, constant, isTrue, comparison );
+        }
+
+        IEnumerable<Claim> ReadParts( Place place, Type type, TypePattern pattern, bool isTrue )
+        {
+            var parts = pattern.Parts;
+
+            if ( type == typeof( ITuple ) )
+                yield return new Test( place.Member( Property( Parameter( type ), nameof( ITuple.Length ) ), null ), TestKind.Value, parts.Count, isTrue );
+
+            for ( var i = 0; i < parts.Count; i++ )
+            {
+                if ( type != typeof( ITuple ) && pattern.GivenTypes == null )
+                {
+                    yield return ReadMember( place, type, [$"Item{i + 1}"], parts[i].Pattern, isTrue );
+                    continue;
+                }
+
+                var given = pattern.GivenTypes?[i] ?? typeof( object );
+                yield return Read( parts[i].Pattern, place.Part( type, parts.Count, i, given ), given, isTrue );
+            }
         }
 
         Claim ReadMember( Place place, Type type, ReadOnlySpan<string> path, Pattern pattern, bool isTrue )
@@ -182,7 +222,7 @@ public partial class XsParser
         Type Narrowed( Pattern pattern, Type type ) => pattern switch
         {
             AndPattern and => Narrowed( and.Right, Narrowed( and.Left, type ) ),
-            TypePattern test => CanBe( type, test.Type ?? Underlying( type ) ) ? test.Type ?? Underlying( type ) : type,
+            TypePattern test => CanBe( type, test.TypeOf( type ) ) ? test.TypeOf( type ) : type,
             ConstantPattern { Value: var constant } => NarrowedTo( constant, type ),
             RelationalPattern { Value: var limit } => NarrowedTo( limit, type ),
             _ => type

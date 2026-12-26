@@ -26,6 +26,7 @@ length; // 11
 | Type | a value of that type, which it can name | `x is string text` |
 | Relational | a value on one side of a constant | `x is >= 10` |
 | Property | an object whose members match | `x is { Length: > 3 }` |
+| Positional | a [tuple](tuples.md), or a type with `Deconstruct`, whose values match | `x is ( 1, var y )` |
 | `var` | anything, and names it | `var n when n > 1 => n` |
 | `_` | anything, in a `switch` expression | `_ => "other"` |
 | `not` `and` `or` | combinations of these | `x is not null` |
@@ -41,6 +42,36 @@ var isOther = x is not ( 1 or 2 );
 object value = "Marvin";
 value is string { Length: > 3 and < 10 } name ? name : "none"; // "Marvin"
 ```
+
+## Tuples
+
+Patterns in parentheses with a `,` test the values of a tuple one by one. `var ( a, b )` names all of them:
+
+```xs
+var point = ( x: 3, y: 0 );
+point switch {
+    ( 0, 0 ) => "origin",
+    ( var x, 0 ) => `on the x axis at {x}`,
+    var ( x, y ) => `at {x}, {y}`
+}; // "on the x axis at 3"
+```
+
+This also tests several values at once:
+
+```xs
+var isMember = true;
+var total = 120;
+( isMember, total ) switch {
+    ( true, > 100 ) => 20,
+    ( true, _ ) or ( _, > 100 ) => 10,
+    _ => 0
+}; // 20
+```
+
+- **A type can stand before the parentheses**, as in `value is Point( > 0, _ ) p`. The type needs a `Deconstruct` method with that many values, or has to be a tuple.
+- **An `object` matches any tuple** with that many values that match.
+- **A name before a value is only checked**, as in `( x: 3, y: _ )`. It has to be the name of the value in that place.
+- **A tuple type can't follow `is`.** `value is ( int, string )` tests that the two values are an `int` and a `string`.
 
 ## Guards
 
