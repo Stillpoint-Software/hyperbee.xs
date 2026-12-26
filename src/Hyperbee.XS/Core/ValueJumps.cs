@@ -24,6 +24,12 @@ internal sealed class ValueJumps : ExpressionVisitor
 
     public static void SetKind( Expression expression, WaitKind kind ) => Kinds.GetValue( expression, _ => kind );
 
+    public static void CopyKind( Expression from, Expression to )
+    {
+        if ( KindOf( from ) is { } kind )
+            SetKind( to, kind );
+    }
+
     /// <summary>
     /// The first of the jumps that enters a value, or null.
     /// </summary>

@@ -122,7 +122,7 @@ public static class TupleNames
                     Expect( item, type, shape );
                 return;
 
-            case UntypedReturnsExpression returns:
+            case UntypedReturnsExpression { IsBlock: false } returns:
                 foreach ( var item in returns.Values )
                     Expect( item, type, shape );
                 return;

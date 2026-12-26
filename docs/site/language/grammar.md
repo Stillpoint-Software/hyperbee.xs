@@ -426,7 +426,8 @@ Parameter  = TypeName Identifier ;
 - **The values can have different types.** Each converts to what the delegate returns, when the
   lambda goes to one. Without a delegate, the lambda returns the one type among the values that all
   the others convert to, as in C#: `1` and `2.5` give a `double`, and `1` and `"a"` are refused.
-  A script and an `async` block find their type the same way.
+  A script and an `async` block find their type the same way, and a block that goes to a `Task<T>`
+  converts its values to `T`.
 
 ```xs
 var add = ( int a, int b ) => a + b;

@@ -65,7 +65,7 @@ An expression that always ends its block, as `break` does in an `enumerable` blo
 
 An extension that is an operator, as `await` is, reads its operand with `binder.OperandParser`. `binder.ExpressionParser` also takes the operators after it. To write such an expression as XS text, use `writer.WriteOperand( expression )`, which adds the parentheses that it needs.
 
-An extension that needs a value wraps its parser in `XsParsers.Value( expression )`. A call that returns nothing then gives a clear error with its place. An extension that uses the type of a value calls `XsParsers.RequireType( value )` first. A lambda such as `x => x` then gives a clear error, because nothing gives `x` a type. An extension that reads the statements of a block itself passes them to `RestOfBlockExpression.Compose( ctx, statements )`, which gives the warnings and handles `using var`. When the block is a function of its own, as `async` is, `ctx.WithReturns( statements )` then gives each `return` in it somewhere to go, and one type.
+An extension that needs a value wraps its parser in `XsParsers.Value( expression )`. A call that returns nothing then gives a clear error with its place. An extension that uses the type of a value calls `XsParsers.RequireType( value )` first. A lambda such as `x => x` then gives a clear error, because nothing gives `x` a type. An extension that reads the statements of a block itself passes them to `RestOfBlockExpression.Compose( ctx, statements )`, which gives the warnings and handles `using var`. When the block is a function of its own, as `async` is, `ctx.WithReturns( statements, create, valueType )` creates it. Each `return` in it then gets somewhere to go, and all of them one type.
 
 #### Tuple Names
 

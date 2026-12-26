@@ -40,10 +40,14 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                 var vars = new System.Collections.ObjectModel.ReadOnlyCollection<ParameterExpression>(
                     [.. ctx.Scope().TakeVariables()]
                 );
-                var exprs = new System.Collections.ObjectModel.ReadOnlyCollection<Expression>(
-                    [.. ctx.WithReturns( parts )]
+
+                // Func<Task<double>> f = () => async { return 1; }
+
+                return ctx.WithReturns(
+                    parts,
+                    code => ExpressionExtensions.BlockAsync( vars, new System.Collections.ObjectModel.ReadOnlyCollection<Expression>( [.. code] ) ).WithTupleNames( code[^1] ),
+                    static type => type.IsGenericType && type.GetGenericTypeDefinition() == typeof( Task<> ) ? type.GetGenericArguments()[0] : null
                 );
-                return ExpressionExtensions.BlockAsync( vars, exprs ).WithTupleNames( exprs[^1] );
             } ),
             static ctx =>
             {

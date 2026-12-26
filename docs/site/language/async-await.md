@@ -34,6 +34,13 @@ var task = async {
 await task; // 1
 ```
 
+Where a `Task<T>` is expected, each value converts to its `T`:
+
+```xs
+Func<Task<double>> one = () => async { return 1; }; // 1.0
+Task<object> any = async { return "a"; };
+```
+
 `await` applies to what comes directly after it, as `-` does. An operator after that works with the result. Use parentheses to wait for the whole expression:
 
 ```xs

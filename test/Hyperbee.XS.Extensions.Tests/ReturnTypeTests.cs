@@ -95,6 +95,93 @@ public class ReturnTypeTests
 
     [TestMethod]
 
+    // An async block converts to the Task that is asked for, as an async lambda of C# does
+
+    [DataRow( "Task<double>", "1", "1 Double, 1 Double" )]
+    [DataRow( "Task<double>", "1 | 2.5", "1 Double, 2.5 Double" )]
+    [DataRow( "Task<object>", "1 | 2.5", "1 Int32, 2.5 Double" )]
+    [DataRow( "Task<object>", "1 | \"a\"", "1 Int32, a String" )]
+    [DataRow( "Task<object>", "\"a\"", "a String, a String" )]
+    [DataRow( "Task<byte>", "1 | 2", "1 Byte, 2 Byte" )]
+    [DataRow( "Task<int?>", "1 | null", "1 Int32, null" )]
+    [DataRow( "Task<Exception>", "new ArgumentException() | new FormatException()", "ArgumentException, FormatException" )]
+    [DataRow( "Task<Func<int, int>>", "x => x | x => x + 1", "Func`2, Func`2" )]
+    [DataRow( "Task<int[]>", "[1] | [2]", "Int32[], Int32[]" )]
+    public void AsyncBlock_ShouldConvertEachReturn_ToTheTaskItIsUsedAs( string type, string values, string results )
+    {
+        var returns = values.Contains( '|' ) ? Returns( values ) : $"return {values};";
+
+        foreach ( var parameter in new[] { "a", "( int a )" } )
+        {
+            Check( $"Func<int, {type}> f = {parameter} => async {{ await Task.Yield(); {returns} }}; f;", null, results );
+            Check( $"Func<int, {type}> f = {parameter} => async {{ {returns} }}; f;", null, results );
+            Check( $"Func<int, {type}> f = {parameter} => {{ return async {{ {returns} }}; }}; f;", null, results );
+        }
+
+        Check( $"{type} F( int a ) => async {{ await Task.Yield(); {returns} }}; Func<int, {type}> f = F; f;", null, results );
+        Check( $"{type} F( int a ) {{ {type} t = async {{ {returns} }}; return t; }} Func<int, {type}> f = F; f;", null, results );
+    }
+
+    [TestMethod]
+    [DataRow( "Func<Task<double>> f = () => async { 1; }; f().Result;", "1 Double" )]
+    [DataRow( "Func<Task<double>> f = () => async { var x = 1; if ( x > 1 ) return x; x + 1; }; f().Result;", "2 Double" )]
+    [DataRow( "Func<Task<double>> f = () => async { var n = 0; foreach ( var i in new[] { 1, 2 } ) { n += await Task.FromResult( i ); if ( n == 3 ) return n; } return 2.5; }; f().Result;", "3 Double" )]
+    [DataRow( "Func<Task<double>> f = () => async { using var m = new System.IO.MemoryStream(); await Task.Yield(); return m.Length; }; f().Result;", "0 Double" )]
+    [DataRow( "Func<Task<double>> f = () => async { try { return await Task.FromResult( 1 ); } catch { return 2.5; } }; f().Result;", "1 Double" )]
+    [DataRow( "Func<Task> f = () => async { return 1; }; f().Wait(); 5;", "5 Int32" )]
+    [DataRow( "Task.Run<object>( () => async { if ( 1 < 2 ) return 1; return \"a\"; } ).Result;", "1 Int32" )]
+    [DataRow( "async { double d = await async { return 1; }; Task<object> t = async { return d; }; return await t; }.Result;", "1 Double" )]
+    [DataRow( "Hyperbee.XS.Extensions.Tests.ReturnTypeTests.DoubleOrObjectTask( () => async { return 1; } );", "double String" )]
+    [DataRow( "Hyperbee.XS.Extensions.Tests.ReturnTypeTests.IntOrDoubleTask( () => async { return 1; } );", "int String" )]
+    [DataRow( "Hyperbee.XS.Extensions.Tests.ReturnTypeTests.IntOrDoubleTask( () => async { return 2.5; } );", "double String" )]
+    [DataRow( "Hyperbee.XS.Extensions.Tests.ReturnTypeTests.IntOrDoubleTask( () => async { if ( 1 < 2 ) return 1; return 2.5; } );", "double String" )]
+    [DataRow( "Func<int, Task<double>> f = a => async { if ( a == 1 ) return 1; throw new Exception(); }; f( 1 ).Result;", "1 Double" )]
+    [DataRow( "Func<Task<double>> f = () => async { throw new FormatException(); }; try { f().Wait(); 1; } catch ( AggregateException e ) { e.InnerException is FormatException ? 5 : 2; }", "5 Int32" )]
+    [DataRow( "Func<Task<double>> f = () => async { while ( true ) { await Task.Yield(); throw new FormatException(); } }; try { f().Wait(); 1; } catch ( AggregateException e ) { e.InnerException is FormatException ? 5 : 2; }", "5 Int32" )]
+    [DataRow( "Task.Run( () => async { return 1; } ).Result;", "1 Int32" )]
+    [DataRow( "Task.Run( () => async { if ( 1 < 2 ) return 1; return 2.5; } ).Result;", "1 Double" )]
+    [DataRow( "Task.Run( () => async { await Task.Yield(); } ).Wait(); 5;", "5 Int32" )]
+    [DataRow( "Hyperbee.XS.Extensions.Tests.ReturnTypeTests.TaskOrDoubleTask( () => async { return 1; } );", "double String" )]
+    [DataRow( "Hyperbee.XS.Extensions.Tests.ReturnTypeTests.DoubleOrObjectTask( () => async { if ( 1 < 2 ) return 1; return \"a\"; } );", "object String" )]
+    [DataRow( "Hyperbee.XS.Extensions.Tests.ReturnTypeTests.IntOrDouble( a => { if ( a == 1 ) return 1; return 2.5; } );", "double String" )]
+    [DataRow( "Hyperbee.XS.Extensions.Tests.ReturnTypeTests.TextOrObject( () => 1 < 2 ? 1 : \"a\" );", "object String" )]
+    public void AsyncBlock_ShouldGiveTheTaskItIsUsedAs( string script, string expected )
+    {
+        foreach ( var value in Run( script ) )
+            Assert.AreEqual( expected, Describe( value ) );
+    }
+
+    public static string DoubleOrObjectTask( Func<Task<double>> _ ) => "double";
+    public static string DoubleOrObjectTask( Func<Task<object>> _ ) => "object";
+    public static string IntOrDoubleTask( Func<Task<int>> _ ) => "int";
+    public static string TaskOrDoubleTask( Func<Task> _ ) => "Task";
+    public static string TaskOrDoubleTask( Func<Task<double>> _ ) => "double";
+    public static string TextOrObject( Func<string> _ ) => "string";
+    public static string TextOrObject( Func<object> _ ) => "object";
+    public static string IntOrDoubleTask( Func<Task<double>> _ ) => "double";
+
+    [TestMethod]
+    [DataRow( "Func<Task<int>> f = () => async { return 2.5; };" )]
+    [DataRow( "Func<Task<byte>> f = () => async { return 300; };" )]
+    [DataRow( "Func<Task<double>> f = () => async { if ( 1 < 2 ) return 1; return \"a\"; };" )]
+    [DataRow( "Func<Task<Task<double>>> f = () => async { return 1; };" )]
+    [DataRow( "Func<Task> f = () => async { if ( 1 < 2 ) return 1; return \"a\"; };" )]
+    [DataRow( "async { if ( 1 < 2 ) return 1; return \"a\"; }.Result;" )]
+    [DataRow( "async { await async { if ( 1 < 2 ) return 1; return \"a\"; }; };" )]
+    [DataRow( "Task.Run( () => async { if ( 1 < 2 ) return 1; return \"a\"; } );" )]
+    public void AsyncBlock_ShouldBeRefused_WhenAReturnDoesNotFit( string script )
+    {
+        var exception = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( script ) );
+
+        if ( script.Contains( "\"a\"" ) )
+        {
+            StringAssert.Contains( exception.Message, "Mismatched return types: Expected System.Int32, found System.String." );
+            StringAssert.Contains( exception.Message, $"(1 {script.IndexOf( "return \"a\"" ) + 1})" );
+        }
+    }
+
+    [TestMethod]
+
     // The value at the end counts as a return
 
     [DataRow( "if ( a == 1 ) return 1; 2.5;", "Double", "1 Double, 2.5 Double" )]

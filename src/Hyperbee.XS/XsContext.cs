@@ -318,12 +318,16 @@ public static class XsContextExtensions
     }
 
     /// <summary>
-    /// Gives each <c>return</c> in a block somewhere to go, and one type to what they and the last statement
-    /// give. An extension with a block that its own <c>return</c> ends, like <c>async</c>, calls this.
+    /// Creates a block that its own <c>return</c> ends, like <c>async</c>. Each <c>return</c> gets somewhere to
+    /// go, and they and the last statement get one type: that of the place that the block goes to, or else
+    /// the one among them that all the others convert to.
     /// </summary>
     /// <param name="context">The context.</param>
     /// <param name="statements">All the statements of the block.</param>
-    public static IReadOnlyList<Expression> WithReturns( this ParseContext context, IReadOnlyList<Expression> statements ) => XsParser.AddReturns( context, statements );
+    /// <param name="create">Creates the block from its statements. This can run more than once, also after the block was read.</param>
+    /// <param name="valueType">The type of the values that a block of some type gives, such as <c>int</c> for a <c>Task&lt;int&gt;</c>, or null when the block can't have that type.</param>
+    public static Expression WithReturns( this ParseContext context, IReadOnlyList<Expression> statements, Func<IReadOnlyList<Expression>, Expression> create, Func<Type, Type> valueType ) =>
+        XsParser.CreateBlock( context, statements, create, valueType );
 
     // A parser that finds nothing it knows only says where it stopped. What it tried last says more,
     // when that is at the same place or after it.

@@ -166,7 +166,10 @@ public partial class XsParser
             // Nothing gives a type to the value of a statement
 
             if ( TargetTypedExpression.Find( XsParsersHelper.WithoutStop( located.Value ) ) is { } target )
-                throw ScriptError.At( ctx, located.Offset, target.NoTarget() );
+            {
+                var mistake = target.NoTarget();
+                throw ScriptError.IsMistake( mistake ) ? ScriptError.At( ctx, located.Offset, mistake ) : mistake;
+            }
 
             if ( ctx is XsContext { Warnings: { } warnings } )
                 warnings.AddStatement( located.Offset );
@@ -551,9 +554,55 @@ public partial class XsParser
         return Block( locals, AddReturns( context, expressions ) );
     }
 
-    // Gives the returns of a script or an async block somewhere to go, and one type
+    // A block with returns of its own takes the type of the place it goes to, like a lambda does
 
-    internal static IReadOnlyList<Expression> AddReturns( ParseContext context, IReadOnlyList<Expression> statements )
+    internal static Expression CreateBlock( ParseContext context, IReadOnlyList<Expression> statements, Func<IReadOnlyList<Expression>, Expression> create, Func<Type, Type> valueType )
+    {
+        if ( statements.Count == 0 )
+            return create( statements );
+
+        var last = statements[^1];
+        var returns = ReturnValues.FindOfBlock( context, last );
+
+        // A block that only throws, or never ends, can be of any type
+
+        var neverEnds = context.Scope().Frame.ReturnLabel == null && context.AlwaysLeaves( last );
+
+        if ( returns == null && !neverEnds )
+            return create( AddReturns( context, statements ) );
+
+        // Without a common type there is only an error to show when nothing gives the block a type
+
+        Expression block = null;
+
+        if ( returns is not { AreMixed: true } || returns.FindType() != null )
+            block = TargetTypedExpression.WithChoice( create( AddReturns( context, statements ) ), Convert );
+        else if ( CanSkipReturn( last, context ) )
+            throw returns.FindMistake();
+        else
+            block = new UntypedReturnsExpression( returns.FindMistake(), returns.Values, Convert, isBlock: true );
+
+        return block;
+
+        Expression Convert( Type target )
+        {
+            if ( valueType( target ) is not { } type )
+                return null;
+
+            var code = returns == null ? [.. statements, Default( type )] : returns.Convert( statements, type );
+
+            if ( code == null )
+                return null;
+
+            var converted = create( code );
+            ValueJumps.CopyKind( block, converted );
+            return converted;
+        }
+    }
+
+    // Gives the returns of a script or a block somewhere to go, and one type
+
+    private static IReadOnlyList<Expression> AddReturns( ParseContext context, IReadOnlyList<Expression> statements )
     {
         if ( context.Scope().Frame.ReturnLabel is not { } returnLabel )
             return statements;

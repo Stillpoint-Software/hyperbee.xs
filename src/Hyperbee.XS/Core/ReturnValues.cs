@@ -49,6 +49,17 @@ internal sealed class ReturnValues
     }
 
     /// <summary>
+    /// The same for a block, which can also have no return and give only its last value.
+    /// </summary>
+    public static ReturnValues FindOfBlock( ParseContext context, Expression last )
+    {
+        if ( context.Scope().Frame.Method.ReturnLabel != null )
+            return Find( context, last );
+
+        return last.Type == typeof( void ) || context.AlwaysLeaves( last ) ? null : new ReturnValues( context, [], last );
+    }
+
+    /// <summary>
     /// Whether the values have different types, or one that has none until it is known where it goes.
     /// </summary>
     public bool AreMixed => _items.Exists( item => item.Value.Type != _items[0].Value.Type || TargetTypedExpression.Find( item.Value ) != null );
@@ -189,11 +200,16 @@ internal sealed class ReturnValues
 }
 
 /// <summary>
-/// The body of a lambda whose returns have no common type: x => { if ( x > 1 ) return 1; return "a"; }.
+/// A lambda or an async block whose returns have no common type: x => { if ( x > 1 ) return 1; return "a"; }.
 /// </summary>
-internal sealed class UntypedReturnsExpression( Exception mistake, IReadOnlyList<Expression> values, Func<Type, Expression> bind ) : TargetTypedExpression
+internal sealed class UntypedReturnsExpression( Exception mistake, IReadOnlyList<Expression> values, Func<Type, Expression> bind, bool isBlock = false ) : TargetTypedExpression
 {
     public IReadOnlyList<Expression> Values => values;
+
+    /// <summary>
+    /// Whether the values are those of a block, which gives them in a type of its own, such as a Task.
+    /// </summary>
+    public bool IsBlock => isBlock;
 
     public override Exception NoTarget() => mistake;
     public override Expression Bind( Type type ) => bind( type );
