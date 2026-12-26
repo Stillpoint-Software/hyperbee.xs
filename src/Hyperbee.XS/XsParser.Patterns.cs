@@ -407,6 +407,9 @@ public partial class XsParser
             if ( !cursor.Eof && cursor.Current == '{' )
                 return new TypePattern( null, null, ReadMembers( context ), ReadName( context ) );
 
+            if ( !cursor.Eof && cursor.Current == '[' )
+                return ReadList( context );
+
             if ( TryReadWord( context, "null" ) )
                 return new NullPattern();
 
@@ -471,6 +474,46 @@ public partial class XsParser
         {
             var name = ReadPartName( context, out var offset );
             return new( name, Read( context ), offset );
+        }
+
+        private ListPattern ReadList( ParseContext context )
+        {
+            var cursor = context.Scanner.Cursor;
+            var offset = cursor.Offset;
+            var first = new List<Pattern>();
+            List<Pattern> last = null;
+
+            TryReadChar( context, '[' );
+
+            while ( !TryReadChar( context, ']' ) )
+            {
+                if ( TryReadDots( context ) )
+                {
+                    if ( last != null )
+                        throw new SyntaxException( "A list pattern can have one '..'.", cursor, cursor.Offset - 2 );
+
+                    context.SkipWhiteSpace();
+
+                    if ( !TryPeekChar( context, ',' ) && !TryPeekChar( context, ']' ) )
+                        throw new SyntaxException( "A '..' in a pattern can't test or name the items that it skips.", cursor );
+
+                    last = [];
+                }
+                else
+                {
+                    (last ?? first).Add( Read( context ) );
+                }
+
+                if ( TryReadChar( context, ',' ) )
+                    continue;
+
+                if ( TryReadChar( context, ']' ) )
+                    break;
+
+                throw new SyntaxException( "Invalid pattern: expected ',' or ']'.", cursor );
+            }
+
+            return new ListPattern( first, last, ReadName( context ), offset );
         }
 
         private static string ReadPartName( ParseContext context, out int offset )

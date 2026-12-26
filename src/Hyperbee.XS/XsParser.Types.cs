@@ -243,7 +243,7 @@ public partial class XsParser
         if ( IdentifierReader.TryRead( cursor, out var word ) )
             starts = !(word.SequenceEqual( "as" ) || word.SequenceEqual( "is" ));
         else
-            starts = current is '(' or '"' or '\'' or '`' or '@' or '~' or '-' or '+' or '.' or (>= '0' and <= '9') ||
+            starts = current is '(' or '[' or '"' or '\'' or '`' or '@' or '~' or '-' or '+' or '.' or (>= '0' and <= '9') ||
                 current == '!' && cursor.PeekNext() != '=';
 
         // "(String).Empty", but "(float) .5"

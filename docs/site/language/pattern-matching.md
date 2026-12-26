@@ -2,7 +2,7 @@
 layout: default
 title: Pattern Matching
 parent: Language
-nav_order: 19
+nav_order: 20
 ---
 
 # Pattern Matching
@@ -27,6 +27,7 @@ length; // 11
 | Relational | a value on one side of a constant | `x is >= 10` |
 | Property | an object whose members match | `x is { Length: > 3 }` |
 | Positional | a [tuple](tuples.md), or a type with `Deconstruct`, whose values match | `x is ( 1, var y )` |
+| List | a [list](lists.md#testing-a-list) whose items match | `x is [1, .., var last]` |
 | `var` | anything, and names it | `var n when n > 1 => n` |
 | `_` | anything, in a `switch` expression | `_ => "other"` |
 | `not` `and` `or` | combinations of these | `x is not null` |

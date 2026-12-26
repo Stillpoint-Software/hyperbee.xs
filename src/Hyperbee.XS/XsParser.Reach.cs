@@ -38,6 +38,16 @@ public partial class XsParser
             return place;
         }
 
+        // An item of a list. Those with a number below 0 count from the end, and can be one of the others.
+
+        public Place Item( int index, Type type )
+        {
+            if ( !_members.TryGetValue( index, out var place ) )
+                _members[index] = place = new Place( type );
+
+            return place;
+        }
+
         // What a type gives when it is taken apart into a number of values
 
         public Place Part( Type from, int count, int index, Type given )
@@ -58,6 +68,13 @@ public partial class XsParser
         Value,
         Range,
         Unknown
+    }
+
+    // The length that a list pattern asks for. Only the checks here use it.
+
+    private sealed record LengthPattern( int Count, bool IsExact ) : Pattern
+    {
+        public override Match Build( ParseContext context, Expression input ) => throw new NotSupportedException();
     }
 
     private abstract record Claim;
@@ -176,6 +193,25 @@ public partial class XsParser
 
                     return Join( isTrue, [.. tests] );
 
+                case ListPattern list:
+                    var items = new List<Claim> { new Test( place, TestKind.Null, null, !isTrue ) };
+
+                    if ( !list.TakesAnyLength )
+                        items.Add( ReadMember( place, Underlying( type ), [list.LengthName], new LengthPattern( list.Count, list.Last == null ), isTrue ) );
+
+                    for ( var i = 0; i < list.First.Count; i++ )
+                        items.Add( Read( list.First[i], place.Item( i, list.ItemType ), list.ItemType, isTrue ) );
+
+                    for ( var i = 0; i < list.Last?.Count; i++ )
+                        items.Add( Read( list.Last[i], place.Item( i - list.Last.Count, list.ItemType ), list.ItemType, isTrue ) );
+
+                    return Join( isTrue, [.. items] );
+
+                case LengthPattern length:
+                    return length.IsExact
+                        ? new Test( place, TestKind.Value, length.Count, isTrue )
+                        : new Test( place, TestKind.Range, length.Count, isTrue, ExpressionType.GreaterThanOrEqual );
+
                 default: // _ and var x
                     return Join( isTrue );
             }
@@ -222,6 +258,7 @@ public partial class XsParser
         Type Narrowed( Pattern pattern, Type type ) => pattern switch
         {
             AndPattern and => Narrowed( and.Right, Narrowed( and.Left, type ) ),
+            ListPattern => Underlying( type ),
             TypePattern test => CanBe( type, test.TypeOf( type ) ) ? test.TypeOf( type ) : type,
             ConstantPattern { Value: var constant } => NarrowedTo( constant, type ),
             RelationalPattern { Value: var limit } => NarrowedTo( limit, type ),

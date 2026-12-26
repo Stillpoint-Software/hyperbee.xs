@@ -2,7 +2,7 @@
 layout: default
 title: Literals
 parent: Language
-nav_order: 12
+nav_order: 13
 ---
 
 # Literals and Comments

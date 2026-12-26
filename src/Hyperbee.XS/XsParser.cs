@@ -257,6 +257,7 @@ public partial class XsParser
             literal,
             identifier,
             new TupleParser( expression ),
+            new ListParser( expression ), // after the literals, because an extension can have one with brackets
             groupedExpression,
             blockExpression,
             complexExpression,

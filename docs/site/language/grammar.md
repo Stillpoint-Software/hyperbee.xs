@@ -2,7 +2,7 @@
 layout: default
 title: Grammar
 parent: Language
-nav_order: 32
+nav_order: 33
 ---
 
 # Grammar
@@ -302,8 +302,10 @@ NotPattern   = { 'not' } ( '_'                                (* anything; not a
                          | TypeName [ Parts ] [ Members ] [ Identifier ]
                          | Parts [ Members ] [ Identifier ]     (* with a ',' or a name in it *)
                          | Members [ Identifier ]
+                         | '[' [ ItemPattern { ',' ItemPattern } [ ',' ] ] ']' [ Identifier ]
                          | Constant
                          | '(' Pattern ')' ) ;
+ItemPattern  = Pattern | '..' ;                               (* one '..' at most *)
 Parts        = '(' Part { ',' Part } ')' ;
 Part         = [ Identifier ':' ] Pattern ;
 Members      = '{' [ Member { ',' Member } [ ',' ] ] '}' ;    (* '{ }' is anything but null *)
@@ -348,6 +350,7 @@ Primary    = Variable
            | TypeName                       (* a type, for static member access *)
            | '(' Expression ')'
            | Tuple
+           | List
            | Block
            | KeywordExpr
            | Lambda ;
@@ -359,6 +362,8 @@ Variable   = Identifier ;                   (* only a name already declared in s
 Block      = '{' { Statement } '}' ;
 Tuple      = '(' TupleValue ',' TupleValue { ',' TupleValue } ')' ;     (* up to seven *)
 TupleValue = [ Identifier ':' ] Expression ;
+List       = '[' [ ListItem { ',' ListItem } [ ',' ] ] ']' ;
+ListItem   = [ '..' ] Expression ;
 
 TupleTarget = '(' TuplePart ',' TuplePart { ',' TuplePart } ')' ;
 TuplePart   = 'var' Identifier | TypeName Identifier | '_' | Target | TupleTarget | 'var' TupleNames ;
@@ -699,7 +704,7 @@ XS does not have this C# yet. Each is a syntax error today.
 
 | Syntax | Until then |
 |---|---|
-| Collection expressions `[1, 2]` and list patterns | `new[] { 1, 2 }` |
+| `.. var rest` in a list pattern | `Skip` and `Take` |
 | Local functions | a lambda in a variable |
 | Anonymous types `new { A = 1 }` | a type of the host, or a dictionary |
 | Named arguments `f( x: 1 )` | arguments in order |

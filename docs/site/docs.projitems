@@ -31,6 +31,7 @@
     <None Include="$(MSBuildThisFileDirectory)index.md" />
     <None Include="$(MSBuildThisFileDirectory)language\lambdas.md" />
     <None Include="$(MSBuildThisFileDirectory)language\language.md" />
+    <None Include="$(MSBuildThisFileDirectory)language\lists.md" />
     <None Include="$(MSBuildThisFileDirectory)language\loop.md" />
     <None Include="$(MSBuildThisFileDirectory)language\method-calls.md" />
     <None Include="$(MSBuildThisFileDirectory)language\operators.md" />

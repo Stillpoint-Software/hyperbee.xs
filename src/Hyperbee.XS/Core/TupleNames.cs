@@ -128,6 +128,19 @@ public static class TupleNames
                 break;
         }
 
+        if ( ListValue.ItemsOf( value ) is { } items && ListValue.ItemTypeOf( type ) is { } itemType )
+        {
+            var each = shape == null ? null : ItemOf( type, shape )?.Shape;
+
+            foreach ( var item in items )
+            {
+                if ( !item.IsSpread )
+                    Expect( item.Value, itemType, each );
+            }
+
+            return;
+        }
+
         if ( Nullable.GetUnderlyingType( type ) != null )
             shape = shape?.Parts[0];
 
@@ -317,6 +330,18 @@ public static class TupleNames
 
         return type.GetInterfaces().FirstOrDefault( candidate => candidate.IsGenericType && candidate.GetGenericTypeDefinition() == definition );
     }
+
+    /// <summary>
+    /// The names in the items of a collection.
+    /// </summary>
+    internal static TupleShape OfItem( Expression collection ) =>
+        Of( collection ) is { } shape ? ItemOf( collection.Type, shape )?.Shape : null;
+
+    /// <summary>
+    /// The names in a collection of these items.
+    /// </summary>
+    internal static TupleShape OfItems( Type itemType, Expression[] items ) =>
+        items.Length == 0 || !HoldsTuple( itemType ) ? null : TupleShape.Create( null, [Agree( itemType, items )] );
 
     private static (Type Type, TupleShape Shape)? ItemOf( Type type, TupleShape shape )
     {

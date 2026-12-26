@@ -433,7 +433,10 @@ public partial class XsParser
         }
 
         if ( value is TargetTypedExpression target )
-            return TryConvert( value, type, out var bound ) ? bound : throw target.NoTarget();
+            return TryConvert( value, type, out var bound ) ? bound : throw target.CannotBe( type );
+
+        if ( ListValue.IsList( value ) && TryConvertExactly( value, type, out var list ) )
+            return list;
 
         // A lambda takes the type it is given
         return value is LambdaExpression && TryConvert( value, type, out var lambda )
@@ -461,9 +464,12 @@ public partial class XsParser
 
         Expression[] sides = [left, right];
 
-        return FindCommonType( sides ) is { } type
-            ? Build( type )
-            : new UntypedChoiceExpression( Message(), sides, Build );
+        if ( FindCommonType( sides ) is not { } type )
+            return new UntypedChoiceExpression( Message(), sides, Build );
+
+        // int[] a = x ? [1] : [2], but not byte b = x ? 1 : 2, which C# refuses too
+
+        return Array.Exists( sides, ListValue.IsList ) ? TargetTypedExpression.WithChoice( Build( type ), Build ) : Build( type );
 
         // object o = x ? 1 : "a" gives each side the type of o
         Expression Build( Type target ) =>
