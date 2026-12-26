@@ -110,7 +110,7 @@ public sealed class FunctionPoint
     /// <summary>
     /// Reports the start of a call. Returns its depth, or 0 when nothing is told about it.
     /// </summary>
-    public int Enter() => _debugger.HasFunctionHandler ? _debugger.EnterFunction( depth => CreateCall( FunctionCallKind.Enter, depth ) ) : 0;
+    public int Enter() => _debugger.EnterFunction( this );
 
     /// <summary>
     /// Reports the end of a call that <see cref="Enter"/> reported, also when it throws.
@@ -121,7 +121,7 @@ public sealed class FunctionPoint
             _debugger.ExitFunction( CreateCall( FunctionCallKind.Exit, depth ) );
     }
 
-    private FunctionCall CreateCall( FunctionCallKind kind, int depth ) => new()
+    internal FunctionCall CreateCall( FunctionCallKind kind, int depth ) => new()
     {
         Debugger = _debugger,
         Kind = kind,

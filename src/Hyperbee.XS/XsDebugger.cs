@@ -152,15 +152,20 @@ public class XsDebugger
         Stop = stop
     } );
 
-    internal bool HasFunctionHandler => FunctionHandler != null;
-
     // The depth follows the flow of the script, so that functions that run side by side do not mix
 
-    internal int EnterFunction( Func<int, FunctionCall> create )
+    internal int EnterFunction( FunctionPoint point )
     {
+        // Read once, because the host can set it to null at any time
+
+        var handler = FunctionHandler;
+
+        if ( handler == null )
+            return 0;
+
         var depth = _depth.Value + 1;
 
-        FunctionHandler( create( depth ) );
+        handler( point.CreateCall( FunctionCallKind.Enter, depth ) );
         _depth.Value = depth;
 
         return depth;

@@ -265,6 +265,36 @@ public class DebuggerTests
         }
     }
 
+    [TestMethod]
+    [Timeout( 60_000, CooperativeCancellation = true )]
+    public async Task FunctionHandler_ShouldChange_WhileAnotherThreadRunsTheScript()
+    {
+        using var stop = new CancellationTokenSource();
+
+        var debugger = new XsDebugger();
+        var run = Expression.Lambda<Func<int>>( Xs.Parse( "var f = () => 1;\nf() + f();", debugger ) ).Compile();
+
+        var change = Task.Run( () =>
+        {
+            while ( !stop.IsCancellationRequested )
+            {
+                debugger.FunctionHandler = _ => { };
+                debugger.FunctionHandler = null;
+            }
+        }, TestContext.CancellationToken );
+
+        try
+        {
+            for ( var i = 0; i < 300_000; i++ )
+                Assert.AreEqual( 2, run() );
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await change;
+        }
+    }
+
     // Which script
 
     [TestMethod]
