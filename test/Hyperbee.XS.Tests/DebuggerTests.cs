@@ -9,6 +9,8 @@ public class DebuggerTests
     private const CompilerType System = CompilerType.System;
     private const CompilerType Interpret = CompilerType.Interpret;
 
+    public TestContext TestContext { get; set; }
+
     public static XsParser Xs { get; } = new( TestInitializer.XsConfig );
 
     // Entering and leaving a function
@@ -231,6 +233,36 @@ public class DebuggerTests
 
         Assert.IsFalse( new PointFinder().Has( Xs.Parse( "var f = ( int x ) => x; f( 1 );" ) ), text );
         Assert.IsTrue( new PointFinder().Has( Xs.Parse( "var f = ( int x ) => x; f( 1 );", new XsDebugger() ) ) );
+    }
+
+    [TestMethod]
+    [Timeout( 60_000, CooperativeCancellation = true )]
+    public async Task Breakpoints_ShouldChange_WhileAnotherThreadRunsTheScript()
+    {
+        using var stop = new CancellationTokenSource();
+
+        var debugger = new XsDebugger { BreakMode = BreakMode.Statements, Breakpoints = [new( 99 )], Handler = _ => { } };
+        var run = Expression.Lambda<Func<int>>( Xs.Parse( "var t = 0;\nt += 1;\nt += 1;\nt;", debugger ) ).Compile();
+
+        var change = Task.Run( () =>
+        {
+            while ( !stop.IsCancellationRequested )
+            {
+                debugger.Breakpoints = null;
+                debugger.Breakpoints = [new( 99 )];
+            }
+        }, TestContext.CancellationToken );
+
+        try
+        {
+            for ( var i = 0; i < 300_000; i++ )
+                Assert.AreEqual( 2, run() );
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await change;
+        }
     }
 
     // Which script

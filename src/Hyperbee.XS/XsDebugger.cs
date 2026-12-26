@@ -119,12 +119,16 @@ public class XsDebugger
         if ( Handler == null )
             return false;
 
-        if ( Breakpoints == null )
+        // Read once, because the host can set it to null at any time
+
+        var breakpoints = Breakpoints;
+
+        if ( breakpoints == null )
             return true;
 
         // A loop, because this runs for every statement and a query allocates
 
-        foreach ( var breakpoint in Breakpoints )
+        foreach ( var breakpoint in breakpoints )
         {
             if ( breakpoint.Line == line &&
                  (breakpoint.Columns == null || breakpoint.Columns.Contain( column )) &&
