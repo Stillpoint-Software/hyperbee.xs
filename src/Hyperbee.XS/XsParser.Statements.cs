@@ -165,6 +165,7 @@ public partial class XsParser
 
                 var returnType = returnValue?.Type ?? typeof( void );
                 var returnLabel = frame.GetOrCreateReturnLabel( returnType );
+                TupleNames.AddReturn( returnLabel, returnValue );
 
                 return returnType == typeof( void )
                     ? Return( returnLabel )
@@ -270,7 +271,7 @@ public partial class XsParser
                 if ( typeConstant is not ConstantExpression constant || constant.Value is not Type type )
                     throw new SyntaxException( "Unable to create default type.", ctx.Scanner.Cursor );
 
-                return Default( type );
+                return TupleNames.Set( Default( type ), TupleNames.Of( constant ) );
             } )
             .Named( "default" )
         );
@@ -294,7 +295,7 @@ public partial class XsParser
                 if ( right.Type == typeof( void ) )
                     throw new SyntaxException( $"The value for '{left}' has no value.", ctx.Scanner.Cursor );
 
-                var variable = Variable( right.Type, left );
+                var variable = TupleNames.Variable( right, left );
 
                 ctx.ThrowIfDeclared( left, ident.Offset + left.Length );
                 ctx.Scope().Variables.Add( left, variable );
@@ -398,7 +399,7 @@ public partial class XsParser
                 // break leaves the switch, and continue goes on with the loop around it
                 var continueLabel = ctx.Scope().Frame.ResolveContinueLabel();
                 ctx.EnterScope( FrameType.Statement, Label( typeof( void ), SwitchBreakName ), continueLabel );
-                ctx.Scope().Frame.SwitchValue = value as ParameterExpression ?? Variable( value.Type );
+                ctx.Scope().Frame.SwitchValue = value as ParameterExpression ?? TupleNames.Variable( value );
 
                 return value;
             } )
@@ -933,8 +934,8 @@ public partial class XsParser
             .SkipAnd( ArrayElementsParser( expression ).ElseError( "An array with no type needs its elements." ) )
             .Then( static elements => NewArray( elements ) );
 
-        var typedObject = TypeRuntime( TypeSuffix.New )
-            .Or( Always().Then<Type>( static ( ctx, _ ) => throw ctx.FindUnknownType() ??
+        var typedObject = NamedType( TypeSuffix.New )
+            .Or( Always().Then<NamedType>( static ( ctx, _ ) => throw ctx.FindUnknownType() ??
                 new SyntaxException( "Invalid syntax: expected 'new Type( ... ), new Type[size] or new Type { ... }'.", ctx.Scanner.Cursor ) ) )
             .And(
                 OneOf(
@@ -946,20 +947,20 @@ public partial class XsParser
             )
             .Then<Expression>( static ( ctx, parts ) =>
             {
-                var (type, (isArray, ranks, arguments, initial)) = parts;
+                var ((type, shape), (isArray, ranks, arguments, initial)) = parts;
                 var (_, resolver) = ctx;
 
                 if ( !isArray )
-                    return NewObject( resolver, type, arguments, initial );
+                    return TupleNames.Set( NewObject( resolver, type, shape, arguments, initial ), shape );
 
                 // The first brackets are the array itself, and the rest are what it holds
                 for ( var i = 0; i < ranks; i++ )
-                    type = type.MakeArrayType();
+                    (type, shape) = (type.MakeArrayType(), TupleShape.Create( null, [shape] ));
 
                 if ( initial != null )
                 {
                     ThrowIfNotSize( arguments, initial.Count );
-                    return NewInitializedArray( type, initial );
+                    return NewInitializedArray( type, initial, shape );
                 }
 
                 if ( arguments.Count == 0 )
@@ -974,9 +975,9 @@ public partial class XsParser
                 if ( arguments.Any( IsNegative ) )
                     throw new SyntaxException( "The size of an array can't be negative." );
 
-                return ScriptError.Build(
+                return TupleNames.Set( ScriptError.Build(
                     () => NewArrayBounds( type, arguments.Select( bound => ImplicitConversion.ConvertOrKeep( bound, typeof( int ) ) ) ),
-                    () => $"The size of an array has to be a whole number, but this is {TypeResolver.Describe( arguments.Select( bound => bound.Type ) )}." );
+                    () => $"The size of an array has to be a whole number, but this is {TypeResolver.Describe( arguments.Select( bound => bound.Type ) )}." ), TupleShape.Create( null, [shape] ) );
             } );
 
         return new( "new", OneOf( inferredArray, typedObject ).RequireTermination( require: true ) );
@@ -1005,7 +1006,7 @@ public partial class XsParser
             throw new InvalidOperationException( $"The size of the array is {size}, but the number of its values is {count}." );
     }
 
-    private static Expression NewInitializedArray( Type elementType, IReadOnlyList<Initializer> initial )
+    private static Expression NewInitializedArray( Type elementType, IReadOnlyList<Initializer> initial, TupleShape shape )
     {
         if ( initial.Any( item => item.Member != null || item.Keys != null || item.Values.Count != 1 ) )
             throw new InvalidOperationException( "An array initializer takes only values." );
@@ -1017,10 +1018,10 @@ public partial class XsParser
         if ( elements.Length > 0 && Array.TrueForAll( elements, element => element.Type == elementType.MakeArrayType() ) && !elementType.IsAssignableFrom( elements[0].Type ) )
             return NewArrayInit( elements[0].Type, elements );
 
-        return NewArray( elementType, elements );
+        return NewArray( elementType, elements, shape );
     }
 
-    private static Expression NewObject( TypeResolver resolver, Type type, IReadOnlyList<Expression> arguments, IReadOnlyList<Initializer> initial )
+    private static Expression NewObject( TypeResolver resolver, Type type, TupleShape shape, IReadOnlyList<Expression> arguments, IReadOnlyList<Initializer> initial )
     {
         var constructor = TypeResolver.ResolveConstructor( type, arguments );
 
@@ -1035,6 +1036,8 @@ public partial class XsParser
         var create = constructor == null
             ? New( type )
             : New( constructor, TypeResolver.ConvertArguments( constructor, arguments ) );
+
+        TupleNames.Set( create, shape );
 
         if ( initial == null || initial.Count == 0 )
             return create;
@@ -1051,6 +1054,8 @@ public partial class XsParser
 
                 var memberType = member is FieldInfo field ? field.FieldType : ((PropertyInfo) member).PropertyType;
 
+                TupleNames.Expect( item.Values[0], memberType, TupleNames.OfMember( member, shape ) );
+
                 return ScriptError.Build(
                     () => Bind( member, ImplicitConversion.ConvertOrKeep( item.Values[0], memberType ) ),
                     () => $"'{item.Member}' is a '{memberType}', and can't be set to a '{item.Values[0].Type}'." );
@@ -1061,6 +1066,8 @@ public partial class XsParser
         {
             return ListInit( create, initial.Select( item =>
             {
+                TupleNames.Prepare( create, item.Values );
+
                 var add = resolver.ResolveMethod( type, "Add", null, item.Values );
 
                 if ( add == null || add.IsStatic )
@@ -1072,7 +1079,7 @@ public partial class XsParser
 
         // An expression tree has no node for a key, so the assignments are written out
 
-        var created = Variable( type );
+        var created = TupleNames.Variable( create );
         var body = new List<Expression> { Assign( created, create ) };
 
         foreach ( var item in initial )

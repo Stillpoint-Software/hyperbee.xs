@@ -184,6 +184,12 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
             var parameters = method.GetParameters();
 
+            for ( var i = 0; i < args.Count; i++ )
+            {
+                if ( args[i] is UntypedLambdaExpression lambda )
+                    lambda.ExpectNames( TupleNames.OfLambdaParameters( method, isExtension ? i + 1 : i, lambda ) );
+            }
+
             var isApplicable = extended
                 ? IsApplicableExtended( parameters, argumentTypes, isExtension ? [null, .. args] : args )
                 : IsApplicable( parameters, argumentTypes );
@@ -411,6 +417,11 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
         for ( var i = 0; i < single; i++ )
         {
+            if ( i < args.Count && args[i] is UntypedLambdaExpression lambda )
+                lambda.ExpectNames( TupleNames.OfLambdaParameters( method, i, lambda ) );
+            else if ( i < args.Count && args[i] is ByRefArgumentExpression byRef )
+                byRef.ExpectNames( TupleNames.OfByRef( method, i, byRef ) );
+
             if ( i < args.Count )
                 result[i] = ConvertArgument( args[i], TargetType( parameters[i], args[i] ) );
             else if ( parameters[i].HasDefaultValue )
@@ -429,8 +440,8 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
         static Expression ConvertArgument( Expression arg, Type type )
         {
-            if ( arg is ByRefArgumentExpression byRef )
-                return byRef.Bind( type.GetElementType()! );
+            if ( arg is ByRefArgumentExpression argument )
+                return argument.Bind( type.GetElementType()! );
 
             if ( ImplicitConversion.TryConvert( arg, type, out var converted ) )
                 return converted;
@@ -589,7 +600,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
         static Type LambdaReturnType( Expression arg, Type delegateType ) => arg switch
         {
             LambdaExpression lambda => lambda.ReturnType,
-            UntypedLambdaExpression lambda when lambda.GetParameterTypes( delegateType ) is { } types => lambda.Parse( types )?.ReturnType,
+            UntypedLambdaExpression lambda when lambda.GetParameterTypes( delegateType ) is { } types => lambda.GetReturnType( types ),
             _ => null
         };
 
@@ -916,6 +927,8 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
                 if ( types.Length != lambda.ParameterCount || types.Any( type => type == null || type.IsByRef ) )
                     continue;
+
+                lambda.ExpectNames( TupleNames.OfLambdaParameters( method, i, lambda ) );
 
                 if ( lambda.Parse( types ) is not { } parsed || parsed.ReturnType == typeof( void ) || ImplicitConversion.IsNull( ScriptLambda.BodyOf( parsed ) ) || ScriptLambda.BodyOf( parsed ) is TargetTypedExpression )
                     return null;

@@ -9,6 +9,8 @@ internal static class CSharpTupleCases
     private const string Words = "var d = new Dictionary<string, int> { { \"a\", 1 }, { \"b\", 2 } };";
     private const string Pairs = "var l = new List<(int, string)> { ( 1, \"a\" ), ( 2, \"b\" ) };";
 
+    private const string Named = "var l = new List<( int id, string name )> { ( 1, \"a\" ), ( 2, \"b\" ) };";
+
     public static readonly (string Setup, string Result)[] Values =
     [
         ("", "( 1, 2 )"), ("", "( 1, \"a\", 'c', 2.5 )"), ("", "( 1, 2, 3, 4, 5, 6, 7 )"), ("", "( ( 1, 2 ), 3 )"), ("", "( 1, ( 2, ( 3, 4 ) ) )"),
@@ -59,6 +61,130 @@ internal static class CSharpTupleCases
         ("Func<int, int, int> f = ( a, b ) => { var ( x, y ) = ( b, a ); return x - y; };", "f( 1, 5 )"), ("var l = new List<int> { 1, 2 };", "l.Select( v => { var ( a, b ) = ( v, v * 2 ); return a + b; } ).Sum()"), ("int a = 0; Action f = () => ( a, _ ) = ( 5, 6 ); f();", "a"), ("var ( f, g ) = ( (Func<int, int>) ( v => v + 1 ), 2 );", "f( g )"), ("Func<int, int> f; int g; ( f, g ) = ( v => v + 1, 2 );", "f( g )"),
         ("string a = \"q\"; int b = 0; ( a, b ) = ( null, 1 );", "a"), ("int? a = 0; ( a, _ ) = ( null, 1 );", "a"), ("var ( a, b, c, d, e, f, g ) = ( 1, 2, 3, 4, 5, 6, 7 );", "a + g"), ("( ( int, int ) a, int b ) = ( ( 1, 2 ), 3 );", "a.Item2 + b"), ("var _ = 5; ( _, var b ) = ( 1, 2 );", "_ + b"),
     ];
+
+    public static readonly (string Setup, string Result)[] Names =
+    [
+        ("", "( x: 1, y: 2 ).x"),
+        ("var t = ( id: 1, name: \"a\" );", "t.name + t.id"),
+        ("var t = ( id: 1, name: \"a\" );", "t.Item1 + t.Item2"),
+        ("( int id, string name ) t = ( 1, \"a\" );", "t.name + t.id"),
+        ("( int id, string ) t = ( 1, \"a\" );", "t.id + t.Item2"),
+        ("var t = ( id: 1, 2 );", "t.id + t.Item2"),
+        ("var t = ( id: 1, n: 2 ); t.id = 5; t.n += 2;", "t"),
+        ("var t = ( id: 1, n: 2 ); t.id++;", "t.id"),
+        ("var t = ( id: 1, n: 2 ); var u = t;", "u.n"),
+        ("( long id, object n ) t = ( 1, \"a\" );", "t.id"),
+        ("var t = ( id: 1, p: ( x: 2, y: 3 ) );", "t.p.y"),
+        ("( int id, ( int x, int y ) p ) t = ( 1, ( 2, 3 ) );", "t.p.x"),
+        ("( int x, int y )? t = ( 1, 2 );", "t.Value.y"),
+        ("( int x, int y )? t = ( 1, 2 );", "t?.y"),
+        ("( int x, int y )? t = null;", "t?.y"),
+        ("( int x, int y )[] a = { ( 1, 2 ), ( 3, 4 ) };", "a[1].x"),
+        ("var a = new[] { ( x: 1, y: 2 ), ( x: 3, y: 4 ) };", "a[1].y"),
+        ("var x = 5; var y = 6; var t = ( x, y );", "t.x * t.y"),
+        ("var h = new Holder { Number = 4 }; var t = ( h.Number, h.Next );", "t.Number"),
+        ("var s = \"abc\"; var t = ( s.Length, s );", "t.Length + t.s"),
+        ("var s = \"abc\"; var t = ( n: s.Length, s );", "t.n"),
+        ("var x = 1; var t = ( x, x );", "t.Item2"),
+        ("var a = new int[2]; var t = ( a.Length, a.Length );", "t.Item1"),
+        ("var b = true; var t = b ? ( x: 1, y: 2 ) : ( x: 3, y: 4 );", "t.y"),
+        ("var b = true; var t = b ? ( x: 1, y: 2 ) : ( x: 3, z: 4 );", "t.x"),
+        ("( int x, int y )? n = null; var t = n ?? ( x: 1, y: 2 );", "t.y"),
+        ("object o = ( 1, 2 );", "( ( ( int x, int y ) ) o ).y"),
+        ("", "default( ( int x, string y ) ).x"),
+        ("( int x, int y ) p = ( 1, 2 ); ( int a, int b ) q = p;", "q.b"),
+        ("( int x, int y ) p = ( 1, 2 ); p = ( 3, 4 );", "p.y"),
+        ("var ( a, b ) = ( id: 1, p: ( x: 2, y: 3 ) );", "b.y"),
+        ("( int a, ( int x, int y ) b ) = ( 1, ( 2, 3 ) );", "b.y"),
+        ("var t = ( id: 1, n: 2 );", "t == ( 1, 2 )"),
+        ("var t = ( id: 1, n: 2 );", "t.ToString()"),
+        ("var t = ( Item1: 1, Item2: 2 );", "t.Item2"),
+        ("var t = ( id: 1, f: (Func<int, int>) ( v => v + 1 ) ); var f = t.f;", "f( t.id )"),
+        ("var t = ( id: 1, n: 2 );", "$\"{t.id}\""),
+        ("var t = ( id: 1, n: 2 );", "nameof( t.id )"),
+        (Named, "l.First().name"),
+        (Named, "l[1].id"),
+        (Named, "l.Select( r => r.id ).Sum()"),
+        (Named, "l.Where( r => r.id > 1 ).First().name"),
+        (Named, "l.Where( r => r.id > 1 ).Select( r => r.name ).Single()"),
+        (Named, "l.OrderByDescending( r => r.id ).ThenBy( r => r.name ).First().name"),
+        (Named, "l.Select( r => ( r.id, upper: r.name.ToUpper() ) ).Last().upper"),
+        (Named, "l.Select( r => ( r.id, twice: r.id * 2 ) ).Where( q => q.twice > 2 ).First().id"),
+        (Named, "l.Select( ( r, i ) => ( r.name, i ) ).Last().i"),
+        (Named, "l.ToDictionary( r => r.id )[2].name"),
+        (Named, "l.ToDictionary( r => r.id, r => r.name )[2]"),
+        (Named, "l.GroupBy( r => r.name ).Select( g => ( g.Key, count: g.Count() ) ).First().count"),
+        (Named, "l.GroupBy( r => r.name ).First().First().id"),
+        (Named, "l.GroupBy( r => ( r.id, r.name ) ).First().Key.name"),
+        (Named, "l.Zip( l, ( a, b ) => a.id + b.id ).Sum()"),
+        (Named, "l.Join( l, a => a.id, b => b.id, ( a, b ) => a.name + b.name ).First()"),
+        (Named, "l.SelectMany( r => l, ( r, s ) => ( r.id, s.name ) ).Last().name"),
+        (Named, "l.Aggregate( ( a, b ) => a.id > b.id ? a : b ).name"),
+        (Named, "l.Aggregate( ( sum: 0, n: 0 ), ( a, r ) => ( a.sum + r.id, a.n + 1 ) ).sum"),
+        (Named, "l.Find( r => r.id == 2 ).name"),
+        (Named, "l.Exists( r => r.name == \"b\" )"),
+        (Named, "l.ToArray()[0].name"),
+        (Named, "l.Concat( l ).Distinct().ToList()[0].id"),
+        (Named, "l.Any( r => l.Any( q => q.id > r.id ) )"),
+        (Named, "l.Select( r => l.Where( q => q.id == r.id ).First().name ).Last()"),
+        (Named + " var s = 0; l.ForEach( r => s += r.id );", "s"),
+        (Named + " l.Sort( ( a, b ) => b.id - a.id );", "l[0].id"),
+        (Named, "l.Select( r => { var q = ( twice: r.id * 2, r.name ); return q; } ).First().twice"),
+        (Named, "l.Select( r => { if ( r.id == 1 ) return ( a: 1, b: 2 ); return ( a: 3, b: 4 ); } ).Last().b"),
+        (Named, "l.Max( r => r.id )"),
+        (Named, "l.Select( r => r ).ToList()[1].name"),
+        (Named, "l.FirstOrDefault( r => r.id > 5 ).name"),
+        (Named, "l.AsEnumerable().Reverse<( int id, string name )>().First().name"),
+        (Named + " var s = \"\"; foreach ( var r in l ) s += r.name;", "s"),
+        ("var s = 0; foreach ( ( int a, int b ) t in new[] { ( 1, 2 ) } ) s += t.b;", "s"),
+        (Named + " var s = \"\"; foreach ( var ( i, n ) in l ) s += n + i;", "s"),
+        ("var d = new Dictionary<string, ( int x, int y )> { [\"a\"] = ( 1, 2 ) };", "d[\"a\"].y"),
+        ("var d = new Dictionary<string, ( int x, int y )> { [\"a\"] = ( 1, 2 ) };", "d.Values.First().x"),
+        ("var d = new Dictionary<string, ( int x, int y )> { [\"a\"] = ( 1, 2 ) };", "d.First().Value.y"),
+        ("var d = new Dictionary<string, ( int x, int y )> { [\"a\"] = ( 1, 2 ) }; d.TryGetValue( \"a\", out var t );", "t.y"),
+        ("var d = new Dictionary<( int x, int y ), string> { [( 1, 2 )] = \"a\" };", "d.Keys.First().y"),
+        ("var d = new Dictionary<( int x, int y ), string> { [( 1, 2 )] = \"a\" };", "d.Select( p => p.Key.x + p.Value ).First()"),
+        ("Func<int, ( int id, int n )> f = v => ( v, v * 2 );", "f( 2 ).n"),
+        ("Func<( int id, int n ), int> f = r => r.id + r.n;", "f( ( 1, 2 ) )"),
+        ("var f = ( ( int id, int n ) r ) => r.id - r.n;", "f( ( 1, 2 ) )"),
+        ("var f = ( int v ) => ( v, twice: v * 2 );", "f( 2 ).twice"),
+        ("Func<( int id, int n ), int> f; f = r => r.n;", "f( ( 1, 2 ) )"),
+        ("Func<int, ( int id, int n )> f = v => ( v, v * 2 );", "new[] { 1, 2 }.Select( f ).Last().n"),
+        ("", "TupleHost.Pair().name"),
+        ("var h = new TupleHost();", "h.Best.id"),
+        ("var h = new TupleHost();", "h.All().First().name"),
+        ("var h = new TupleHost();", "h.All().Select( r => r.name ).First()"),
+        ("var h = new TupleHost();", "h.Pick( r => r.id )"),
+        ("", "new TupleBox<( int x, int y )>( ( 1, 2 ) ).Value.y"),
+        ("var h = new TupleHost();", "h.Nested.Values.First().Item2.deep"),
+        ("TupleHost.Try( out var t );", "t.name"),
+        ("var h = new TupleHost();", "h.With( r => r.id + r.name )"),
+        ("object o = new List<( int id, int n )> { ( 1, 2 ) };", "o is List<( int id, int n )> l ? l[0].n : 0"),
+        ("var t = ( id: 1, n: 2 );", "t is { id: 1 }"),
+        ("var t = ( id: 1, n: 2 );", "t is var q ? q.n : 0"),
+        ("var t = ( id: 1, n: 2 );", "t switch { { n: 2 } => \"two\", _ => \"other\" }"),
+        ("var t = ( id: 1, n: 2 );", "( t switch { { n: 2 } => ( a: 1, b: 2 ), _ => ( a: 3, b: 4 ) } ).b"),
+    ];
+}
+
+public class TupleHost
+{
+    public delegate string Joined( (int id, string name) row );
+
+    public (int id, string name) Best { get; set; } = (7, "best");
+    public Dictionary<string, (int, (int deep, int other))> Nested { get; } = new() { ["a"] = (1, (2, 3)) };
+
+    public static (int id, string name) Pair() => (1, "pair");
+    public static bool Try( out (int id, string name) row ) { row = (3, "tried"); return true; }
+
+    public IEnumerable<(int id, string name)> All() => [(1, "a"), (2, "b")];
+    public int Pick( Func<(int id, string name), int> pick ) => pick( Best );
+    public string With( Joined join ) => join( Best );
+}
+
+public class TupleBox<T>( T value )
+{
+    public T Value => value;
 }
 
 public class Point3( int x, int y, int z )

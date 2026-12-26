@@ -57,7 +57,9 @@ public partial class XsParser
             )
             .Then( ( ctx, parts ) =>
             {
-                var (memberName, (typeArgs, args)) = parts;
+                var (memberName, (namedArgs, args)) = parts;
+                var typeArgs = namedArgs?.Select( arg => arg.Type ).ToArray();
+                var shapes = namedArgs?.Select( arg => arg.Shape ).ToArray();
 
                 var name = memberName.ToString()!;
 
@@ -71,7 +73,26 @@ public partial class XsParser
 
                 var (_, resolver) = ctx;
 
-                return resolver.RewriteMemberExpression( targetExpression, name, typeArgs, args );
+                if ( args == null && targetExpression is not ConstantExpression && TupleNames.FindField( TupleNames.Of( targetExpression ), name ) is { } field )
+                    return Expression.Field( targetExpression, field );
+
+                TupleNames.Prepare( targetExpression, args, shapes );
+
+                var result = resolver.RewriteMemberExpression( targetExpression, name, typeArgs, args );
+
+                switch ( result )
+                {
+                    case MethodCallExpression call when shapes != null:
+                        TupleNames.SetTypeArguments( call, shapes );
+                        return TupleNames.Set( call, TupleNames.OfCall( call, shapes ) );
+
+                    // Box<( int x, int y )>.Empty
+                    case MemberExpression { Expression: null } member:
+                        return TupleNames.Set( member, TupleNames.OfMember( member.Member, TupleNames.Of( targetExpression ) ) );
+
+                    default:
+                        return result;
+                }
             } );
     }
 }

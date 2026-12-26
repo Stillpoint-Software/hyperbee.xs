@@ -353,7 +353,8 @@ Literal    = NumericLiteral | RawStringLiteral | CharLiteral | StringLiteral
 
 Variable   = Identifier ;                   (* only a name already declared in scope *)
 Block      = '{' { Statement } '}' ;
-Tuple      = '(' Expression ',' Expression { ',' Expression } ')' ;     (* up to seven *)
+Tuple      = '(' TupleValue ',' TupleValue { ',' TupleValue } ')' ;     (* up to seven *)
+TupleValue = [ Identifier ':' ] Expression ;
 
 TupleTarget = '(' TuplePart ',' TuplePart { ',' TuplePart } ')' ;
 TuplePart   = 'var' Identifier | TypeName Identifier | '_' | Target | TupleTarget | 'var' TupleNames ;
@@ -508,7 +509,8 @@ var caught = try {
 ## 6. Types
 
 ```ebnf
-TypeName = ( QualifiedId [ '<' TypeList '>' ] | '(' TypeName ',' TypeList ')' ) [ '?' ] { '[' { ',' } ']' } ;
+TypeName = ( QualifiedId [ '<' TypeList '>' ] | '(' TupleItem ',' TupleItem { ',' TupleItem } ')' ) [ '?' ] { '[' { ',' } ']' } ;
+TupleItem = TypeName [ Identifier ] ;
 TypeList = TypeName { ',' TypeName } ;
 ```
 
@@ -535,7 +537,7 @@ TypeList = TypeName { ',' TypeName } ;
   references. Without it, step 3 finds `Internal.Console` instead, and member lookup fails.
 - **Nested generics close cleanly.** `List<List<int>>` parses; the `>>` is not read as a
   shift there.
-- **The type of a tuple** is written `( int, string )`. After `as`, `as?`, `is` and `out`, name it
+- **The type of a tuple** is written `( int, string )`, or `( int id, string name )` with names. After `as`, `as?`, `is` and `out`, name it
   instead: `ValueTuple<int, string>`.
 - **Nullable value types** are written `int?` or `Nullable<int>`. After `as`, `as?` and `is`, a
   `?` starts a choice when an operand follows it, as in `x is int ? 1 : 2`.
@@ -693,7 +695,6 @@ XS does not have this C# yet. Each is a syntax error today.
 
 | Syntax | Until then |
 |---|---|
-| Names for the values of a tuple: `( x: 1, y: 2 )` | `Item1` and `Item2`, or `var ( x, y ) = t` |
 | Positional patterns: `t is ( 1, var y )` | `t.Item1 == 1`, see [Tuples](tuples.md) |
 | Collection expressions `[1, 2]` and list patterns | `new[] { 1, 2 }` |
 | Local functions | a lambda in a variable |

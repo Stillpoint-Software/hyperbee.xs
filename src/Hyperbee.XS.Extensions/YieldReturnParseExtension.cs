@@ -30,6 +30,7 @@ public class YieldReturnParseExtension : IParseExtension, IExpressionWriter, IXs
                 // The items take their type from the first one
 
                 var frame = LoopFrame.GetEnumerable( ctx );
+                frame.YieldValue ??= value;
                 var type = frame.YieldType ??= XsParsers.RequireType( value ).Type;
 
                 return XsParsers.TryConvert( value, type, out var item )

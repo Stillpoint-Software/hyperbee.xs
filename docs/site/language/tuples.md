@@ -33,6 +33,59 @@ all[1].Item2; // "b"
 Each value converts to the type it is given, as in `( long, object ) t = ( 1, "a" );`. `( int, int )?`
 is a tuple that can be `null`.
 
+## Names
+
+A value can have a name, which reads better than `Item1`:
+
+```xs
+var person = ( name: "Ada", age: 36 );
+person.age += 1;
+`{person.name} is {person.age}`; // "Ada is 37"
+```
+
+A type can give the names too, and `Item1` still works:
+
+```xs
+var orders = new List<( int id, decimal total )> { ( 1, 20m ), ( 2, 35m ) };
+orders.Where( order => order.total > 25 ).First().id; // 2
+```
+
+A variable or a member gives its own name to its value, so renaming a variable also renames the value:
+
+```xs
+var word = "abc";
+var t = ( word, word.Length );
+t.Length; // 3
+```
+
+Two values that would get the same name get none.
+
+Names never change what a script does. Values go by their place, and the names of the place they go
+to win. A name that is ignored in a declaration, an assignment or a cast gives a [warning](../warnings.md):
+
+```xs
+( int x, int y ) p = ( y: 1, x: 2 );
+p.x; // 1
+```
+
+Where two tuples meet, as in `a ? b : c`, the names that both of them have stay.
+
+These can't be names: `ToString`, `Equals`, `GetHashCode`, `CompareTo`, `Deconstruct`, `Rest`, and an
+`Item2` that is not in the second place.
+
+### Where names are lost
+
+.NET doesn't keep the names in the type of a tuple. XS works them out from the script, and from what the
+compiler wrote about the members of a host type. Only `Item1` and `Item2` work after these:
+
+- **A cast to `object`**, until the script casts it back to a type with names.
+- **An input of `Compile<Func<( int id, int n ), int>>`.** A delegate type of the host's own keeps the names.
+- **A class that is a collection of tuples**, such as `class Rows : List<( int id, int n )>`.
+- **A value from an extension** that doesn't pass the names on. See [Extensions](../extensions.md#tuple-names).
+
+They are also not in the result that a host gets, in printed text such as `(1, 2)`, in the variables that
+the debugger shows, or in the C# that `ToExpressionString()` writes. `ToXS()` does write them.
+
 ## Taking a tuple apart
 
 `var ( a, b )` declares a variable for each value:

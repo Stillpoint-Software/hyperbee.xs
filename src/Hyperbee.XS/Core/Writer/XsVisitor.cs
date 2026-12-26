@@ -32,7 +32,7 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
         {
             var variable = (ParameterExpression) left;
 
-            writer.WriteType( variable.Type );
+            writer.WriteTypeOf( variable );
             writer.Write( $" {writer.GetParameterName( variable )}" );
         }
         else
@@ -250,7 +250,7 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
         using var writer = context.GetWriter();
 
         if ( node.Value is Type { IsGenericType: true } or Type { IsArray: true } )
-            writer.WriteType( (Type) node.Value );
+            writer.Write( writer.GetTypeString( (Type) node.Value, TupleNames.Of( node ) ) );
         else
             writer.Write( XsLiteral.ToText( node.Value ) );
 
@@ -264,7 +264,7 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
         if ( node.Type != typeof( void ) )
         {
             writer.Write( "default(" );
-            writer.WriteType( node.Type );
+            writer.WriteTypeOf( node );
             writer.Write( ")" );
         }
         else
@@ -419,7 +419,7 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
         for ( var i = 0; i < count; i++ )
         {
             var parameter = node.Parameters[i];
-            writer.WriteType( parameter.Type );
+            writer.WriteTypeOf( parameter );
             writer.Write( $" {writer.GetParameterName( parameter )}" );
             if ( i < count - 1 )
             {
@@ -463,9 +463,28 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
 
         writer.Write( "." );
 
-        writer.WriteMemberInfo( node.Member );
+        // t.Item1 is t.id when the script calls it that
+
+        if ( NameOf( node ) is { } name )
+            writer.Write( name );
+        else
+            writer.WriteMemberInfo( node.Member );
 
         return node;
+    }
+
+    private static string NameOf( MemberExpression node )
+    {
+        if ( node.Expression == null || !TupleValue.IsTuple( node.Expression.Type ) || TupleNames.Of( node.Expression )?.Names is not { } names )
+            return null;
+
+        for ( var i = 0; i < names.Length; i++ )
+        {
+            if ( node.Member.Name == $"Item{i + 1}" )
+                return names[i];
+        }
+
+        return null;
     }
 
     protected override Expression VisitMemberInit( MemberInitExpression node )
@@ -512,7 +531,7 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
         }
 
         writer.Write( "." );
-        writer.WriteMethodInfo( node.Method );
+        writer.WriteMethodInfo( node.Method, TupleNames.GetTypeArguments( node ) );
 
         writer.Write( "(" );
 
@@ -552,9 +571,24 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
 
         if ( TupleValue.ValuesOf( node ) is { } values && !values.Any( value => value is LambdaExpression or ConstantExpression { Value: null } ) )
         {
+            var names = TupleNames.Of( node )?.Names;
+
             for ( var i = 0; i < values.Count; i++ )
             {
                 writer.Write( i == 0 ? "( " : ", " );
+
+                // ( total, order.Id ) has these names already
+
+                var own = values[i] switch
+                {
+                    ParameterExpression variable => writer.GetParameterName( variable ),
+                    MemberExpression { Expression: ParameterExpression } member => NameOf( member ) ?? member.Member.Name,
+                    _ => null
+                };
+
+                if ( names?[i] is { } name && name != own )
+                    writer.Write( $"{name}: " );
+
                 writer.WriteExpression( values[i] );
             }
 
@@ -565,10 +599,7 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
         writer.Write( "new " );
 
         // A struct need not have a constructor.
-        if ( node.Constructor == null )
-            writer.WriteType( node.Type );
-        else
-            writer.WriteConstructorInfo( node.Constructor );
+        writer.WriteTypeOf( node );
 
         writer.Write( "(" );
 
@@ -607,12 +638,17 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
         var elementType = node.Type.GetElementType()!;
         var innerType = elementType;
 
+        var shape = TupleNames.Of( node )?.Parts[0];
+
         while ( innerType.IsArray )
+        {
             innerType = innerType.GetElementType()!;
+            shape = shape?.Parts[0];
+        }
 
         var ranks = writer.GetTypeString( elementType )[writer.GetTypeString( innerType ).Length..];
 
-        writer.WriteType( innerType );
+        writer.Write( writer.GetTypeString( innerType, shape ) );
 
         if ( node.NodeType == ExpressionType.NewArrayBounds )
         {
@@ -879,9 +915,18 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
 
             case ExpressionType.Convert:
             case ExpressionType.ConvertChecked:
+                // "as" takes no type in parentheses
+                if ( TupleNames.Of( node ) is { } shape && TupleValue.IsTuple( Nullable.GetUnderlyingType( node.Type ) ?? node.Type ) )
+                {
+                    writer.Write( $"({writer.GetTypeString( node.Type, shape )}) (" );
+                    writer.WriteExpression( node.Operand );
+                    writer.Write( ")" );
+                    break;
+                }
+
                 WriteOperand( node.Operand, XsPrecedence.Cast );
                 writer.Write( " as " );
-                writer.WriteType( node.Type );
+                writer.WriteTypeOf( node );
                 break;
 
             case ExpressionType.TypeAs:

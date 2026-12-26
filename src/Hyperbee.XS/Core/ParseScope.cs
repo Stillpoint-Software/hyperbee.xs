@@ -114,6 +114,11 @@ public class Frame
     /// </summary>
     public Type YieldType { get; set; }
 
+    /// <summary>
+    /// The first item of an enumerable block, which says what its items are.
+    /// </summary>
+    public Expression YieldValue { get; set; }
+
     internal Dictionary<string, (int Offset, JumpRegion Region)> DeclaredLabels { get; } = [];
     internal List<Jump> Jumps { get; } = [];
     private JumpRegion Region { get; set; } // of a method: what is being read

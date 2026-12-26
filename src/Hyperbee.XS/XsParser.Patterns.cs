@@ -119,7 +119,7 @@ public partial class XsParser
 
     // string s, { Length: > 3 } s, string { Length: > 3 } s
 
-    private sealed record TypePattern( Type Type, IReadOnlyList<(string[] Path, Pattern Pattern)> Members, string Name ) : Pattern
+    private sealed record TypePattern( Type Type, TupleShape Shape, IReadOnlyList<(string[] Path, Pattern Pattern)> Members, string Name ) : Pattern
     {
         public override bool Declares => Name is not (null or "_") || Members?.Any( member => member.Pattern.Declares ) == true;
 
@@ -136,7 +136,7 @@ public partial class XsParser
                 ? !input.Type.IsValueType || IsNullable( input.Type ) ? IsNotNull( input ) : True
                 : TypeIs( input, type );
 
-            var value = input.Type == type || !CanBe( input.Type, type ) ? input : Convert( input, type );
+            var value = input.Type == type || !CanBe( input.Type, type ) ? TupleNames.Named( input, Shape ) : TupleNames.Set( Convert( input, type ), Shape );
 
             foreach ( var (path, pattern) in Members ?? [] )
                 test = Both( test, BuildMember( context, value, path, pattern ) );
@@ -148,15 +148,18 @@ public partial class XsParser
         }
 
         // { A.B: 5 } is { A: { B: 5 } }
-        private static Expression BuildMember( ParseContext context, Expression value, ReadOnlySpan<string> path, Pattern pattern )
+        private static Expression BuildMember( ParseContext context, Expression value, Span<string> path, Pattern pattern )
         {
             var (_, resolver) = context;
+            // The names of a tuple are not known any more when the patterns are compared
+            path[0] = TupleNames.FindField( TupleNames.Of( value ), path[0] ) ?? path[0];
+
             var member = resolver.RewriteMemberExpression( value, path[0], null, null );
 
             if ( path.Length == 1 )
                 return Hold( member, held => pattern.Build( context, held ).Test );
 
-            var held = Variable( member.Type );
+            var held = TupleNames.Variable( member );
             var inner = IsNullable( held.Type ) ? Property( held, "Value" ) : (Expression) held;
             var test = BuildMember( context, inner, path[1..], pattern );
 
@@ -180,7 +183,7 @@ public partial class XsParser
     {
         context.ThrowIfDeclared( name );
 
-        var variable = Variable( value.Type, name );
+        var variable = TupleNames.Variable( value, name );
         context.Scope().AddFromExpression( name, variable );
         return Block( Assign( variable, value ), True );
     }
@@ -191,7 +194,7 @@ public partial class XsParser
         if ( value is ParameterExpression )
             return test( value );
 
-        var held = Variable( value.Type );
+        var held = TupleNames.Variable( value );
         var result = test( held );
 
         return result == True ? result : Block( result.Type, [held], Assign( held, value ), result );
@@ -235,7 +238,7 @@ public partial class XsParser
 
     private sealed class PatternReader( Parser<Expression> variable, Parser<Expression> operand )
     {
-        private static readonly Parser<Type> TypeName = XsParsers.TypeRuntime( TypeSuffix.Pattern );
+        private static readonly Parser<NamedType> TypeName = XsParsers.NamedType( TypeSuffix.Pattern );
 
         public Pattern Read( ParseContext context )
         {
@@ -306,7 +309,7 @@ public partial class XsParser
             }
 
             if ( !cursor.Eof && cursor.Current == '{' )
-                return new TypePattern( null, ReadMembers( context ), ReadName( context ) );
+                return new TypePattern( null, null, ReadMembers( context ), ReadName( context ) );
 
             if ( TryReadWord( context, "null" ) )
                 return new NullPattern();
@@ -327,13 +330,13 @@ public partial class XsParser
 
             // "int.MaxValue" starts like a type
 
-            var type = new ParseResult<Type>();
+            var type = new ParseResult<NamedType>();
 
             if ( TypeName.Parse( context, ref type ) && (cursor.Eof || cursor.Current is not ('.' or '(')) )
             {
                 context.SkipWhiteSpace();
                 var members = !cursor.Eof && cursor.Current == '{' ? ReadMembers( context ) : null;
-                return new TypePattern( type.Value, members, ReadName( context ) );
+                return new TypePattern( type.Value.Type, type.Value.Shape, members, ReadName( context ) );
             }
 
             cursor.ResetPosition( start );
@@ -344,7 +347,7 @@ public partial class XsParser
         {
             var cursor = context.Scanner.Cursor;
             var inner = cursor.Position;
-            var type = new ParseResult<Type>();
+            var type = new ParseResult<NamedType>();
 
             var isCast = TypeName.Parse( context, ref type ) && TryReadChar( context, ')' ) && StartsOperand( context ) && !StartsWithWord( context );
 
@@ -470,11 +473,14 @@ public partial class XsParser
                 ThrowIfNoValue( left, "is", context );
 
                 var pattern = patterns.Read( context );
-                WarnAboutPattern( context, left.Type, pattern, offset );
+                var end = context.Scanner.Cursor.Offset;
 
-                result.Set( start, context.Scanner.Cursor.Offset, pattern is TypePattern { Name: null, Members: null } type
+                var test = pattern is TypePattern { Name: null, Members: null } type
                     ? TypeIs( left, type.Type )
-                    : Hold( left, held => pattern.Build( context, held ).Test ) );
+                    : Hold( left, held => pattern.Build( context, held ).Test );
+
+                WarnAboutPattern( context, left.Type, pattern, offset );
+                result.Set( start, end, test );
             }
 
             context.ExitParser( this );
@@ -506,7 +512,7 @@ public partial class XsParser
 
             ThrowIfNoValue( left, "switch", context );
 
-            var held = left as ParameterExpression ?? Variable( left.Type );
+            var held = left as ParameterExpression ?? TupleNames.Variable( left );
             var arms = new List<Arm>();
 
             while ( !TryReadChar( context, '}' ) )
@@ -531,7 +537,7 @@ public partial class XsParser
             var type = FindCommonType( values );
 
             var value = type == null
-                ? new UntypedChoiceExpression( "The arms of the switch have no common type.", Build )
+                ? new UntypedChoiceExpression( "The arms of the switch have no common type.", values, Build )
                 : Build( type );
 
             if ( type != null && !values.Contains( value ) )

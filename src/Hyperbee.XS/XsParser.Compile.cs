@@ -44,7 +44,7 @@ public partial class XsParser
         var signature = typeof( TDelegate ).GetMethod( "Invoke" )
             ?? throw new ArgumentException( $"{typeof( TDelegate )} is not a specific delegate type." );
 
-        var parameters = CreateInputs( signature.GetParameters(), inputs ?? [] );
+        var parameters = CreateInputs( signature.GetParameters(), inputs ?? [], TupleNames.OfDelegateParameters( typeof( TDelegate ), null ) );
 
         // The inputs get a scope outside the script's own, so the script reads the lambda's
         // parameters. In its own scope it would declare them again, as empty locals.
@@ -59,7 +59,7 @@ public partial class XsParser
         return Lambda<TDelegate>( ConvertResult( body, signature.ReturnType ), parameters );
     }
 
-    private static ParameterExpression[] CreateInputs( ParameterInfo[] parameters, IReadOnlyList<string> names )
+    private static ParameterExpression[] CreateInputs( ParameterInfo[] parameters, IReadOnlyList<string> names, TupleShape[] shapes )
     {
         if ( parameters.Length != names.Count )
             throw new ArgumentException( $"The delegate has {parameters.Length} parameters, but {names.Count} input names were given.", nameof( names ) );
@@ -75,7 +75,7 @@ public partial class XsParser
                 throw new ArgumentException( $"The input name '{name}' is used more than once.", nameof( names ) );
         }
 
-        return [.. parameters.Select( ( parameter, i ) => Parameter( parameter.ParameterType, names[i] ) )];
+        return [.. parameters.Select( ( parameter, i ) => TupleNames.Set( Parameter( parameter.ParameterType, names[i] ), shapes[i] ) )];
     }
 
     private static ParameterExpression FindInterrupt( ParameterExpression[] parameters )

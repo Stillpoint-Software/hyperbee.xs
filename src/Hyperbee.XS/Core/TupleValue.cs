@@ -43,6 +43,24 @@ internal static class TupleValue
             : TargetTypedExpression.WithChoice( Create( values ), type => ConvertValues( values, type, ImplicitConversion.TryConvertExactly ) );
     }
 
+    /// <summary>
+    /// The same, with names. Only some of the values need to have one.
+    /// </summary>
+    public static Expression Literal( IReadOnlyList<Expression> values, string[] names, TupleLiteral written )
+    {
+        var tuple = Literal( values );
+
+        TupleNames.AddLiteral( tuple, written );
+
+        if ( tuple is UntypedTupleExpression untyped )
+        {
+            untyped.Names = names;
+            return tuple;
+        }
+
+        return TupleNames.Set( tuple, TupleShape.Create( names, [.. values.Select( TupleNames.Of )] ) );
+    }
+
     public static Expression Create( IReadOnlyList<Expression> values )
     {
         Type[] types = [.. values.Select( value => value.Type )];
@@ -80,6 +98,9 @@ internal static class TupleValue
         return Create( converted );
     }
 
+    private static Expression WithNamesOf( Expression value, Expression tuple ) =>
+        tuple == null ? null : TupleNames.Set( tuple, TupleNames.Of( value ) );
+
     /// <summary>
     /// Converts a tuple by converting each value, or returns null when one of them can't be.
     /// </summary>
@@ -92,12 +113,13 @@ internal static class TupleValue
             return null;
 
         if ( from == null && ValuesOf( value ) is { } values )
-            return Lift( ConvertValues( values, to ?? type, convert ) );
+            return Lift( WithNamesOf( value, ConvertValues( values, to ?? type, convert ) ) );
 
         // The tuple is worked out once, however many values it has
 
-        var held = value as ParameterExpression ?? Variable( value.Type );
-        var converted = Lift( ConvertValues( Fields( from == null ? held : Property( held, "Value" ) ), to ?? type, convert ) );
+        var held = value as ParameterExpression ?? TupleNames.Variable( value );
+        var source = from == null ? (Expression) held : Property( held, "Value" );
+        var converted = Lift( WithNamesOf( source, ConvertValues( Fields( source ), to ?? type, convert ) ) );
 
         if ( converted != null && from != null && to != null )
             converted = Condition( Property( held, "HasValue" ), converted, Default( type ) );
@@ -116,8 +138,14 @@ internal static class TupleValue
 internal sealed class UntypedTupleExpression( IReadOnlyList<Expression> values ) : TargetTypedExpression
 {
     public IReadOnlyList<Expression> Values => values;
+    public string[] Names { get; set; }
 
     public override Exception NoTarget() => values.Select( Find ).First( value => value != null ).NoTarget();
 
-    public override Expression Bind( Type type ) => TupleValue.ConvertValues( values, type, ImplicitConversion.TryConvertExactly );
+    public override Expression Bind( Type type )
+    {
+        return TupleValue.ConvertValues( values, type, ImplicitConversion.TryConvertExactly ) is NewExpression tuple
+            ? TupleNames.Set( tuple, Names == null ? null : TupleShape.Create( Names, [.. tuple.Arguments.Select( TupleNames.Of )] ) )
+            : null;
+    }
 }

@@ -352,6 +352,7 @@ public partial class XsParser
             return tuple.Assign( value );
 
         ThrowIfConstant( target );
+        TupleNames.Expect( value, target.Type, TupleNames.Of( target ) );
 
         var converted = ConvertOrKeep( value, target.Type );
 
@@ -462,7 +463,7 @@ public partial class XsParser
 
         return FindCommonType( sides ) is { } type
             ? Build( type )
-            : new UntypedChoiceExpression( Message(), Build );
+            : new UntypedChoiceExpression( Message(), sides, Build );
 
         // object o = x ? 1 : "a" gives each side the type of o
         Expression Build( Type target ) =>

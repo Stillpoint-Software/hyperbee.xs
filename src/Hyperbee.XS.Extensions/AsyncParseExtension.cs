@@ -43,7 +43,7 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                 var exprs = new System.Collections.ObjectModel.ReadOnlyCollection<Expression>(
                     AddReturnLabel( ctx, parts, ctx.Scope().Frame.ReturnLabel )
                 );
-                return ExpressionExtensions.BlockAsync( vars, exprs );
+                return ExpressionExtensions.BlockAsync( vars, exprs ).WithTupleNames( exprs[^1] );
             } ),
             static ctx =>
             {

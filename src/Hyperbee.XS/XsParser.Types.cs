@@ -23,10 +23,10 @@ public partial class XsParser
         var value = Terms.Char( '=' ).SkipAnd( expression.ElseInvalidExpression() );
         var elements = Terms.Char( '=' ).SkipAnd( ArrayElementsParser( expression ) );
 
-        return TypedName( constant ? ["="] : ["=", ";", ","] )
+        return NamedTypeAndName( constant ? ["="] : ["=", ";", ","] )
             .Then( ( ctx, declared ) =>
             {
-                var (type, name) = declared;
+                var ((type, shape), name) = declared;
 
                 if ( type == typeof( void ) )
                     throw new SyntaxException( $"The variable '{name}' cannot be void.", ctx.Scanner.Cursor );
@@ -36,11 +36,11 @@ public partial class XsParser
                 do
                 {
                     // Declared before its value, so that a lambda can call itself
-                    var variable = Variable( type, name );
+                    var variable = TupleNames.Set( Variable( type, name ), shape );
                     ctx.ThrowIfDeclared( name );
                     ctx.Scope().Variables.Add( name, variable );
 
-                    var initial = ParseValue( ctx, type );
+                    var initial = ParseValue( ctx, type, shape );
                     ScriptLambda.SetName( initial, name );
                     assignments.Add( ScriptError.Build( () => Assign( variable, initial ), () => ScriptError.OfOperator( "=", variable, initial ) ) );
 
@@ -59,18 +59,20 @@ public partial class XsParser
             .RequireTermination( require: true )
             .Named( "typed declaration" );
 
-        Expression ParseValue( ParseContext ctx, Type type )
+        Expression ParseValue( ParseContext ctx, Type type, TupleShape shape )
         {
             var list = new ParseResult<IReadOnlyList<Expression>>();
 
             if ( type.IsArray && elements.Parse( ctx, ref list ) )
-                return NewArray( type.GetElementType(), list.Value );
+                return NewArray( type.GetElementType(), list.Value, shape?.Parts[0] );
 
             var result = new ParseResult<Expression>();
 
-            return value.Parse( ctx, ref result )
-                ? ImplicitConversion.ConvertOrKeep( result.Value, type )
-                : Default( type );
+            if ( !value.Parse( ctx, ref result ) )
+                return Default( type );
+
+            TupleNames.Expect( result.Value, type, shape );
+            return ImplicitConversion.ConvertOrKeep( result.Value, type );
         }
 
         static bool TryReadNext( ParseContext ctx, bool constant, out string name )
@@ -149,7 +151,18 @@ public partial class XsParser
             var (scope, resolver) = ctx;
 
             if ( scope.Variables.TryGetValue( names[0], out var variable ) )
-                return HasMembers( variable.Type, names.AsSpan( 1 ) );
+            {
+                Expression value = variable;
+                var members = names.AsSpan( 1 );
+
+                while ( members.Length > 0 && TupleNames.FindField( TupleNames.Of( value ), members[0] ) is { } field )
+                {
+                    value = Field( value, field );
+                    members = members[1..];
+                }
+
+                return HasMembers( value.Type, members );
+            }
 
             for ( var count = names.Length; count > 0; count-- )
             {
@@ -191,14 +204,15 @@ public partial class XsParser
     private static Parser<Expression> CastParser( Parser<Expression> unary )
     {
         return Terms.Char( '(' )
-            .SkipAnd( If( static ctx => !IsVariable( ctx ), TypeRuntime( TypeSuffix.Declared ) ) )
+            .SkipAnd( If( static ctx => !IsVariable( ctx ), NamedType( TypeSuffix.Declared ) ) )
             .AndSkip( Terms.Char( ')' ) )
             .When( static ( ctx, _ ) => StartsOperand( ctx ) )
             .And( unary.ElseInvalidExpression() )
             .Then<Expression>( static parts =>
             {
-                var (type, value) = parts;
-                return CastValue( type, value );
+                var ((type, shape), value) = parts;
+                TupleNames.Expect( value, type, shape );
+                return TupleNames.Named( CastValue( type, value ), shape );
             } )
             .Named( "cast" );
     }
@@ -273,7 +287,7 @@ public partial class XsParser
 
             cursor.Advance();
 
-            var held = target as ParameterExpression ?? Variable( target.Type );
+            var held = target as ParameterExpression ?? TupleNames.Variable( target );
             Expression value = isNullable ? Property( held, "Value" ) : held;
 
             var chain = new ParseResult<Expression>();
@@ -316,6 +330,14 @@ public partial class XsParser
             Separated( Terms.Char( ',' ), Value( expression ), 0, int.MaxValue ).AndSkip( OneOrDefault( Terms.Char( ',' ) ) ),
             Terms.Char( '}' )
         );
+    }
+
+    private static Expression NewArray( Type elementType, IReadOnlyList<Expression> elements, TupleShape shape )
+    {
+        foreach ( var element in elements )
+            TupleNames.Expect( element, elementType, shape );
+
+        return TupleNames.Set( NewArray( elementType, elements ), TupleShape.Create( null, [shape] ) );
     }
 
     private static Expression NewArray( Type elementType, IReadOnlyList<Expression> elements ) =>

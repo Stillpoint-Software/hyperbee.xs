@@ -12,8 +12,6 @@ namespace Hyperbee.XS;
 
 public partial class XsParser
 {
-    private const string NoNamesMessage = "The values of a tuple can't have names.";
-
     // ( 1, "a" ), or the left side of ( a, var b ) = t. What stands around the commas tells them from
     // a group and from the parameters of a lambda.
 
@@ -70,13 +68,18 @@ public partial class XsParser
         {
             var cursor = context.Scanner.Cursor;
             var values = new List<Expression>();
+            var names = new List<string>();
+            var offsets = new List<int>();
+            var inferred = new List<string>();
 
             cursor.Advance();
 
             while ( true )
             {
                 context.SkipWhiteSpace();
-                ThrowIfNamed( cursor );
+                offsets.Add( cursor.Offset );
+                names.Add( ReadName( cursor, names ) );
+                context.SkipWhiteSpace();
 
                 var start = cursor.Offset;
                 var value = new ParseResult<Expression>();
@@ -85,6 +88,7 @@ public partial class XsParser
                     throw context.FindMistake( InvalidExpressionMessage );
 
                 values.Add( XsParsers.RequireValue( context, value.Value, start ) );
+                inferred.Add( InferName( value.Value, cursor.Buffer.AsSpan( start, cursor.Offset - start ) ) );
                 context.SkipWhiteSpace();
 
                 if ( context.Scanner.ReadChar( ')' ) )
@@ -96,30 +100,75 @@ public partial class XsParser
 
             // The ',' can belong to a type: ( Dictionary<string, int> as Type )
             if ( values.Count == 1 )
-                return values[0];
+                return names[0] == null ? values[0] : throw new SyntaxException( "A tuple needs at least two values.", cursor, offset );
+
+            // ( order.Id, total ) has the names Id and total, unless two values would have the same one
+
+            var all = names.Select( ( name, i ) => name ?? (IsFree( inferred[i], i ) ? inferred[i] : null) ).ToArray();
 
             try
             {
-                return TupleValue.Literal( values );
+                return TupleValue.Literal( values, all, new( context as XsContext, [.. names], [.. offsets] ) );
             }
             catch ( SyntaxException exception )
             {
                 throw ScriptError.At( context, offset, exception );
             }
+
+            bool IsFree( string name, int place ) =>
+                name != null && !names.Contains( name ) && inferred.Count( other => other == name ) == 1 &&
+                TupleNames.FindMistake( [.. new string[place]], name ) == null;
         }
 
-        private static void ThrowIfNamed( Cursor cursor )
+        // x: 1
+
+        private static string ReadName( Cursor cursor, List<string> before )
         {
             var text = cursor.Span;
-            var at = 0;
+            var end = 0;
 
-            if ( !SourceText.SkipIdentifier( text, ref at ) )
-                return;
+            if ( !SourceText.SkipIdentifier( text, ref end ) )
+                return null;
 
+            var at = end;
             SourceText.SkipSpace( text, ref at );
 
-            if ( at < text.Length && text[at] == ':' )
-                throw new SyntaxException( NoNamesMessage, cursor );
+            if ( at >= text.Length || text[at] != ':' )
+                return null;
+
+            var name = text[..end].ToString();
+
+            if ( TupleNames.FindMistake( before, name ) is { } mistake )
+                throw new SyntaxException( mistake, cursor );
+
+            cursor.Advance( at + 1 );
+            return name;
+        }
+
+        // The last name of a variable or a member that is written on its own: total, order.Id, order?.Id
+
+        private static string InferName( Expression value, ReadOnlySpan<char> text )
+        {
+            var at = 0;
+            string name;
+
+            do
+            {
+                SourceText.SkipSpace( text, ref at );
+                var start = at;
+
+                if ( !SourceText.SkipIdentifier( text, ref at ) )
+                    return null;
+
+                name = text[start..at].ToString();
+                SourceText.SkipSpace( text, ref at );
+
+                if ( at < text.Length && text[at] == '?' )
+                    at++;
+            } while ( at < text.Length && text[at++] == '.' );
+
+            // "true" is no name, and neither is a type
+            return at < text.Length || value is ConstantExpression ? null : name;
         }
     }
 
@@ -217,7 +266,7 @@ public partial class XsParser
             cursor.ResetPosition( start );
 
             if ( TryReadNewVariable( context, out var type, out var name ) )
-                return new TuplePart { DeclaredType = type, Name = name == "_" ? null : name, End = cursor.Offset };
+                return new TuplePart { DeclaredType = type.Type, Shape = type.Shape, Name = name == "_" ? null : name, End = cursor.Offset };
 
             if ( cursor.Current == '(' && SourceText.TrySkipTuple( cursor.Span, out _ ) )
                 return new TuplePart { Nested = Read( context ) };
@@ -296,6 +345,7 @@ public partial class XsParser
         public TupleTarget Nested { get; init; }
         public Expression Target { get; init; }
         public Type DeclaredType { get; init; }
+        public TupleShape Shape { get; init; }
         public string Name { get; init; }
         public int End { get; init; }
     }
@@ -345,7 +395,7 @@ public partial class XsParser
                 if ( value is ConstantExpression )
                     return value;
 
-                var held = Variable( value.Type );
+                var held = TupleNames.Variable( value );
                 Variables.Add( held );
                 Body.Add( Expression.Assign( held, value ) );
                 return held;
@@ -383,6 +433,8 @@ public partial class XsParser
                     continue;
                 }
 
+                TupleNames.Expect( values[i], part.Target?.Type ?? part.DeclaredType ?? values[i].Type, part.Target == null ? part.Shape : TupleNames.Of( part.Target ) );
+
                 var value = Give( values[i], part.Target?.Type ?? part.DeclaredType );
 
                 if ( part.Target != null )
@@ -396,7 +448,7 @@ public partial class XsParser
                 }
                 else
                 {
-                    var variable = Variable( value.Type, part.Name );
+                    var variable = part.DeclaredType == null ? TupleNames.Variable( value, part.Name ) : TupleNames.Set( Variable( value.Type, part.Name ), part.Shape );
                     ScriptLambda.SetName( value, part.Name );
 
                     if ( work.IsNew )
@@ -484,7 +536,8 @@ public partial class XsParser
             var (_, resolver) = context;
             var given = new ParameterExpression[parts.Count];
 
-            var arguments = given.Select( ( _, i ) => (Expression) new ByRefArgumentExpression( "out", null, type => given[i] = Variable( type ) ) ).ToArray();
+            var arguments = given.Select( ( _, i ) => (Expression) new ByRefArgumentExpression( "out", null, ( type, shape ) => given[i] = TupleNames.Set( Variable( type ), shape ) ) ).ToArray();
+            TupleNames.Prepare( value, arguments );
 
             try
             {
@@ -519,7 +572,7 @@ public partial class XsParser
             if ( value is ConstantExpression or DefaultExpression or TargetTypedExpression )
                 return new( value.Type, value, null );
 
-            var held = Variable( value.Type );
+            var held = TupleNames.Variable( value );
             variables.Add( held );
             body.Add( Assign( held, value ) );
             return new( held.Type, held, null );

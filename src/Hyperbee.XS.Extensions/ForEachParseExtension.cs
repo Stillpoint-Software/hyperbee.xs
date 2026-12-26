@@ -31,22 +31,20 @@ public class ForEachParseExtension : IParseExtension, IExpressionWriter, IXsWrit
                 Between(
                     Terms.Char( '(' ),
                         OneOf(
-                                XsParsers.TypedName( "in" ).Then( static typed => (typed.Type, typed.Name, Parts: (TupleParts) null) ),
-                                XsParsers.TupleParts().Then( static parts => (Type: (Type) null, Name: (string) null, Parts: parts) ),
-                                Terms.Text( "var" ).SkipAnd( Terms.Identifier() ).Then( static name => (Type: (Type) null, Name: name.ToString(), Parts: (TupleParts) null) )
+                                XsParsers.DeclaredVariable( "in" ).Then( static variable => (Declared: variable, variable.Name, Parts: (TupleParts) null) ),
+                                XsParsers.TupleParts().Then( static parts => (Declared: (ParameterExpression) null, Name: (string) null, Parts: parts) ),
+                                Terms.Text( "var" ).SkipAnd( Terms.Identifier() ).Then( static name => (Declared: (ParameterExpression) null, Name: name.ToString(), Parts: (TupleParts) null) )
                             )
                             .AndSkip( Terms.Text( "in" ) )
                             .And( XsParsers.Value( expression ) ),
                     Terms.Char( ')' )
                 ).Then( static ( ctx, parts ) =>
                 {
-                    var ((elementType, elementName, tuple), collection) = parts;
+                    var ((declared, elementName, tuple), collection) = parts;
 
                     XsParsers.RequireType( collection );
 
-                    var elementVariable = Variable(
-                        elementType ?? GetItemType( collection.Type ),
-                        elementName );
+                    var elementVariable = declared ?? Variable( GetItemType( collection.Type ), elementName ).WithTupleNames( collection );
 
                     // foreach ( var ( a, b ) in items ) takes each item apart, before the body
 
@@ -126,7 +124,21 @@ public class ForEachParseExtension : IParseExtension, IExpressionWriter, IXsWrit
         using var writer = context.GetWriter();
 
         writer.Write( "foreach( ", indent: true );
-        writer.WriteExpression( forEachExpression.Element );
+
+        // "var" would give the element the type and the names of an item
+
+        var (element, collection) = (forEachExpression.Element, forEachExpression.Collection);
+
+        if ( element.Type != GetItemType( collection.Type ) || !element.HasTupleNamesOf( collection ) )
+        {
+            writer.WriteTypeOf( element );
+            writer.Write( $" {writer.GetParameterName( element )}" );
+        }
+        else
+        {
+            writer.WriteExpression( element );
+        }
+
         writer.Write( " in " );
         writer.WriteExpression( forEachExpression.Collection );
         writer.Write( " )\n" );

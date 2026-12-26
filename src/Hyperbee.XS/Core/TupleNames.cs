@@ -1,0 +1,716 @@
+﻿using System.Collections.Concurrent;
+using System.Linq.Expressions;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using Hyperbee.XS.Internal;
+
+namespace Hyperbee.XS.Core;
+
+/// <summary>
+/// The names that a script gives the values of its tuples: ( id: 1, name: "a" ).
+/// </summary>
+/// <remarks>
+/// .NET doesn't keep them in the type, so they are worked out from the expressions of the script.
+/// </remarks>
+public static class TupleNames
+{
+    private static readonly ConditionalWeakTable<object, StrongBox<TupleShape>> Known = new();
+    private static readonly ConditionalWeakTable<Expression, TupleShape[]> TypeArguments = new();
+    private static readonly ConditionalWeakTable<Expression, TupleLiteral> Literals = new();
+    private static readonly ConcurrentDictionary<Type, bool> Holders = new();
+
+    /// <summary>
+    /// Gives an expression that an extension made the names of the value that it comes from. Either
+    /// one can also be a collection or a task of the other.
+    /// </summary>
+    public static T WithTupleNames<T>( this T expression, Expression source ) where T : Expression
+    {
+        ThrowIf.Null( expression );
+        ThrowIf.Null( source );
+
+        return Set( expression, From( expression.Type, source ) );
+    }
+
+    /// <summary>
+    /// Whether an expression has the names that <see cref="WithTupleNames{T}"/> would give it.
+    /// </summary>
+    public static bool HasTupleNamesOf( this Expression expression, Expression source )
+    {
+        ThrowIf.Null( expression );
+        ThrowIf.Null( source );
+
+        return TupleShape.AreEqual( Of( expression ), From( expression.Type, source ) );
+    }
+
+    private static TupleShape From( Type type, Expression source )
+    {
+        if ( Of( source ) is not { } shape )
+            return null;
+
+        if ( View( type, source.Type, shape ) is { } same )
+            return same;
+
+        if ( ItemOf( source.Type, shape ) is var (itemType, item) && itemType == type )
+            return item;
+
+        return type.IsGenericType && type.GetGenericArguments() is [var held] && held == source.Type
+            ? TupleShape.Create( null, [shape] )
+            : null;
+    }
+
+    // What a declaration, or anything else that has the last word, says
+
+    internal static T Set<T>( T expression, TupleShape shape ) where T : Expression
+    {
+        if ( shape != null )
+            Known.AddOrUpdate( expression, new( shape ) );
+
+        return expression;
+    }
+
+    /// <summary>
+    /// A variable for a value, with the names that the value has.
+    /// </summary>
+    internal static ParameterExpression Variable( Expression value, string name = null ) =>
+        Set( Expression.Variable( value.Type, name ), Of( value ) );
+
+    /// <summary>
+    /// The value as a type that the script writes with names.
+    /// </summary>
+    internal static Expression Named( Expression value, TupleShape shape )
+    {
+        if ( shape == null || TupleShape.AreEqual( Of( value ), shape ) )
+            return value;
+
+        // The value can be a variable, which keeps its own names
+        return Set( Expression.Convert( value, value.Type ), shape );
+    }
+
+    internal static void AddLiteral( Expression tuple, TupleLiteral literal ) => Literals.AddOrUpdate( tuple, literal );
+
+    internal static void AddReturn( LabelTarget label, Expression value )
+    {
+        if ( IsNothing( value ) || !HoldsTuple( value.Type ) )
+            return;
+
+        var shape = Of( value );
+        Known.AddOrUpdate( label, new( Known.TryGetValue( label, out var before ) ? TupleShape.Agree( before.Value, shape ) : shape ) );
+    }
+
+    internal static void SetTypeArguments( Expression call, TupleShape[] shapes )
+    {
+        if ( shapes.Any( shape => shape != null ) )
+            TypeArguments.AddOrUpdate( call, shapes );
+    }
+
+    internal static TupleShape[] GetTypeArguments( Expression call ) =>
+        TypeArguments.TryGetValue( call, out var shapes ) ? shapes : null;
+
+    /// <summary>
+    /// Says which names a value gets, before it is converted to the type of the place it goes to.
+    /// </summary>
+    internal static void Expect( Expression value, Type type, TupleShape shape )
+    {
+        switch ( value )
+        {
+            case UntypedLambdaExpression lambda:
+                lambda.ExpectNames( OfDelegateParameters( type, shape ) );
+                return;
+
+            case UntypedChoiceExpression choice:
+                foreach ( var item in choice.Values )
+                    Expect( item, type, shape );
+                return;
+
+            case UntypedTupleExpression tuple when TupleValue.IsTuple( type ) && type.GetGenericArguments() is { } types && types.Length == tuple.Values.Count:
+                for ( var i = 0; i < types.Length; i++ )
+                    Expect( tuple.Values[i], types[i], shape?.Parts[i] );
+                break;
+        }
+
+        if ( Nullable.GetUnderlyingType( type ) != null )
+            shape = shape?.Parts[0];
+
+        if ( shape?.Names != null && Literals.TryGetValue( value, out var literal ) )
+            literal.WarnUnless( shape.Names );
+    }
+
+    /// <summary>
+    /// Tells the arguments of a call what it is called on, for the names of the parameters of a lambda.
+    /// </summary>
+    internal static void Prepare( Expression target, IReadOnlyList<Expression> args, TupleShape[] typeArguments = null )
+    {
+        CallSite site = null;
+
+        foreach ( var arg in args ?? [] )
+        {
+            if ( arg is TargetTypedExpression value )
+                value.Site = site ??= new CallSite( target, args, typeArguments );
+        }
+    }
+
+    /// <summary>
+    /// The names in the value of an expression, or null when there are none.
+    /// </summary>
+    internal static TupleShape Of( Expression expression )
+    {
+        if ( expression == null || !HoldsTuple( expression is ConstantExpression { Value: Type named } ? named : expression.Type ) )
+            return null;
+
+        if ( Known.TryGetValue( expression, out var known ) )
+            return known.Value;
+
+        if ( expression is ParameterExpression )
+            return null;
+
+        var shape = Find( expression );
+        Known.AddOrUpdate( expression, new( shape ) );
+        return shape;
+    }
+
+    private static TupleShape Find( Expression expression )
+    {
+        switch ( expression )
+        {
+            case BlockExpression block:
+                return Of( block.Expressions[^1] );
+
+            case BinaryExpression { NodeType: ExpressionType.Assign } assign:
+                return Of( assign.Left );
+
+            case BinaryExpression { NodeType: ExpressionType.ArrayIndex } element:
+                return Of( element.Left )?.Parts[0];
+
+            case BinaryExpression { NodeType: ExpressionType.Coalesce } choice:
+                return Agree( choice.Type, choice.Left, choice.Right );
+
+            case ConditionalExpression choice:
+                return Agree( choice.Type, choice.IfTrue, choice.IfFalse );
+
+            case SwitchExpression choice:
+                return Agree( choice.Type, [.. choice.Cases.Select( item => item.Body ), .. choice.DefaultBody == null ? [] : new[] { choice.DefaultBody }] );
+
+            case TryExpression attempt:
+                return Agree( attempt.Type, [attempt.Body, .. attempt.Handlers.Select( handler => handler.Body )] );
+
+            case LabelExpression label:
+                var final = label.DefaultValue;
+
+                if ( !Known.TryGetValue( label.Target, out var returned ) )
+                    return Of( final );
+
+                return IsNothing( final ) ? returned.Value : TupleShape.Agree( returned.Value, Of( final ) );
+
+            case UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked or ExpressionType.TypeAs } convert:
+                return View( convert.Type, convert.Operand.Type, Of( convert.Operand ) );
+
+            case LambdaExpression lambda:
+                return OfLambda( lambda );
+
+            case InvocationExpression call:
+                return OfMember( call.Expression.Type.GetMethod( "Invoke" ), call.Expression.Type, Of( call.Expression ) );
+
+            case MemberExpression member:
+                return OfMember( member.Member, member.Expression?.Type, Of( member.Expression ) );
+
+            case IndexExpression { Indexer: null } element:
+                return Of( element.Object )?.Parts[0];
+
+            case IndexExpression element:
+                return OfMember( element.Indexer, element.Object?.Type, Of( element.Object ) );
+
+            case MethodCallExpression call:
+                return OfCall( call, null );
+
+            case NewExpression created when TupleValue.IsTuple( created.Type ) && created.Arguments.Count > 0:
+                return TupleShape.Create( null, [.. created.Arguments.Select( Of )] );
+
+            case MemberInitExpression created:
+                return Of( created.NewExpression );
+
+            case ListInitExpression created:
+                return Of( created.NewExpression );
+
+            case NewArrayExpression { NodeType: ExpressionType.NewArrayInit } array:
+                return TupleShape.Create( null, [Agree( array.Type.GetElementType(), [.. array.Expressions] )] );
+
+            default:
+                return null;
+        }
+    }
+
+    // Values that meet keep the names that all of them have
+
+    private static TupleShape Agree( Type type, params Expression[] values )
+    {
+        TupleShape result = null;
+        var isFirst = true;
+
+        foreach ( var value in values )
+        {
+            if ( IsNothing( value ) )
+                continue;
+
+            var shape = View( type, value.Type, Of( value ) );
+            result = isFirst ? shape : TupleShape.Agree( result, shape );
+            isFirst = false;
+        }
+
+        return result;
+    }
+
+    // A null, a default and a throw have no say in the names
+
+    private static bool IsNothing( Expression value ) => value switch
+    {
+        null => true,
+        DefaultExpression => !Known.TryGetValue( value, out var known ) || known.Value == null,
+        ConstantExpression { Value: null } or GotoExpression => true,
+        UnaryExpression { NodeType: ExpressionType.Throw } => true,
+        UnaryExpression { NodeType: ExpressionType.Convert } convert => IsNothing( convert.Operand ),
+        _ => false
+    };
+
+    // Types
+
+    /// <summary>
+    /// Whether a type is, or mentions, a tuple that can have names.
+    /// </summary>
+    internal static bool HoldsTuple( Type type ) => Holders.GetOrAdd( type, static type =>
+        type.HasElementType ? HoldsTuple( type.GetElementType()! ) : type.IsGenericType && (TupleValue.IsTuple( type ) || type.GetGenericArguments().Any( HoldsTuple )) );
+
+    // The names of a value when it is seen as another type: a List<T> as an IEnumerable<T>, or a T as a T?
+
+    private static TupleShape View( Type to, Type from, TupleShape shape )
+    {
+        if ( shape == null || to == from )
+            return shape;
+
+        if ( Nullable.GetUnderlyingType( to ) is { } inner && Nullable.GetUnderlyingType( from ) == null )
+            return TupleShape.Create( null, [View( inner, from, shape )] );
+
+        if ( Nullable.GetUnderlyingType( from ) is { } held && Nullable.GetUnderlyingType( to ) == null )
+            return View( to, held, shape.Parts[0] );
+
+        if ( from.IsArray )
+            return to.IsArray || to.IsGenericType && to.GetGenericArguments().Length == 1 ? shape : null;
+
+        if ( !to.IsGenericType || !from.IsGenericType )
+            return null;
+
+        var definition = from.GetGenericTypeDefinition();
+        var target = to.GetGenericTypeDefinition();
+
+        if ( definition == target )
+            return shape;
+
+        return FindGeneric( definition, target ) is { } formal ? Fill( formal, Map( from, shape ) ) : null;
+    }
+
+    private static Type FindGeneric( Type type, Type definition )
+    {
+        for ( var current = type; current != null; current = current.BaseType )
+        {
+            if ( current.IsGenericType && current.GetGenericTypeDefinition() == definition )
+                return current;
+        }
+
+        return type.GetInterfaces().FirstOrDefault( candidate => candidate.IsGenericType && candidate.GetGenericTypeDefinition() == definition );
+    }
+
+    private static (Type Type, TupleShape Shape)? ItemOf( Type type, TupleShape shape )
+    {
+        if ( type.IsArray )
+            return (type.GetElementType(), shape.Parts[0]);
+
+        if ( FindGeneric( type, typeof( IEnumerable<> ) ) is { } items )
+            return (items.GetGenericArguments()[0], View( items, type, shape )?.Parts[0]);
+
+        return type.IsGenericType && type.GetGenericArguments() is [var only] ? (only, shape.Parts[0]) : null;
+    }
+
+    private static Dictionary<Type, TupleShape> Map( Type type, TupleShape shape )
+    {
+        var map = new Dictionary<Type, TupleShape>();
+
+        if ( type is { IsGenericType: true } && shape != null )
+        {
+            var parameters = type.GetGenericTypeDefinition().GetGenericArguments();
+
+            for ( var i = 0; i < parameters.Length; i++ )
+                map[parameters[i]] = shape.Parts[i];
+        }
+
+        return map;
+    }
+
+    private static TupleShape Fill( Type formal, Dictionary<Type, TupleShape> map )
+    {
+        if ( formal.IsGenericParameter )
+            return map.TryGetValue( formal, out var shape ) ? shape : null;
+
+        if ( formal.IsByRef )
+            return Fill( formal.GetElementType()!, map );
+
+        if ( formal.HasElementType )
+            return TupleShape.Create( null, [Fill( formal.GetElementType()!, map )] );
+
+        return formal.IsGenericType
+            ? TupleShape.Create( null, [.. formal.GetGenericArguments().Select( argument => Fill( argument, map ) )] )
+            : null;
+    }
+
+    // Members, where the compiler that made them wrote the names in an attribute
+
+    private static TupleShape OfMember( MemberInfo member, Type owner, TupleShape shape )
+    {
+        var declaring = member.DeclaringType!;
+
+        var map = Map( declaring, View( declaring, owner ?? declaring, shape ) );
+
+        return Definition( member ) switch
+        {
+            PropertyInfo property => Fill( property.PropertyType, property, map ),
+            FieldInfo field => Fill( field.FieldType, field, map ),
+            MethodInfo method => Fill( method.ReturnType, method.ReturnParameter, map ),
+            _ => null
+        };
+    }
+
+    /// <summary>
+    /// The names in a static member of a type that the script writes with names.
+    /// </summary>
+    internal static TupleShape OfMember( MemberInfo member, TupleShape owner ) => OfMember( member, member.DeclaringType, owner );
+
+    private static TupleShape Fill( Type formal, ICustomAttributeProvider declaration, Dictionary<Type, TupleShape> map )
+    {
+        var shape = Fill( formal, map );
+
+        return HoldsTuple( formal ) && declaration.GetCustomAttributes( typeof( TupleElementNamesAttribute ), false ) is [TupleElementNamesAttribute { TransformNames: { } names }, ..]
+            ? TupleShape.Overlay( shape, Decode( formal, names ) )
+            : shape;
+    }
+
+    // The attribute lists the names of a tuple, then those of the tuples inside it
+
+    private static TupleShape Decode( Type type, IList<string> names )
+    {
+        var at = 0;
+        var shape = Read( type );
+        return at == names.Count ? shape : null; // a tuple with more than seven values nests the rest
+
+        TupleShape Read( Type current )
+        {
+            if ( current.IsByRef )
+                return Read( current.GetElementType()! );
+
+            if ( current.HasElementType )
+                return TupleShape.Create( null, [Read( current.GetElementType()! )] );
+
+            if ( !current.IsGenericType )
+                return null;
+
+            var arguments = current.GetGenericArguments();
+            string[] own = null;
+
+            if ( TupleValue.IsTuple( current ) )
+            {
+                own = [.. names.Skip( at ).Take( arguments.Length )];
+                at += arguments.Length;
+
+                if ( own.Length < arguments.Length )
+                    return null;
+            }
+
+            return TupleShape.Create( own, [.. arguments.Select( Read )] );
+        }
+    }
+
+    private static T Definition<T>( T member ) where T : MemberInfo
+    {
+        const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+
+        return member.DeclaringType is { IsGenericType: true, IsGenericTypeDefinition: false } declaring
+            ? (T) declaring.GetGenericTypeDefinition().GetMembers( All ).First( candidate => candidate.HasSameMetadataDefinitionAs( member ) )
+            : member;
+    }
+
+    // Calls
+
+    internal static TupleShape OfCall( MethodCallExpression call, TupleShape[] typeArguments )
+    {
+        if ( !HoldsTuple( call.Type ) )
+            return null;
+
+        var method = OpenMethod( call.Method );
+        var map = Learn( method, call.Method.DeclaringType, call.Object, call.Arguments, typeArguments, call.Arguments.Count );
+
+        return Fill( method.ReturnType, method.ReturnParameter, map );
+    }
+
+    private static MethodInfo OpenMethod( MethodInfo method ) =>
+        Definition( method.IsGenericMethod ? method.GetGenericMethodDefinition() : method );
+
+    /// <summary>
+    /// The names in a parameter, as far as the arguments before the last one say what they are.
+    /// </summary>
+    private static (Type Formal, TupleShape Shape) OfParameter( MethodBase candidate, int index, TargetTypedExpression argument )
+    {
+        var site = argument.Site;
+        var at = site == null ? index : IndexOf( site.Arguments, argument );
+        var isExtension = at < index;
+
+        var method = candidate is MethodInfo info ? OpenMethod( info ) : Definition( candidate );
+        var parameters = method.GetParameters();
+
+        if ( parameters.Length == 0 )
+            return (typeof( void ), null);
+
+        var parameter = parameters[Math.Min( index, parameters.Length - 1 )];
+
+        IReadOnlyList<Expression> args = site == null ? [] : isExtension ? [site.Target, .. site.Arguments] : site.Arguments;
+
+        var map = Learn( method, candidate.DeclaringType, isExtension || method.IsStatic ? null : site?.Target, args, site?.TypeArguments, index );
+
+        return (parameter.ParameterType, Fill( parameter.ParameterType, parameter, map ));
+    }
+
+    private static int IndexOf( IReadOnlyList<Expression> args, Expression argument )
+    {
+        for ( var i = 0; i < args.Count; i++ )
+        {
+            if ( args[i] == argument )
+                return i;
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// The names in the parameters of a lambda that is given to a method.
+    /// </summary>
+    internal static TupleShape[] OfLambdaParameters( MethodBase method, int index, UntypedLambdaExpression lambda )
+    {
+        var (formal, shape) = OfParameter( method, index, lambda );
+        return OfDelegateParameters( formal, shape );
+    }
+
+    internal static TupleShape OfByRef( MethodBase method, int index, ByRefArgumentExpression argument ) => OfParameter( method, index, argument ).Shape;
+
+    internal static TupleShape[] OfDelegateParameters( Type type, TupleShape shape )
+    {
+        if ( !typeof( Delegate ).IsAssignableFrom( type ) )
+            return null;
+
+        var definition = type.IsGenericType ? type.GetGenericTypeDefinition() : type;
+        var map = Map( type, shape );
+
+        return definition.GetMethod( "Invoke" ) is { } invoke
+            ? [.. invoke.GetParameters().Select( parameter => Fill( parameter.ParameterType, parameter, map ) )]
+            : null;
+    }
+
+    private static TupleShape OfLambda( LambdaExpression lambda )
+    {
+        if ( !lambda.Type.IsGenericType )
+            return null;
+
+        var definition = lambda.Type.GetGenericTypeDefinition();
+        var map = new Dictionary<Type, TupleShape>();
+
+        LearnLambda( definition, lambda, map );
+
+        return TupleShape.Create( null, [.. definition.GetGenericArguments().Select( argument => map.TryGetValue( argument, out var shape ) ? shape : null )] );
+    }
+
+    // The names in the type arguments of a call. What the script writes comes first, then the values,
+    // and then the lambdas before "end", because each one can depend on those before it.
+
+    private static Dictionary<Type, TupleShape> Learn( MethodBase method, Type declaring, Expression target, IReadOnlyList<Expression> args, TupleShape[] typeArguments, int end )
+    {
+        var map = target == null ? [] : Map( declaring, View( declaring, target.Type, Of( target ) ) );
+
+        if ( typeArguments != null && method.IsGenericMethodDefinition )
+        {
+            var own = method.GetGenericArguments();
+
+            for ( var i = 0; i < own.Length && i < typeArguments.Length; i++ )
+                map[own[i]] = typeArguments[i];
+
+            return map;
+        }
+
+        var parameters = method.GetParameters();
+        var count = Math.Min( args.Count, parameters.Length );
+        var values = new Dictionary<Type, TupleShape>();
+
+        for ( var i = 0; i < count; i++ )
+        {
+            if ( args[i] is { } value and not (LambdaExpression or TargetTypedExpression) && !IsNothing( value ) )
+                Learn( parameters[i].ParameterType, value.Type, Of( value ), values, agree: true );
+        }
+
+        foreach ( var (parameter, shape) in values )
+            map.TryAdd( parameter, shape );
+
+        for ( var i = 0; i < count && i < end; i++ )
+        {
+            if ( (args[i] is UntypedLambdaExpression untyped ? untyped.Last : args[i] as LambdaExpression) is { } lambda )
+                LearnLambda( parameters[i].ParameterType, lambda, map );
+        }
+
+        return map;
+    }
+
+    private static void LearnLambda( Type formal, LambdaExpression lambda, Dictionary<Type, TupleShape> map )
+    {
+        if ( !typeof( Delegate ).IsAssignableFrom( formal ) || formal.GetMethod( "Invoke" ) is not { } invoke )
+            return;
+
+        var parameters = invoke.GetParameters();
+
+        for ( var i = 0; i < parameters.Length && i < lambda.Parameters.Count; i++ )
+            Learn( parameters[i].ParameterType, lambda.Parameters[i].Type, Of( lambda.Parameters[i] ), map, agree: false );
+
+        Learn( invoke.ReturnType, lambda.ReturnType, Of( ScriptLambda.BodyOf( lambda ) ), map, agree: false );
+    }
+
+    private static void Learn( Type formal, Type actual, TupleShape shape, Dictionary<Type, TupleShape> map, bool agree )
+    {
+        if ( !HoldsTuple( actual ) )
+            return;
+
+        if ( formal.IsGenericParameter )
+        {
+            if ( !map.TryAdd( formal, shape ) && agree )
+                map[formal] = TupleShape.Agree( map[formal], shape );
+
+            return;
+        }
+
+        if ( formal.IsByRef )
+        {
+            Learn( formal.GetElementType()!, actual.IsByRef ? actual.GetElementType()! : actual, shape, map, agree );
+            return;
+        }
+
+        if ( actual.IsArray )
+        {
+            var element = formal.IsArray ? formal.GetElementType() : formal.IsGenericType && formal.GetGenericArguments() is [var only] ? only : null;
+
+            if ( element != null )
+                Learn( element, actual.GetElementType()!, shape?.Parts[0], map, agree );
+
+            return;
+        }
+
+        if ( !formal.IsGenericType || FindGeneric( actual, formal.GetGenericTypeDefinition() ) is not { } view )
+            return;
+
+        var parts = View( view, actual, shape )?.Parts;
+        var (formals, actuals) = (formal.GetGenericArguments(), view.GetGenericArguments());
+
+        for ( var i = 0; i < formals.Length; i++ )
+            Learn( formals[i], actuals[i], parts?[i], map, agree );
+    }
+
+    // Names that a script writes
+
+    /// <summary>
+    /// The field that a name stands for, or null when the tuple has no such name.
+    /// </summary>
+    internal static string FindField( TupleShape shape, string name ) =>
+        shape?.Names != null && Array.IndexOf( shape.Names, name ) is >= 0 and var index ? $"Item{index + 1}" : null;
+
+    /// <summary>
+    /// What is wrong with a name in this place, or null.
+    /// </summary>
+    internal static string FindMistake( IReadOnlyList<string> before, string name )
+    {
+        if ( before.Contains( name ) )
+            return $"The name '{name}' is used twice in this tuple.";
+
+        if ( name is "Rest" or "CompareTo" or "Deconstruct" or "Equals" or "GetHashCode" or "ToString" )
+            return $"'{name}' can't name a value of a tuple, because every tuple has a member with that name.";
+
+        return name.StartsWith( "Item" ) && int.TryParse( name[4..], out var place ) && place > 0 && name == $"Item{place}" && place != before.Count + 1
+            ? $"'{name}' can only name the value in place {place}."
+            : null;
+    }
+}
+
+/// <summary>
+/// The names inside a type: those of a tuple, and those inside each of its type arguments. An array
+/// has one part, for its elements.
+/// </summary>
+internal sealed class TupleShape
+{
+    public string[] Names { get; }
+    public TupleShape[] Parts { get; }
+
+    private TupleShape( string[] names, TupleShape[] parts ) => (Names, Parts) = (names, parts);
+
+    public static TupleShape Create( string[] names, TupleShape[] parts )
+    {
+        if ( names != null && Array.TrueForAll( names, name => name == null ) )
+            names = null;
+
+        return names == null && Array.TrueForAll( parts, part => part == null ) ? null : new( names, parts );
+    }
+
+    public static TupleShape Agree( TupleShape one, TupleShape other )
+    {
+        if ( one == null || other == null || one.Parts.Length != other.Parts.Length )
+            return null;
+
+        return Create(
+            one.Names == null || other.Names == null ? null : [.. one.Names.Zip( other.Names, ( a, b ) => a == b ? a : null )],
+            [.. one.Parts.Zip( other.Parts, Agree )] );
+    }
+
+    public static TupleShape Overlay( TupleShape under, TupleShape over )
+    {
+        if ( under == null || over == null )
+            return over ?? under;
+
+        return new( over.Names ?? under.Names, [.. under.Parts.Zip( over.Parts, Overlay )] );
+    }
+
+    public static bool AreEqual( TupleShape one, TupleShape other )
+    {
+        if ( one == null || other == null )
+            return one == other;
+
+        return one.Parts.Length == other.Parts.Length &&
+            (one.Names ?? []).SequenceEqual( other.Names ?? [] ) &&
+            one.Parts.Zip( other.Parts, AreEqual ).All( equal => equal );
+    }
+}
+
+/// <summary>
+/// A type as a script writes it, with the names of its tuples: List&lt;( int id, string name )&gt;.
+/// </summary>
+internal readonly record struct NamedType( Type Type, TupleShape Shape );
+
+/// <summary>
+/// What an argument that has no type yet is given to.
+/// </summary>
+internal sealed record CallSite( Expression Target, IReadOnlyList<Expression> Arguments, TupleShape[] TypeArguments );
+
+/// <summary>
+/// The names that are written in a tuple, and where they are. The ones it takes from its values are left out.
+/// </summary>
+internal sealed record TupleLiteral( XsContext Context, string[] Names, int[] Offsets )
+{
+    public void WarnUnless( string[] declared )
+    {
+        for ( var i = 0; i < Names.Length && i < declared.Length; i++ )
+        {
+            if ( Names[i] == null || declared[i] == null || Names[i] == declared[i] )
+                continue;
+
+            Context?.Warnings?.Add( Offsets[i], $"The name '{Names[i]}' is ignored, because this value is '{declared[i]}' where the tuple goes. The values go by their place." );
+            return;
+        }
+    }
+}

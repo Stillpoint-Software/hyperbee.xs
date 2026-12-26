@@ -192,7 +192,8 @@ internal static class SourceText
 
     /// <summary>
     /// Finds the end of parentheses that have a ',' between them, which are those of a tuple or of the
-    /// parameters of a lambda. White space after them is skipped too.
+    /// parameters of a lambda. White space after them is skipped too. The end is also given for
+    /// parentheses without a ','.
     /// </summary>
     public static bool TrySkipTuple( ReadOnlySpan<char> text, out int end )
     {

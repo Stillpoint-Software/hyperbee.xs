@@ -206,11 +206,18 @@ public partial class XsParser
 
         // Grouped
 
-        var groupedExpression = Between(
-            Terms.Char( '(' ),
-            expression,
-            Terms.Char( ')' )
-        ).Named( "group" );
+        // Reading the parameters of a lambda as a group would declare them around it
+
+        var groupedExpression = If(
+                static ctx => !StartsLambda( ctx ),
+                Between(
+                    Terms.Char( '(' ),
+                    expression,
+                    Terms.Char( ')' )
+                )
+            )
+            .Lookup( skipWhiteSpace: true, '(' )
+            .Named( "group" );
 
         // Block
 
@@ -263,8 +270,8 @@ public partial class XsParser
         .Named( "accessor" );
 
         var primaryExpression = accessorExpression.LeftOperators( // casting
-            (Terms.Text( "as?" ), ( left, right ) => TypeAs( left, CastToType( right, nullable: true ) )),
-            (Terms.Text( "as" ), ( left, right ) => Convert( left, CastToType( right ) ))
+            (Terms.Text( "as?" ), ( left, right ) => TupleNames.Set( TypeAs( left, CastToType( right, nullable: true ) ), TupleNames.Of( right ) )),
+            (Terms.Text( "as" ), ( left, right ) => TupleNames.Set( Convert( left, CastToType( right ) ), TupleNames.Of( right ) ))
         )
         .Named( "primary" );
 
@@ -407,6 +414,20 @@ public partial class XsParser
 
     // Helper parsers
 
+    private static bool StartsLambda( ParseContext context )
+    {
+        var cursor = context.Scanner.Cursor;
+        var start = cursor.Position;
+
+        context.SkipWhiteSpace();
+        SourceText.TrySkipTuple( cursor.Span, out var end );
+
+        var isLambda = end > 0 && cursor.Span[end..].StartsWith( "=>" ) && context is XsContext xsContext && cursor.Offset + end != xsContext.ArmArrow;
+
+        cursor.ResetPosition( start );
+        return isLambda;
+    }
+
     // Only a target that can be assigned takes a postfix operator. Anything else leaves it for the
     // next statement, as in "if ( a ) { b; } ++c;".
 
@@ -425,9 +446,9 @@ public partial class XsParser
             .Named( "postfix" );
     }
 
-    private static Parser<IReadOnlyList<Type>> TypeArgsParser()
+    private static Parser<IReadOnlyList<NamedType>> TypeArgsParser()
     {
-        return Separated( Terms.Char( ',' ), TypeRuntime( TypeSuffix.Declared ), 0, int.MaxValue );
+        return Separated( Terms.Char( ',' ), NamedType( TypeSuffix.Declared ), 0, int.MaxValue );
     }
 
     private static KeywordParserPair<Expression> UsingDirectiveParser()
@@ -705,7 +726,7 @@ public partial class XsParser
 
         if ( givePrevious )
         {
-            var previous = Variable( target.Type );
+            var previous = TupleNames.Variable( target );
             variables.Add( previous );
 
             return Block( variables, [.. body, Assign( previous, target ), AssignValue( target, value( previous ) ), previous] );
@@ -742,7 +763,7 @@ public partial class XsParser
             if ( expression is ParameterExpression or ConstantExpression )
                 return expression;
 
-            var variable = Variable( expression.Type );
+            var variable = TupleNames.Variable( expression );
             variables.Add( variable );
             body.Add( Assign( variable, expression ) );
 

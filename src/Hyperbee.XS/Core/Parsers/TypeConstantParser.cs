@@ -12,11 +12,11 @@ internal class TypeConstantParser : Parser<Expression>, ISeekable
     public char[] ExpectedChars => SeekHints.Of( _type ).ExpectedChars;
     public bool SkipWhitespace => true;
 
-    private readonly Parser<Type> _type;
+    private readonly Parser<NamedType> _type;
 
     public TypeConstantParser( bool backtrack, TypeSuffix suffix )
     {
-        _type = XsParsers.TypeRuntime( suffix, backtrack );
+        _type = XsParsers.NamedType( suffix, backtrack );
         Name = "TypeConstant";
     }
 
@@ -24,12 +24,12 @@ internal class TypeConstantParser : Parser<Expression>, ISeekable
     {
         context.EnterParser( this );
 
-        var typeResult = new ParseResult<Type>();
+        var typeResult = new ParseResult<NamedType>();
 
         if ( _type.Parse( context, ref typeResult ) )
         {
-            var resolvedType = typeResult.Value;
-            result.Set( typeResult.Start, typeResult.End, Expression.Constant( resolvedType ) );
+            var (resolvedType, shape) = typeResult.Value;
+            result.Set( typeResult.Start, typeResult.End, TupleNames.Set( Expression.Constant( resolvedType ), shape ) );
             context.ExitParser( this );
             return true;
         }
