@@ -92,6 +92,16 @@ public class OpenBugTests
     [DataRow( "var x = 0; var f = new Action( () => { x = 42; } ); f(); x;" )]
 
     // A member that holds a function
+
+    [DataRow( "var t = ( ( int a ) => a + 2, 1 ); t.Item1( 40 );" )]
+    [DataRow( "var t = ( add: ( int a ) => a + 2, 1 ); t.add( 40 );" )]
+    [DataRow( "var o = new { Add = ( int a, long b ) => a + b }; ( int ) o.Add( 40, 2 );" )]
+    [DataRow( "var t = ( ( int a ) => ( int b ) => a + b, 1 ); t.Item1( 40 )( 2 );" )]
+
+    // Type arguments that only the extension method takes
+
+    [DataRow( "var a = new List<int> { 1, 42 }; a.Reverse<int>().First();" )]
+    [DataRow( "var a = new List<int> { 42, 1 }; a.Reverse(); a[1];" )]
     public void Script_ShouldGiveItsValue_WithEveryCompiler_AndAsText( string script )
     {
         var tree = Xs.Parse( script );
@@ -112,6 +122,9 @@ public class OpenBugTests
     [DataRow( "var k = 5; byte b = k;", "can't be set to" )]
     [DataRow( "new Func<int, int>( 5 );", "No constructor of" )]
     [DataRow( "new Func<int, int>( ( string s ) => 1 );", "No constructor of" )]
+    [DataRow( "var t = ( ( int a ) => a, 1 ); t.Item1( \"a\" );", "This function takes" )]
+    [DataRow( "var t = ( 1, 2 ); t.Item1( 1 );", "Method 'Item1' not found" )]
+    [DataRow( "var a = new List<int>(); a.Clear<int>();", "can't be called with" )]
     public void Mistake_ShouldSayWhatIsWrong( string script, string message )
     {
         var at = script.IndexOf( '^' );

@@ -91,19 +91,21 @@ public partial class XsParser
                 )
             )
             .Named( "invoke" )
-            .Then<Expression>( args =>
-            {
-                TargetTypedExpression.ThrowIfNoTarget( targetExpression );
+            .Then<Expression>( args => InvokeFunction( targetExpression, args ) );
+    }
 
-                if ( !typeof( Delegate ).IsAssignableFrom( targetExpression.Type ) || targetExpression.Type.GetMethod( "Invoke" ) is not { } invoke )
-                    throw new SyntaxException( $"Only a function can be called, but this is a '{targetExpression.Type}'." );
+    private static Expression InvokeFunction( Expression targetExpression, IReadOnlyList<Expression> args )
+    {
+        TargetTypedExpression.ThrowIfNoTarget( targetExpression );
 
-                TupleNames.Prepare( targetExpression, args );
+        if ( !typeof( Delegate ).IsAssignableFrom( targetExpression.Type ) || targetExpression.Type.GetMethod( "Invoke" ) is not { } invoke )
+            throw new SyntaxException( $"Only a function can be called, but this is a '{targetExpression.Type}'." );
 
-                return ScriptError.Build<Expression>(
-                    () => Invoke( targetExpression, TypeResolver.ConvertArguments( invoke, args ) ),
-                    () => $"This function takes {TypeResolver.Describe( invoke.GetParameters().Select( parameter => parameter.ParameterType ) )}, but was given {TypeResolver.Describe( args.Select( arg => arg.Type ) )}." );
-            } );
+        TupleNames.Prepare( targetExpression, args );
+
+        return ScriptError.Build<Expression>(
+            () => Invoke( targetExpression, TypeResolver.ConvertArguments( invoke, args ) ),
+            () => $"This function takes {TypeResolver.Describe( invoke.GetParameters().Select( parameter => parameter.ParameterType ) )}, but was given {TypeResolver.Describe( args.Select( arg => arg.Type ) )}." );
     }
 }
 

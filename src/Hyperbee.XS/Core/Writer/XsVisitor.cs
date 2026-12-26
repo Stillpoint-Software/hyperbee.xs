@@ -536,7 +536,7 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
         using var writer = context.GetWriter();
 
         var startArgument = 0;
-        if ( node.Method.IsDefined( typeof( ExtensionAttribute ), inherit: false ) )
+        if ( node.Method.IsDefined( typeof( ExtensionAttribute ), inherit: false ) && !IsHidden( node ) )
         {
             WriteOperand( node.Arguments[0], XsPrecedence.Primary );
             startArgument = 1;
@@ -581,6 +581,17 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
         writer.Write( ")" );
 
         return node;
+
+        // Enumerable.Reverse( list ), because list.Reverse() is the method of the list itself
+
+        static bool IsHidden( MethodCallExpression call )
+        {
+            var count = call.Method.GetParameters().Length - 1;
+
+            return call.Arguments[0].Type
+                .GetMethods( BindingFlags.Public | BindingFlags.Instance )
+                .Any( method => method.Name == call.Method.Name && method.GetParameters().Length == count );
+        }
     }
 
     protected override Expression VisitNew( NewExpression node )

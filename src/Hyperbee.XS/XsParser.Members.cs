@@ -76,6 +76,11 @@ public partial class XsParser
                 if ( args == null && targetExpression is not ConstantExpression && TupleNames.FindField( TupleNames.Of( targetExpression ), name ) is { } field )
                     return Expression.Field( targetExpression, field );
 
+                // t.Item1( 2 ), where the member holds a function
+
+                if ( args != null && typeArgs == null && targetExpression is not ConstantExpression { Value: Type } && FindFunction( resolver, targetExpression, name ) is { } function )
+                    return InvokeFunction( function, args );
+
                 TupleNames.Prepare( targetExpression, args, shapes );
 
                 var result = resolver.RewriteMemberExpression( targetExpression, name, typeArgs, args );
@@ -94,5 +99,20 @@ public partial class XsParser
                         return result;
                 }
             } );
+    }
+
+    private static Expression FindFunction( TypeResolver resolver, Expression target, string name )
+    {
+        if ( TupleNames.FindField( TupleNames.Of( target ), name ) is { } field )
+            return Expression.Field( target, field );
+
+        var type = resolver.ResolveMember( target.Type, name ) switch
+        {
+            System.Reflection.PropertyInfo { GetMethod: not null } property when property.GetIndexParameters().Length == 0 => property.PropertyType,
+            System.Reflection.FieldInfo { } member => member.FieldType,
+            _ => null
+        };
+
+        return typeof( Delegate ).IsAssignableFrom( type ) ? resolver.RewriteMemberExpression( target, name, null, null ) : null;
     }
 }

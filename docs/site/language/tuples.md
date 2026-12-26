@@ -20,6 +20,8 @@ person.Item2 += 1;
 `{person.Item1} is {person.Item2}`; // "Ada is 37"
 ```
 
+A value that is a function can be called through its name, as in `t.Item1( 2 )`.
+
 One value in parentheses is only a group: `( 5 )` is `5`.
 
 A type is written the same way, wherever a type can stand:

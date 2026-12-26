@@ -176,6 +176,10 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             var argumentTypes = isExtension ? callerTypes : callerTypes[1..]; // extension methods have the first argument as the caller
             MethodInfo method = candidate;
 
+            // list.Reverse<int>() is not the Reverse of List<T>, which has no type arguments
+            if ( typeArgs.Count > 0 && !candidate.IsGenericMethodDefinition )
+                continue;
+
             if ( candidate.IsGenericMethodDefinition &&
                  !TryResolveGenericDefinition( candidate, typeArgs, argumentTypes, isExtension ? [null, .. args] : args, out method ) )
             {
