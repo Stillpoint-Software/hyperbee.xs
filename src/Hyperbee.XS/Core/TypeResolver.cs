@@ -126,8 +126,10 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
         var ambiguous = false;
 
-        // An argument that takes its type from the parameter has none to look at yet
-        var method = args.Any( arg => arg is TargetTypedExpression )
+        // An argument that takes its type from the parameter has none to look at yet, and neither has the
+        // result of () => x ? 1 : "a". A Task<int> is a Task too, and only comparing the arguments finds the
+        // method that keeps its result.
+        var method = args.Any( arg => TargetTypedExpression.Find( arg ) != null || arg != null && HoldsTaskResult( arg.Type ) )
             ? null
             : ResolveMethod( type, methodName, typeArgs, args, extended: false, out ambiguous );
 
@@ -160,6 +162,10 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             return false;
         }
     }
+
+    private static bool HoldsTaskResult( Type type ) =>
+        type.IsArray ? HoldsTaskResult( type.GetElementType()! )
+        : type.IsGenericType && (type.GetGenericTypeDefinition() == typeof( Task<> ) || type.GetGenericArguments().Any( HoldsTaskResult ));
 
     private MethodInfo ResolveMethod( Type type, string methodName, IReadOnlyList<Type> typeArgs, IReadOnlyList<Expression> args, bool extended, out bool ambiguousMatch )
     {
@@ -516,7 +522,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
         return true;
 
         static bool Accepts( Type type, Type argumentType, Expression arg ) =>
-            arg is not TargetTypedExpression && argumentType != null && (type.IsAssignableFrom( argumentType ) || IsWideningConversion( argumentType, type )) ||
+            TargetTypedExpression.Find( arg ) == null && argumentType != null && (type.IsAssignableFrom( argumentType ) || IsWideningConversion( argumentType, type )) ||
             arg != null && ImplicitConversion.TryConvert( arg, type, out _ );
     }
 
@@ -546,6 +552,10 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                 if ( r1 == returned || r2 == returned )
                     return r1 == returned ? -1 : 1;
 
+                // An async block that gives an int is closer to a Task<double> than to a Task<object>
+                if ( ResultType( r1 ) is { } result1 && ResultType( r2 ) is { } result2 && ResultType( returned ) != null )
+                    (r1, r2) = (result1, result2);
+
                 if ( IsCloser( r1, r2 ) != IsCloser( r2, r1 ) )
                     return IsCloser( r1, r2 ) ? -1 : 1;
             }
@@ -574,7 +584,8 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             return Generality( m1 ).CompareTo( Generality( m2 ) );
 
         // More parameters of their own means fewer in "params"
-        return isExpanded1 ? p2.Length.CompareTo( p1.Length ) : p1.Length.CompareTo( p2.Length );
+        return p1.Length == p2.Length ? Depth( m2 ).CompareTo( Depth( m1 ) )
+            : isExpanded1 ? p2.Length.CompareTo( p1.Length ) : p1.Length.CompareTo( p2.Length );
 
         static int Generality( MethodBase method )
         {
@@ -608,10 +619,25 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             _ => null
         };
 
+        static Type ResultType( Type task ) =>
+            task.IsGenericType && task.GetGenericTypeDefinition() == typeof( Task<> ) ? task.GetGenericArguments()[0] : null;
+
         // Anything beats no value, and int beats int? and long
         static bool IsCloser( Type one, Type other ) =>
             one != typeof( void ) && (other == typeof( void ) || other.IsAssignableFrom( one ) || IsWideningConversion( one, other ) ||
                 Nullable.GetUnderlyingType( other ) is { } inner && (inner == one || IsWideningConversion( Nullable.GetUnderlyingType( one ) ?? one, inner )));
+
+        // Run( Func<Task<T>> ) says more about its parameter than Run( Func<T> )
+        static int Depth( MethodBase method )
+        {
+            return method is MethodInfo { IsGenericMethod: true } info
+                ? info.GetGenericMethodDefinition().GetParameters().Sum( parameter => Count( parameter.ParameterType ) )
+                : 0;
+
+            static int Count( Type candidate ) =>
+                candidate.HasElementType ? 1 + Count( candidate.GetElementType()! )
+                : candidate.IsGenericType ? 1 + candidate.GetGenericArguments().Sum( Count ) : 0;
+        }
 
         static bool IsUnsigned( Type candidate ) =>
             candidate == typeof( byte ) || candidate == typeof( ushort ) || candidate == typeof( uint ) || candidate == typeof( ulong );
