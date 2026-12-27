@@ -118,6 +118,39 @@ public class FunctionTests
         }
     }
 
+    // A stop shows the debugger every variable, but the function doesn't use them all
+
+    [TestMethod]
+    [DataRow( "var x = 1; x++; using var m = new System.IO.MemoryStream(); int F() { return (int) m.Length + 42; } F();", true )]
+    [DataRow( "using var m = new System.IO.MemoryStream(); int F() { return G(); } int G() => (int) m.Length + 42; F();", true )]
+    [DataRow( "using var m = new System.IO.MemoryStream(); int F() { return 42; } F();", false )]
+    [DataRow( "var r = F(); using var m = new System.IO.MemoryStream(); int F() { return 42; } r;", false )]
+    [DataRow( "var r = 0; using var m = new System.IO.MemoryStream(); int F() { r = 42; return r; } F();", false )]
+    [DataRow( "var r = F(); using var m = new System.IO.MemoryStream(); int F() { var f = () => { return 42; }; return f(); } r;", false )]
+    public void Function_ShouldWork_WithADebuggerAndAUsing( string script, bool showsStream )
+    {
+        var body = (Start: script.IndexOf( "int F() {", StringComparison.Ordinal ) + 9, End: script.IndexOf( '}' ));
+        var shown = new List<bool>();
+
+        var lambda = Lambda<Func<int>>( Xs.Parse( script, new XsDebugger
+        {
+            BreakMode = BreakMode.Statements,
+            Handler = stop =>
+            {
+                if ( stop.Column > body.Start && stop.Column <= body.End )
+                    shown.Add( stop.Variables.ContainsKey( "m" ) );
+            }
+        } ) );
+
+        foreach ( var run in new[] { HyperbeeCompiler.Compile( lambda ), lambda.Compile() } )
+        {
+            shown.Clear();
+            Assert.AreEqual( 42, run() );
+            Assert.IsNotEmpty( shown );
+            Assert.IsTrue( shown.All( shows => shows == showsStream ) );
+        }
+    }
+
     // "^" marks the place that the error has to show, and is not part of the script
 
     [TestMethod]

@@ -136,6 +136,16 @@ public static class XsParsersHelper
         return IfThen( condition == null ? stops : AndAlso( stops, condition ), stop );
     }
 
+    // Whether this is a stop, and the condition that debug( condition ) gives it, or null
+
+    internal static bool IsStop( ConditionalExpression node, out Expression condition )
+    {
+        var (stops, own) = node.Test is BinaryExpression { NodeType: ExpressionType.AndAlso } both ? (both.Left, both.Right) : (node.Test, null);
+
+        condition = own;
+        return stops is MethodCallExpression { Method: var method } && method == StopsMethod;
+    }
+
     // The statement that a stop was put before
 
     internal static Expression WithoutStop( Expression statement ) =>

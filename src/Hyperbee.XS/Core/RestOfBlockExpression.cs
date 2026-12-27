@@ -69,7 +69,7 @@ public abstract class RestOfBlockExpression : Expression
     {
         statements = FunctionDeclaration.TakeFrom( statements, out var functions );
         XsParser.WarnAboutStatements( context, statements, skipped: 0, hasResult );
-        return ComposeCore( context, FunctionDeclaration.Place( statements, functions ) );
+        return ComposeCore( context, FunctionDeclaration.Place( context, statements, functions ) );
     }
 
     private sealed class Sequel( Expression first, RestOfBlockExpression statement ) : RestOfBlockExpression

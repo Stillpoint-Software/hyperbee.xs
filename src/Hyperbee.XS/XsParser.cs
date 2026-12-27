@@ -542,7 +542,7 @@ public partial class XsParser
         if ( expressions.Any( IsDeclarations ) )
             expressions = [.. expressions.SelectMany( expression => IsDeclarations( expression ) ? ((BlockExpression) expression).Expressions : (IEnumerable<Expression>) [expression] )];
 
-        expressions = RestOfBlockExpression.ComposeCore( context, FunctionDeclaration.Place( expressions, functions ) );
+        expressions = RestOfBlockExpression.ComposeCore( context, FunctionDeclaration.Place( context, expressions, functions ) );
 
         var scope = context.Scope();
 
