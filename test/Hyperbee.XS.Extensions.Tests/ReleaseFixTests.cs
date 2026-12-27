@@ -178,6 +178,23 @@ public class ReleaseFixTests
         StringAssert.Contains( warning.Message, "'<anonymous type: System.Int32 A>'" );
     }
 
+    // The type of an anonymous object has no name to write
+
+    [TestMethod]
+    [DataRow( "var ( a, b ) = ( new[] { new { A = 40 } }, 2 ); a[0].A + b;" )]
+    [DataRow( "var ( a, b ) = ( [ new { A = 40 } ], 2 ); a[0].A + b;" )]
+    [DataRow( "var ( a, b ) = ( new[] { new[] { new { A = 40 } } }, 2 ); a[0][0].A + b;" )]
+    [DataRow( "var ( a, b ) = ( new { A = new[] { new { B = 40 } } }, 2 ); a.A[0].B + b;" )]
+    [DataRow( "var ( a, b ) = ( ( x: new { A = 40 }, y: 1 ), 2 ); a.x.A + b;" )]
+    [DataRow( "var ( a, b ) = ( new Dictionary<string, int> { { \"k\", 40 } }.Select( p => new { p.Key, p.Value } ).ToArray(), 2 ); a[0].Value + b;" )]
+    [DataRow( "var ( a, b ) = ( new[] { 40 }.Select( v => new { A = v } ), 2 ); a.First().A + b;" )]
+    [DataRow( "var ( a, b ) = ( new { A = 40 }, 2 ); a.A + b;" )]
+    public void Writer_ShouldDeclareWhatHoldsAnonymousObjects( string script )
+    {
+        AssertResult( script );
+        AssertResult( Xs.Parse( script ).ToXS( WriterConfig ) );
+    }
+
     private static List<XsWarning> GetWarnings( string script )
     {
         var warnings = new List<XsWarning>();

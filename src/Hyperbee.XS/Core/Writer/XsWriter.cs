@@ -92,13 +92,11 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
             if ( first == null || first is BinaryExpression { NodeType: ExpressionType.Assign } assign && assign.Left == variable && !Finder.Mentions( assign.Right, variable ) )
                 continue;
 
-            if ( AnonymousTypes.IsAnonymous( variable.Type ) )
-            {
-                // Its type has no name, so an object of the same shape gives it
+            // A type without a name comes from a value that has it
 
-                Write( $"var {GetParameterName( variable )} = false ? " );
-                WriteEmptyObject( variable.Type );
-                Write( " : null;\n" );
+            if ( AnonymousTypes.HasNoName( variable.Type ) && GetEmpty( variable.Type, TupleNames.Of( variable ) ) is { } empty )
+            {
+                Write( $"var {GetParameterName( variable )} = {empty};\n" );
                 continue;
             }
 
@@ -107,22 +105,47 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
         }
     }
 
-    private void WriteEmptyObject( Type type )
+    // The default of a type, without its name when it has none. Null when there is no way to write that.
+
+    private string GetEmpty( Type type, TupleShape shape )
     {
-        var separator = "new { ";
+        if ( !AnonymousTypes.HasNoName( type ) )
+            return $"default( {GetTypeString( type, shape )} )";
 
-        foreach ( var property in type.GetProperties() )
+        if ( TupleValue.IsTuple( type ) )
         {
-            Write( $"{separator}{property.Name} = " );
-            separator = ", ";
+            var values = type.GetGenericArguments().Select( ( item, i ) => GetEmpty( item, shape?.Parts[i] ) ).ToArray();
 
-            if ( AnonymousTypes.IsAnonymous( property.PropertyType ) )
-                WriteEmptyObject( property.PropertyType );
-            else
-                Write( $"default( {GetTypeString( property.PropertyType )} )" );
+            return Array.IndexOf( values, null ) < 0
+                ? $"( {string.Join( ", ", values.Select( ( value, i ) => shape?.Names?[i] is { } name ? $"{name}: {value}" : value ) )} )"
+                : null;
         }
 
-        Write( separator == ", " ? " }" : "new { }" );
+        return GetSample( type, shape ) is { } sample ? $"(false ? {sample} : null)" : null;
+    }
+
+    private string GetSample( Type type, TupleShape shape )
+    {
+        if ( AnonymousTypes.IsAnonymous( type ) )
+        {
+            var values = type.GetProperties().Select( property => (property.Name, Value: GetEmpty( property.PropertyType, null )) ).ToArray();
+
+            return values.Length == 0 ? "new { }"
+                : Array.Exists( values, item => item.Value == null ) ? null
+                : $"new {{ {string.Join( ", ", values.Select( item => $"{item.Name} = {item.Value}" ) )} }}";
+        }
+
+        if ( type.IsArray && type.GetArrayRank() == 1 )
+            return GetEmpty( type.GetElementType()!, shape?.Parts[0] ) is { } element ? $"new[] {{ {element} }}" : null;
+
+        if ( !type.IsGenericType || type.GetGenericArguments() is not [var held] || GetEmpty( held, shape?.Parts[0] ) is not { } item )
+            return null;
+
+        var definition = type.GetGenericTypeDefinition();
+
+        return definition == typeof( List<> ) ? $"[{item}]"
+            : definition == typeof( IEnumerable<> ) ? $"new[] {{ {item} }}.Select( item => item )"
+            : null;
     }
 
     private sealed class Finder( ParameterExpression variable ) : System.Linq.Expressions.ExpressionVisitor
