@@ -35,6 +35,10 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
             {
                 ctx.ThrowIfJumpFails();
                 parts = RestOfBlockExpression.Compose( ctx, parts );
+
+                if ( parts.Count == 0 )
+                    parts = [Expression.Empty()]; // async { } is a task that is done
+
                 ctx.ThrowIfJumpEntersValue( [.. parts] );
 
                 var vars = new System.Collections.ObjectModel.ReadOnlyCollection<ParameterExpression>(

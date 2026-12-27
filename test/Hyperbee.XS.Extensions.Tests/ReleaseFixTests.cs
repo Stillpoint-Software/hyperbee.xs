@@ -44,6 +44,16 @@ public class ReleaseFixTests
         StringAssert.Contains( exception.Message, "never runs" );
     }
 
+    // An async block can be empty
+
+    [TestMethod]
+    [DataRow( "var t = async { }; t.Wait(); t.IsCompleted ? 42 : 0;" )]
+    [DataRow( "Func<Task> f = () => async { }; f().Wait(); 42;" )]
+    [DataRow( "async { await async { }; return 42; }.Result;" )]
+    [DataRow( "async { int F() => 1; }.Wait(); 42;" )]
+    [DataRow( "async { /* nothing */ }.Wait(); 42;" )]
+    public void AsyncBlock_CanBeEmpty( string script ) => AssertResult( script );
+
     private static void AssertResult( string script )
     {
         var hyperbee = HyperbeeCompiler.Compile( Lambda( script ) )();
