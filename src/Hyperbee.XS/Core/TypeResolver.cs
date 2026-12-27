@@ -908,6 +908,21 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                 continue; // Skip inference for default parameters
             }
 
+            // Each value that "params" gathers says what its element type is
+
+            if ( i == parameters.Length - 1 && IsParams( parameters ) && !IsWholeArray( argumentTypes ) )
+            {
+                var element = parameters[i].ParameterType.GetElementType()!;
+
+                for ( var j = i; j < argumentTypes.Length; j++ )
+                {
+                    if ( args[j] is not TargetTypedExpression && !ImplicitConversion.IsNull( args[j] ) && !TryInferTypes( element, argumentTypes[j], genericParameters, inferredTypes ) )
+                        return null;
+                }
+
+                continue;
+            }
+
             var parameterType = TargetType( parameters[i], args[i] );
             var argumentType = argumentTypes[i];
 
@@ -981,6 +996,11 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
         }
 
         return Array.IndexOf( inferredTypes, null ) < 0 ? inferredTypes : null;
+
+        // True when the last argument is the array of "params" itself
+        bool IsWholeArray( ReadOnlySpan<Type> types ) =>
+            types.Length == parameters.Length && types[^1] is { IsArray: true } array &&
+            TryInferTypes( parameters[^1].ParameterType, array, genericParameters, [.. inferredTypes] );
 
         // True for a delegate that returns a type which is not known yet
         bool IsUnsettled( Type type, out MethodInfo invoke )
@@ -1121,15 +1141,6 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
     private static int CompareMethods( MethodInfo m1, MethodInfo m2 )
     {
-        switch ( m1.IsGenericMethod )
-        {
-            case false when m2.IsGenericMethod:
-                return -1;
-
-            case true when !m2.IsGenericMethod:
-                return 1;
-        }
-
         var p1 = m1.GetParameters();
         var p2 = m2.GetParameters();
 
@@ -1150,6 +1161,11 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             if ( t2.IsAssignableFrom( t1 ) || IsWideningConversion( t1, t2 ) )
                 return -1;
         }
+
+        // With the same parameters, the method without type parameters is the more specific one
+
+        if ( m1.IsGenericMethod != m2.IsGenericMethod )
+            return m1.IsGenericMethod ? 1 : -1;
 
         return p1.Length.CompareTo( p2.Length );
     }

@@ -27,3 +27,11 @@ var items = new List<object> { 1, "two", 3 };
 var doubled = new List<int> { 1, 2 }.Select( x => x * 2 ).ToList();
 items.OfType<string>().First(); // "two"
 ```
+
+The values that a method gathers with `params T[]` say what `T` is, so they need the same type.
+
+When a method has a generic form and a plain one, a call takes the one whose parameters fit the arguments best. With the same parameters, that is the plain one:
+
+```xs
+string.Concat( new List<int> { 1, 2 } ); // "12", from Concat<T>( IEnumerable<T> ), not Concat( object )
+```
