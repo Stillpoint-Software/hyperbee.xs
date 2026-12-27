@@ -30,6 +30,8 @@ internal class TypeRuntimeParser : Parser<NamedType>, ISeekable
 
     public override bool Parse( ParseContext context, ref ParseResult<NamedType> result )
     {
+        StackGuard.ThrowIfDeep(); // List<List<int>>
+
         context.EnterParser( this );
 
         var scanner = context.Scanner;

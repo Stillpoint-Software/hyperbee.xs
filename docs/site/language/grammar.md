@@ -43,6 +43,8 @@ BlockComment = '/*' (* anything but the next '*/' *) '*/' ;
 ```
 
 - **Block comments don't nest**, as in C#. One without an end is an error.
+- **Nesting has a limit.** A script that nests blocks, groups or calls too deeply for the stack of the thread is
+  a syntax error. A thread with 1 MB has room for about 30 nested `if` blocks, or 70 plain ones.
 - **A newline never ends a statement.** Only `;` does (section 2.6).
 
 ### 2.2 Identifiers

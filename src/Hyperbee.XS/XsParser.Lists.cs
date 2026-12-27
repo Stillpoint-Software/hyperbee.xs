@@ -90,7 +90,7 @@ public partial class XsParser
 
         public override bool Declares => Name is not (null or "_") || First.Concat( Last ?? [] ).Any( item => item.Declares );
 
-        public override Match Build( ParseContext context, Expression input )
+        protected override Match Create( ParseContext context, Expression input )
         {
             var isNullable = IsNullable( input.Type );
             var value = isNullable ? TupleNames.Named( Property( input, "Value" ), null ) : input;

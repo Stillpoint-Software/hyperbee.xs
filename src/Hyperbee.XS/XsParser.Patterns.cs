@@ -20,19 +20,25 @@ public partial class XsParser
 
     private abstract record Pattern
     {
-        public abstract Match Build( ParseContext context, Expression input );
+        public Match Build( ParseContext context, Expression input )
+        {
+            StackGuard.ThrowIfDeep();
+            return Create( context, input );
+        }
+
+        protected abstract Match Create( ParseContext context, Expression input );
 
         public virtual bool Declares => false;
     }
 
     private sealed record DiscardPattern : Pattern
     {
-        public override Match Build( ParseContext context, Expression input ) => new( True, input );
+        protected override Match Create( ParseContext context, Expression input ) => new( True, input );
     }
 
     private sealed record NullPattern : Pattern
     {
-        public override Match Build( ParseContext context, Expression input )
+        protected override Match Create( ParseContext context, Expression input )
         {
             if ( input.Type.IsValueType && !IsNullable( input.Type ) )
                 throw new SyntaxException( $"A value of type '{input.Type}' can't be null.", context.Scanner.Cursor );
@@ -44,7 +50,7 @@ public partial class XsParser
     private sealed record NotPattern( Pattern Inner ) : Pattern
     {
         public override bool Declares => Inner.Declares;
-        public override Match Build( ParseContext context, Expression input ) => new( Negated( Inner.Build( context, input ).Test ), input );
+        protected override Match Create( ParseContext context, Expression input ) => new( Negated( Inner.Build( context, input ).Test ), input );
 
         private static Expression Negated( Expression test ) =>
             test is UnaryExpression { NodeType: ExpressionType.Not } not ? not.Operand : Not( test );
@@ -54,7 +60,7 @@ public partial class XsParser
     {
         public override bool Declares => Left.Declares || Right.Declares;
 
-        public override Match Build( ParseContext context, Expression input )
+        protected override Match Create( ParseContext context, Expression input )
         {
             var (test, value) = Left.Build( context, input );
             var right = Right.Build( context, value );
@@ -64,7 +70,7 @@ public partial class XsParser
 
     private sealed record OrPattern( Pattern Left, Pattern Right ) : Pattern
     {
-        public override Match Build( ParseContext context, Expression input )
+        protected override Match Create( ParseContext context, Expression input )
         {
             if ( Left.Declares || Right.Declares )
                 throw new SyntaxException( "A pattern with 'or' can't declare a variable.", context.Scanner.Cursor );
@@ -75,7 +81,7 @@ public partial class XsParser
 
     private sealed record ConstantPattern( Expression Value, string Text = null ) : Pattern
     {
-        public override Match Build( ParseContext context, Expression input )
+        protected override Match Create( ParseContext context, Expression input )
         {
             if ( !IsConstant( Value ) )
                 throw new SyntaxException( $"A pattern needs a constant, but found {Text ?? Value.ToString()}.", context.Scanner.Cursor );
@@ -100,7 +106,7 @@ public partial class XsParser
 
     private sealed record RelationalPattern( ExpressionType Operator, Expression Value, string Text ) : Pattern
     {
-        public override Match Build( ParseContext context, Expression input )
+        protected override Match Create( ParseContext context, Expression input )
         {
             if ( !IsConstant( Value ) || IsNull( Value ) || Value.Type == typeof( string ) )
                 throw new SyntaxException( $"A pattern compares with a constant number, but found {Text}.", context.Scanner.Cursor );
@@ -114,7 +120,7 @@ public partial class XsParser
     {
         public override bool Declares => Name != "_";
 
-        public override Match Build( ParseContext context, Expression input ) =>
+        protected override Match Create( ParseContext context, Expression input ) =>
             new( Name == "_" ? True : Declare( context, Name, input ), input );
     }
 
@@ -153,7 +159,7 @@ public partial class XsParser
         /// </summary>
         public bool ReadsAnyTuple( Type input ) => Parts != null && TypeOf( input ) == typeof( object );
 
-        public override Match Build( ParseContext context, Expression input )
+        protected override Match Create( ParseContext context, Expression input )
         {
             var type = TypeOf( input.Type );
 
@@ -352,8 +358,12 @@ public partial class XsParser
             return left;
         }
 
-        private Pattern ReadNot( ParseContext context ) =>
-            TryReadWord( context, "not" ) ? new NotPattern( ReadNot( context ) ) : ReadPrimary( context );
+        private Pattern ReadNot( ParseContext context )
+        {
+            StackGuard.ThrowIfDeep();
+
+            return TryReadWord( context, "not" ) ? new NotPattern( ReadNot( context ) ) : ReadPrimary( context );
+        }
 
         private Pattern ReadPrimary( ParseContext context )
         {

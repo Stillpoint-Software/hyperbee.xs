@@ -1,4 +1,5 @@
-﻿using Parlot;
+﻿using Hyperbee.XS.Core.Parsers;
+using Parlot;
 
 namespace Hyperbee.XS.Core;
 
@@ -259,6 +260,8 @@ internal static class SourceText
 
     public static bool SkipType( ReadOnlySpan<char> text, ref int at )
     {
+        StackGuard.ThrowIfDeep();
+
         if ( !SkipTupleType( text, ref at ) )
         {
             do

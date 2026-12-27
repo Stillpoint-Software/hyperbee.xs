@@ -74,7 +74,7 @@ public partial class XsParser
 
     private sealed record LengthPattern( int Count, bool IsExact ) : Pattern
     {
-        public override Match Build( ParseContext context, Expression input ) => throw new NotSupportedException();
+        protected override Match Create( ParseContext context, Expression input ) => throw new NotSupportedException();
     }
 
     private abstract record Claim;
