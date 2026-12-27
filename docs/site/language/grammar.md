@@ -733,7 +733,13 @@ XS does not have this C# yet. Each is a syntax error today.
 
 ## 9. Known defects
 
-No defects are known with version 1.7.11 of the Hyperbee expression compiler, which XS uses.
+Two defects are known with version 1.7.11 of the Hyperbee expression compiler, which XS uses. Both end the
+process, and the .NET compiler has neither of them:
+
+- `new int[n]` when `n` is an `int?` or another nullable number. Write `new int[n.Value]`.
+- An expression with more than about 1,000 operators or calls in a row, such as `1 + 1 + 1 + ...` or
+  `s.Trim().Trim()...`. How many fit depends on the stack of the thread. Statements in a row have no limit.
+  Split the expression, or use a loop.
 
 With version 1.7.10 or older, `<` and `>` with a `NaN` count as `true` where they choose what runs next,
 as in `if`, `? :`, `while` and a pattern: `double.NaN < 5.0 ? 1 : 2` is `1`, and should be `2`. These are
