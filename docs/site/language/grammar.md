@@ -731,7 +731,22 @@ XS does not have this C# yet. Each is a syntax error today.
 
 ## 9. Known defects
 
-No defects are known with version 1.7.10 of the Hyperbee expression compiler, which XS uses.
+No defects are known with version 1.7.11 of the Hyperbee expression compiler, which XS uses.
+
+With version 1.7.10 or older, `<` and `>` with a `NaN` count as `true` where they choose what runs next,
+as in `if`, `? :`, `while` and a pattern: `double.NaN < 5.0 ? 1 : 2` is `1`, and should be `2`. These are
+also wrong with those versions:
+
+- `as` with a struct and an interface that it lacks, as in `5 as IDisposable`, gives a value that can't be
+  used. It should throw an `InvalidCastException`.
+- `-m`, `~m` and `!m` fail when `m` is a nullable struct and its operator gives another type.
+- `m as decimal?` gives `0` when `m` is a nullable struct whose own conversion gives a `decimal?`.
+- `( true ? a : b ).Change()` changes the variable `a` when it holds a struct and the script also has a loop
+  or an `async` block. It should change a copy. A `switch` or `if` on a constant does the same.
+- A number that a .NET method has as the default of an `object` parameter is a new object for each call.
+- `x is void` fails. It should be `false`.
+
+Update the compiler package.
 
 With version 1.7.9 or older, a lambda or function that reads the variable of a `for`, `foreach` or
 `using` can see the wrong value or throw a `NullReferenceException`. Update the compiler package.
