@@ -80,6 +80,8 @@ A `case` or an arm that can never run is a syntax error. Either no value matches
 
 A `default` that is never reached, and an `is` that always gives the same answer, are accepted. They give a [warning](../warnings.md).
 
+`double.NaN` matches `NaN`, although `x == double.NaN` is never `true`.
+
 `when` adds a condition to a `case` or an arm:
 
 ```xs

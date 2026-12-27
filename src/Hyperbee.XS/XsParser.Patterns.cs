@@ -83,20 +83,20 @@ public partial class XsParser
             var (test, input2) = Narrow( context, input, Value, out var constant );
 
             // Nothing equals NaN, but the pattern matches it
-            if ( Read( constant ) is double.NaN or float.NaN )
-                return new( Both( test, Call( constant.Type.GetMethod( nameof( double.IsNaN ) )!, Convert( input2, constant.Type ) ) ), input2 );
+            if ( IsNaNConstant( constant ) )
+            {
+                var type = Underlying( constant.Type );
+                var hasValue = IsNullable( input2.Type ) ? IsNotNull( input2 ) : True;
+
+                return new( Both( test, Both( hasValue, Call( type.GetMethod( nameof( double.IsNaN ) )!, Convert( input2, type ) ) ) ), input2 );
+            }
 
             return new( Both( test, Operate( ExpressionType.Equal, input2, constant ) ), input2 );
         }
     }
 
-    private static object Read( Expression constant ) => constant switch
-    {
-        ConstantExpression { Value: { } value } => value,
-        MemberExpression { Expression: null, Member: FieldInfo field } => field.GetValue( null ),
-        UnaryExpression { NodeType: ExpressionType.Convert } convert when convert.Type == typeof( double ) && Read( convert.Operand ) is float.NaN => double.NaN,
-        _ => null
-    };
+    private static bool IsNaNConstant( Expression constant ) =>
+        Underlying( constant.Type ) is var type && (type == typeof( double ) || type == typeof( float )) && IsConstant( constant ) && IsNaN( Evaluate( constant ) );
 
     private sealed record RelationalPattern( ExpressionType Operator, Expression Value ) : Pattern
     {

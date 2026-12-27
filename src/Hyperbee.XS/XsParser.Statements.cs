@@ -701,7 +701,11 @@ public partial class XsParser
             var isConstant = pattern is NullPattern || pattern is ConstantPattern { Value: var constant } && IsConstant( constant );
             var isBoxed = input.Type == typeof( object ) || input.Type.IsInterface;
 
-            if ( !hasGuard && !(isConstant && isBoxed) && pattern is ConstantPattern or NullPattern or TypePattern { IsPlain: true } && (pattern is not TypePattern || input.Type == typeof( Type )) )
+            // Nothing equals NaN, so only a pattern can match it
+
+            var isNaN = pattern is ConstantPattern { Value: var number } && IsNaNConstant( number );
+
+            if ( !hasGuard && !isNaN && !(isConstant && isBoxed) && pattern is ConstantPattern or NullPattern or TypePattern { IsPlain: true } && (pattern is not TypePattern || input.Type == typeof( Type )) )
             {
                 // "case string:" is the type itself when the switch is on a type
 
