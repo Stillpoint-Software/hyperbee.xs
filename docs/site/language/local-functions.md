@@ -29,7 +29,7 @@ Describe( Twice( 5 ) ); // "big"
 
 ## Calling a function above its declaration
 
-A function can be called anywhere in its block, also above its declaration. Two functions can call each other:
+A function can be called above its declaration, but only below the [variables](#variables) that it uses. Two functions can call each other:
 
 ```xs
 var result = Even( 10 );
@@ -58,16 +58,17 @@ total; // 5
 ```
 
 - **A variable that is declared below the function doesn't exist for it**, so declare the variable first.
-- **A function that is called too early sees a variable without its value.** Here `Next` runs before `start` is set, so it sees 0:
+- **A function can only be used below the variables that it uses**, because they have no value before that. This counts for the functions that it calls too, and for a use inside a lambda.
 
-```xs
+For example, this script is refused with "The function 'Next' is used above the variable 'start' that it needs.":
+
+```text
 var early = Next();
 var start = 41;
 int Next() => start + 1;
-early; // 1
 ```
 
-A function that reads the variable of a [`using` declaration](using-statement.md) can only be called below that declaration.
+The same goes for the variable of a [`using` declaration](using-statement.md).
 
 ## Functions as values
 

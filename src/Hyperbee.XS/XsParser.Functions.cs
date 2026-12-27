@@ -1,5 +1,6 @@
 ﻿using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
+using Hyperbee.Collections;
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
 using Parlot;
@@ -22,6 +23,26 @@ public partial class XsParser
     ];
 
     private static readonly ConditionalWeakTable<ParameterExpression, LocalFunction> Functions = new();
+
+    // Remembers where a function is used, for a message about a use that comes too early
+
+    internal static void AddUse( ParseScope scope, ParameterExpression variable, int offset )
+    {
+        if ( !Functions.TryGetValue( variable, out var function ) || function.FirstUse <= offset )
+            return;
+
+        for ( var frame = scope.Frame; frame != null; frame = frame.Parent )
+        {
+            if ( frame.DeclaredFunctions.ContainsKey( function.Offset ) )
+            {
+                function.FirstUse = offset;
+                return;
+            }
+
+            if ( frame.Function != null && frame.Parent?.DeclaredFunctions.ContainsKey( function.Offset ) == true )
+                return; // in a function of the same block
+        }
+    }
 
     // Reads a function, or any other statement. The first statement of a block declares all the
     // functions of the block, so that it can call them.
@@ -92,6 +113,7 @@ public partial class XsParser
             var scope = context.Scope;
 
             scope.Frame.Functions = group;
+            scope.Frame.VariablesAtStart = [.. scope.Variables.EnumerateValues( LinkedNode.Current )];
 
             foreach ( var offset in group.Offsets )
             {

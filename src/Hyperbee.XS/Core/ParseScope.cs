@@ -69,6 +69,11 @@ public class ParseScope
 
     internal static bool IsReadOnly( ParameterExpression variable ) => ReadOnly.TryGetValue( variable, out _ );
 
+    // The variables that the current block has declared, without the ones that it started with
+
+    internal HashSet<ParameterExpression> GetDeclared() =>
+        [.. Variables.EnumerateValues( LinkedNode.Current ).Union( Frame.Undeclared ).Except( Frame.VariablesAtStart )];
+
     /// <summary>
     /// The variables that a block for the current scope has to declare.
     /// </summary>
@@ -127,6 +132,7 @@ public class Frame
     internal Expression SwitchValue { get; set; } // what the patterns of a switch are tested on
     internal FunctionGroup Functions { get; set; } // the ones that this scope has declared
     internal Dictionary<int, LocalFunction> DeclaredFunctions { get; } = [];
+    internal ParameterExpression[] VariablesAtStart { get; set; } = []; // of a block with functions
     internal LocalFunction Function { get; set; } // whose body this is
     internal List<ParameterExpression> Undeclared { get; } = [];
     internal List<ParameterExpression> Declared { get; } = [];

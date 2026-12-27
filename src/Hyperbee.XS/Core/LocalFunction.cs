@@ -8,7 +8,13 @@ namespace Hyperbee.XS.Core;
 /// <summary>
 /// A function of a script: a variable that holds a lambda, and can't be changed.
 /// </summary>
-internal sealed record LocalFunction( string Name, ParameterExpression Variable, (string Name, Type Type, TupleShape Shape)[] Parameters, Type ReturnType, TupleShape ReturnShape, int Offset );
+internal sealed record LocalFunction( string Name, ParameterExpression Variable, (string Name, Type Type, TupleShape Shape)[] Parameters, Type ReturnType, TupleShape ReturnShape, int Offset )
+{
+    /// <summary>
+    /// Where the script first uses the function outside the functions of its block, or null.
+    /// </summary>
+    public int? FirstUse { get; set; }
+}
 
 // The declaration of a function. A block runs its declarations first, so that the statements above
 // them can call the functions.
@@ -33,6 +39,7 @@ internal sealed class FunctionDeclaration( LocalFunction function, LambdaExpress
 
     /// <summary>
     /// Puts the declarations at the start, or after the last "using var" whose variable they use.
+    /// Refuses a function that is used above a variable that it needs.
     /// </summary>
     public static IReadOnlyList<Expression> Place( ParseContext context, IReadOnlyList<Expression> statements, IReadOnlyList<FunctionDeclaration> functions )
     {
@@ -65,8 +72,10 @@ internal sealed class FunctionDeclaration( LocalFunction function, LambdaExpress
         for ( var i = 0; i < places.Length; i++ )
         {
             if ( statements.Take( places[i] ).Any( statement => VariableFinder.Find( statement ).Contains( functions[i].Function.Variable ) ) )
-                throw new SyntaxException( $"The function '{functions[i].Function.Variable.Name}' is used above a 'using' whose variable it needs." );
+                throw UsedAbove( functions[i].Function, "a 'using' whose variable it needs" );
         }
+
+        ThrowIfUsedEarly( context, statements, functions, uses );
 
         var result = new List<Expression>();
 
@@ -107,10 +116,93 @@ internal sealed class FunctionDeclaration( LocalFunction function, LambdaExpress
             var later = statements.Skip( at ).OfType<RestOfBlockExpression>().SelectMany( statement => statement.Variables ).ToArray();
             return later.Length == 0 ? value : new CaptureTrimmer( later ).Visit( value );
         }
+
+        SyntaxException UsedAbove( LocalFunction function, string what )
+        {
+            var message = $"The function '{function.Name}' is used above {what}.";
+
+            return function.FirstUse is { } offset
+                ? new SyntaxException( message, context.Scanner.Cursor, offset )
+                : new SyntaxException( message, context.Scanner.Cursor );
+        }
+
+        // var r = F(); var start = 41; int F() => start;
+
+        void ThrowIfUsedEarly( ParseContext context, IReadOnlyList<Expression> statements, IReadOnlyList<FunctionDeclaration> functions, HashSet<ParameterExpression>[] uses )
+        {
+            var declared = context.Scope().GetDeclared();
+            var needs = functions.Select( ( function, i ) => (function.Function.Variable, Needs: new HashSet<ParameterExpression>( uses[i] )) ).ToDictionary( item => item.Variable, item => item.Needs );
+
+            // A function that calls another one needs what that one uses
+
+            for ( var isDone = false; !isDone; )
+            {
+                isDone = true;
+
+                foreach ( var own in needs.Values )
+                {
+                    var count = own.Count;
+
+                    foreach ( var called in own.Where( needs.ContainsKey ).ToArray() )
+                        own.UnionWith( needs[called] );
+
+                    isDone &= own.Count == count;
+                }
+            }
+
+            foreach ( var own in needs.Values )
+                own.RemoveWhere( variable => needs.ContainsKey( variable ) || !declared.Contains( variable ) );
+
+            var finder = new EarlyUseFinder( needs );
+
+            foreach ( var statement in statements )
+            {
+                finder.Visit( statement );
+
+                if ( finder.Function == null )
+                    continue;
+
+                var function = functions.First( item => item.Function.Variable == finder.Function ).Function;
+                throw UsedAbove( function, $"the variable '{finder.Missing.Name}' that it needs" );
+            }
+        }
     }
 
     private LocalFunction Function => function;
     private LambdaExpression Value => lambda;
+
+    // Reads code in the order in which it runs, up to the first use of a function without its variables
+
+    private sealed class EarlyUseFinder( Dictionary<ParameterExpression, HashSet<ParameterExpression>> needs ) : CodeVisitor
+    {
+        private readonly HashSet<ParameterExpression> _known = [];
+
+        public ParameterExpression Function { get; private set; }
+        public ParameterExpression Missing { get; private set; }
+
+        protected override Expression VisitParameter( ParameterExpression node )
+        {
+            if ( Function != null )
+                return node;
+
+            if ( !needs.TryGetValue( node, out var variables ) )
+                _known.Add( node );
+            else if ( variables.FirstOrDefault( variable => !_known.Contains( variable ) ) is { } missing )
+                (Function, Missing) = (node, missing);
+
+            return node;
+        }
+
+        protected override Expression VisitBinary( BinaryExpression node )
+        {
+            if ( node is not { NodeType: ExpressionType.Assign, Left: ParameterExpression } )
+                return base.VisitBinary( node );
+
+            Visit( node.Right );
+            Visit( node.Left );
+            return node;
+        }
+    }
 
     // Takes variables out of what a stop shows to the debugger
 
