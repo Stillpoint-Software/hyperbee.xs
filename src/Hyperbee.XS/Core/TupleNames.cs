@@ -86,6 +86,16 @@ public static class TupleNames
         return Set( Expression.Convert( value, value.Type ), shape );
     }
 
+    // "as?" gives a struct as one that can be missing, and then its names are one level down
+
+    internal static Expression SetCast( Expression cast, Expression type )
+    {
+        var shape = Of( type );
+        var isWrapped = shape != null && Nullable.GetUnderlyingType( cast.Type ) != null && Nullable.GetUnderlyingType( (Type) ((ConstantExpression) type).Value ) == null;
+
+        return Set( cast, isWrapped ? TupleShape.Create( null, [shape] ) : shape );
+    }
+
     internal static void AddLiteral( Expression tuple, TupleLiteral literal ) => Literals.AddOrUpdate( tuple, literal );
 
     internal static void AddReturn( LabelTarget label, Expression value )

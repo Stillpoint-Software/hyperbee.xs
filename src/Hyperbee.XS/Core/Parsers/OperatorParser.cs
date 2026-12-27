@@ -11,6 +11,7 @@ namespace Hyperbee.XS.Core.Parsers;
 internal sealed class OperatorParser<T> : Parser<T>, ISeekable
 {
     private readonly Parser<T> _operand;
+    private readonly Parser<T> _right; // what comes after an operator
     private readonly Parser<(string Text, Func<T, T, T> Combine)> _operator; // a choice, so that the grammar analyzer sees the operators
     private readonly bool _isRight;
     private readonly bool _showTarget; // of an assignment, instead of the operator
@@ -26,9 +27,10 @@ internal sealed class OperatorParser<T> : Parser<T>, ISeekable
 
     private (bool CanSeek, char[] ExpectedChars, bool SkipWhitespace) Hints => _hints.CanSeek ? _hints : _hints = SeekHints.Of( _operand );
 
-    public OperatorParser( Parser<T> operand, (Parser<string> Text, Func<T, T, T> Combine)[] operators, bool isRight, bool showTarget )
+    public OperatorParser( Parser<T> operand, Parser<T> right, (Parser<string> Text, Func<T, T, T> Combine)[] operators, bool isRight, bool showTarget )
     {
         _operand = operand;
+        _right = right;
         _isRight = isRight;
         _showTarget = showTarget;
         _operator = Parlot.Fluent.Parsers.OneOf( [.. operators.Select( pair => pair.Text.Then( text => (text, pair.Combine) ) )] );
@@ -63,7 +65,7 @@ internal sealed class OperatorParser<T> : Parser<T>, ISeekable
             var right = new ParseResult<T>();
             first = cursor.Offset;
 
-            if ( !_operand.Parse( context, ref right ) )
+            if ( !_right.Parse( context, ref right ) )
             {
                 if ( context is XsContext xs && xs.Missing.End < cursor.Offset )
                     xs.Missing = (IsStep( cursor.Buffer, cursor.Offset, found.Value.Text ) ? XsParser.InvalidStepMessage : $"The operator '{found.Value.Text}' needs a value after it.", cursor.Offset - found.Value.Text.Length, cursor.Offset);
@@ -134,11 +136,14 @@ internal sealed class OperatorParser<T> : Parser<T>, ISeekable
 public static partial class XsParsers
 {
     internal static Parser<T> LeftOperators<T>( this Parser<T> operand, params (Parser<string> Text, Func<T, T, T> Combine)[] operators ) =>
-        new OperatorParser<T>( operand, operators, isRight: false, showTarget: false );
+        new OperatorParser<T>( operand, operand, operators, isRight: false, showTarget: false );
+
+    internal static Parser<T> LeftOperators<T>( this Parser<T> operand, Parser<T> right, params (Parser<string> Text, Func<T, T, T> Combine)[] operators ) =>
+        new OperatorParser<T>( operand, right, operators, isRight: false, showTarget: false );
 
     internal static Parser<T> RightOperators<T>( this Parser<T> operand, params (Parser<string> Text, Func<T, T, T> Combine)[] operators ) =>
-        new OperatorParser<T>( operand, operators, isRight: true, showTarget: false );
+        new OperatorParser<T>( operand, operand, operators, isRight: true, showTarget: false );
 
     internal static Parser<T> Assignments<T>( this Parser<T> operand, params (Parser<string> Text, Func<T, T, T> Combine)[] operators ) =>
-        new OperatorParser<T>( operand, operators, isRight: true, showTarget: true );
+        new OperatorParser<T>( operand, operand, operators, isRight: true, showTarget: true );
 }

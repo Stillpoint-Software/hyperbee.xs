@@ -19,7 +19,7 @@ internal class TypeRuntimeParser : Parser<NamedType>, ISeekable
     private readonly bool _backtrack;
     private readonly TypeSuffix _suffix;
 
-    private bool TakesTuple => !_backtrack && _suffix is TypeSuffix.Declared or TypeSuffix.New;
+    private bool TakesTuple => !_backtrack && _suffix is TypeSuffix.Declared or TypeSuffix.New or TypeSuffix.Operand;
 
     public TypeRuntimeParser( bool backtrack, TypeSuffix suffix = TypeSuffix.None )
     {

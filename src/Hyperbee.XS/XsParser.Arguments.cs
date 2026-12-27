@@ -38,7 +38,7 @@ public partial class XsParser
 
             var offset = cursor.Offset;
 
-            if ( TryReadKeyword( cursor, out var keyword ) )
+            if ( TryReadKeyword( context, out var keyword ) )
             {
                 context.SkipWhiteSpace();
                 result.Set( start.Offset, cursor.Offset, ParseByRef( context, keyword ) );
@@ -60,8 +60,9 @@ public partial class XsParser
         }
 
         // A variable can be called "out" too, but then no name follows it
-        private static bool TryReadKeyword( Cursor cursor, out string keyword )
+        private static bool TryReadKeyword( ParseContext context, out string keyword )
         {
+            var cursor = context.Scanner.Cursor;
             keyword = null;
 
             if ( cursor.Eof || cursor.Current is not ('o' or 'r' or 'i') || !IdentifierReader.TryRead( cursor, out var word ) )
@@ -75,7 +76,23 @@ public partial class XsParser
             var at = 0;
             var text = cursor.Span;
 
-            return SourceText.SkipSpace( text, ref at ) && at < text.Length && Character.IsIdentifierStart( text[at] );
+            if ( SourceText.SkipSpace( text, ref at ) && at < text.Length && Character.IsIdentifierStart( text[at] ) )
+                return true;
+
+            // out ( int, int ) t, and not a call of a function with that name
+
+            return keyword == "out" && at < text.Length && text[at] == '(' && StartsDeclaration( context );
+        }
+
+        private static bool StartsDeclaration( ParseContext context )
+        {
+            var cursor = context.Scanner.Cursor;
+            var start = cursor.Position;
+            var typed = new ParseResult<(NamedType, string)>();
+            var isDeclaration = NewVariable.Parse( context, ref typed );
+
+            cursor.ResetPosition( start );
+            return isDeclaration;
         }
 
         private Expression ParseByRef( ParseContext context, string keyword )
@@ -115,6 +132,8 @@ public partial class XsParser
         }
     }
 
+    private static readonly Parser<(NamedType Type, string Name)> NewVariable = XsParsers.NamedTypeAndName( ",", ")" );
+
     // var x, int x, or "_" for a value that nothing uses
 
     private static bool TryReadNewVariable( ParseContext context, out NamedType type, out string name )
@@ -148,7 +167,7 @@ public partial class XsParser
 
         var typed = new ParseResult<(NamedType Type, string Name)>();
 
-        if ( XsParsers.NamedTypeAndName( ",", ")" ).Parse( context, ref typed ) )
+        if ( NewVariable.Parse( context, ref typed ) )
         {
             (type, name) = typed.Value;
             return true;

@@ -274,9 +274,12 @@ public partial class XsParser
         )
         .Named( "accessor" );
 
+        // A group can't be a type, so only here do parentheses with types hold one: o as ( int, string )
+
         var primaryExpression = accessorExpression.LeftOperators( // casting
-            (Terms.Text( "as?" ), ( left, right ) => TupleNames.Set( TypeAs( left, CastToType( right, nullable: true ) ), TupleNames.Of( right ) )),
-            (Terms.Text( "as" ), ( left, right ) => TupleNames.Set( Convert( left, CastToType( right ) ), TupleNames.Of( right ) ))
+            OneOf( TupleTypeConstant(), accessorExpression ),
+            (Terms.Text( "as?" ), ( left, right ) => TupleNames.SetCast( TypeAs( left, CastToType( right, nullable: true ) ), right )),
+            (Terms.Text( "as" ), ( left, right ) => TupleNames.SetCast( ConvertAs( left, CastToType( right ), right ), right ))
         )
         .Named( "primary" );
 
@@ -639,6 +642,17 @@ public partial class XsParser
             final = block.Expressions[^1];
 
         return final.Type != typeof( void ) && final is not (GotoExpression or DefaultExpression);
+    }
+
+    // The values of a tuple convert one by one, as they do in a cast
+
+    private static Expression ConvertAs( Expression value, Type type, Expression named )
+    {
+        if ( !TupleValue.IsTuple( Nullable.GetUnderlyingType( type ) ?? type ) )
+            return Convert( value, type );
+
+        TupleNames.Expect( value, type, TupleNames.Of( named ) );
+        return CastValue( type, value );
     }
 
     [MethodImpl( MethodImplOptions.AggressiveInlining )]

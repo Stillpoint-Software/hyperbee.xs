@@ -1000,7 +1000,9 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
             case ExpressionType.TypeAs:
                 WriteOperand( node.Operand, XsPrecedence.Cast );
                 writer.Write( " as? " );
-                writer.WriteType( Nullable.GetUnderlyingType( node.Type ) ?? node.Type );
+                writer.Write( Nullable.GetUnderlyingType( node.Type ) is { } valueType
+                    ? writer.GetTypeString( valueType, TupleNames.Of( node )?.Parts[0] )
+                    : writer.GetTypeString( node.Type, TupleNames.Of( node ) ) );
                 break;
 
             case ExpressionType.Throw:

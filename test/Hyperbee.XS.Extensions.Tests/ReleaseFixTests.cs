@@ -54,6 +54,34 @@ public class ReleaseFixTests
     [DataRow( "async { /* nothing */ }.Wait(); 42;" )]
     public void AsyncBlock_CanBeEmpty( string script ) => AssertResult( script );
 
+    // A tuple type after "as", "as?" and "out"
+
+    [TestMethod]
+    [DataRow( "object o = ( 40, 2 ); var t = o as ( int, int ); t.Item1 + t.Item2;" )]
+    [DataRow( "object o = ( 40, 2 ); var t = o as ( int a, int b ); t.a + t.b;" )]
+    [DataRow( "object o = ( 40, 2 ); ( o as ( int a, int b ) ).a + 2;" )]
+    [DataRow( "object o = ( 40, 2 ); var t = o as? ( int a, int b ); t.Value.a + t.Value.b;" )]
+    [DataRow( "object o = ( 40, 2 ); var t = o as ( int a, int b )?; t.Value.a + t.Value.b;" )]
+    [DataRow( "object o = \"x\"; ( o as? ( int, int ) ) == null ? 42 : 1;" )]
+    [DataRow( "object o = \"x\"; o as? ( int, int ) == null ? 42 : 1;" )]
+    [DataRow( "object o = new[] { ( 40, 2 ) }; var t = o as ( int a, int b )[]; t[0].a + t[0].b;" )]
+    [DataRow( "object o = ( ( 40, 1 ), 2 ); var t = o as ( ( int a, int ) p, int q ); t.p.a + t.q;" )]
+    [DataRow( "( 40, null ) as ( long, string ) is ( var a, null ) ? a as int + 2 : 0;" )]
+    [DataRow( "var out = 40; Math.Abs( out ) + 2;" )]
+    [DataRow( "var out = 40; Math.Max( ( out ), 2 ) + 2;" )]
+    [DataRow( "( 40, 2 ) as ( long, long ) is ( var a, var b ) ? ( a + b ) as int : 0;" )]
+    [DataRow( "var d = new Dictionary<string, ( int a, int b )> { { \"k\", ( 40, 2 ) } }; d.TryGetValue( \"k\", out ( int x, int y ) v ); v.x + v.y;" )]
+    [DataRow( "var d = new Dictionary<string, ( int, int )> { { \"k\", ( 40, 2 ) } }; d.TryGetValue( \"k\", out ( int, int ) v ); v.Item1 + v.Item2;" )]
+    [DataRow( "var d = new Dictionary<string, ( int, int )[]> { { \"k\", new[] { ( 40, 2 ) } } }; d.TryGetValue( \"k\", out ( int a, int b )[] v ); v[0].a + v[0].b;" )]
+
+    // These already worked, and read almost the same
+
+    [DataRow( "var out = ( int x, int y ) => x + y; Math.Abs( out( 40, 2 ) );" )]
+    [DataRow( "var out = ( int x, int y ) => x + y; var a = 40; var b = 2; Math.Abs( out( a, b ) );" )]
+    [DataRow( "object o = 42; o as int;" )]
+    [DataRow( "object o = 40; ( o as int ) + 2;" )]
+    public void TupleType_ShouldFollowAsAndOut( string script ) => AssertResult( script );
+
     private static void AssertResult( string script )
     {
         var hyperbee = HyperbeeCompiler.Compile( Lambda( script ) )();

@@ -46,6 +46,11 @@ public static partial class XsParsers
         return new TypeConstantParser( backtrack, TypeSuffix.Operand );
     }
 
+    internal static Parser<Expression> TupleTypeConstant()
+    {
+        return Parlot.Fluent.Parsers.If( static ctx => ctx.StartsWith( "(" ), TypeConstant( backtrack: false ) );
+    }
+
     internal static Parser<Expression> DeclaredTypeConstant()
     {
         return new TypeConstantParser( backtrack: false, TypeSuffix.Declared );
