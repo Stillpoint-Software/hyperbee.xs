@@ -226,6 +226,11 @@ public class CliTests
     [DataRow( "await async { var fs = new List<Func<int>>(); foreach ( var x in new[] { 1, 2, 3 } ) { await Task.Yield(); fs.Add( () => x ); await Task.Yield(); } fs[0]() * 100 + fs[1]() * 10 + fs[2](); };", 123 )]
     [DataRow( "var fs = enumerable { foreach ( var x in new[] { 1, 2, 3 } ) { Func<int> f = () => x; yield f; } }.ToList(); fs[0]() * 100 + fs[1]() * 10 + fs[2]();", 123 )]
     [DataRow( "var i = 5; var t = async { var s = 0; for ( i = 0; i < 3; i++ ) { await Task.Yield(); s += i; } return s; }; t.Result * 10 + i;", 33 )]
+    [DataRow( "await async { var s = 0; foreach ( var x in new[] { 1, 2 } ) { s += await Task.FromResult( x ); } foreach ( var x in new[] { 3, 4 } ) { s += await Task.FromResult( x ); } s; };", 10 )]
+    [DataRow( "await async { var s = 0; for ( var i = 0; i < 3; i++ ) { await Task.Yield(); s += i; } for ( var i = 0; i < 4; i++ ) { await Task.Yield(); s += i; } s; };", 9 )]
+    [DataRow( "enumerable { for ( var i = 0; i < 3; i++ ) { yield i; } for ( var i = 5; i < 7; i++ ) { yield i; } }.Sum();", 14 )]
+    [DataRow( "enumerable { foreach ( var x in new[] { 1, 2 } ) { yield x; } foreach ( var x in new[] { 3, 4 } ) { yield x; } }.Sum();", 10 )]
+    [DataRow( "await async { var s = 0; if ( s == 0 ) { var y = await Task.FromResult( 1 ); s += y; } if ( s == 1 ) { var y = await Task.FromResult( 2 ); s += y; } s; };", 3 )]
     public void Compile_ShouldSaveWhatRunRuns( string script, object expected )
     {
         Assert.AreEqual( 0, Compile( script ), _console.Output );
