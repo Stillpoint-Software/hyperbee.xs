@@ -283,7 +283,7 @@ public partial class XsParser
             var isNullable = Nullable.GetUnderlyingType( target.Type ) != null;
 
             if ( target.Type.IsValueType && !isNullable || target is ConstantExpression { Value: Type } )
-                throw new SyntaxException( $"'?{text[1]}' needs a value that can be null, but found {target}.", cursor );
+                throw new SyntaxException( $"'?{text[1]}' needs a value that can be null, but found {(target is ConstantExpression { Value: Type type } ? $"the type '{type}'" : $"a '{target.Type}'")}.", cursor );
 
             cursor.Advance();
 

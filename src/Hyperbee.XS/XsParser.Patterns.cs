@@ -73,12 +73,12 @@ public partial class XsParser
         }
     }
 
-    private sealed record ConstantPattern( Expression Value ) : Pattern
+    private sealed record ConstantPattern( Expression Value, string Text = null ) : Pattern
     {
         public override Match Build( ParseContext context, Expression input )
         {
             if ( !IsConstant( Value ) )
-                throw new SyntaxException( $"A pattern needs a constant, but found {Value}.", context.Scanner.Cursor );
+                throw new SyntaxException( $"A pattern needs a constant, but found {Text ?? Value.ToString()}.", context.Scanner.Cursor );
 
             var (test, input2) = Narrow( context, input, Value, out var constant );
 
@@ -98,12 +98,12 @@ public partial class XsParser
     private static bool IsNaNConstant( Expression constant ) =>
         Underlying( constant.Type ) is var type && (type == typeof( double ) || type == typeof( float )) && IsConstant( constant ) && IsNaN( Evaluate( constant ) );
 
-    private sealed record RelationalPattern( ExpressionType Operator, Expression Value ) : Pattern
+    private sealed record RelationalPattern( ExpressionType Operator, Expression Value, string Text ) : Pattern
     {
         public override Match Build( ParseContext context, Expression input )
         {
             if ( !IsConstant( Value ) || IsNull( Value ) || Value.Type == typeof( string ) )
-                throw new SyntaxException( $"A pattern compares with a constant number, but found {Value}.", context.Scanner.Cursor );
+                throw new SyntaxException( $"A pattern compares with a constant number, but found {Text}.", context.Scanner.Cursor );
 
             var (test, narrowed) = Narrow( context, input, Value, out var constant );
             return new( Both( test, Operate( Operator, narrowed, constant ) ), narrowed );
@@ -393,7 +393,7 @@ public partial class XsParser
                 cursor.Advance();
 
                 var orEqual = context.Scanner.ReadChar( '=' );
-                var limit = ((ConstantPattern) ReadConstant( context )).Value;
+                var (limit, limitText) = ReadConstant( context );
 
                 return new RelationalPattern( (isLess, orEqual) switch
                 {
@@ -401,7 +401,7 @@ public partial class XsParser
                     (true, false ) => ExpressionType.LessThan,
                     (false, true ) => ExpressionType.GreaterThanOrEqual,
                     (false, false ) => ExpressionType.GreaterThan
-                }, limit );
+                }, limit, limitText );
             }
 
             if ( !cursor.Eof && cursor.Current == '{' )
@@ -578,9 +578,13 @@ public partial class XsParser
         private ConstantPattern ReadConstant( ParseContext context )
         {
             var value = new ParseResult<Expression>();
+            var cursor = context.Scanner.Cursor;
+            var start = cursor.Offset;
+
+            // A message shows it as the script has it: "t.id", and not "t.Item1"
 
             return operand.Parse( context, ref value )
-                ? new ConstantPattern( value.Value )
+                ? new ConstantPattern( value.Value, cursor.Buffer[start..cursor.Offset].Trim() )
                 : throw context.FindMistake( "Invalid pattern." );
         }
 

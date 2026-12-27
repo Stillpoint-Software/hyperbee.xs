@@ -145,6 +145,39 @@ public class ReleaseFixTests
     [DataRow( "Func<int, object> f = v => ( a: v, b: 2 ); f( 1 );" )]
     public void UsedName_ShouldGiveNoWarning( string script ) => Assert.IsEmpty( GetWarnings( script ), script );
 
+    // Messages say what the script says
+
+    [TestMethod]
+    [DataRow( "var t = ( a: 1, b: 2 ); 5 is t.a;", "found t.a." )]
+    [DataRow( "var t = ( a: 1, b: 2 ); 5 switch { t.a => 1, _ => 2 };", "found t.a." )]
+    [DataRow( "var t = ( a: 1, b: 2 ); 5 is > t.a;", "found t.a." )]
+    [DataRow( "var t = ( a: 1, b: 2 ); t.a?.ToString();", "found a 'System.Int32'." )]
+    [DataRow( "Math?.PI;", "found the type 'System.Math'." )]
+    [DataRow( "var x = 1; 5 is x + 1;", "found x + 1." )]
+    [DataRow( "var a = new { A = 1 }; int x = a; x;", "'<anonymous type: System.Int32 A>'" )]
+    [DataRow( "var a = new { A = 1, B = \"x\" }; Math.Abs( a );", "'<anonymous type: System.Int32 A, System.String B>'" )]
+    [DataRow( "var a = new[] { new { A = 1 } }; a.Foo;", "'<anonymous type: System.Int32 A>[]'" )]
+    [DataRow( "var a = new { A = new { B = 1 } }; a.C;", "'<anonymous type: <anonymous type: System.Int32 B> A>'" )]
+    [DataRow( "var a = new { A = new List<int[,]>() }; a.C;", "'<anonymous type: System.Collections.Generic.List`1[System.Int32[,]] A>'" )]
+    [DataRow( "var a = [ new { A = 1, B = 2 } ]; a.C;", "'System.Collections.Generic.List`1[<anonymous type: System.Int32 A, System.Int32 B>]'" )]
+    [DataRow( "var a = new { A = 1 }; a + 1;", "'<anonymous type: System.Int32 A>'" )]
+    [DataRow( "var a = new { A = 1 }; var b = new { B = 2 }; a = b;", "'<anonymous type: System.Int32 A>' can't be set to a value of type '<anonymous type: System.Int32 B>'" )]
+    [DataRow( "throw new { A = 1 };", "<anonymous type: System.Int32 A>" )]
+    public void Message_ShouldUseTheNamesOfTheScript( string script, string expected )
+    {
+        var message = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( script ) ).Message;
+
+        StringAssert.Contains( message, expected );
+        Assert.DoesNotContain( "AnonymousType|", message );
+    }
+
+    [TestMethod]
+    public void Warning_ShouldUseTheNamesOfTheScript()
+    {
+        var warning = GetWarnings( "var a = new { A = 1 }; var b = a is string; b;" ).Single();
+        StringAssert.Contains( warning.Message, "'<anonymous type: System.Int32 A>'" );
+    }
+
     private static List<XsWarning> GetWarnings( string script )
     {
         var warnings = new List<XsWarning>();

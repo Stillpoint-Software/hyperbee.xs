@@ -59,6 +59,80 @@ public static class AnonymousTypes
         return types.Length == 0 ? definition : definition.MakeGenericType( types );
     }
 
+    /// <summary>
+    /// A message with the types as C# shows them: &lt;anonymous type: System.Int32 Id&gt;.
+    /// </summary>
+    internal static string Describe( string message )
+    {
+        const string Start = Prefix + "|";
+
+        if ( message?.Contains( Start ) != true )
+            return message;
+
+        var result = new StringBuilder();
+        Append( 0, message.Length );
+        return result.ToString();
+
+        // The text is that of Type.ToString(): AnonymousType|Id|Name`2[System.Int32,System.String]
+
+        void Append( int from, int end )
+        {
+            while ( from < end )
+            {
+                var at = message.IndexOf( Start, from, end - from, StringComparison.Ordinal );
+                var tick = at < 0 ? -1 : message.IndexOf( '`', at, end - at );
+                var open = tick < 0 ? -1 : message.IndexOf( '[', tick, end - tick );
+                var parts = open < 0 ? null : SplitArguments( open, end );
+                var names = parts == null ? [] : message[(at + Start.Length)..tick].Split( '|' );
+
+                if ( parts == null || parts.Count != names.Length )
+                    break;
+
+                result.Append( message, from, at - from ).Append( "<anonymous type: " );
+
+                for ( var i = 0; i < names.Length; i++ )
+                {
+                    if ( i > 0 )
+                        result.Append( ", " );
+
+                    Append( parts[i].From, parts[i].End );
+                    result.Append( ' ' ).Append( names[i] );
+                }
+
+                result.Append( '>' );
+                from = parts[^1].End + 1;
+            }
+
+            result.Append( message, from, end - from );
+        }
+
+        List<(int From, int End)> SplitArguments( int open, int end )
+        {
+            var parts = new List<(int, int)>();
+            var from = open + 1;
+            var depth = 0;
+
+            for ( var i = open; i < end; i++ )
+            {
+                if ( message[i] == '[' )
+                    depth++;
+                else if ( message[i] == ']' )
+                    depth--;
+
+                if ( depth > 0 && (depth > 1 || message[i] != ',') )
+                    continue;
+
+                parts.Add( (from, i) );
+                from = i + 1;
+
+                if ( depth == 0 )
+                    return parts;
+            }
+
+            return null;
+        }
+    }
+
     private sealed class Module( string assemblyName )
     {
         private readonly Dictionary<string, (string[] Names, Type Type)> _types = [];
