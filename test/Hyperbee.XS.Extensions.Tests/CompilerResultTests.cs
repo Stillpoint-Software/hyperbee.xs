@@ -1,4 +1,5 @@
 ﻿using System.Linq.Expressions;
+using System.Runtime.InteropServices;
 using Hyperbee.Expressions.Compiler;
 
 namespace Hyperbee.XS.Extensions.Tests;
@@ -35,6 +36,66 @@ public class CompilerResultTests
     [DataRow( "var r = 0; try { r = 1 + ( { throw new Exception(); 7; } switch { 7 => 1, 8 => 2, _ => 9 } + try { 5; } catch ( Exception e ) { 6; } ); } catch { r = 15; } r;" )]
     [DataRow( "var r = 0; try { r = 1 + ( ( switch ( { throw new Exception(); 7; } ) { case 7: 1; default: 9; } ) + try { 5; } catch ( Exception e ) { 6; } ); } catch { r = 15; } r;" )]
     public void Switch_ShouldBeAnOperand( string script ) => AssertResult( script, 15 );
+
+    // Compiler 1.7.10 got the scripts from here to the parameters wrong. A cast to an interface that a struct lacks
+    // gave an object that only claimed to have it.
+
+    [TestMethod]
+    [DataRow( "var r = 0; try { var d = 5 as IDisposable; r = 1; } catch ( InvalidCastException e ) { r = 2; } r;" )]
+    [DataRow( "var r = 0; try { ( new HostCounter() as IDisposable ).Dispose(); } catch ( InvalidCastException e ) { r = 2; } r;" )]
+    [DataRow( "int? n = 5; var r = 0; try { var d = n as IDisposable; r = 1; } catch ( InvalidCastException e ) { r = 2; } r;" )]
+    [DataRow( "var r = 0; try { var d = ( 1, 2 ) as IDisposable; r = 1; } catch ( InvalidCastException e ) { r = 2; } r;" )]
+    [DataRow( "int? n = null; ( n as IDisposable ) == null ? 2 : 1;" )]
+    [DataRow( "( 5 as? IDisposable ) == null ? 2 : 1;" )]
+    [DataRow( "( 2 as IComparable ).CompareTo( 1 ) + 1;" )]
+    public void Struct_ShouldNotBecomeAnInterfaceItLacks( string script ) => AssertResult( script, 2 );
+
+    // An operator of a struct can give another type, also for a nullable one
+
+    [TestMethod]
+    [DataRow( "HostLength? m = new HostLength( 3 ); ( -m ).Value;" )]
+    [DataRow( "HostLength? m = new HostLength( 3 ); ( ~m ).Value;" )]
+    [DataRow( "HostLength? m = new HostLength( 3 ); ( !m ).Value ? 1 : 10;" )]
+    [DataRow( "HostLength? m = null; ( -m ) == null ? 10 : 1;" )]
+    [DataRow( "HostLength? m = null; ( !m ) == null ? 10 : 1;" )]
+    [DataRow( "var m = new HostLength( 3 ); -m;" )]
+    public void NullableStruct_ShouldUseItsOperator( string script ) => AssertResult( script, 10 );
+
+    // A conversion of a struct can give null
+
+    [TestMethod]
+    [DataRow( "HostLength? m = new HostLength( 3 ); var d = m as decimal?; d == 3m ? 1 : 2;" )]
+    [DataRow( "HostLength? m = new HostLength( 0 ); var d = m as decimal?; d == null ? 1 : 2;" )]
+    [DataRow( "HostLength? m = null; var d = m as decimal?; d == null ? 1 : 2;" )]
+    [DataRow( "var m = new HostLength( 0 ); var d = m as decimal?; d == null ? 1 : 2;" )]
+    public void NullableStruct_ShouldConvertToANullable( string script ) => AssertResult( script, 1 );
+
+    // A choice gives a copy of a struct. The compiler took the variable itself when the test was a constant and
+    // the script had a loop or an async block too.
+
+    [TestMethod]
+    [DataRow( "var c = new HostCounter(); ( true ? c : c ).Next(); c.Count;" )]
+    [DataRow( "foreach ( var i in new[] { 1 } ) { } var c = new HostCounter(); ( true ? c : c ).Next(); c.Count;" )]
+    [DataRow( "foreach ( var i in new[] { 1 } ) { } var c = new HostCounter(); ( false ? new HostCounter() : c ).Next(); c.Count;" )]
+    [DataRow( "foreach ( var i in new[] { 1 } ) { } var c = new HostCounter(); ( if ( true ) { c; } else { c; } ).Next(); c.Count;" )]
+    [DataRow( "foreach ( var i in new[] { 1 } ) { } var c = new HostCounter(); ( switch ( 1 ) { case 1: c; default: c; } ).Next(); c.Count;" )]
+    [DataRow( "foreach ( var i in new[] { 1 } ) { } var a = new HostCounter[1]; ( true ? a[0] : a[0] ).Next(); a[0].Count;" )]
+    [DataRow( "foreach ( var i in new[] { 1 } ) { } var e = new List<int> { 1, 2 }.GetEnumerator(); ( true ? e : e ).MoveNext(); e.Current;" )]
+    [DataRow( "foreach ( var i in new[] { 1 } ) { } var c = new HostCounter(); Func<int> f = () => ( true ? c : c ).Next(); f(); f(); c.Count;" )]
+    [DataRow( "async { var c = new HostCounter(); ( true ? c : c ).Next(); await Task.Yield(); return c.Count; }.GetAwaiter().GetResult();" )]
+    public void Choice_ShouldGiveACopyOfAStruct( string script ) => AssertResult( script, 0 );
+
+    // The default of a host's object parameter is one object, not a new one for each call
+
+    [TestMethod]
+    [DataRow( "Func<object> f = () => HostCounter.Same(); object.ReferenceEquals( f(), f() ) ? 1 : 2;" )]
+    [DataRow( "var seen = new HashSet<object>( ReferenceEqualityComparer.Instance ); for ( var i = 0; i < 3; i++ ) { seen.Add( HostCounter.Same() ); } seen.Count;" )]
+    public void DefaultObject_ShouldBeTheSameEachTime( string script ) => AssertResult( script, 1 );
+
+    [TestMethod]
+    [DataRow( "5 is void ? 1 : 2;" )]
+    [DataRow( "var s = \"a\"; s is void ? 1 : 2;" )]
+    public void Value_ShouldNotBeVoid( string script ) => AssertResult( script, 2 );
 
     // A parameter is not the variable of the same name around it. Compiler 1.7.10 read the outer one when
     // both were the same object, so a script has to make a new one each time.
@@ -97,4 +158,24 @@ public class CompilerResultTests
 
         Expression<Func<int>> Lambda() => Expression.Lambda<Func<int>>( Xs.Parse( script ) );
     }
+}
+
+public struct HostCounter
+{
+    public int Count;
+    public int Next() => ++Count;
+
+    public static object Same( [Optional, DefaultParameterValue( 5 )] object value ) => value;
+}
+
+public readonly struct HostLength( int value )
+{
+    private readonly int _value = value;
+
+    public static int operator -( HostLength length ) => length._value + 7;
+    public static int operator ~( HostLength length ) => length._value + 7;
+    public static bool operator !( HostLength length ) => length._value == 0;
+
+    // No length is null as a number
+    public static explicit operator decimal?( HostLength length ) => length._value == 0 ? null : length._value;
 }
