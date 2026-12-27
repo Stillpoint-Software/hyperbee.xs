@@ -321,14 +321,28 @@ public partial class XsParser
             !from.IsValueType && !to.IsValueType && (from.IsInterface && !to.IsSealed || to.IsInterface && !from.IsSealed);
     }
 
-    private static bool IsConstant( Expression value ) => value switch
+    private static bool IsConstant( Expression value )
+    {
+        // A long sum nests as deeply as it has terms, all on the left
+
+        while ( value is BinaryExpression binary )
+        {
+            if ( !IsConstant( binary.Right ) )
+                return false;
+
+            value = binary.Left;
+        }
+
+        return IsConstantOperand( value );
+    }
+
+    private static bool IsConstantOperand( Expression value ) => value switch
     {
         ConstantExpression constant => constant.Value is not Type,
         DefaultExpression => value.Type != typeof( void ),
         ParameterExpression => Constants.TryGetValue( value, out _ ),
         MemberExpression { Member: FieldInfo field } => field.IsLiteral || field.IsInitOnly && field.IsStatic && field.FieldType == typeof( decimal ),
         UnaryExpression unary => unary.Operand != null && IsConstant( unary.Operand ),
-        BinaryExpression binary => IsConstant( binary.Left ) && IsConstant( binary.Right ),
         _ => false
     };
 

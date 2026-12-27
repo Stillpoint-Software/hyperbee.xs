@@ -103,6 +103,18 @@ public class NestingTests
     }
 
     [TestMethod]
+    [DataRow( "1", " + " )]
+    [DataRow( "x", " + " )]
+    [DataRow( "true", " && " )]
+    [DataRow( "x == 1", " || " )]
+    public void LongChain_ShouldParse( string term, string @operator )
+    {
+        var script = $"var x = 1; {string.Join( @operator, Enumerable.Repeat( term, 5000 ) )};";
+
+        Assert.IsInstanceOfType<Expression>( OnSmallStack( () => Xs.Parse( script ) ) );
+    }
+
+    [TestMethod]
     public void Parser_ShouldWork_AfterRefusingANestedScript()
     {
         Assert.ThrowsExactly<SyntaxException>( () => OnSmallStack( () => Xs.Parse( new string( '(', 10_000 ) ) ) );
