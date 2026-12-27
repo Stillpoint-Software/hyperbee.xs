@@ -433,7 +433,11 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                 byRef.ExpectNames( TupleNames.OfByRef( method, i, byRef ) );
 
             if ( i < args.Count )
-                result[i] = ConvertArgument( args[i], TargetType( parameters[i], args[i] ) );
+            {
+                var type = TargetType( parameters[i], args[i] );
+                TupleNames.ExpectArgument( method, i, args[i], type, isElement: false );
+                result[i] = ConvertArgument( args[i], type );
+            }
             else if ( parameters[i].HasDefaultValue )
                 result[i] = DefaultArgument( parameters[i] );
             else
@@ -443,6 +447,10 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
         if ( isExpanded )
         {
             var elementType = parameters[^1].ParameterType.GetElementType()!;
+
+            for ( var i = single; i < args.Count; i++ )
+                TupleNames.ExpectArgument( method, i, args[i], elementType, isElement: true );
+
             result[^1] = Expression.NewArrayInit( elementType, args.Skip( single ).Select( arg => ConvertArgument( arg, elementType ) ) );
         }
 

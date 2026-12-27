@@ -129,14 +129,25 @@ internal sealed class UntypedLambdaExpression( IReadOnlyList<string> names, Func
     /// </summary>
     public void ExpectNames( TupleShape[] shapes ) => _shapes = shapes;
 
+    /// <summary>
+    /// Gives the names of the tuples in the result, once it is known what the lambda goes to.
+    /// </summary>
+    public void ExpectResult( Type type, TupleShape shape ) => _result = (type, shape);
+
+    private (Type Type, TupleShape Shape) _result;
+
     public override Expression Bind( Type type )
     {
         if ( Site == null )
             _shapes ??= TupleNames.OfDelegateParameters( type, null );
 
-        return GetParameterTypes( type ) is { } types && Parse( types ) is { } lambda && ImplicitConversion.TryConvert( lambda, type, out var result )
-            ? result
-            : null;
+        if ( GetParameterTypes( type ) is not { } types || Parse( types ) is not { } lambda )
+            return null;
+
+        if ( _result.Type != null )
+            TupleNames.ExpectResult( lambda, _result.Type, _result.Shape );
+
+        return ImplicitConversion.TryConvert( lambda, type, out var result ) ? result : null;
     }
 
     /// <summary>

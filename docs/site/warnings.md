@@ -80,6 +80,13 @@ Values go by their place, so a name that differs from the one in that place has 
 p.x; // 1
 ```
 
+A name is also ignored where the value has none, as in `( int, int ) p = ( x: 1, y: 2 );`. The same goes for an argument of a call and for what a lambda returns:
+
+```xs
+int Area( ( int width, int height ) size ) => size.width * size.height;
+Area( ( height: 2, width: 3 ) ); // The name 'height' is ignored, because this value is 'width' where the tuple goes. The values go by their place.
+```
+
 Only the first such name in a tuple gets a warning. See [Tuples](language/tuples.md#names).
 
 ### Dividing a variable by zero

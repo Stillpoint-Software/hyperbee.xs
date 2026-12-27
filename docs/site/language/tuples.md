@@ -74,7 +74,8 @@ t.Length; // 3
 Two values that would get the same name get none.
 
 Names never change what a script does. Values go by their place, and the names of the place they go
-to win. A name that is ignored in a declaration, an assignment or a cast gives a [warning](../warnings.md):
+to win. A name that is ignored in a declaration, an assignment, a cast, an argument or the result of a
+lambda gives a [warning](../warnings.md):
 
 ```xs
 ( int x, int y ) p = ( y: 1, x: 2 );

@@ -433,7 +433,8 @@ public partial class XsParser
                     continue;
                 }
 
-                TupleNames.Expect( values[i], part.Target?.Type ?? part.DeclaredType ?? values[i].Type, part.Target == null ? part.Shape : TupleNames.Of( part.Target ) );
+                if ( part.Target != null || part.DeclaredType != null )
+                    TupleNames.Expect( values[i], part.Target?.Type ?? part.DeclaredType, part.Target == null ? part.Shape : TupleNames.Of( part.Target ) );
 
                 var value = Give( values[i], part.Target?.Type ?? part.DeclaredType );
 

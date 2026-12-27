@@ -215,7 +215,7 @@ public class TupleTests
     [DataRow( "( int x, int y ) p = ( 1, 2 ); p = ( ^a: 1, y: 2 ); p;", "'a' is ignored" )]
     [DataRow( "Func<int, ( int x, int y )> f = v => ( x: v, y: 2 ); f( 1 );", null )]
     [DataRow( "( int x, int y ) p = ( x: 1, y: 2 ); p;", null )]
-    [DataRow( "( int, int ) p = ( x: 1, y: 2 ); p;", null )]
+    [DataRow( "( int, int ) p = ( ^x: 1, y: 2 ); p;", "'x' is ignored, because this value has no name" )]
     [DataRow( "var y = 1; var x = 2; ( int x1, int y1 ) p = ( y, x ); p;", null )]
     public void Warning_ShouldSayWhenANameIsIgnored( string marked, string message )
     {

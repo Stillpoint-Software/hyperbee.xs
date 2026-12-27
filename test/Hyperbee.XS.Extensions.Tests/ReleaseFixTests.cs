@@ -82,6 +82,76 @@ public class ReleaseFixTests
     [DataRow( "object o = 40; ( o as int ) + 2;" )]
     public void TupleType_ShouldFollowAsAndOut( string script ) => AssertResult( script );
 
+    // Names that are ignored. "^" marks the one that the warning has to show.
+
+    [TestMethod]
+    [DataRow( "( int, int ) p = ( ^x: 1, y: 2 ); p;" )]
+    [DataRow( "( int x, int ) p = ( x: 1, ^y: 2 ); p;" )]
+    [DataRow( "var p = ( 1, 2 ); p = ( ^x: 1, y: 2 ); p;" )]
+    [DataRow( "( ( int, int ), int ) p = ( ( ^x: 1, y: 2 ), 3 ); p;" )]
+    [DataRow( "int F( ( int x, int y ) t ) => t.x; F( ( ^y: 1, x: 2 ) );" )]
+    [DataRow( "int F( ( int, int ) t ) => t.Item1; F( ( ^y: 1, x: 2 ) );" )]
+    [DataRow( "Func<( int x, int y ), int> f = t => t.x; f( ( ^y: 1, x: 2 ) );" )]
+    [DataRow( "var l = new List<( int x, int y )>(); l.Add( ( ^y: 1, x: 2 ) );" )]
+    [DataRow( "var l = new List<( int x, int y )> { ( ^y: 1, x: 2 ) }; l;" )]
+    [DataRow( "var l = new List<( int, int )>(); l.Add( ( ^y: 1, x: 2 ) );" )]
+    [DataRow( "HostNames.Take( ( ^y: 1, x: 2 ) );" )]
+    [DataRow( "1.TakeNames( ( ^y: 1, x: 2 ) );" )]
+    [DataRow( "new HostNames( ( ^y: 1, x: 2 ) );" )]
+    [DataRow( "HostNames.Many( ( x: 1, y: 2 ), ( ^y: 1, x: 2 ) );" )]
+    [DataRow( "Enumerable.Repeat<( int x, int y )>( ( ^y: 1, x: 2 ), 3 );" )]
+    [DataRow( "Func<int, ( int x, int y )> f = v => ( ^y: v, x: 2 ); f( 1 );" )]
+    [DataRow( "Func<int, ( int x, int y )> f = v => { return ( ^y: v, x: 2 ); }; f( 1 );" )]
+    [DataRow( "Func<int, ( int x, int y )> f = ( int v ) => ( ^y: v, x: 2 ); f( 1 );" )]
+    [DataRow( "HostNames.Make( v => ( ^y: v, x: 2 ) );" )]
+    [DataRow( "Func<int, ( long x, int y )> f = v => { if ( v > 1 ) { return ( ^y: v, x: 2 ); } return ( 1, 2 ); }; f( 1 );" )]
+    [DataRow( "( ( int x, int y ), int ) p = ( ( ^y: 1, x: 2 ), 3 ); p;" )]
+    [DataRow( "( int x, int y )? p = ( ^y: 1, x: 2 ); p;" )]
+    [DataRow( "List<( int, int )> l = [( ^x: 1, y: 2 )]; l;" )]
+    [DataRow( "new ( int, int )[] { ( ^x: 1, y: 2 ) };" )]
+    [DataRow( "( int x, int y ) F() => ( ^y: 1, x: 2 ); F();" )]
+    [DataRow( "( ^y: 1, x: 2 ) as ( int x, int y );" )]
+    public void IgnoredName_ShouldGiveAWarning( string marked )
+    {
+        var offset = marked.IndexOf( '^' );
+        var warning = GetWarnings( marked.Remove( offset, 1 ) ).Single();
+
+        StringAssert.Contains( warning.Message, $"The name '{marked[offset + 1]}' is ignored" );
+        Assert.AreEqual( offset + 1, warning.Column );
+    }
+
+    [TestMethod]
+    [DataRow( "int F( ( int x, int y ) t ) => t.x; F( ( x: 1, y: 2 ) );" )]
+    [DataRow( "int F( ( int x, int y ) t ) => t.x; F( ( 1, 2 ) );" )]
+    [DataRow( "int F( ( int x, int y ) t, int a, int b, int c, int d, int e, int f, int g, int h, int i, int j, int k, int l, int m, int n, int o, int p, int q ) => t.x; F( ( x: 1, y: 2 ), 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 );" )]
+    [DataRow( "var l = new[] { 1 }.Select( v => ( a: v, b: 2 ) ).ToList(); l.Add( ( a: 1, b: 2 ) );" )]
+    [DataRow( "new[] { 1 }.Select( v => ( a: v, b: 2 ) ).ToList();" )]
+    [DataRow( "Enumerable.Repeat( ( a: 1, b: 2 ), 3 );" )]
+    [DataRow( "Tuple.Create( ( a: 1, b: 2 ) );" )]
+    [DataRow( "object o = ( a: 1, b: 2 ); o;" )]
+    [DataRow( "object.Equals( ( a: 1, b: 2 ), null );" )]
+    [DataRow( "var ( p, q ) = ( ( a: 1, b: 2 ), 3 ); p.a;" )]
+    [DataRow( "var ( p, q ) = ( a: 1, b: 2 ); p;" )]
+    [DataRow( "var d = new Dictionary<string, ( int a, int b )>(); d.Add( \"k\", ( a: 1, b: 2 ) ); d[\"m\"] = ( a: 3, b: 4 );" )]
+    [DataRow( "var x = 1; var y = 2; ( int, int ) p = ( x, y ); p;" )]
+    [DataRow( "HostNames.Take( ( x: 1, y: 2 ) );" )]
+    [DataRow( "HostNames.Make( v => ( x: v, y: 2 ) );" )]
+    [DataRow( "HostNames.Many( ( x: 1, y: 2 ), ( x: 1, y: 2 ) );" )]
+    [DataRow( "var rows = new HostRows(); rows.Add( ( x: 1, y: 2 ) );" )]
+    [DataRow( "new[] { ( a: 1, b: 2 ), ( c: 1, d: 2 ) };" )]
+    [DataRow( "new[] { 1 }.ToDictionary( v => ( a: v, b: 2 ), v => ( c: v, d: 2 ) );" )]
+    [DataRow( "new[] { 1 }.Aggregate( ( a: 0, b: 0 ), ( t, v ) => ( a: t.a + v, b: t.b ) );" )]
+    [DataRow( "var f = ( int v ) => ( a: v, b: 2 ); f( 1 ).a;" )]
+    [DataRow( "Func<int, object> f = v => ( a: v, b: 2 ); f( 1 );" )]
+    public void UsedName_ShouldGiveNoWarning( string script ) => Assert.IsEmpty( GetWarnings( script ), script );
+
+    private static List<XsWarning> GetWarnings( string script )
+    {
+        var warnings = new List<XsWarning>();
+        Xs.Parse( script, null, new XsCompileOptions { Warnings = warnings } );
+        return warnings;
+    }
+
     private static void AssertResult( string script )
     {
         var hyperbee = HyperbeeCompiler.Compile( Lambda( script ) )();
@@ -93,4 +163,20 @@ public class ReleaseFixTests
 
         static Expression<Func<int>> Lambda( string text ) => Expression.Lambda<Func<int>>( Xs.Parse( text ) );
     }
+}
+
+public class HostNames( (int x, int y) pair )
+{
+    public (int x, int y) Pair => pair;
+
+    public static int Take( (int x, int y) pair ) => pair.x;
+    public static int Many( params (int x, int y)[] pairs ) => pairs.Length;
+    public static int Make( Func<int, (int x, int y)> make ) => make( 1 ).x;
+}
+
+public class HostRows : List<(int x, int y)>;
+
+public static class HostNamesExtensions
+{
+    public static int TakeNames( this int value, (int x, int y) pair ) => pair.x + value;
 }

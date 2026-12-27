@@ -17,6 +17,7 @@ public static class TupleNames
     private static readonly ConditionalWeakTable<object, StrongBox<TupleShape>> Known = new();
     private static readonly ConditionalWeakTable<Expression, TupleShape[]> TypeArguments = new();
     private static readonly ConditionalWeakTable<Expression, TupleLiteral> Literals = new();
+    private static readonly ConditionalWeakTable<Expression, CallSite> Sites = new(); // of the arguments that have a type
     private static readonly ConcurrentDictionary<Type, bool> Holders = new();
 
     /// <summary>
@@ -121,10 +122,18 @@ public static class TupleNames
     /// </summary>
     internal static void Expect( Expression value, Type type, TupleShape shape )
     {
+        if ( Nullable.GetUnderlyingType( type ) is { } inner )
+            (type, shape) = (inner, shape?.Parts[0]);
+
         switch ( value )
         {
             case UntypedLambdaExpression lambda:
                 lambda.ExpectNames( OfDelegateParameters( type, shape ) );
+                lambda.ExpectResult( type.GetMethod( "Invoke" )?.ReturnType, OfDelegateResult( type, shape ) );
+                return;
+
+            case LambdaExpression lambda when typeof( Delegate ).IsAssignableFrom( type ) && type.GetMethod( "Invoke" ) is { } invoke:
+                ExpectResult( lambda, invoke.ReturnType, OfDelegateResult( type, shape ) );
                 return;
 
             case UntypedChoiceExpression choice:
@@ -137,10 +146,12 @@ public static class TupleNames
                     Expect( item, type, shape );
                 return;
 
-            case UntypedTupleExpression tuple when TupleValue.IsTuple( type ) && type.GetGenericArguments() is { } types && types.Length == tuple.Values.Count:
-                for ( var i = 0; i < types.Length; i++ )
-                    Expect( tuple.Values[i], types[i], shape?.Parts[i] );
-                break;
+        }
+
+        if ( TupleValue.IsTuple( type ) && TupleValue.ValuesOf( value ) is { } values && type.GetGenericArguments() is { } types && types.Length == values.Count )
+        {
+            for ( var i = 0; i < types.Length; i++ )
+                Expect( values[i], types[i], shape?.Parts[i] );
         }
 
         if ( ListValue.ItemsOf( value ) is { } items && ListValue.ItemTypeOf( type ) is { } itemType )
@@ -156,11 +167,90 @@ public static class TupleNames
             return;
         }
 
-        if ( Nullable.GetUnderlyingType( type ) != null )
-            shape = shape?.Parts[0];
+        if ( TupleValue.IsTuple( type ) && Literals.TryGetValue( value, out var literal ) )
+            literal.WarnUnless( shape?.Names );
+    }
 
-        if ( shape?.Names != null && Literals.TryGetValue( value, out var literal ) )
-            literal.WarnUnless( shape.Names );
+    /// <summary>
+    /// The same for what a lambda returns.
+    /// </summary>
+    internal static void ExpectResult( LambdaExpression lambda, Type type, TupleShape shape )
+    {
+        if ( type == typeof( void ) || !HoldsTuple( type ) )
+            return;
+
+        var body = ScriptLambda.BodyOf( lambda );
+        var last = body;
+
+        while ( last is BlockExpression block )
+            last = block.Expressions[^1];
+
+        if ( last is LabelExpression label )
+        {
+            new ReturnFinder( label.Target, value => Expect( value, type, shape ) ).Visit( body );
+            last = label.DefaultValue;
+        }
+
+        if ( last != null )
+            Expect( last, type, shape );
+    }
+
+    private sealed class ReturnFinder( LabelTarget label, Action<Expression> found ) : ExpressionVisitor
+    {
+        protected override Expression VisitGoto( GotoExpression node )
+        {
+            if ( node.Target == label && node.Value != null )
+                found( node.Value );
+
+            return base.VisitGoto( node );
+        }
+    }
+
+    /// <summary>
+    /// The same for an argument, once the method is known. The names that a method learns from its
+    /// arguments can't differ from theirs, so those have nothing to say.
+    /// </summary>
+    internal static void ExpectArgument( MethodBase method, int index, Expression argument, Type type, bool isElement )
+    {
+        if ( argument is ByRefArgumentExpression || !HoldsTuple( type ) )
+            return;
+
+        var (formal, shape) = OfParameter( method, index, argument, learns: false );
+
+        if ( isElement )
+            (formal, shape) = (formal.GetElementType()!, shape?.Parts[0]);
+
+        var place = typeof( Delegate ).IsAssignableFrom( formal ) && formal.GetMethod( "Invoke" ) is { } invoke ? invoke.ReturnType : formal;
+
+        if ( !IsNamedApart( method, place, SiteOf( argument ) ) )
+            return;
+
+        // The parameters of a lambda have their names already, which can come from other arguments
+
+        if ( argument is UntypedLambdaExpression lambda )
+            lambda.ExpectResult( type.GetMethod( "Invoke" )?.ReturnType, OfDelegateResult( formal, shape ) );
+        else
+            Expect( argument, type, shape );
+    }
+
+    // Whether a parameter gets its names from something other than the arguments, and they are known
+
+    private static bool IsNamedApart( MethodBase method, Type formal, CallSite site )
+    {
+        if ( method.DeclaringType!.Assembly.IsDynamic )
+            return false;
+
+        if ( !formal.ContainsGenericParameters )
+            return true;
+
+        return Mentions( formal, isOfMethod: true )
+            ? site?.TypeArguments != null && !Mentions( formal, isOfMethod: false )
+            : !method.IsStatic && site?.Target.Type == method.DeclaringType;
+
+        static bool Mentions( Type type, bool isOfMethod ) =>
+            type.IsGenericParameter ? type.DeclaringMethod != null == isOfMethod
+            : type.HasElementType ? Mentions( type.GetElementType()!, isOfMethod )
+            : type.GetGenericArguments().Any( argument => Mentions( argument, isOfMethod ) );
     }
 
     /// <summary>
@@ -174,8 +264,13 @@ public static class TupleNames
         {
             if ( arg is TargetTypedExpression value )
                 value.Site = site ??= new CallSite( target, args, typeArguments );
+            else if ( HoldsTuple( arg.Type ) )
+                Sites.AddOrUpdate( arg, site ??= new CallSite( target, args, typeArguments ) );
         }
     }
+
+    private static CallSite SiteOf( Expression argument ) =>
+        argument is TargetTypedExpression value ? value.Site : Sites.TryGetValue( argument, out var site ) ? site : null;
 
     /// <summary>
     /// The names in the value of an expression, or null when there are none.
@@ -494,9 +589,9 @@ public static class TupleNames
     /// <summary>
     /// The names in a parameter, as far as the arguments before the last one say what they are.
     /// </summary>
-    private static (Type Formal, TupleShape Shape) OfParameter( MethodBase candidate, int index, TargetTypedExpression argument )
+    private static (Type Formal, TupleShape Shape) OfParameter( MethodBase candidate, int index, Expression argument, bool learns = true )
     {
-        var site = argument.Site;
+        var site = SiteOf( argument );
         var at = site == null ? index : IndexOf( site.Arguments, argument );
         var isExtension = at < index;
 
@@ -508,7 +603,7 @@ public static class TupleNames
 
         var parameter = parameters[Math.Min( index, parameters.Length - 1 )];
 
-        IReadOnlyList<Expression> args = site == null ? [] : isExtension ? [site.Target, .. site.Arguments] : site.Arguments;
+        IReadOnlyList<Expression> args = site == null || !learns ? [] : isExtension ? [site.Target, .. site.Arguments] : site.Arguments;
 
         var map = Learn( method, candidate.DeclaringType, isExtension || method.IsStatic ? null : site?.Target, args, site?.TypeArguments, index );
 
@@ -547,6 +642,15 @@ public static class TupleNames
 
         return definition.GetMethod( "Invoke" ) is { } invoke
             ? [.. invoke.GetParameters().Select( parameter => Fill( parameter.ParameterType, parameter, map ) )]
+            : null;
+    }
+
+    private static TupleShape OfDelegateResult( Type type, TupleShape shape )
+    {
+        var definition = type.IsGenericType ? type.GetGenericTypeDefinition() : type;
+
+        return typeof( Delegate ).IsAssignableFrom( type ) && definition.GetMethod( "Invoke" ) is { } invoke
+            ? Fill( invoke.ReturnType, invoke.ReturnParameter, Map( type, shape ) )
             : null;
     }
 
@@ -744,12 +848,14 @@ internal sealed record TupleLiteral( XsContext Context, string[] Names, int[] Of
 {
     public void WarnUnless( string[] declared )
     {
-        for ( var i = 0; i < Names.Length && i < declared.Length; i++ )
+        for ( var i = 0; i < Names.Length; i++ )
         {
-            if ( Names[i] == null || declared[i] == null || Names[i] == declared[i] )
+            var name = declared?[i];
+
+            if ( Names[i] == null || Names[i] == name )
                 continue;
 
-            Context?.Warnings?.Add( Offsets[i], $"The name '{Names[i]}' is ignored, because this value is '{declared[i]}' where the tuple goes. The values go by their place." );
+            Context?.Warnings?.Add( Offsets[i], $"The name '{Names[i]}' is ignored, because this value {(name == null ? "has no name" : $"is '{name}'")} where the tuple goes. The values go by their place." );
             return;
         }
     }
