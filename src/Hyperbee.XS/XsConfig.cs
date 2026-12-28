@@ -8,7 +8,7 @@ namespace Hyperbee.XS;
 public class XsConfig( TypeResolver resolver = null )
 {
     public List<IParseExtension> Extensions { get; init; } = [];
-    internal TypeResolver Resolver { get; } = resolver ?? new TypeResolver( new ReferenceManager() );
+    internal TypeResolver Resolver { get; } = resolver ?? TypeResolver.Create();
 }
 
 internal static class XsConfigExtensions
