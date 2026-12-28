@@ -286,7 +286,7 @@ public partial class XsParser
     {
         return new( "default",
             Between(
-                OpenParen,
+                Terms.Char( '(' ),
                 typeConstant.ElseInvalidType(),
                 CloseParen
             )
@@ -297,6 +297,7 @@ public partial class XsParser
 
                 return TupleNames.Set( Default( type ), TupleNames.Of( constant ) );
             } )
+            .Or( Always().When( static ( ctx, _ ) => !TryPeekChar( ctx, '(' ) ).Then<Expression>( static _ => new UntypedDefaultExpression() ) )
             .Named( "default" )
         );
     }

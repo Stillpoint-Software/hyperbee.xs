@@ -84,6 +84,15 @@ internal abstract class TargetTypedExpression : Expression
 }
 
 /// <summary>
+/// The default of the type that its place has: int x = default;
+/// </summary>
+internal sealed class UntypedDefaultExpression : TargetTypedExpression
+{
+    public override Exception NoTarget() => new SyntaxException( "Nothing says which type 'default' has here. Write it, as in 'default( int )'." );
+    public override Expression Bind( Type type ) => type == typeof( void ) || type.IsByRef ? null : Default( type );
+}
+
+/// <summary>
 /// A choice between values that have no common type: object o = x ? 1 : "a".
 /// </summary>
 internal sealed class UntypedChoiceExpression( string message, IReadOnlyList<Expression> values, Func<Type, Expression> bind ) : TargetTypedExpression

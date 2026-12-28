@@ -146,6 +146,7 @@ public class ListTests
     [DataRow( "^var x = [];", "An empty list needs a type" )]
     [DataRow( "^[1, \"a\"];", "no common type" )]
     [DataRow( "^var x = [v => v];", "no common type" )]
+    [DataRow( "[] ^== [];", "An empty list needs a type" )]
     [DataRow( "^int x = [];", "A list can't be an 'int'" )]
     [DataRow( "^int[] x = [1, \"a\"];", "can't hold a 'string'" )]
     [DataRow( "^int[] x = [\"a\"];", "can't be set to" )]

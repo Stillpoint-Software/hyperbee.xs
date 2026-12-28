@@ -326,7 +326,7 @@ internal static class ImplicitConversion
         {
             var next = value;
 
-            if ( IsThrow( value ) )
+            if ( IsThrow( value ) || value is UntypedDefaultExpression )
                 continue;
 
             if ( value is TargetTypedExpression || value.Type == typeof( void ) || common != null && !TryUnify( ref common, ref next ) )

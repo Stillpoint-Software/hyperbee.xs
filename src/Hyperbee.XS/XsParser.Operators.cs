@@ -51,6 +51,19 @@ public partial class XsParser
 
     private static Expression Operate( ExpressionType type, Expression left, Expression right )
     {
+        if ( type is ExpressionType.Equal or ExpressionType.NotEqual )
+        {
+            if ( left is UntypedDefaultExpression && right is not TargetTypedExpression )
+                left = Default( right.Type );
+            else if ( right is UntypedDefaultExpression && left is not TargetTypedExpression )
+                right = Default( left.Type );
+
+            // default == default, and [] == []
+
+            if ( left is TargetTypedExpression untyped && right is TargetTypedExpression )
+                throw untyped.NoTarget();
+        }
+
         if ( type is ExpressionType.Equal or ExpressionType.NotEqual && (IsTupleOperand( left ) || IsTupleOperand( right )) )
             return CompareTuples( type, left, right );
 
