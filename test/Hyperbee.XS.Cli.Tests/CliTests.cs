@@ -124,6 +124,20 @@ public class CliTests
     }
 
     [TestMethod]
+    public void Repl_ShouldPrintWhatAnAsyncBlockChanged_AfterItsCommand()
+    {
+        foreach ( var line in new[]
+        {
+            "var x = 1; var go = new System.Threading.Tasks.TaskCompletionSource<int>(); async { var d = await go.Task; x = d; }; 0;", "run",
+            "go.SetResult( 4321 ); 0;", "run", "print", "exit"
+        } )
+            _console.Input.PushTextWithEnter( line );
+
+        Assert.AreEqual( 0, new ReplCommand().Execute( null, new ReplCommand.Settings(), default ) );
+        Assert.Contains( "4321", _console.Output[_console.Output.IndexOf( "Name", StringComparison.Ordinal )..] );
+    }
+
+    [TestMethod]
     public void Run_ShouldSayWhatIsMissing_ForAnEnumerableWithNoYield()
     {
         Assert.AreEqual( 1, Run( "enumerable { 7; };" ) );

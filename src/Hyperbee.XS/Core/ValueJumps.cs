@@ -94,6 +94,11 @@ internal sealed class ValueJumps : DeepVisitor
         node is BlockExpression or ConditionalExpression or LoopExpression or SwitchExpression or LabelExpression or GotoExpression or TryExpression ||
         node.NodeType == ExpressionType.Convert && node.Type == typeof( void );
 
+    /// <summary>
+    /// Whether the code of a block can go on after the script around it.
+    /// </summary>
+    public static bool RunsOnItsOwn( Expression node ) => KindOf( node ) is WaitKind.AsyncBlock or WaitKind.EnumerableBlock;
+
     private static WaitKind? KindOf( Expression node ) => Kinds.TryGetValue( node, out var kind ) ? (WaitKind) kind : null;
 
     private sealed class Value( Value outer )

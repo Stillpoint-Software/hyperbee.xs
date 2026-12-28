@@ -127,12 +127,22 @@ public static class StateExtensions
         return null;
     }
 
+    /// <summary>
+    /// Writes what the variables are now to the state. A lambda or an async block of an earlier
+    /// command can have changed them since that command ended.
+    /// </summary>
+    public static void RefreshState( this ParseScope scope, Dictionary<string, object> state ) =>
+        SharedVariable.Refresh( state, scope.Variables.EnumerateItems( LinkedNode.All ).Select( item => item.Value ) );
+
     private static BlockExpression WithState(
         this Expression userExpression,
         ParseScope scope,
         Dictionary<string, object> state )
     {
-        var localVariables = new Dictionary<ParameterExpression, ParameterExpression>();
+        var localVariables = new Dictionary<ParameterExpression, Expression>();
+        var finder = new SharedVariableFinder();
+        finder.Visit( userExpression );
+
         var names = new HashSet<string>();
         var initExpressions = new List<Expression>();
         var updateExpressions = new List<Expression>();
@@ -146,6 +156,17 @@ public static class StateExtensions
         {
             if ( scope.IsDeclared( parameter ) || localVariables.ContainsKey( parameter ) )
                 continue;
+
+            if ( SharedVariable.Find( state, parameter, create: finder.Found.Contains( parameter ) ) is { } shared )
+            {
+                localVariables[parameter] = shared.Place;
+                initExpressions.Add( Expression.Call( Expression.Constant( shared, typeof( SharedVariable ) ), nameof( SharedVariable.Load ), null, stateConst ) );
+
+                if ( names.Add( name ) )
+                    updateExpressions.Add( Expression.Call( Expression.Constant( shared, typeof( SharedVariable ) ), nameof( SharedVariable.Store ), null, stateConst ) );
+
+                continue;
+            }
 
             var local = Expression.Variable( parameter.Type, name );
             localVariables[parameter] = local;
@@ -171,14 +192,15 @@ public static class StateExtensions
             );
         }
 
-        var replacer = new ParameterReplacer( localVariables );
+        var locals = localVariables.Values.OfType<ParameterExpression>().ToArray();
+        var replacer = new VariableReplacer( localVariables );
 
         // Capture the user expression result and wrap in a try-finally block.
         var tryBlock = replacer.Visit( userExpression );
 
         // The top level block leaves its variables to the one below, except for those without a name in the scope
         if ( tryBlock is BlockExpression block )
-            tryBlock = Expression.Block( block.Type, block.Variables.Except( localVariables.Values ), block.Expressions );
+            tryBlock = Expression.Block( block.Type, block.Variables.Except( locals ), block.Expressions );
 
         var tryFinally = Expression.TryFinally( tryBlock, Expression.Block( updateExpressions ) );
 
@@ -188,7 +210,7 @@ public static class StateExtensions
         blockExpressions.Add( tryFinally );
 
         return Expression.Block(
-            localVariables.Values,
+            locals,
             blockExpressions
         );
     }
@@ -201,20 +223,5 @@ public static class StateExtensions
             if ( !scope.IsDeclared( variable.Value ) )
                 scope.Variables[variable.Key] = variable.Value;
         }
-    }
-
-    internal class ParameterReplacer : DeepVisitor
-    {
-        private readonly Dictionary<ParameterExpression, ParameterExpression> _locals;
-
-        public ParameterReplacer( Dictionary<ParameterExpression, ParameterExpression> locals )
-        {
-            _locals = locals;
-        }
-
-        protected override Expression VisitParameter( ParameterExpression node ) =>
-            _locals.TryGetValue( node, out var replacement )
-                ? replacement
-                : base.VisitParameter( node );
     }
 }

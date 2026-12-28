@@ -48,6 +48,8 @@ public class XsKernel : XsBaseKernel,
 
     Task IKernelCommandHandler<RequestValue>.HandleAsync( RequestValue command, KernelInvocationContext context )
     {
+        Scope.RefreshState( State );
+
         if ( State.TryGetValue( command.Name, out var value ) )
         {
             PublishValueProduced( context, command, value );
@@ -89,6 +91,8 @@ public class XsKernel : XsBaseKernel,
     {
         try
         {
+            Scope.RefreshState( State );
+
             var valueInfos = State
                 .Select( kvp =>
                 {

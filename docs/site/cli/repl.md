@@ -24,6 +24,21 @@ The shell also shows the [warnings](../warnings.md) of each script that it runs.
 | `-p, --packages`   | Add packages to the compilation context   |
 | `-e, --extensions` | Add extensions to the compilation context |
 
+## Variables
+
+Each command can use the variables of the ones before it. A function, a lambda or an `async` block shares them too, also when it goes on after its command:
+
+```
+> var count = 0;
+> void Add() { count++; }
+> run
+> Add(); Add();
+> count;
+> run
+Result:
+2
+```
+
 ## Examples
 
 ### Example Start Repl

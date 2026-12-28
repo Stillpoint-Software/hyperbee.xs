@@ -15,6 +15,34 @@ public class CSharpNewerSyntaxTests
 {
     private static XsParser Xs { get; } = new( TestInitializer.XsConfig );
 
+    // A notebook gives and reads the values of variables between two commands
+
+    [TestMethod]
+    public void AHost_ShouldChangeAndReadAVariableThatALambdaUses()
+    {
+        var scope = new ParseScope();
+        scope.EnterScope( FrameType.Method );
+        var state = new Dictionary<string, object>();
+
+        Run( "var x = 1; Action add = () => { x++; };" );
+        state["x"] = 10;
+
+        Assert.AreEqual( 11, Run( "add(); x;" ) );
+
+        ((Action) state["add"])();
+        Assert.AreEqual( 11, state["x"] );
+
+        scope.RefreshState( state );
+        Assert.AreEqual( 12, state["x"] );
+
+        state["x"] = 20;
+        scope.RefreshState( state );
+        Assert.AreEqual( 20, state["x"] );
+        Assert.AreEqual( 21, Run( "add(); x;" ) );
+
+        object Run( string script ) => Xs.ParseWithState( script, scope, state ).InvokeWithState( scope );
+    }
+
     [TestMethod]
     [DataRow( "7", "int.TryParse( \"7\", out var n );", "n;" )]
     [DataRow( "3", "object o = \"abc\";", "o is string s;", "s.Length;" )]
@@ -32,6 +60,19 @@ public class CSharpNewerSyntaxTests
     [DataRow( "a1", "var x = 1;", "var x = \"a\" + x;", "x;" )]
     [DataRow( "11", "var x = 1;", "Func<int, int> f = x => x + 1;", "f( 10 );" )]
     [DataRow( "1", "var x = 1;", "{ var y = 5; y; }", "x;" )]
+    [DataRow( "2", "var x = 0; Action f = () => { x++; };", "f(); f();", "x;" )]
+    [DataRow( "2", "var x = 0;", "Action f = () => { x++; };", "f();", "f(); x;" )]
+    [DataRow( "7", "var x = 0; Func<int> f = () => x;", "x = 7;", "f();" )]
+    [DataRow( "5 b", "var x = 5; Func<int> f = () => x;", "var x = \"b\";", "f() + \" \" + x;" )]
+    [DataRow( "6 9", "var x = 5; Func<int> f = () => x;", "var x = x + 4;", "Action g = () => { x = x; }; g(); ( f() + 1 ) + \" \" + x;" )]
+    [DataRow( "3 4", "var t = ( 1, 4 ); Action f = () => { t.Item1++; };", "f();", "t.Item1++;", "t.Item1 + \" \" + t.Item2;" )]
+    [DataRow( "3", "var t = ( 1, 4 ); Action f = () => { t.Item1++; }; void Add( ref int a ) { a++; }", "Add( ref t.Item1 );", "f(); t.Item1;" )]
+    [DataRow( "2", "var e = new List<int> { 1, 2 }.GetEnumerator(); Func<bool> f = () => e.MoveNext();", "f(); e.MoveNext();", "e.Current;" )]
+    [DataRow( "5", "var x = 1; Action f = () => { int.TryParse( \"5\", out x ); };", "f();", "x;" )]
+    [DataRow( "3", "var n = 0; void Add() { n++; }", "Add(); Add();", "n++; n;" )]
+    [DataRow( "9", "var x = 1; var t = async { await Task.Delay( 150 ); x = 9; };", "x;", "t.Wait();", "x;" )]
+    [DataRow( "5", "var x = 1; var go = new TaskCompletionSource<int>(); var t = async { var d = await go.Task; x += d; };", "x = 3;", "go.SetResult( 2 ); t.Wait(); x;" )]
+    [DataRow( "3", "var x = 1; var go = new TaskCompletionSource<int>(); var t = async { x += await go.Task; };", "x = 3;", "go.SetResult( 2 ); t.Wait(); x;" )]
     [DataRow( "5", "int a, b;", "b = 5;", "a + b;" )]
     [DataRow( "2 1", "int a, b = 1;", "`{a + 2} {b}`;" )]
     [DataRow( "12", "var r = 0;", "try { throw new Exception( \"12\" ); } catch ( Exception e ) when ( int.TryParse( e.Message, out var n ) ) { r = n; }", "r;" )]
@@ -49,6 +90,12 @@ public class CSharpNewerSyntaxTests
     [DataRow( "3", "var t = async { var r = 0; try { throw new Exception( \"abc\" ); } catch ( Exception e ) { Func<int> f = () => e.Message.Length; r = await Task.FromResult( f() ); } r; };", "t.Result;" )]
     [DataRow( "5", "var t = async { var r = 0; try { throw new Exception( \"a\" ); } catch ( Exception e ) when ( new[] { \"a\" }.Contains( e.Message ) ) { r = await Task.FromResult( 5 ); } r; };", "t.Result;" )]
     [DataRow( "3", "var q = enumerable { var n = 0; try { throw new Exception( \"abc\" ); } catch ( Exception e ) { Func<int> f = () => e.Message.Length; n = f(); } yield n; };", "q.First();" )]
+    [DataRow( "6 3", "var t = ( 1, 2 ); Func<int> f = () => { t.Item2++; return 5; };", "t.Item1 = f() + 1;", "t.Item1 + \" \" + t.Item2;" )]
+    [DataRow( "7", "var t = ( ( 1, 2 ), 3 ); Action f = () => { t.Item1.Item2 = 7; };", "f();", "t.Item1.Item2;" )]
+    [DataRow( "9", "var t = ( 1, 2, 3, 4, 5, 6, 7, 8 ); Action f = () => { t.Item8++; };", "f();", "t.Item8;" )]
+    [DataRow( "3", "var t = ( 1, 2 ); Set( ref t.Item1 ); t.Item1; void Set( ref int a ) { a = 3; t = t; }" )]
+    [DataRow( "4", "var x = 1; IEnumerable<int> q = enumerable { yield x; yield x; };", "x = 2;", "q.Sum();" )]
+    [DataRow( "2", "var x = 0; Action f = () => { Action g = () => { x++; }; g(); g(); };", "f();", "x;" )]
     public void Prompt_ShouldKeepVariables( string expected, params string[] scripts )
     {
         var scope = new ParseScope();
