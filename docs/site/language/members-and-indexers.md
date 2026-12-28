@@ -66,7 +66,8 @@ var word = "hello"[1..^1];      // "ell"
 last + middle.Length + tail.Length + word.Length; // 12
 ```
 
-- **It works on** arrays, text, lists, spans and every type that C# takes: one with `Length` or `Count` and an indexer for an `int`, or with a `Slice` method for a part.
+- **It works on** arrays, text, lists and every type that C# takes: one with `Length` or `Count` and an indexer for an `int`, or with a `Slice` method for a part.
+- **A span gives a part**, as in `span[1..]`, but not one item. Copy the items first with `ToArray()`.
 - **A part of an array is a new array.** A part of a `List` is a new list.
 - **They are values too.** `var end = ^1;` is a `System.Index`, and `var part = 1..3;` a `System.Range`.
-- **`ref` and `out`** can't take an item from the end. Use its place, as in `ref a[a.Length - 1]`.
+- **`ref` and `out`** take an item from the end, as in `ref a[^1]`. What comes before the `[`, and the number after `^`, have to be a variable or a constant.

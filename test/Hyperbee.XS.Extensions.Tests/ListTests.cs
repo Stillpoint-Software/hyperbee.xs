@@ -114,6 +114,32 @@ public class ListTests
     }
 
     [TestMethod]
+    [DataRow( "Span<int> s = [1, 2]; s^[0];" )]
+    [DataRow( "Span<int> s = [1, 2]; s^[^1];" )]
+    [DataRow( "Span<int> s = [1, 2]; s^[0] = 5;" )]
+    [DataRow( "var s = \"abc\".AsSpan(); s^[1];" )]
+    public void Item_ShouldBeRefused_WhenItIsInASpan( string script ) =>
+        AssertRefused( script, "Copy the items first, as in 'ToArray()'" );
+
+    [TestMethod]
+    [DataRow( "Span<int> s = [1, 2]; var f = () => ^s.Length;" )]
+    [DataRow( "var s = \"abc\".AsSpan(); int F() => ^s.Length; F();" )]
+    [DataRow( "var s = \"abc\".AsSpan(); if ( true ) { var f = ( int x ) => ^s.Length + x; }" )]
+    [DataRow( "var s = \"abc\".AsSpan(); async { ^s.Length; };" )]
+    [DataRow( "var s = \"abc\".AsSpan(); enumerable { yield ^s.Length; };" )]
+    public void Span_ShouldBeRefused_WhenALambdaUsesIt( string script ) =>
+        AssertRefused( script, "so a lambda, a function or an 'async' or 'enumerable' block can't use it" );
+
+    [TestMethod]
+    [DataRow( "var f = () => { var s = \"abc\".AsSpan(); s.Length; }; f();", 3 )]
+    [DataRow( "int F( string t ) { var s = t.AsSpan(); if ( s.Length > 1 ) { return s.Length; } 0; } F( \"abc\" );", 3 )]
+    [DataRow( "async { var s = \"abc\".AsSpan(); if ( true ) { s.Length; } else { 0; } }.Result;", 3 )]
+    [DataRow( "var s = \"abc\".AsSpan(); var f = ( int s ) => s + 1; f( 2 );", 3 )]
+    [DataRow( "var s = \"abc\".AsSpan(); s[1..].ToString() + s.Length;", "bc3" )]
+    public void Span_ShouldWork_WhereItIsDeclared( string script, object expected ) =>
+        Assert.AreEqual( expected, HyperbeeCompiler.Compile( Lambda<Func<object>>( Convert( Xs.Parse( script ), typeof( object ) ) ) )() );
+
+    [TestMethod]
     [DataRow( "^var x = [];", "An empty list needs a type" )]
     [DataRow( "^[1, \"a\"];", "no common type" )]
     [DataRow( "^var x = [v => v];", "no common type" )]
@@ -136,7 +162,9 @@ public class ListTests
     [DataRow( "var x = [1]; x switch { [1, ..] => 1, ^[1, 2] => 2, _ => 3 };", "This case never runs" )]
     [DataRow( "var x = new[] { 1 }; x switch { [] => 1, [_, ..] => 2, null => 3, ^_ => 4 };", "This case never runs" )]
     [DataRow( "var x = new[] { 1 }; x switch { { Length: > 1 } => 1, ^[_, _] => 2, _ => 3 };", "This case never runs" )]
-    public void Mistake_ShouldSayWhatIsWrong( string marked, string message )
+    public void Mistake_ShouldSayWhatIsWrong( string marked, string message ) => AssertRefused( marked, message );
+
+    private static void AssertRefused( string marked, string message )
     {
         var offset = marked.IndexOf( '^' );
         var error = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( marked.Remove( offset, 1 ) ) );

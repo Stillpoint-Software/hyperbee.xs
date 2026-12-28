@@ -41,8 +41,12 @@ and a value inside another list. The list can become:
 
 A list that is empty, or that has values with no common type, needs a type: `List<int> x = [];`.
 
-Two places don't give a list a type. `return []` in a lambda needs a cast, such as `return (int[]) []`,
-and so does a script that gives its host an array.
+Two places don't give a list a type: `return []` in a lambda that is declared with `var`, and the end of a
+script that gives its host an array. Use a cast there, such as `return (int[]) []`.
+
+A script can hold a span, take a part of it and give it to a method. It can't read one item of it or loop
+over it, and a lambda, a function or an `async` block can't use a span from around it. Copy the items with
+`ToArray()` for that.
 
 ## Adding the items of another collection
 

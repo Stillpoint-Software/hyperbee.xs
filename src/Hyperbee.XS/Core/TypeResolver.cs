@@ -291,6 +291,11 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             throw new InvalidOperationException( $"The indexer of '{targetExpression.Type}' can't be used with {Describe( indexes.Select( index => index.Type ) )}." );
         }
 
+        // An expression tree can't hold a reference to an item, which is what a span gives
+
+        if ( indexer.PropertyType.IsByRef )
+            throw new InvalidOperationException( $"The items of a '{targetExpression.Type}' can't be used one by one in a script. Copy the items first, as in 'ToArray()'." );
+
         return Expression.Property( targetExpression, indexer, indexer.GetIndexParameters()
             .Zip( indexes, ( param, index ) => ImplicitConversion.ConvertOrKeep( index, param.ParameterType ) ) );
 

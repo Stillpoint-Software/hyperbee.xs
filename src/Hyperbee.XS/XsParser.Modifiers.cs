@@ -63,6 +63,12 @@ public partial class XsParser
 
     internal static void ThrowIfKept( ParseContext context, ParameterExpression variable, int offset )
     {
+        if ( variable.Type.IsByRefLike )
+        {
+            ThrowIfSpanIsKept( context, variable, offset );
+            return;
+        }
+
         if ( !variable.IsByRef || !Modifiers.TryGetValue( variable, out var modifier ) )
             return;
 
@@ -76,6 +82,31 @@ public partial class XsParser
 
         throw new SyntaxException(
             $"'{variable.Name}' is {(modifier.Word == "ref" ? "a" : "an")} '{modifier.Word}' parameter, so a lambda, a function or a block inside its function can't use it. Copy it to a variable first.",
+            context.Scanner.Cursor, offset );
+    }
+
+    // The same for a span, which can only be on the stack
+
+    private static void ThrowIfSpanIsKept( ParseContext context, ParameterExpression variable, int offset )
+    {
+        var scope = context.Scope();
+        var frame = scope.Frame;
+
+        // Each frame has its own names. The first one that has the variable declared it.
+
+        foreach ( var node in scope.Variables.Nodes() )
+        {
+            if ( frame == null || node.Dictionary.TryGetValue( variable.Name!, out var found ) && found == variable )
+                return;
+
+            if ( frame.FrameType == FrameType.Method || frame.IsEnumerable )
+                break;
+
+            frame = frame.Parent;
+        }
+
+        throw new SyntaxException(
+            $"'{variable.Name}' is a '{variable.Type}', so a lambda, a function or an 'async' or 'enumerable' block can't use it. Copy its items to a variable first, as in 'ToArray()'.",
             context.Scanner.Cursor, offset );
     }
 
