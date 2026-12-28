@@ -200,8 +200,8 @@ LabelStmt       = Identifier ':' ;
 
 - **There is no separate statement grammar.** `if`, `switch`, `loop`, `try` and blocks are
   expressions (section 5.5), so they appear wherever an expression can.
-- **A function** stands directly in a script, a block or the body of a lambda. The whole block can
-  call it, also above its declaration. See [Local functions](local-functions.md).
+- **A function** stands directly in a script, a block, a `case` or the body of a lambda. The whole
+  block or case can call it, also above its declaration. See [Local functions](local-functions.md).
 - **A label** marks the statement after it. `goto` may jump forward or backward within the
   method.
 

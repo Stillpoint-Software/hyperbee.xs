@@ -1,13 +1,12 @@
 ﻿namespace Hyperbee.XS.Core;
 
 /// <summary>
-/// The functions between two braces, or outside all of them.
+/// The functions between two braces, in one case of a switch, or outside all of them.
 /// </summary>
 internal sealed class FunctionGroup( int start )
 {
     public int Start => start;
     public int End { get; set; } = int.MaxValue;
-    public bool IsSwitch { get; set; }
     public List<int> Offsets { get; } = [];
 }
 
@@ -58,8 +57,11 @@ internal sealed class FunctionTable
 
             if ( isStart && group != null )
             {
-                if ( IsWord( text, at, "case" ) || IsWord( text, at, "default" ) )
-                    group.IsSwitch = true;
+                if ( IsWord( text, at, "case" ) || IsDefaultCase( text, at ) )
+                {
+                    Close( group, at );
+                    group = new FunctionGroup( at );
+                }
                 else if ( IsFunction( text, at, keywords ) )
                     group.Offsets.Add( at );
             }
@@ -121,6 +123,18 @@ internal sealed class FunctionTable
     {
         var end = at;
         return SourceText.SkipIdentifier( text, ref end ) && text[at..end].SequenceEqual( word );
+    }
+
+    // default: and not default( int )
+
+    private static bool IsDefaultCase( ReadOnlySpan<char> text, int at )
+    {
+        if ( !IsWord( text, at, "default" ) )
+            return false;
+
+        at += "default".Length;
+        SourceText.SkipSpace( text, ref at );
+        return at < text.Length && text[at] == ':';
     }
 
     // int F( ... ) { or int F( ... ) =>

@@ -168,6 +168,7 @@ internal sealed class FunctionDeclaration( LocalFunction function, LambdaExpress
         }
     }
 
+    public string Name => function.Name;
     private LocalFunction Function => function;
     private LambdaExpression Value => lambda;
 

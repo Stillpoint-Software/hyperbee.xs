@@ -532,13 +532,30 @@ public partial class XsParser
 
             var frame = SwitchFrame( ctx );
 
-            if ( statements.Count == 0 || statements[^1] is not GotoExpression { Kind: GotoExpressionKind.Break } last || last.Target != frame.BreakLabel )
-                return ConvertToSingleExpression( ctx, statements );
+            // The functions of a case belong to it, and can also stand below its "break"
 
-            frame.BreakCount--;
+            FunctionDeclaration[] functions = [.. statements.OfType<FunctionDeclaration>()];
 
-            var body = ConvertToSingleExpression( ctx, [.. statements.SkipLast( 1 )], skipped: 1 );
-            return body.Type == typeof( void ) ? body : Block( typeof( void ), body );
+            if ( functions.Length > 0 )
+                statements = [.. functions, .. statements.Where( statement => statement is not FunctionDeclaration )];
+
+            var body = Create();
+
+            foreach ( var function in functions )
+                ctx.Scope().Variables.Remove( function.Name );
+
+            return body;
+
+            Expression Create()
+            {
+                if ( statements.Count == 0 || statements[^1] is not GotoExpression { Kind: GotoExpressionKind.Break } last || last.Target != frame.BreakLabel )
+                    return ConvertToSingleExpression( ctx, statements );
+
+                frame.BreakCount--;
+
+                var result = ConvertToSingleExpression( ctx, [.. statements.SkipLast( 1 )], skipped: 1 );
+                return result.Type == typeof( void ) ? result : Block( typeof( void ), result );
+            }
         }
 
         static Expression CreateSwitch( ParseContext ctx, Expression value, IReadOnlyList<Section> parts, Expression defaultBody )

@@ -4,6 +4,17 @@
 
 public static class CSharpFunctionCases
 {
+    // Functions directly in a case
+
+    public static readonly (string Setup, string Result)[] Places =
+    [
+        ("var r = 0; switch ( 1 ) { case 1: r = F( 41 ); int F( int x ) => x + 1; break; default: r = 9; break; }", "r"),
+        ("var r = 0; switch ( 2 ) { case 1: int F() => 1; r = F(); break; case 2: int G() => H() * 2; int H() => 21; r = G(); break; default: break; }", "r"),
+        ("var r = 0; switch ( 3 ) { case 1: r = 1; break; default: var k = 40; int F( int x ) { return x + k; } r = F( 2 ); break; }", "r"),
+        ("object o = 41; var r = 0; switch ( o ) { case int n when n > 1: int F( int x ) => x + n; r = F( 1 ); break; default: break; }", "r"),
+        ("int Pick( int x ) { switch ( x ) { case 1: return F(); int F() => 42; default: return 0; } }", "Pick( 1 ) + Pick( 2 )"),
+    ];
+
     public static readonly (string Setup, string Result)[] Functions =
     [
         ("int F( int x ) { return x + 1; }", "F( 41 )"),

@@ -153,6 +153,9 @@ public class CSharpSyntaxTests
     public void Functions_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpFunctionCases.Functions );
 
     [TestMethod]
+    public void FunctionPlaces_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpFunctionCases.Places );
+
+    [TestMethod]
     public void Lists_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpListCases.Lists );
 
     [TestMethod]

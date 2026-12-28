@@ -74,17 +74,9 @@ public partial class XsParser
                 return statement.Parse( context, ref result );
             }
 
-            if ( group.IsSwitch )
-            {
-                if ( group.Offsets.Contains( offset ) )
-                    throw new SyntaxException( "A function can't stand directly in a 'case'. Put braces around the statements of the case.", cursor );
-            }
-            else
-            {
-                DeclareAll( xsContext, group );
-            }
+            DeclareAll( xsContext, group );
 
-            if ( !group.Offsets.Contains( offset ) || group.IsSwitch )
+            if ( !group.Offsets.Contains( offset ) )
             {
                 cursor.ResetPosition( start );
                 return statement.Parse( context, ref result );

@@ -83,6 +83,10 @@ numbers.Where( IsBig ).Count(); // 2
 
 The function is a variable that holds a delegate, such as a `Func<int, bool>`, and can't be assigned. `ToXS()` writes it that way.
 
+## Functions in a case
+
+A function can stand directly in a `case` of a `switch` statement. It belongs to that case, so the others don't see it.
+
 ## Limits
 
 These are refused:
@@ -91,7 +95,6 @@ These are refused:
 - `ref`, `out`, `in` and `params` parameters
 - default values for parameters
 - two functions with the same name in one block
-- a function directly in a `case` of a `switch` statement, without braces
 - `async` before the function. Return an [`async` block](async-await.md) instead:
 
 ```xs
