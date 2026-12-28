@@ -42,7 +42,7 @@ public partial class XsParser
         options ??= new XsCompileOptions();
 
         var signature = typeof( TDelegate ).GetMethod( "Invoke" )
-            ?? throw new ArgumentException( $"{typeof( TDelegate )} is not a specific delegate type." );
+            ?? throw new ArgumentException( TypeText.Describe( $"{typeof( TDelegate )} is not a specific delegate type." ) );
 
         var parameters = CreateInputs( signature.GetParameters(), inputs ?? [], TupleNames.OfDelegateParameters( typeof( TDelegate ), null ) );
 
@@ -96,6 +96,6 @@ public partial class XsParser
         if ( body.Type != typeof( void ) && (returnType.IsAssignableFrom( body.Type ) || Nullable.GetUnderlyingType( returnType ) == body.Type) )
             return Convert( body, returnType );
 
-        throw new InvalidOperationException( $"The script returns {body.Type}, but the delegate returns {returnType}." );
+        throw new InvalidOperationException( TypeText.Describe( $"The script returns {body.Type}, but the delegate returns {returnType}." ) );
     }
 }

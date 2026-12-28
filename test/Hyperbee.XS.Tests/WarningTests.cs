@@ -128,18 +128,18 @@ public class WarningTests
     }
 
     [TestMethod]
-    [DataRow( "5 is string;", "1:3", "This check is always false, because no value of type 'System.Int32' matches it." )]
-    [DataRow( "5 is int;", "1:3", "This check is always true, because every value of type 'System.Int32' matches it." )]
-    [DataRow( "IDisposable x = null; x is string;", "1:25", "This check is always false, because no value of type 'System.IDisposable' matches it." )]
-    [DataRow( "5 is IDisposable;", "1:3", "This check is always false, because no value of type 'System.Int32' matches it." )]
-    [DataRow( "5 is IComparable;", "1:3", "This check is always true, because every value of type 'System.Int32' matches it." )]
-    [DataRow( "\"a\" is Version;", "1:5", "This check is always false, because no value of type 'System.String' matches it." )]
-    [DataRow( "var x = 5; x is > 3 and < 2;", "1:14", "This check is always false, because no value of type 'System.Int32' matches it." )]
-    [DataRow( "var x = 5; x is > 3 or <= 3;", "1:14", "This check is always true, because every value of type 'System.Int32' matches it." )]
-    [DataRow( "int? x = 5; x is string;", "1:15", "This check is always false, because no value of type 'System.Nullable`1[System.Int32]' matches it." )]
-    [DataRow( "var x = 5; x == null;", "1:14", "This check is always false, because a value of type 'System.Int32' is never null." )]
-    [DataRow( "var x = 5; x != null;", "1:14", "This check is always true, because a value of type 'System.Int32' is never null." )]
-    [DataRow( "var x = 5; null == x;", "1:17", "This check is always false, because a value of type 'System.Int32' is never null." )]
+    [DataRow( "5 is string;", "1:3", "This check is always false, because no value of type 'int' matches it." )]
+    [DataRow( "5 is int;", "1:3", "This check is always true, because every value of type 'int' matches it." )]
+    [DataRow( "IDisposable x = null; x is string;", "1:25", "This check is always false, because no value of type 'IDisposable' matches it." )]
+    [DataRow( "5 is IDisposable;", "1:3", "This check is always false, because no value of type 'int' matches it." )]
+    [DataRow( "5 is IComparable;", "1:3", "This check is always true, because every value of type 'int' matches it." )]
+    [DataRow( "\"a\" is Version;", "1:5", "This check is always false, because no value of type 'string' matches it." )]
+    [DataRow( "var x = 5; x is > 3 and < 2;", "1:14", "This check is always false, because no value of type 'int' matches it." )]
+    [DataRow( "var x = 5; x is > 3 or <= 3;", "1:14", "This check is always true, because every value of type 'int' matches it." )]
+    [DataRow( "int? x = 5; x is string;", "1:15", "This check is always false, because no value of type 'int?' matches it." )]
+    [DataRow( "var x = 5; x == null;", "1:14", "This check is always false, because a value of type 'int' is never null." )]
+    [DataRow( "var x = 5; x != null;", "1:14", "This check is always true, because a value of type 'int' is never null." )]
+    [DataRow( "var x = 5; null == x;", "1:17", "This check is always false, because a value of type 'int' is never null." )]
     public void Parse_ShouldWarn_ForACheckThatIsAlwaysTheSame( string script, string place, string message )
     {
         Assert.AreEqual( $"{place} {message}", Text( script ) );

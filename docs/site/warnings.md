@@ -53,9 +53,9 @@ The last expression of a script, block or lambda is its result, so it gets no wa
 
 ```xs
 var x = 5;
-var isText = x is string; // This check is always false, because no value of type 'System.Int32' matches it.
-var isSmall = x is < 9 or >= 9; // This check is always true, because every value of type 'System.Int32' matches it.
-var isMissing = x == null; // This check is always false, because a value of type 'System.Int32' is never null.
+var isText = x is string; // This check is always false, because no value of type 'int' matches it.
+var isSmall = x is < 9 or >= 9; // This check is always true, because every value of type 'int' matches it.
+var isMissing = x == null; // This check is always false, because a value of type 'int' is never null.
 ```
 
 ### A `default` that is never reached

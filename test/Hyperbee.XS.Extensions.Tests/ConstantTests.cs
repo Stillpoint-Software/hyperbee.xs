@@ -18,7 +18,7 @@ public class ConstantTests
     public void ACalculationThatDoesNotFit_ShouldBeRefused( string script )
     {
         var error = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( script ) );
-        Assert.Contains( "System.", error.Message );
+        Assert.Contains( "can't be set to a value of type", error.Message );
     }
 
     // Without a declared type, a calculation keeps the type that it has

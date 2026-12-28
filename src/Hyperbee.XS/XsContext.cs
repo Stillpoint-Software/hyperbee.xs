@@ -358,9 +358,27 @@ public static class XsContextExtensions
     {
         var cursor = context.Scanner.Cursor;
 
-        return context.FindMissing() ?? (message is XsParser.InvalidTypeMessage or XsParser.UnknownTypeMessage && context.FindUnknownType() is { } mistake
+        return context.FindMissing() ?? context.FindPatternWord() ?? (message is XsParser.InvalidTypeMessage or XsParser.UnknownTypeMessage && context.FindUnknownType() is { } mistake
             ? mistake
             : new SyntaxException( message, cursor ));
+    }
+
+    // An "and" or "or" after a value, which C# has only in patterns
+
+    private static SyntaxException FindPatternWord( this ParseContext context )
+    {
+        var cursor = context.Scanner.Cursor;
+        var text = cursor.Buffer;
+        var start = cursor.Offset;
+
+        SourceText.SkipSpace( text, ref start );
+
+        var (word, sample, instead) = text.AsSpan( start ).StartsWith( "and" ) ? ("and", "x is > 1 and < 5", "&&") : ("or", "x is 1 or 2", "||");
+        var end = start + word.Length;
+
+        return text.AsSpan( start ).StartsWith( word ) && end < text.Length && char.IsWhiteSpace( text[end] )
+            ? new SyntaxException( $"'{word}' joins patterns, as in '{sample}'. Use '{instead}' between conditions.", cursor, start )
+            : null;
     }
 
     /// <summary>
@@ -371,9 +389,37 @@ public static class XsContextExtensions
         var cursor = context.Scanner.Cursor;
         var (message, start, end) = context is XsContext xsContext ? xsContext.Missing : default;
 
-        return message != null && (end >= cursor.Offset || string.IsNullOrWhiteSpace( cursor.Buffer[end..cursor.Offset] ))
-            ? new SyntaxException( message, cursor, start )
-            : null;
+        if ( message == null || end < cursor.Offset && !string.IsNullOrWhiteSpace( cursor.Buffer[end..cursor.Offset] ) )
+            return null;
+
+        if ( message == MissingNameParser.UnknownName )
+            message = context.DescribeName( cursor.Buffer[start..end], end );
+
+        return new SyntaxException( message, cursor, start );
+    }
+
+    // Says why a name doesn't exist, or which one comes close
+
+    internal static string DescribeName( this ParseContext context, string name, int end )
+    {
+        var (scope, resolver) = context;
+        var first = name.Split( '.', '<' )[0];
+        var text = context.Scanner.Cursor.Buffer;
+
+        if ( MissingNameParser.WhyNot( first, text, end - name.Length + first.Length ) is { } reason )
+            return reason;
+
+        var message = $"The name '{name}' does not exist.";
+
+        // x.y.z, where x exists
+
+        if ( first != name && (scope.Variables.TryGetValue( first, out _ ) || resolver.ResolveType( first ) != null) )
+            return message;
+
+        var isCalled = name != first || text.AsSpan( end ).TrimStart() is ['.', ..] or ['<', ..];
+        IEnumerable<string> names = scope.Variables.EnumerateItems().Select( item => item.Key );
+
+        return message + Suggestion.For( first, isCalled ? names.Concat( resolver.GetTypeNames() ) : names.Concat( TypeResolver.Keywords ) );
     }
 
     internal static SyntaxException FindUnknownType( this ParseContext context )
@@ -388,7 +434,17 @@ public static class XsContextExtensions
 
         cursor.ResetPosition( start );
 
-        return end > offset ? new SyntaxException( $"The type '{cursor.Buffer[offset..end]}' does not exist.", cursor, offset ) : null;
+        if ( end == offset )
+            return null;
+
+        // The one in "List<Foo>" that doesn't exist
+
+        var (_, resolver) = context;
+        var name = cursor.Buffer[offset..end];
+        var words = name.Split( '<', '>', ',', '?', '[', ']', ' ' ).Where( word => word.Length > 0 ).ToArray();
+        var unknown = words.FirstOrDefault( word => !word.Contains( '.' ) && !resolver.HasType( word ) );
+
+        return new SyntaxException( $"The type '{name}' does not exist.{(unknown == null ? "" : Suggestion.For( unknown, TypeResolver.Keywords.Concat( resolver.GetTypeNames() ), shortest: 4 ))}", cursor, offset );
     }
 
     // Where a word that was just read starts

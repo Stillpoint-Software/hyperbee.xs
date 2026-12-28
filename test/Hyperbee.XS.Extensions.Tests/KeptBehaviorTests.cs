@@ -39,6 +39,6 @@ public class KeptBehaviorTests
         Assert.AreEqual( 0, Xs.Compile<Func<int>>( "var x = null; x = 5; x.ToString().Length - 1;" )() );
 
         var error = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( "var x = null; x = `five`; x.Length;" ) );
-        Assert.Contains( "System.Object", error.Message );
+        Assert.Contains( "object", error.Message );
     }
 }

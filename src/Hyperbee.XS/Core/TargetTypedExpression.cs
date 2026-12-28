@@ -105,6 +105,8 @@ internal sealed class UntypedLambdaExpression( IReadOnlyList<string> names, Func
 
     public int ParameterCount => names.Count;
 
+    public override string ToString() => $"{(names.Count == 1 ? names[0] : $"( {string.Join( ", ", names )} )")} => ...";
+
     /// <summary>
     /// What was wrong with the body the last time that it did not parse.
     /// </summary>
@@ -116,10 +118,26 @@ internal sealed class UntypedLambdaExpression( IReadOnlyList<string> names, Func
     public TargetTypedExpression Result => _parsed.Count > 0 && _parsed[^1].Lambda is { } lambda ? Find( lambda ) : null;
 
     public override Exception NoTarget() =>
-        Error ?? new SyntaxException( $"The types of the parameters of '{string.Join( ", ", names )} => ...' can't be inferred here. Write them, as in ( int {names[0]} ) => ..." );
+        Error ?? new SyntaxException( $"The types of the parameters of '{this}' can't be inferred here. Write them, as in ( int {names[0]} ) => ..." );
 
     public override Exception CannotBe( Type type ) =>
-        Error ?? Result?.NoTarget() ?? new SyntaxException( $"The lambda '{string.Join( ", ", names )} => ...' can't be a '{type}'." );
+        Error ?? Result?.NoTarget() ?? new SyntaxException( $"The lambda '{this}' can't be a '{type}'.{WhyNot( type )}" );
+
+    private string WhyNot( Type type )
+    {
+        if ( ExpressionTree.DelegateOf( type )?.GetMethod( "Invoke" ) is not { } invoke )
+            return "";
+
+        var count = invoke.GetParameters().Length;
+
+        return count != names.Count ? $" It has {Count( names.Count )}, and needs {count}."
+            : Last?.ReturnType == typeof( void ) ? $" It can end without a value, and has to give a '{invoke.ReturnType}'."
+            : Last is { ReturnType: var given } && given != invoke.ReturnType ? $" It gives a '{given}', and has to give a '{invoke.ReturnType}'."
+            : "";
+
+        static string Count( int count ) => count == 1 ? "1 parameter" : $"{count} parameters";
+    }
+
 
     /// <summary>
     /// The last body that parsed, if any.

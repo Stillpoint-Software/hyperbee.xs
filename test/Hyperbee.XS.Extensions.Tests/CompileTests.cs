@@ -75,7 +75,7 @@ public class CompileTests
     {
         var ex = Assert.ThrowsExactly<InvalidOperationException>( () => Xs.Compile<Func<int>>( "1.5D;" ) );
 
-        StringAssert.Contains( ex.Message, "returns System.Double" );
+        StringAssert.Contains( ex.Message, "returns double" );
     }
 
     [TestMethod]

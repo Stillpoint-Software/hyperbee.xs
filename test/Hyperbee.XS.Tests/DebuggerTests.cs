@@ -181,9 +181,9 @@ public class DebuggerTests
     }
 
     [TestMethod]
-    [DataRow( "x", "a", "The variable 'x' is a 'System.Int32' and can't be set to a 'System.String'." )]
-    [DataRow( "x", 5L, "The variable 'x' is a 'System.Int32' and can't be set to a 'System.Int64'." )]
-    [DataRow( "x", null, "The variable 'x' is a 'System.Int32' and can't be set to null." )]
+    [DataRow( "x", "a", "The variable 'x' is an 'int' and can't be set to a 'string'." )]
+    [DataRow( "x", 5L, "The variable 'x' is an 'int' and can't be set to a 'long'." )]
+    [DataRow( "x", null, "The variable 'x' is an 'int' and can't be set to null." )]
     [DataRow( "y", 5, "There is no variable 'y' where the script stopped." )]
     [DataRow( null, 5, "There is no variable '' where the script stopped." )]
     [DataRow( "k", 5, "The variable 'k' can't be changed." )]

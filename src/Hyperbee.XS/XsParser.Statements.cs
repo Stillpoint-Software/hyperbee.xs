@@ -307,6 +307,9 @@ public partial class XsParser
             TupleDeclarationParser( expression ).Or(
             Terms.Identifier()
             .AndSkip( Assignment )
+            .When( static ( ctx, _ ) => StartsItems( ctx )
+                ? throw new SyntaxException( "'var' needs a list in brackets, as in 'var a = [1, 2];'.", ctx.Scanner.Cursor )
+                : true )
             .And( expression.ElseInvalidExpression() )
             .Then<Expression>( static ( ctx, parts ) =>
             {
@@ -1054,6 +1057,25 @@ public partial class XsParser
 
     // What an initializer gives a member, a key, or the Add method. "Nested" is an initializer for what the
     // member or key holds, and then there is no value.
+    // Whether "{ 1, 2 }" comes next, which only a type makes into an array
+
+    private static bool StartsItems( ParseContext context )
+    {
+        var text = context.Scanner.Cursor.Span;
+        var at = 0;
+        var count = 0;
+
+        SourceText.SkipSpace( text, ref at );
+
+        if ( at == text.Length || text[at] != '{' )
+            return false;
+
+        for ( ; at < text.Length && (count == 0 || text[at] == ','); count++ )
+            at = SourceText.SkipExpression( text, at + 1 );
+
+        return count > 1 && at < text.Length && text[at] == '}';
+    }
+
     // Whether a "[" opens the key of an initializer, which has a "=" after its "]"
 
     private static bool StartsKey( ParseContext context )

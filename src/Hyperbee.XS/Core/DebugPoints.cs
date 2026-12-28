@@ -78,7 +78,7 @@ internal sealed class DebugStop( IReadOnlyDictionary<string, ParameterExpression
         var type = variable.Type;
 
         if ( value == null ? type.IsValueType && Nullable.GetUnderlyingType( type ) == null : !type.IsInstanceOfType( value ) )
-            throw new ArgumentException( $"The variable '{name}' is a '{type}' and can't be set to {(value == null ? "null" : $"a '{value.GetType()}'")}.", nameof( value ) );
+            throw new ArgumentException( TypeText.Describe( $"The variable '{name}' is a '{type}' and can't be set to {(value == null ? "null" : $"a '{value.GetType()}'")}." ), nameof( value ) );
 
         values[name] = value;
         (Changed ??= []).Add( name );

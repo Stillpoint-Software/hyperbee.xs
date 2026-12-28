@@ -144,5 +144,5 @@ public static class Power
     }
 
     private static OverflowException TooLarge( Type type ) =>
-        new( $"The result of '**' is too large for a '{type}'. {(type == typeof( decimal ) || type == typeof( long ) || type == typeof( ulong ) ? Hint : "Use a long or a double on the left, as in '2L ** 3' or '2.0 ** 3'.")}" );
+        new( TypeText.Describe( $"The result of '**' is too large for a '{type}'. {(type == typeof( decimal ) || type == typeof( long ) || type == typeof( ulong ) ? Hint : "Use a long or a double on the left, as in '2L ** 3' or '2.0 ** 3'.")}" ) );
 }

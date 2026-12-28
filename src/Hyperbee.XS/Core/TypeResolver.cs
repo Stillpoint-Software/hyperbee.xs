@@ -339,7 +339,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
         var member = ResolveMember( type, name );
 
         if ( member == null )
-            throw new InvalidOperationException( $"Member '{name}' not found on type '{type}'." );
+            throw NoMember( type, name );
 
         // a static member takes no instance: the target names its type
 
@@ -353,16 +353,40 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
     private InvalidOperationException NoMethod( Type type, string name, IReadOnlyList<Expression> args )
     {
-        return GetCandidateMethods( name, type ).Any( method => !IsExtensionCall( method, type ) || TakesInstance( method.GetParameters()[0].ParameterType ) )
-            ? new InvalidOperationException( $"The method '{name}' of '{type}' can't be called with {Describe( args.Where( arg => arg is not MissingArgumentExpression ).Select( arg => arg is TargetTypedExpression ? null : arg.Type ) )}." )
-            : new InvalidOperationException( $"Method '{name}' not found on type '{type}'." );
+        return GetCandidateMethods( name, type ).Any( method => !IsExtensionCall( method, type ) || TakesInstance( method.GetParameters()[0].ParameterType, type ) )
+            ? new InvalidOperationException( $"The method '{name}' of '{type}' can't be called with {DescribeArguments( args )}.{WhyNotLambda()}" )
+            : new InvalidOperationException( $"Method '{name}' not found on type '{type}'.{SuggestMember( type, name )}" );
 
-        // Whether an extension method is one of this type: Select is one of a list, and not of an int
+        // What a lambda gives, when that is the only thing wrong with it
 
-        bool TakesInstance( Type parameter ) => parameter.IsGenericParameter || parameter.IsArray && type.IsArray || (parameter.ContainsGenericParameters
-            ? parameter.IsGenericType && type.GetInterfaces().Append( type ).Any( candidate => candidate.IsGenericType && candidate.GetGenericTypeDefinition() == parameter.GetGenericTypeDefinition() )
-            : parameter.IsAssignableFrom( type ));
+        string WhyNotLambda()
+        {
+            for ( var i = 0; i < args.Count; i++ )
+            {
+                if ( args[i] is not UntypedLambdaExpression { Last.ReturnType: var given } lambda )
+                    continue;
+
+                var expected = GetCandidateMethods( name, type )
+                    .Select( method => method.GetParameters().Skip( IsExtensionCall( method, type ) ? 1 : 0 ).Skip( i ).FirstOrDefault()?.ParameterType )
+                    .Select( parameter => parameter == null ? null : ExpressionTree.DelegateOf( parameter )?.GetMethod( "Invoke" ) )
+                    .Where( invoke => invoke != null && invoke.GetParameters().Length == lambda.ParameterCount )
+                    .Select( invoke => invoke.ReturnType )
+                    .Distinct()
+                    .ToArray();
+
+                if ( expected is [{ ContainsGenericParameters: false } only] && only != given )
+                    return $" '{lambda}' gives a '{given}', but it has to give a '{only}'.";
+            }
+
+            return "";
+        }
     }
+
+    // Whether an extension method is one of this type: Select is one of a list, and not of an int
+
+    private static bool TakesInstance( Type parameter, Type type ) => parameter.IsGenericParameter || parameter.IsArray && type.IsArray || (parameter.ContainsGenericParameters
+        ? parameter.IsGenericType && type.GetInterfaces().Append( type ).Any( candidate => candidate.IsGenericType && candidate.GetGenericTypeDefinition() == parameter.GetGenericTypeDefinition() )
+        : parameter.IsAssignableFrom( type ));
 
     /// <summary>
     /// The types of arguments, as an error shows them. A null is one that is not known.
@@ -373,6 +397,73 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
         LambdaExpression => TargetTypedExpression.Find( arg ),
         _ => null
     };
+
+    internal static string DescribeArguments( IEnumerable<Expression> arguments )
+    {
+        var texts = arguments
+            .Where( argument => argument is not MissingArgumentExpression )
+            .Select( argument => argument switch
+            {
+                UntypedLambdaExpression => $"'{argument}'",
+                ByRefArgumentExpression { Keyword: var keyword, DeclaredType: var declared } => declared == null ? $"'{keyword}'" : $"'{keyword} {declared}'",
+                UntypedListExpression { Items.Count: 0 } => "'[]'",
+                UntypedListExpression => "'[...]'",
+                TargetTypedExpression => "a value without a type",
+                _ => $"'{argument.Type}'"
+            } )
+            .ToArray();
+
+        return texts.Length == 0 ? "no arguments" : string.Join( ", ", texts );
+    }
+
+    internal InvalidOperationException NoMember( Type type, string name ) => new( $"Member '{name}' not found on type '{type}'.{SuggestMember( type, name )}" );
+
+    private string SuggestMember( Type type, string name )
+    {
+        if ( AnonymousTypes.IsFunction( type ) || type.IsPointer )
+            return "";
+
+        // The number of items has two names
+
+        var members = WithInterfaces( type )
+            .SelectMany( owner => owner.GetMembers( BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static ) )
+            .Where( member => member is PropertyInfo { Name: not "Item" } or FieldInfo or MethodInfo { IsSpecialName: false } )
+            .Select( member => member.Name )
+            .Concat( _extensionMethodCache
+                .Where( methods => methods.Value.Any( method => TakesInstance( method.GetParameters()[0].ParameterType, type ) ) )
+                .Select( methods => methods.Key )
+                .OrderBy( method => method, StringComparer.Ordinal ) )
+            .Distinct()
+            .ToArray();
+
+        var other = name is "Length" or "Size" && Array.IndexOf( members, "Count" ) >= 0 ? "Count"
+            : name is "Count" or "Size" && Array.IndexOf( members, "Length" ) >= 0 ? "Length"
+            : null;
+
+        return other != null ? $" Did you mean '{other}'?" : Suggestion.For( name, members );
+    }
+
+    internal static readonly string[] Keywords =
+    [
+        "bool", "byte", "char", "decimal", "double", "float", "int", "long", "object", "sbyte", "short", "string", "uint", "ulong", "ushort", "void"
+    ];
+
+    private string[] _typeNames;
+
+    /// <summary>
+    /// The names of the types that a script can use, without their type arguments.
+    /// </summary>
+    internal string[] GetTypeNames() => _typeNames ??=
+    [
+        .. ReferenceManager.Assemblies
+            .SelectMany( GetLoadableTypes )
+            .Where( type => type.IsPublic )
+            .Select( type => type.Name.Split( '`' )[0] )
+            .Distinct()
+            .OrderBy( name => name, StringComparer.Ordinal )
+    ];
+
+    internal bool HasType( string name ) => ResolveType( name ) != null || Array.BinarySearch( GetTypeNames(), name, StringComparer.Ordinal ) >= 0;
 
     internal static string Describe( IEnumerable<Type> types )
     {

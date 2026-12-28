@@ -70,7 +70,7 @@ public class ForEachParseExtensionTests
     {
         var ex = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( "foreach ( var item in 42 ) { item; }" ) );
 
-        StringAssert.Contains( ex.Message, "System.Int32 is not a collection" );
+        StringAssert.Contains( ex.Message, "int is not a collection" );
         Assert.IsInstanceOfType<InvalidOperationException>( ex.InnerException );
     }
 

@@ -175,7 +175,7 @@ public class ReturnTypeTests
 
         if ( script.Contains( "\"a\"" ) )
         {
-            StringAssert.Contains( exception.Message, "Mismatched return types: Expected System.Int32, found System.String." );
+            StringAssert.Contains( exception.Message, "Mismatched return types: Expected int, found string." );
             StringAssert.Contains( exception.Message, $"(1 {script.IndexOf( "return \"a\"" ) + 1})" );
         }
     }
@@ -253,19 +253,19 @@ public class ReturnTypeTests
 
     // ^ is where the error is shown
 
-    [DataRow( "return 1; ^return \"a\";", "Expected System.Int32, found System.String" )]
-    [DataRow( "return 2.5; ^return 2.5m;", "Expected System.Double, found System.Decimal" )]
-    [DataRow( "return 1; return 2.5; ^return true;", "Expected System.Double, found System.Boolean" )]
-    [DataRow( "return new ArgumentException(); ^return new FormatException();", "found System.FormatException" )]
-    [DataRow( "return 0; ^return DayOfWeek.Monday;", "found System.DayOfWeek" )]
-    [DataRow( "return 1u; ^return 2;", "found System.Int32" )]
-    [DataRow( "return 1ul; ^return 2;", "found System.Int32" )]
-    [DataRow( "return ( int? ) 1; ^return 2.5;", "found System.Double" )]
-    [DataRow( "return ( 1, 2.5 ); ^return ( 2L, 3 );", "found System.ValueTuple" )]
-    [DataRow( "^return null; return 1;", "Expected System.Int32, found null" )]
-    [DataRow( "return 1; ^return null;", "Expected System.Int32, found null" )]
+    [DataRow( "return 1; ^return \"a\";", "Expected int, found string" )]
+    [DataRow( "return 2.5; ^return 2.5m;", "Expected double, found decimal" )]
+    [DataRow( "return 1; return 2.5; ^return true;", "Expected double, found bool" )]
+    [DataRow( "return new ArgumentException(); ^return new FormatException();", "found FormatException" )]
+    [DataRow( "return 0; ^return DayOfWeek.Monday;", "found DayOfWeek" )]
+    [DataRow( "return 1u; ^return 2;", "found int" )]
+    [DataRow( "return 1ul; ^return 2;", "found int" )]
+    [DataRow( "return ( int? ) 1; ^return 2.5;", "found double" )]
+    [DataRow( "return ( 1, 2.5 ); ^return ( 2L, 3 );", "Expected ( int, double ), found ( long, int )" )]
+    [DataRow( "^return null; return 1;", "Expected int, found null" )]
+    [DataRow( "return 1; ^return null;", "Expected int, found null" )]
     [DataRow( "return 1; ^return x => x;", "can't be" )]
-    [DataRow( "return ( int b ) => b; ^return ( int b ) => { if ( b == 1 ) return 1; return \"a\"; };", "Expected System.Int32, found System.String" )]
+    [DataRow( "return ( int b ) => b; ^return ( int b ) => { if ( b == 1 ) return 1; return \"a\"; };", "Expected int, found string" )]
     [DataRow( "return 1; ^return;", "Mismatched return types" )]
     [DataRow( "return; ^return 1;", "Mismatched return types" )]
     public void Returns_ShouldBeRefused_WithoutACommonType( string returns, string message )
@@ -300,7 +300,7 @@ public class ReturnTypeTests
     {
         var exception = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( "var f = ( int a ) => { if ( a == 1 ) return 1; if ( a == 2 ) return 2.5; };" ) );
 
-        StringAssert.Contains( exception.Message, "This can end without a value, but a 'return' gives a 'System.Double'." );
+        StringAssert.Contains( exception.Message, "This can end without a value, but a 'return' gives a 'double'." );
     }
 
     [TestMethod]

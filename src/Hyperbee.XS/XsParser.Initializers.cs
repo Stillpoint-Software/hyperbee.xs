@@ -113,7 +113,7 @@ public partial class XsParser
     {
         var member = resolver.ResolveMember( type, item.Member ) is { } found and (PropertyInfo or FieldInfo)
             ? found
-            : throw new InvalidOperationException( $"Member '{item.Member}' not found on type '{type}'." );
+            : throw resolver.NoMember( type, item.Member );
 
         var memberType = member is FieldInfo field ? field.FieldType : ((PropertyInfo) member).PropertyType;
 

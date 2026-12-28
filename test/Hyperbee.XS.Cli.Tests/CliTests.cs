@@ -362,7 +362,7 @@ public class CliTests
     }
 
     [TestMethod]
-    [DataRow( "try { 1; } catch ( int x ) { 2; }", "'System.Int32' is not an exception", "(1 20)" )]
+    [DataRow( "try { 1; } catch ( int x ) { 2; }", "'int' is not an exception", "(1 20)" )]
     [DataRow( "int a, a;", "The name 'a' is already declared", "(1 8)" )]
     [DataRow( "for ( ; 5; ) { }", "A condition needs a 'bool'", "(1 9)" )]
     [DataRow( "var x = 5; x.Foo;", "'Foo' not found", "(1 14)" )]

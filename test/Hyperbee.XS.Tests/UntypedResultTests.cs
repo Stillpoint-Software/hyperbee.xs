@@ -5,7 +5,7 @@
 [TestClass]
 public class UntypedResultTests
 {
-    private const string NoCommonType = "The two sides of '?:' have no common type: System.Int32 and System.String.";
+    private const string NoCommonType = "The two sides of '?:' have no common type: int and string.";
     private const string NoCommonArm = "The arms of the switch have no common type.";
 
     private static XsParser Xs { get; } = new( TestInitializer.XsConfig );

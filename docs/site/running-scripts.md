@@ -43,12 +43,14 @@ try
 catch ( SyntaxException ex )
 {
     Console.WriteLine( ex.Message );
-    // 'System.Int32' is not an exception, so a catch can't take it.
+    // 'int' is not an exception, so a catch can't take it.
     // (1 20)
     // try { 1; } catch ( int x ) { 2; }
     //                    ^
 }
 ```
+
+The message has types as a script writes them, such as `int?` or `Dictionary<string, int>`. When a name comes close to one that exists, the message suggests it: `"abc".Lenght` gives "Did you mean 'Length'?".
 
 When .NET refuses an expression, such as `"a" - 1`, `InnerException` holds its error.
 

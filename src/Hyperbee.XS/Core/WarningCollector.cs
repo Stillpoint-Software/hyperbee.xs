@@ -14,7 +14,7 @@ internal sealed class WarningCollector
 
     public WarningCollector() => _all = _current;
 
-    public void Add( int offset, string message ) => _current.Add( (offset, AnonymousTypes.Describe( message )) );
+    public void Add( int offset, string message ) => _current.Add( (offset, TypeText.Describe( message )) );
 
     /// <summary>
     /// Says that a statement was read, which takes the place of the ones inside it.

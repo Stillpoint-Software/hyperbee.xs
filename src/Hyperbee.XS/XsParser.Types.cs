@@ -178,7 +178,7 @@ public partial class XsParser
                     var names = rest.Select( part => part.ToString() ).Prepend( first.ToString() ).ToArray();
 
                     if ( !Exists( ctx, names ) )
-                        throw new SyntaxException( $"The name '{string.Join( ".", names )}' does not exist.", ctx.Scanner.Cursor );
+                        throw new SyntaxException( ctx.DescribeName( string.Join( ".", names ), ctx.Scanner.Cursor.Offset ), ctx.Scanner.Cursor );
 
                     return Constant( names[^1] );
                 } ),

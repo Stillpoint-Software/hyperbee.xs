@@ -12,7 +12,7 @@ public class SyntaxException : Exception
     public string Buffer { get; }
 
     public SyntaxException( string message, Cursor cursor = null )
-        : base( AnonymousTypes.Describe( message ) )
+        : base( TypeText.Describe( message ) )
     {
         if ( cursor == null )
             return;
@@ -27,7 +27,7 @@ public class SyntaxException : Exception
     /// An error at a place that the parser has already read past.
     /// </summary>
     public SyntaxException( string message, Cursor cursor, int offset, Exception inner = null )
-        : base( AnonymousTypes.Describe( message ), inner )
+        : base( TypeText.Describe( message ), inner )
     {
         Buffer = cursor.Buffer;
         Offset = offset;

@@ -16,6 +16,36 @@ internal sealed class MissingNameParser( XsConfig config ) : Parser<Expression>,
         "out", "ref", "return", "sizeof", "switch", "throw", "try", "typeof", "unchecked", "using", "var", "when", "while"
     ];
 
+    // Stands for a message that is made only when it is shown, because a parser can still go on another way
+    internal const string UnknownName = "The name does not exist.";
+
+    /// <summary>
+    /// Why a word that means something in C# has no meaning here, or null.
+    /// </summary>
+    internal static string WhyNot( string word, string text, int end )
+    {
+        switch ( word )
+        {
+            case "class" or "struct" or "record" or "interface" or "enum" or "delegate" or "event" or "namespace":
+                return $"XS has no '{word}'. A script can't declare a type. It uses the ones that the host has, tuples, and objects such as 'new {{ Id = 1 }}'.";
+
+            case "public" or "private" or "protected" or "internal" or "static" or "readonly" or "abstract" or "sealed" or "virtual" or "override" or "partial" or "extern" or "volatile" or "unsafe":
+                return $"XS has no '{word}'. Leave it out.";
+
+            case "this" or "base" or "dynamic" or "stackalloc" or "fixed" or "params":
+                return $"XS has no '{word}'.";
+
+            case "async" or "await" or "enumerable" or "for" or "foreach" or "yield":
+                return $"'{word}' is one of the extensions of XS, and this host doesn't have it.";
+
+            case "from" when end < text.Length && char.IsWhiteSpace( text[end] ) && text.AsSpan( end ).TrimStart() is [var next, ..] && (char.IsLetter( next ) || next == '_'):
+                return "XS has no 'from'. Use methods such as 'Where' and 'Select'.";
+
+            default:
+                return null;
+        }
+    }
+
     public bool CanSeek => true;
     public char[] ExpectedChars { get; } = [.. SeekHints.IdentifierStart, '"', '\''];
     public bool SkipWhitespace => true;
@@ -40,7 +70,7 @@ internal sealed class MissingNameParser( XsConfig config ) : Parser<Expression>,
             var name = cursor.Buffer[offset..end];
 
             if ( name.Length > 0 && !IsKeyword( config, name ) )
-                xs.Missing = ($"The name '{name}' does not exist.", offset, end);
+                xs.Missing = (UnknownName, offset, end);
         }
 
         cursor.ResetPosition( start );

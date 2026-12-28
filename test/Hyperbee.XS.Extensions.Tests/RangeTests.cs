@@ -40,9 +40,9 @@ public class RangeTests
     }
 
     [TestMethod]
-    [DataRow( "var a = new[] { 1 }; a[^\"x\"];", "'^' needs a whole number, but found a 'System.String'" )]
-    [DataRow( "var a = new[] { 1 }; a[1.5..];", "'..' needs a whole number or a '^' on each side, but found a 'System.Double'" )]
-    [DataRow( "var d = new Dictionary<string, int>(); d[^1];", "System.Collections.Generic.Dictionary" )]
+    [DataRow( "var a = new[] { 1 }; a[^\"x\"];", "'^' needs a whole number, but found a 'string'" )]
+    [DataRow( "var a = new[] { 1 }; a[1.5..];", "'..' needs a whole number or a '^' on each side, but found a 'double'" )]
+    [DataRow( "var d = new Dictionary<string, int>(); d[^1];", "Dictionary<string, int>" )]
     [DataRow( "var e = new[] { 1 }.Select( x => x ); e[^1];", "has no 'Length' or 'Count' to count from" )]
     [DataRow( "5[^1];", "has no 'Length' or 'Count' to count from" )]
     [DataRow( "var a = new[] { 1, 2 }; a[..1] = a;", "" )]
