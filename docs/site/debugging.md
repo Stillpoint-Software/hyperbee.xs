@@ -63,6 +63,8 @@ var debugger = new XsDebugger
 
 The value must have the type of the variable, so an `int` variable takes `42` and not `42L`. `SetVariable` throws an `ArgumentException` for another type, for a name that isn't there, and for a `const` or `using` variable. It throws an `InvalidOperationException` after the handler has returned.
 
+A `Span<T>` and a `ReadOnlySpan<T>` can't be stored in an object, so `Variables` leaves them out.
+
 ## Follow the Calls
 
 `FunctionHandler` is called when a function of the script starts and when it ends, also when it ends with an exception. It works in every `BreakMode`.

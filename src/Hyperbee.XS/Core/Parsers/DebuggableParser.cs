@@ -155,10 +155,10 @@ public static class XsParsersHelper
 
     public static Expression CaptureVariables( LinkedDictionary<string, ParameterExpression> variables ) => Capture( Nearest( variables, [] ) );
 
-    // Only the nearest variable of each name
+    // Only the nearest variable of each name, and none that can't be an object, such as a span
 
     private static Dictionary<string, ParameterExpression> Nearest( LinkedDictionary<string, ParameterExpression> variables, IReadOnlyCollection<ParameterExpression> except ) =>
-        variables.EnumerateItems( LinkedNode.Single, item => !except.Contains( item.Value ) ).ToDictionary( item => item.Key, item => item.Value );
+        variables.EnumerateItems( LinkedNode.Single, item => !item.Value.Type.IsByRefLike && !except.Contains( item.Value ) ).ToDictionary( item => item.Key, item => item.Value );
 
     private static Expression Capture( Dictionary<string, ParameterExpression> variables )
     {

@@ -183,6 +183,26 @@ public class DebuggerExtensionTests
         object Compile( XsCompileOptions options ) => Xs.Compile<Func<CancellationToken, object>>( script, ["cancellation"], options )( CancellationToken.None );
     }
 
+    // A span can't be stored in an object, so the debugger can't show it
+
+    [TestMethod]
+    [DataRow( "var x = 5;\nvar s = \"abc\".AsSpan();\nx += s.Length;\nx;", 8, "x|x|x|x" )]
+    [DataRow( "Span<int> s = [40, 0, 2];\ns.Length + 39;", 42, "|" )]
+    [DataRow( "int F( string t )\n{\n    var s = t.AsSpan( 1 );\n    return s.Length;\n}\nF( \"abc\" );", 2, "F|F,t|F,t" )]
+    [DataRow( "var f = () => {\n    var s = \"abc\".AsSpan();\n    return s.Length;\n};\nf();", 3, "f|f||" )]
+    [DataRow( "async {\n    var s = \"abc\".AsSpan();\n    var n = s.Length;\n    await Task.Delay( 1 );\n    n;\n}.Result;", 3, "||n|n|n" )]
+    public void Stop_ShouldLeaveOutASpan( string script, int expected, string shown )
+    {
+        foreach ( var compiler in new[] { CompilerType.Hyperbee, CompilerType.System } )
+        {
+            var names = new List<string>();
+            var debugger = new XsDebugger { BreakMode = BreakMode.Statements, Handler = stop => names.Add( string.Join( ",", stop.Variables.Keys.Order() ) ) };
+
+            Assert.AreEqual( expected, Run( script, debugger, compiler ) );
+            Assert.AreEqual( shown, string.Join( "|", names ) );
+        }
+    }
+
     private static XsDebugger Stops( Action<DebugBreak> handler, int line ) => new()
     {
         BreakMode = BreakMode.Statements,
