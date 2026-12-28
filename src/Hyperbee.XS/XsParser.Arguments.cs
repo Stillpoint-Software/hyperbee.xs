@@ -356,17 +356,21 @@ public partial class XsParser
         body = AddReturns( context, body, WithVariables );
 
         if ( context is not XsContext { HasChecks: true } xsContext )
-            return Lambda( body, parameters );
+            return CreateLambda( context, body, parameters );
 
         if ( xsContext.Debugger == null )
-            return ScriptLambda.Create( body, parameters, xsContext.WithInterruptCheck, null );
+            return ScriptLambda.Create( CreateLambda( context, body, parameters ), xsContext.WithInterruptCheck, null );
 
         var (line, column) = SourceText.GetPosition( context.Scanner.Buffer, offset );
         var point = new FunctionPoint( xsContext.Debugger, xsContext.ScriptName, line, column );
 
-        return ScriptLambda.Create( body, parameters, AddCall, point );
+        return ScriptLambda.Create( CreateLambda( context, body, parameters ), AddCall, point );
 
-        Expression WithVariables( Expression value ) => variables.Length > 0 ? Block( value.Type, variables, value ) : value;
+        Expression WithVariables( Expression value )
+        {
+            Expression[] first = [.. ClearOutParameters( parameters )];
+            return variables.Length > 0 || first.Length > 0 ? Block( value.Type, variables, [.. first, value] ) : value;
+        }
 
         // var depth = point.Enter(); try { body } finally { point.Exit( depth ); }
 

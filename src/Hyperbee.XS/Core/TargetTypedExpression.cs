@@ -204,6 +204,11 @@ internal sealed class UntypedLambdaExpression( IReadOnlyList<string> names, Func
 internal sealed class ByRefArgumentExpression( string keyword, Type declaredType, Func<Type, TupleShape, Expression> bind ) : TargetTypedExpression
 {
     /// <summary>
+    /// The word before the argument.
+    /// </summary>
+    public string Keyword => keyword;
+
+    /// <summary>
     /// The type that the parameter must have, or null for "out var".
     /// </summary>
     public Type DeclaredType => declaredType;

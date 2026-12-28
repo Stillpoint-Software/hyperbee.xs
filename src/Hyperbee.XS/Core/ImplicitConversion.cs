@@ -120,7 +120,7 @@ internal static class ImplicitConversion
         if ( !typeof( Delegate ).IsAssignableFrom( type ) || type.ContainsGenericParameters || type.GetMethod( "Invoke" ) is not { } invoke )
             return false;
 
-        if ( !invoke.GetParameters().Select( parameter => parameter.ParameterType ).SequenceEqual( lambda.Parameters.Select( parameter => parameter.Type ) ) )
+        if ( !invoke.GetParameters().Select( parameter => parameter.ParameterType ).SequenceEqual( lambda.Parameters.Select( parameter => parameter.IsByRef ? parameter.Type.MakeByRefType() : parameter.Type ) ) )
             return false;
 
         var body = ScriptLambda.BodyOf( lambda );

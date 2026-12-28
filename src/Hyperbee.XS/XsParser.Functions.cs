@@ -137,14 +137,16 @@ public partial class XsParser
 
             TryReadChar( context, '(' );
 
-            var parameters = new List<(string Name, Type Type, TupleShape Shape)>();
+            var parameters = new List<(string Name, Type Type, TupleShape Shape, string Modifier)>();
 
             while ( !TryReadChar( context, ')' ) )
             {
                 context.SkipWhiteSpace();
 
-                if ( TryPeekWord( context, out var modifier ) && modifier is "ref" or "out" or "in" or "params" or "this" )
-                    throw new SyntaxException( $"A parameter of a function in a script can't have '{modifier}'.", cursor );
+                var modifier = ReadModifier( context );
+
+                if ( modifier == null && TryPeekWord( context, out var before ) && before is "params" or "this" )
+                    throw new SyntaxException( $"A parameter of a function in a script can't have '{before}'.", cursor );
 
                 var (type, shape) = ReadType( context );
 
@@ -153,7 +155,7 @@ public partial class XsParser
                 if ( !IdentifierReader.TryRead( cursor, out var parameter ) )
                     throw new SyntaxException( "Invalid syntax: expected the name of a parameter.", cursor );
 
-                parameters.Add( (parameter.ToString(), type, shape) );
+                parameters.Add( (parameter.ToString(), type, shape, modifier) );
 
                 context.SkipWhiteSpace();
 
@@ -174,7 +176,7 @@ public partial class XsParser
             if ( Array.Exists( types, type => type.IsByRefLike ) )
                 throw new SyntaxException( $"A function in a script can't take or return a '{Array.Find( types, type => type.IsByRefLike )}'.", cursor, offset );
 
-            var delegateType = GetDelegateType( types );
+            var delegateType = FunctionType( context, [.. parameters.Select( parameter => (parameter.Type, parameter.Modifier) )], returnType );
             var variable = Variable( delegateType, name );
 
             // An Action has no place for "void" among its types
@@ -235,16 +237,22 @@ public partial class XsParser
             {
                 var parameters = new List<ParameterExpression>();
 
-                foreach ( var (name, type, shape) in function.Parameters )
+                foreach ( var (name, type, shape, modifier) in function.Parameters )
                 {
                     context.ThrowIfDeclared( name, header + length );
 
-                    var parameter = TupleNames.Set( Parameter( type, name ), shape );
+                    var parameter = TupleNames.Set( CreateParameter( scope, type, name, modifier ), shape );
                     scope.Variables.Add( name, parameter );
                     parameters.Add( parameter );
                 }
 
                 var body = ReadBody( context, function );
+
+                // A script can't write this type, so the names of the result have to stand in the body
+
+                if ( AnonymousTypes.IsFunction( function.Variable.Type ) && function.ReturnType != typeof( void ) )
+                    body = TupleNames.Named( body, function.ReturnShape );
+
                 var lambda = CreateLambda( context, body, [.. parameters], function.Offset );
 
                 if ( lambda.Type != function.Variable.Type )
@@ -380,13 +388,23 @@ public partial class XsParser
         var parameters = invoke.GetParameters().Select( parameter => Parameter( parameter.ParameterType, parameter.Name ) ).ToArray();
         var expected = own.GetParameters();
 
-        if ( expected.Length != parameters.Length || Array.Exists( parameters, parameter => parameter.IsByRef ) )
+        if ( expected.Length != parameters.Length )
             return null;
 
         var arguments = new Expression[parameters.Length];
+        var given = invoke.GetParameters();
 
         for ( var i = 0; i < arguments.Length; i++ )
         {
+            if ( parameters[i].IsByRef || expected[i].ParameterType.IsByRef )
+            {
+                if ( given[i].ParameterType != expected[i].ParameterType || ModifierOf( given[i] ) != ModifierOf( expected[i] ) )
+                    return null;
+
+                arguments[i] = parameters[i];
+                continue;
+            }
+
             if ( !IsReferenceOrSame( parameters[i].Type, expected[i].ParameterType ) )
                 return null;
 

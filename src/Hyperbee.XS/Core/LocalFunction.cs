@@ -8,7 +8,7 @@ namespace Hyperbee.XS.Core;
 /// <summary>
 /// A function of a script: a variable that holds a lambda, and can't be changed.
 /// </summary>
-internal sealed record LocalFunction( string Name, ParameterExpression Variable, (string Name, Type Type, TupleShape Shape)[] Parameters, Type ReturnType, TupleShape ReturnShape, int Offset )
+internal sealed record LocalFunction( string Name, ParameterExpression Variable, (string Name, Type Type, TupleShape Shape, string Modifier)[] Parameters, Type ReturnType, TupleShape ReturnShape, int Offset )
 {
     /// <summary>
     /// Where the script first uses the function outside the functions of its block, or null.

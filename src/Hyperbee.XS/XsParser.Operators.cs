@@ -355,6 +355,9 @@ public partial class XsParser
         if ( target is ParameterExpression named && Functions.TryGetValue( named, out var function ) )
             throw new SyntaxException( $"'{function.Name}' is a function, so it can't be changed." );
 
+        if ( target is ParameterExpression { IsByRef: true } parameter && ModifierOf( parameter ) == "in" )
+            throw new SyntaxException( $"'{parameter.Name}' can't be changed, because it is an 'in' parameter." );
+
         if ( target is ParameterExpression variable && ParseScope.IsReadOnly( variable ) )
             throw new SyntaxException( $"'{target}' cannot be changed, because 'using' closes it." );
 

@@ -7,7 +7,8 @@ using System.Text;
 namespace Hyperbee.XS.Core;
 
 /// <summary>
-/// The types of objects such as <c>new { Id = 1, Name = "a" }</c>.
+/// The types of objects such as <c>new { Id = 1, Name = "a" }</c>, and of functions that .NET has no type for,
+/// such as <c>( ref int x ) => x++</c>.
 /// </summary>
 /// <remarks>
 /// There is one generic type for each list of names, so two objects with the same names and types,
@@ -17,10 +18,12 @@ namespace Hyperbee.XS.Core;
 public static class AnonymousTypes
 {
     private const string Prefix = "AnonymousType";
+    private const string FunctionPrefix = "Function";
     private const string DefaultAssembly = "Hyperbee.XS.AnonymousTypes";
 
     private static readonly ConcurrentDictionary<string, Module> Modules = new();
     private static readonly ConditionalWeakTable<Type, string[]> Names = new();
+    private static readonly ConditionalWeakTable<Type, string[]> Functions = new();
 
     /// <summary>
     /// Adds the types that scripts have used to the assembly that a script is saved to.
@@ -35,8 +38,8 @@ public static class AnonymousTypes
         if ( !Modules.TryGetValue( assemblyName ?? DefaultAssembly, out var source ) )
             return;
 
-        foreach ( var names in source.GetNames() )
-            Define( module, names );
+        foreach ( var (names, isFunction) in source.GetNames() )
+            Define( module, names, isFunction );
     }
 
     /// <summary>
@@ -45,27 +48,46 @@ public static class AnonymousTypes
     public static bool IsAnonymous( Type type ) =>
         type != null && Names.TryGetValue( type.IsGenericType ? type.GetGenericTypeDefinition() : type, out _ );
 
+    /// <summary>
+    /// Whether a type is that of a function with a "ref" parameter, or with more than 16 parameters.
+    /// </summary>
+    internal static bool IsFunction( Type type ) => type.IsGenericType && Functions.TryGetValue( type.GetGenericTypeDefinition(), out _ );
+
     // Whether a script can't write the type, because it is one of these or has one as a part
 
     internal static bool HasNoName( Type type ) =>
-        type.HasElementType ? HasNoName( type.GetElementType()! ) : IsAnonymous( type ) || type.IsGenericType && Array.Exists( type.GetGenericArguments(), HasNoName );
+        type.HasElementType ? HasNoName( type.GetElementType()! ) : IsAnonymous( type ) || IsFunction( type ) || type.IsGenericType && Array.Exists( type.GetGenericArguments(), HasNoName );
 
     internal static string[] NamesOf( Type type ) =>
         Names.TryGetValue( type.IsGenericType ? type.GetGenericTypeDefinition() : type, out var names ) ? names : null;
 
     internal static Type MakeType( string assemblyName, string[] names, Type[] types )
     {
-        var definition = Modules.GetOrAdd( assemblyName ?? DefaultAssembly, static name => new Module( name ) ).Get( names );
+        var definition = Modules.GetOrAdd( assemblyName ?? DefaultAssembly, static name => new Module( name ) ).Get( names, isFunction: false );
         return types.Length == 0 ? definition : definition.MakeGenericType( types );
     }
 
     /// <summary>
+    /// The type of a function, with the word before each parameter: "ref", "out", "in" or nothing.
+    /// </summary>
+    internal static Type MakeFunction( string assemblyName, string[] words, Type[] types, Type returnType )
+    {
+        if ( returnType != typeof( void ) )
+            (words, types) = ([.. words, ResultWord], [.. types, returnType]);
+
+        return Modules.GetOrAdd( assemblyName ?? DefaultAssembly, static name => new Module( name ) ).Get( words, isFunction: true ).MakeGenericType( types );
+    }
+
+    private const string ResultWord = "=>";
+
+    /// <summary>
     /// A message with the types as C# shows them: &lt;anonymous type: System.Int32 Id&gt;.
     /// </summary>
-    internal static string Describe( string message )
-    {
-        const string Start = Prefix + "|";
+    internal static string Describe( string message ) =>
+        Describe( Describe( message, Prefix + "|", "<anonymous type: ", isFunction: false ), FunctionPrefix + "|", "<function: ", isFunction: true );
 
+    private static string Describe( string message, string Start, string title, bool isFunction )
+    {
         if ( message?.Contains( Start ) != true )
             return message;
 
@@ -88,15 +110,20 @@ public static class AnonymousTypes
                 if ( parts == null || parts.Count != names.Length )
                     break;
 
-                result.Append( message, from, at - from ).Append( "<anonymous type: " );
+                result.Append( message, from, at - from ).Append( title );
 
                 for ( var i = 0; i < names.Length; i++ )
                 {
                     if ( i > 0 )
-                        result.Append( ", " );
+                        result.Append( isFunction && names[i] == ResultWord ? " " : ", " );
+
+                    if ( isFunction && names[i].Length > 0 )
+                        result.Append( names[i] ).Append( ' ' );
 
                     Append( parts[i].From, parts[i].End );
-                    result.Append( ' ' ).Append( names[i] );
+
+                    if ( !isFunction )
+                        result.Append( ' ' ).Append( names[i] );
                 }
 
                 result.Append( '>' );
@@ -135,14 +162,14 @@ public static class AnonymousTypes
 
     private sealed class Module( string assemblyName )
     {
-        private readonly Dictionary<string, (string[] Names, Type Type)> _types = [];
+        private readonly Dictionary<string, (string[] Names, bool IsFunction, Type Type)> _types = [];
         private ModuleBuilder _builder;
 
-        public Type Get( string[] names )
+        public Type Get( string[] names, bool isFunction )
         {
             lock ( _types )
             {
-                var key = TypeName( names );
+                var key = isFunction ? FunctionName( names ) : TypeName( names );
 
                 if ( _types.TryGetValue( key, out var found ) )
                     return found.Type;
@@ -151,18 +178,18 @@ public static class AnonymousTypes
                     .DefineDynamicAssembly( new AssemblyName( assemblyName ), AssemblyBuilderAccess.Run )
                     .DefineDynamicModule( "AnonymousTypes" );
 
-                var type = Define( _builder, names );
+                var type = Define( _builder, names, isFunction );
 
-                Names.Add( type, names );
-                _types.Add( key, (names, type) );
+                (isFunction ? Functions : Names).Add( type, names );
+                _types.Add( key, (names, isFunction, type) );
                 return type;
             }
         }
 
-        public string[][] GetNames()
+        public (string[] Names, bool IsFunction)[] GetNames()
         {
             lock ( _types )
-                return [.. _types.Values.Select( item => item.Names )];
+                return [.. _types.Values.Select( item => (item.Names, item.IsFunction) )];
         }
     }
 
@@ -170,6 +197,42 @@ public static class AnonymousTypes
 
     private static string TypeName( string[] names ) =>
         names.Length == 0 ? Prefix : $"{Prefix}|{string.Join( "|", names )}`{names.Length}";
+
+    private static string FunctionName( string[] words ) => $"{FunctionPrefix}|{string.Join( "|", words )}`{words.Length}";
+
+    private static Type Define( ModuleBuilder module, string[] names, bool isFunction ) =>
+        isFunction ? DefineFunction( module, names ) : Define( module, names );
+
+    private static Type DefineFunction( ModuleBuilder module, string[] words )
+    {
+        const MethodAttributes Attributes = MethodAttributes.Public | MethodAttributes.HideBySig;
+
+        var type = module.DefineType( FunctionName( words ), TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Class, typeof( MulticastDelegate ) );
+        type.SetCustomAttribute( new CustomAttributeBuilder( typeof( CompilerGeneratedAttribute ).GetConstructor( Type.EmptyTypes )!, [] ) );
+
+        Type[] arguments = [.. type.DefineGenericParameters( [.. words.Select( ( word, i ) => word == ResultWord ? "TResult" : $"T{i + 1}" )] )];
+        var hasResult = words[^1] == ResultWord;
+        var count = hasResult ? words.Length - 1 : words.Length;
+
+        type.DefineConstructor( Attributes | MethodAttributes.RTSpecialName | MethodAttributes.SpecialName, CallingConventions.Standard, [typeof( object ), typeof( IntPtr )] )
+            .SetImplementationFlags( MethodImplAttributes.Runtime | MethodImplAttributes.Managed );
+
+        var invoke = type.DefineMethod(
+            "Invoke",
+            Attributes | MethodAttributes.Virtual | MethodAttributes.NewSlot,
+            hasResult ? arguments[^1] : typeof( void ),
+            [.. arguments.Take( count ).Select( ( argument, i ) => words[i].Length == 0 ? argument : argument.MakeByRefType() )] );
+
+        invoke.SetImplementationFlags( MethodImplAttributes.Runtime | MethodImplAttributes.Managed );
+
+        for ( var i = 0; i < count; i++ )
+        {
+            var attributes = words[i] switch { "out" => ParameterAttributes.Out, "in" => ParameterAttributes.In, _ => ParameterAttributes.None };
+            invoke.DefineParameter( i + 1, attributes, $"arg{i + 1}" );
+        }
+
+        return type.CreateTypeInfo()!.AsType();
+    }
 
     // Only members of .NET itself are used, so that a saved script doesn't need this library
 

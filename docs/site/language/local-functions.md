@@ -83,6 +83,32 @@ numbers.Where( IsBig ).Count(); // 2
 
 The function is a variable that holds a delegate, such as a `Func<int, bool>`, and can't be assigned. `ToXS()` writes it that way.
 
+## Parameters that give a value back
+
+`ref`, `out` and `in` work as in C#, and are written in the call too:
+
+```xs
+bool TryHalf( int x, out int half )
+{
+    half = x / 2;
+    return x % 2 == 0;
+}
+
+void Swap( ref int a, ref int b ) => ( a, b ) = ( b, a );
+
+var isEven = TryHalf( 84, out var a );
+var b = 1;
+Swap( ref a, ref b );
+b; // 42
+```
+
+- **`ref`** passes a variable that the function can change.
+- **`out`** gives a value back. It has the default of its type until the function sets it.
+- **`in`** passes a variable without a copy, and the function can't change it. The call doesn't need the word.
+
+A lambda takes them too, as in `( ref int x ) => x++`. A lambda, a function or a block that runs later can't use such
+a parameter of the function around it. Copy it to a variable first.
+
 ## Functions in a case
 
 A function can stand directly in a `case` of a `switch` statement. It belongs to that case, so the others don't see it.
@@ -92,7 +118,7 @@ A function can stand directly in a `case` of a `switch` statement. It belongs to
 These are refused:
 
 - type parameters, as in `T First<T>( List<T> list )`
-- `ref`, `out`, `in` and `params` parameters
+- `params` parameters
 - default values for parameters
 - two functions with the same name in one block
 - `async` before the function. Return an [`async` block](async-await.md) instead:

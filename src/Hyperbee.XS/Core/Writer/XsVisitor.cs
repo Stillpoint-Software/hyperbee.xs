@@ -399,10 +399,14 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
         writer.Write( "(" );
 
         var count = node.Arguments.Count;
+        var parameters = node.Expression.Type.GetMethod( "Invoke" )!.GetParameters();
 
         for ( var i = 0; i < count; i++ )
         {
             var argument = node.Arguments[i];
+
+            if ( XsParser.IsTarget( argument ) && XsParser.ModifierOf( parameters[i] ) is { } word and not "in" )
+                writer.Write( $"{word} " );
 
             writer.WriteExpression( argument );
             if ( i < count - 1 )
@@ -432,6 +436,9 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
 
             if ( hasTypes )
             {
+                if ( parameter.IsByRef )
+                    writer.Write( $"{XsParser.ModifierOf( parameter ) ?? "ref"} " );
+
                 writer.WriteTypeOf( parameter );
                 writer.Write( " " );
             }

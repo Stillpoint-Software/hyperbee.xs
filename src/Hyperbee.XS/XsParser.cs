@@ -741,7 +741,7 @@ public partial class XsParser
         } );
     }
 
-    private static bool IsTarget( Expression expression ) =>
+    internal static bool IsTarget( Expression expression ) =>
         expression is ParameterExpression or MemberExpression or IndexExpression;
 
     internal const string InvalidStepMessage = "The operand of ++ or -- must be a variable, a member or an indexer.";

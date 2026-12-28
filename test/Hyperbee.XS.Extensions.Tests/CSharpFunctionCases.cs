@@ -4,7 +4,7 @@
 
 public static class CSharpFunctionCases
 {
-    // Functions directly in a case
+    // Functions directly in a case, and parameters that a function gives back
 
     public static readonly (string Setup, string Result)[] Places =
     [
@@ -13,6 +13,34 @@ public static class CSharpFunctionCases
         ("var r = 0; switch ( 3 ) { case 1: r = 1; break; default: var k = 40; int F( int x ) { return x + k; } r = F( 2 ); break; }", "r"),
         ("object o = 41; var r = 0; switch ( o ) { case int n when n > 1: int F( int x ) => x + n; r = F( 1 ); break; default: break; }", "r"),
         ("int Pick( int x ) { switch ( x ) { case 1: return F(); int F() => 42; default: return 0; } }", "Pick( 1 ) + Pick( 2 )"),
+        ("void Set( ref int x ) { x = 42; } var a = 1; Set( ref a );", "a"),
+        ("void Set( ref int x ) => x++; var a = 1; Set( ref a ); Set( ref a );", "a"),
+        ("int Get( out int x ) { x = 40; return 2; } var r = Get( out var y );", "r + y"),
+        ("bool Try( string s, out int n ) { n = s.Length; return n > 2; }", "Try( \"abc\", out var n ) ? n : -1"),
+        ("bool Try( string s, out int n ) { n = 0; if ( s == \"\" ) return false; n = s.Length; return true; }", "Try( \"\", out int n ) ? n : n - 1"),
+        ("int Get( out int x ) { x = 5; return 2; }", "Get( out _ )"),
+        ("int F( in int x ) => x * 2; var a = 21;", "F( a ) + F( in a ) + F( 5 )"),
+        ("long F( in long x ) => x * 2;", "F( 5 )"),
+        ("void Swap( ref int a, ref int b ) { var t = a; a = b; b = t; } var x = 1; var y = 2; Swap( ref x, ref y );", "x * 10 + y"),
+        ("void Swap( ref int a, ref int b ) => ( a, b ) = ( b, a ); var x = new[] { 1, 2 }; Swap( ref x[0], ref x[1] );", "x"),
+        ("void Add( ref string s, string t ) => s += t; var s = \"a\"; Add( ref s, \"b\" );", "s"),
+        ("void Inc( ref int x ) { x++; } void Twice( ref int x ) { Inc( ref x ); Inc( ref x ); } var a = 40; Twice( ref a );", "a"),
+        ("void Down( ref int n, ref int s ) { if ( n == 0 ) return; s += n; n--; Down( ref n, ref s ); } var n = 4; var s = 0; Down( ref n, ref s );", "s"),
+        ("var h = new Holder(); void Set( ref int x ) => x = 5; int n = 1; Set( ref n ); h.Number = n;", "h.Number"),
+        ("void Set( ref int? x ) { x ??= 5; } int? a = null; Set( ref a );", "a"),
+        ("void Set( ref ( int id, int n ) t ) { t.id = 40; t.Item2 = 2; } var t = ( id: 1, n: 1 ); Set( ref t );", "t.id + t.n"),
+        ("( int id, int n ) Get( ref int x ) => ( x, x++ ); var a = 1;", "Get( ref a ).n + a"),
+        ("void Get( out ( int id, int n ) t ) => t = ( 1, 2 ); Get( out var t );", "t.n"),
+        ("var f = ( ref int x ) => { x += 2; }; var a = 40; f( ref a );", "a"),
+        ("var f = ( ref int x, int y ) => x += y; var a = 40;", "f( ref a, 2 ) + a"),
+        ("var f = ( out int x ) => { x = 7; return true; };", "f( out var n ) ? n : 0"),
+        ("var f = ( in int x ) => x + 1; var a = 41;", "f( a ) + f( in a ) + f( 1 )"),
+        ("Changer c = ( ref int x ) => x *= 2; var a = 21; c( ref a );", "a"),
+        ("Changer c = Twice; void Twice( ref int x ) => x *= 2; var a = 21; c( ref a );", "a"),
+        ("Filler c = ( out int x ) => x = 42; c( out var a );", "a"),
+        ("Filler c = Fill; void Fill( out int x ) { x = 42; } c( out var a );", "a"),
+        ("Reader c = ( in int x ) => x + 1;", "c( 41 )"),
+        ("Reader c = Read; int Read( in int x ) => x + 1;", "c( 41 )"),
     ];
 
     public static readonly (string Setup, string Result)[] Functions =
@@ -60,3 +88,7 @@ public static class CSharpFunctionCases
         ("int F( long x ) => (int) x;", "F( 5 )"),
     ];
 }
+
+public delegate void Changer( ref int x );
+public delegate void Filler( out int x );
+public delegate int Reader( in int x );

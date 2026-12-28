@@ -414,7 +414,7 @@ Lambda     = Parameters '=>' OrThrow ;
 Parameters = '(' [ Parameter { ',' Parameter } ] ')'
            | '(' Identifier { ',' Identifier } ')'
            | Identifier ;
-Parameter  = TypeName Identifier ;
+Parameter  = [ 'ref' | 'out' | 'in' ] TypeName Identifier ;
 ```
 
 - **Parameter types can be left out** where the lambda is given to a method, a constructor or a

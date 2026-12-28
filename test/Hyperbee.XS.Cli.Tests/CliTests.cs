@@ -231,6 +231,8 @@ public class CliTests
     [DataRow( "enumerable { for ( var i = 0; i < 3; i++ ) { yield i; } for ( var i = 5; i < 7; i++ ) { yield i; } }.Sum();", 14 )]
     [DataRow( "enumerable { foreach ( var x in new[] { 1, 2 } ) { yield x; } foreach ( var x in new[] { 3, 4 } ) { yield x; } }.Sum();", 10 )]
     [DataRow( "await async { var s = 0; if ( s == 0 ) { var y = await Task.FromResult( 1 ); s += y; } if ( s == 1 ) { var y = await Task.FromResult( 2 ); s += y; } s; };", 3 )]
+    [DataRow( "void Set( ref int x ) { x += 2; } bool Try( string s, out int n ) { n = s.Length; return true; } var f = ( in int x ) => x * 2; var a = 40; Set( ref a ); Try( \"abc\", out var n ); a + n + f( a );", 129 )]
+    [DataRow( "var t = ( 1, 2, 3, 4, 5, 6, 7, h: 8, 9 ); t.h = 10; t.h + t.Item9;", 19 )]
     public void Compile_ShouldSaveWhatRunRuns( string script, object expected )
     {
         Assert.AreEqual( 0, Compile( script ), _console.Output );

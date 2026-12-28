@@ -67,11 +67,6 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
              value is LambdaExpression lambda && !lambda.Parameters.Any( parameter => AnonymousTypes.HasNoName( parameter.Type ) ) )
             return false;
 
-        // .NET makes a delegate type without a name for more than 16 parameters
-
-        if ( variable.Type.Name.Contains( '$' ) && value.Type == variable.Type )
-            return false;
-
         return !context.Parameters.ContainsKey( variable ) &&
             (value.Type != variable.Type || !TupleShape.AreEqual( TupleNames.Of( variable ), TupleNames.Of( value ) ) || value is LambdaExpression or ConstantExpression { Value: null });
     }
@@ -119,6 +114,23 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
             return Array.IndexOf( values, null ) < 0
                 ? $"( {string.Join( ", ", values.Select( ( value, i ) => shape?.Names?[i] is { } name ? $"{name}: {value}" : value ) )} )"
                 : null;
+        }
+
+        // A function that is used before it is set
+
+        if ( AnonymousTypes.IsFunction( type ) )
+        {
+            var invoke = type.GetMethod( "Invoke" )!;
+            Type[] types = [.. invoke.GetParameters().Select( parameter => parameter.ParameterType ), invoke.ReturnType];
+
+            if ( Array.Exists( types, AnonymousTypes.HasNoName ) )
+                return null;
+
+            var parameters = invoke.GetParameters().Select( ( item, i ) => XsParser.ModifierOf( item ) is { } word
+                ? $"{word} {GetTypeString( item.ParameterType.GetElementType()! )} p{i}"
+                : $"{GetTypeString( item.ParameterType )} p{i}" );
+
+            return $"( {string.Join( ", ", parameters )} ) => {(invoke.ReturnType == typeof( void ) ? "{ }" : $"default( {GetTypeString( invoke.ReturnType )} )")}";
         }
 
         return GetSample( type, shape ) is { } sample ? $"(false ? {sample} : null)" : null;

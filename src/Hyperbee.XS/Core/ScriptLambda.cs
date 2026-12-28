@@ -10,11 +10,11 @@ internal sealed class ScriptLambda( Expression body, Func<Expression, Expression
 {
     private static readonly ConditionalWeakTable<LambdaExpression, ScriptLambda> Lambdas = new();
 
-    public static LambdaExpression Create( Expression body, ParameterExpression[] parameters, Func<Expression, Expression> addChecks, FunctionPoint point )
+    public static LambdaExpression Create( LambdaExpression plain, Func<Expression, Expression> addChecks, FunctionPoint point )
     {
-        var lambda = Expression.Lambda( addChecks( body ), parameters );
+        var lambda = Expression.Lambda( plain.Type, addChecks( plain.Body ), plain.Parameters );
 
-        Lambdas.Add( lambda, new ScriptLambda( body, addChecks, point ) );
+        Lambdas.Add( lambda, new ScriptLambda( plain.Body, addChecks, point ) );
         return lambda;
     }
 

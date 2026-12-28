@@ -48,7 +48,7 @@ public partial class XsParser
         {
             return Separated(
                     Terms.Char( ',' ),
-                    typeConstant.And( Terms.Identifier().ElseInvalidIdentifier() ),
+                    Always().Then( static ( ctx, _ ) => ReadModifier( ctx ) ).And( typeConstant ).And( Terms.Identifier().ElseInvalidIdentifier() ),
                     0,
                     int.MaxValue
                 )
@@ -63,12 +63,12 @@ public partial class XsParser
 
                     return parts.Select( p =>
                     {
-                        var (typeName, paramName) = p;
+                        var (modifier, typeName, paramName) = p;
 
                         var type = (Type) ((ConstantExpression) typeName).Value;
 
                         var name = paramName.ToString()!;
-                        var parameter = TupleNames.Set( Parameter( type, name ), TupleNames.Of( typeName ) );
+                        var parameter = TupleNames.Set( CreateParameter( scope, type, name, modifier ), TupleNames.Of( typeName ) );
 
                         ctx.ThrowIfDeclared( name, paramName.Offset + name.Length );
                         scope.Variables.Add( name, parameter );
@@ -101,6 +101,7 @@ public partial class XsParser
         if ( !typeof( Delegate ).IsAssignableFrom( targetExpression.Type ) || targetExpression.Type.GetMethod( "Invoke" ) is not { } invoke )
             throw new SyntaxException( $"Only a function can be called, but this is a '{targetExpression.Type}'." );
 
+        args = CheckModifiers( targetExpression, invoke, args );
         TupleNames.Prepare( targetExpression, args );
 
         return ScriptError.Build<Expression>(
