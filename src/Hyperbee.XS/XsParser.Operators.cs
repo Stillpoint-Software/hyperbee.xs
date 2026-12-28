@@ -90,10 +90,17 @@ public partial class XsParser
             return MakeBinary( type, left, right );
         }
 
-        if ( left.Type != right.Type && FindOperator( type, left, right ) is { } method )
+        if ( FindOperator( type, left, right ) is { } method && (left.Type != right.Type || InOperator.TakesIn( method )) )
         {
             var parameters = method.GetParameters();
             var isLifted = IsNullable( left.Type ) || IsNullable( right.Type );
+
+            if ( InOperator.TakesIn( method ) )
+            {
+                return InOperator.Call( type, method,
+                    Pass( left, InOperator.TypeOf( parameters[0] ), isLifted ),
+                    Pass( right, InOperator.TypeOf( parameters[1] ), isLifted ) );
+            }
 
             return MakeBinary( type,
                 Pass( left, parameters[0].ParameterType, isLifted ),
@@ -290,7 +297,12 @@ public partial class XsParser
             _ => null
         };
 
-        if ( name == null || IsNull( left ) || IsNull( right ) )
+        if ( name == null || IsNull( left ) || IsNull( right ) || left.Type == typeof( void ) || right.Type == typeof( void ) )
+            return null;
+
+        // The tree finds the operators of these itself
+
+        if ( left.Type == right.Type && (Underlying( left.Type ).IsPrimitive || left.Type == typeof( string ) || left.Type == typeof( object )) )
             return null;
 
         // Beside a nullable, the operators of the type itself count when they take and give values
@@ -313,7 +325,7 @@ public partial class XsParser
             IsNullable( value.Type ) ? Default( Underlying( value.Type ) ) : value;
 
         static bool CanLift( MethodInfo method ) =>
-            IsPlainValue( method.ReturnType ) && method.GetParameters().All( parameter => IsPlainValue( parameter.ParameterType ) );
+            IsPlainValue( method.ReturnType ) && method.GetParameters().All( parameter => IsPlainValue( InOperator.TypeOf( parameter ) ) );
 
         static bool IsPlainValue( Type type ) => type.IsValueType && !IsNullable( type );
 
@@ -322,8 +334,8 @@ public partial class XsParser
             var parameters = method.GetParameters();
 
             return exactly
-                ? parameters[0].ParameterType == left.Type && parameters[1].ParameterType == right.Type
-                : TryConvert( left, parameters[0].ParameterType, out _ ) && TryConvert( right, parameters[1].ParameterType, out _ );
+                ? InOperator.TypeOf( parameters[0] ) == left.Type && InOperator.TypeOf( parameters[1] ) == right.Type
+                : TryConvert( left, InOperator.TypeOf( parameters[0] ), out _ ) && TryConvert( right, InOperator.TypeOf( parameters[1] ), out _ );
         }
     }
 
@@ -464,7 +476,7 @@ public partial class XsParser
             if ( needsCast && (isShift || TryConvert( right, left.Type, out _ ) || target.IsEnum) )
                 return AssignOnce( left, value => Cast( Operate( type, value, right ), left.Type ) );
 
-            if ( !isShift && left.Type != right.Type && !IsNumber( target ) )
+            if ( !isShift && !IsNumber( target ) && (left.Type != right.Type || InOperator.TakesIn( FindOperator( type, left, right ) )) )
             {
                 // TimeSpan *= 2
                 var result = Operate( type, left, right );
@@ -514,7 +526,7 @@ public partial class XsParser
         // A lambda takes the type it is given
         return value is LambdaExpression && TryConvert( value, type, out var lambda )
             ? lambda
-            : ScriptError.Build( () => Cast( value, type ), () => ScriptError.OfConversion( value, type ) );
+            : InOperator.Conversion( value, type ) ?? ScriptError.Build( () => Cast( value, type ), () => ScriptError.OfConversion( value, type ) );
 
         static bool TryCast( Expression value, Type type, out Expression result )
         {
@@ -587,7 +599,7 @@ public partial class XsParser
         if ( Underlying( value.Type ) == typeof( uint ) )
             return Negate( Convert( value, IsNullable( value.Type ) ? typeof( long? ) : typeof( long ) ) );
 
-        return Negate( Widen( value ) );
+        return InOperator.Unary( "op_UnaryNegation", value ) ?? Negate( Widen( value ) );
     }
 
     // Expression.Not flips the bits of a number, which is what "~" is for
@@ -595,6 +607,9 @@ public partial class XsParser
     private static Expression NotValue( Expression value )
     {
         TargetTypedExpression.ThrowIfNoTarget( value );
+
+        if ( InOperator.Unary( "op_LogicalNot", value ) is { } not )
+            return not;
 
         var type = Underlying( value.Type );
 
@@ -611,7 +626,7 @@ public partial class XsParser
         var type = Underlying( value.Type );
 
         if ( !type.IsEnum )
-            return OnesComplement( Widen( value ) );
+            return InOperator.Unary( "op_OnesComplement", value ) ?? OnesComplement( Widen( value ) );
 
         var number = Enum.GetUnderlyingType( type );
         return Convert( OnesComplement( Convert( value, IsNullable( value.Type ) ? typeof( Nullable<> ).MakeGenericType( number ) : number ) ), value.Type );

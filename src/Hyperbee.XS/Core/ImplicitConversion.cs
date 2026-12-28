@@ -107,7 +107,7 @@ internal static class ImplicitConversion
         if ( type.IsByRefLike || from.IsByRefLike || FindImplicitOperator( from, type ) is not { } method )
             return false;
 
-        result = Convert( value, type, method );
+        result = InOperator.TakesIn( method ) ? Call( method, value ) : Convert( value, type, method );
         return true;
     }
 
@@ -405,8 +405,8 @@ internal static class ImplicitConversion
             return declaring
                 .GetMethods( BindingFlags.Public | BindingFlags.Static )
                 .FirstOrDefault( method => method.Name == "op_Implicit" && method.ReturnType == to &&
-                    method.GetParameters() is [{ } parameter] && parameter.ParameterType.IsAssignableFrom( from ) &&
-                    (parameter.ParameterType == from || !from.IsValueType) );
+                    method.GetParameters() is [{ } parameter] && InOperator.TypeOf( parameter ) is var taken && taken.IsAssignableFrom( from ) &&
+                    (taken == from || !from.IsValueType) );
         }
     }
 }

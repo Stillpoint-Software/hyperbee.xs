@@ -649,7 +649,7 @@ public partial class XsParser
     private static Expression ConvertAs( Expression value, Type type, Expression named )
     {
         if ( !TupleValue.IsTuple( Nullable.GetUnderlyingType( type ) ?? type ) )
-            return Convert( value, type );
+            return InOperator.Conversion( value, type ) ?? Convert( value, type );
 
         TupleNames.Expect( value, type, TupleNames.Of( named ) );
         return CastValue( type, value );
@@ -709,7 +709,10 @@ public partial class XsParser
         // A type can define its own "+" with a string
         return !HasOperator( left.Type ) && !HasOperator( right.Type );
 
-        bool HasOperator( Type type ) => type.GetMethod( "op_Addition", [left.Type, right.Type] ) != null;
+        bool HasOperator( Type type ) => Array.Exists(
+            type.GetMethods( BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy ),
+            method => method.Name == "op_Addition" && method.GetParameters() is [var one, var other] &&
+                InOperator.TypeOf( one ).IsAssignableFrom( left.Type ) && InOperator.TypeOf( other ).IsAssignableFrom( right.Type ) );
     }
 
     private static Expression Box( Expression value ) => value.Type.IsValueType ? Convert( value, typeof( object ) ) : value;
@@ -761,6 +764,9 @@ public partial class XsParser
 
         var type = Underlying( target.Type );
         var needsCast = type.IsEnum || IsSmall( type ) || type == typeof( char );
+
+        if ( InOperator.Unary( increment ? "op_Increment" : "op_Decrement", target ) != null )
+            return AssignOnce( target, value => InOperator.Unary( increment ? "op_Increment" : "op_Decrement", value ), givePrevious: !prefix );
 
         if ( !needsCast && !IsInStruct( target ) )
         {

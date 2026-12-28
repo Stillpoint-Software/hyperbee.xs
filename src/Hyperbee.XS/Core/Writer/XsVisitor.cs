@@ -540,6 +540,18 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
     {
         using var writer = context.GetWriter();
 
+        // A conversion that takes its value with "in". The name alone doesn't say which one it is.
+
+        if ( node.Object == null && node.Method.Name is "op_Explicit" or "op_Implicit" )
+        {
+            writer.Write( "((" );
+            writer.WriteType( node.Type );
+            writer.Write( ") (" );
+            writer.WriteExpression( node.Arguments[0] );
+            writer.Write( "))" );
+            return node;
+        }
+
         var startArgument = 0;
         if ( node.Method.IsDefined( typeof( ExtensionAttribute ), inherit: false ) && !IsHidden( node ) )
         {
