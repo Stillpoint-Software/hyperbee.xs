@@ -312,7 +312,7 @@ NotPattern   = { 'not' } ( '_'                                (* anything; not a
                          | '[' [ ItemPattern { ',' ItemPattern } [ ',' ] ] ']' [ Identifier ]
                          | Constant
                          | '(' Pattern ')' ) ;
-ItemPattern  = Pattern | '..' ;                               (* one '..' at most *)
+ItemPattern  = Pattern | '..' [ Pattern ] ;                          (* one '..' at most *)
 Parts        = '(' Part { ',' Part } ')' ;
 Part         = [ Identifier ':' ] Pattern ;
 Members      = '{' [ Member { ',' Member } [ ',' ] ] '}' ;    (* '{ }' is anything but null *)
@@ -721,7 +721,6 @@ XS does not have this C# yet. Each is a syntax error today.
 
 | Syntax | Until then |
 |---|---|
-| `.. var rest` in a list pattern | `Skip` and `Take` |
 | Named arguments `f( x: 1 )` | arguments in order |
 | `a[^1]` and `a[1..3]` | `a[a.Length - 1]`, `Skip` and `Take` |
 | `checked` and `unchecked` | a wider type |

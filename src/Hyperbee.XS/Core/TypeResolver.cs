@@ -128,8 +128,8 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
         // An argument that takes its type from the parameter has none to look at yet, and neither has the
         // result of () => x ? 1 : "a". A Task<int> is a Task too, and only comparing the arguments finds the
-        // method that keeps its result.
-        var method = args.Any( arg => TargetTypedExpression.Find( arg ) != null || arg != null && HoldsTaskResult( arg.Type ) )
+        // method that keeps its result. A list is an object[] sooner than one object.
+        var method = args.Any( arg => TargetTypedExpression.Find( arg ) != null || arg != null && (HoldsTaskResult( arg.Type ) || ListValue.IsList( arg )) )
             ? null
             : ResolveMethod( type, methodName, typeArgs, args, extended: false, out ambiguous );
 
@@ -553,6 +553,9 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
             if ( t1 == argType || t2 == argType )
                 return t1 == argType ? -1 : 1;
+
+            if ( ListValue.IsList( args[i] ) && ListValue.Compare( args[i], t1, t2 ) is var order and not 0 )
+                return order;
 
             // A lambda goes to the delegate that returns what it does, or what comes closest
             if ( ReturnType( t1 ) is { } r1 && ReturnType( t2 ) is { } r2 && r1 != r2 && LambdaReturnType( args[i], t1 ) is { } returned )

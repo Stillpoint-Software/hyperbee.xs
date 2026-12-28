@@ -1,4 +1,6 @@
-﻿namespace Hyperbee.XS.Extensions.Tests;
+﻿using System.Collections.Immutable;
+
+namespace Hyperbee.XS.Extensions.Tests;
 
 // Lists as C# has them. C# gives a list no type of its own, so each case says what it becomes.
 
@@ -44,6 +46,42 @@ public static class CSharpListCases
         ("var h = new ListHost();", "h.Sum( [1, 2, 3] )"),
         ("var h = new ListHost();", "h.Names( [\"a\", \"b\"] )"),
         ("var h = new ListHost { Items = [1, 2] };", "h.Items.Count"),
+        ("ImmutableArray<int> x = [1, 2, 3];", "x.Length + x[2]"),
+        ("ImmutableArray<int> x = [];", "x.Length"),
+        ("ImmutableList<long> x = [1, 2];", "x.Sum()"),
+        ("ImmutableHashSet<int> x = [1, 2, 2];", "x.Count"),
+        ("int[] a = [1, 2]; ImmutableArray<int> x = [0, .. a, 3];", "x.Sum()"),
+        ("IImmutableList<int> x = [1, 2];", "x.Count"),
+        ("ImmutableArray<( int id, int n )> x = [( 1, 2 )];", "x[0].n"),
+    ];
+
+    // The items that a ".." in a pattern skips
+
+    public static readonly (string Setup, string Result)[] Rests =
+    [
+        ("int[] x = [1, 2, 3];", "x is [1, .. var rest] ? rest : null"),
+        ("int[] x = [1, 2, 3];", "x is [.. var rest, 3] ? rest : null"),
+        ("int[] x = [1, 2, 3, 4];", "x is [1, .. var rest, 4] ? rest : null"),
+        ("int[] x = [1];", "x is [1, .. var rest] ? rest.Length : -1"),
+        ("int[] x = [1, 2];", "x is [.. var rest] ? rest.Length : -1"),
+        ("int[] x = [1, 2];", "x is [3, .. var rest] ? rest.Length : -1"),
+        ("int[] x = null;", "x is [.. var rest] ? rest.Length : -1"),
+        ("int[] x = [1, 2, 3];", "x is [1, .. { Length: 2 }]"),
+        ("int[] x = [1, 2, 3];", "x is [1, .. { Length: > 2 }]"),
+        ("int[] x = [1, 2, 3];", "x is [1, .. [2, ..]]"),
+        ("int[] x = [1, 2, 3];", "x is [1, .. [var a, .. var b]] ? a * 10 + b[0] : 0"),
+        ("int[] x = [1, 2, 3];", "x is [1, .. _]"),
+        ("int[] x = [1, 2, 3];", "x is [1, .. var _]"),
+        ("int[] x = [1, 2, 3];", "x is [1, .. not [2, 3]]"),
+        ("var x = \"hello\";", "x is ['h', .. var rest] ? rest : \"\""),
+        ("var x = \"hello\";", "x is ['h', .. \"ell\", 'o']"),
+        ("var x = \"hello\";", "x is ['h', .. \"el\", 'o']"),
+        ("var x = new List<int> { 1, 2, 3 };", "x is [_, .. var rest] ? rest.Count + rest[1] : 0"),
+        ("ImmutableArray<int> x = [1, 2, 3];", "x is [_, .. var rest] ? rest.Length + rest[1] : 0"),
+        ("var x = new[] { ( id: 1, n: 2 ), ( id: 3, n: 4 ) };", "x is [_, .. var rest] ? rest[0].n : 0"),
+        ("int[] x = [1, 2, 3];", "x switch { [1, .. { Length: 1 }] => 1, [1, .. var rest] => rest.Length * 10, _ => 0 }"),
+        ("int[] x = [1, 2, 3]; var r = 0; switch ( x ) { case [_, .. var rest] when rest.Length > 5: r = 1; break; case [.. var rest]: r = rest.Length; break; default: break; }", "r"),
+        ("int Sum( int[] x ) => x switch { [] => 0, [var a, .. var rest] => a + Sum( rest ) };", "Sum( [1, 2, 3, 4] )"),
     ];
 
     public static readonly (string Setup, string Result)[] Spreads =
@@ -102,5 +140,12 @@ public class ListHost
     public List<int> Items { get; set; }
 
     public int Sum( int[] values ) => values.Sum();
+    public int First( ReadOnlySpan<int> values ) => values[0];
+    public string Pick( int[] values ) => "array";
+    public string Pick( ReadOnlySpan<int> values ) => "span";
+    public string Take( List<int> values ) => "list";
+    public string Take( ImmutableArray<int> values ) => "immutable";
+    public string Keep( Span<int> values ) => "span";
+    public string Keep( ReadOnlySpan<int> values ) => "read-only";
     public string Names( IReadOnlyList<string> names ) => string.Join( "+", names );
 }

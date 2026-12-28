@@ -103,7 +103,7 @@ public class CSharpSyntaxTests
     ];
 
     private static readonly XsParser Xs = new( new XsConfig( TypeResolver.Create(
-        typeof( object ).Assembly, typeof( Enumerable ).Assembly, typeof( HashSet<> ).Assembly, typeof( CSharpSyntaxTests ).Assembly ) )
+        typeof( object ).Assembly, typeof( Enumerable ).Assembly, typeof( HashSet<> ).Assembly, typeof( System.Collections.Immutable.ImmutableArray ).Assembly, typeof( CSharpSyntaxTests ).Assembly ) )
     {
         Extensions = [.. XsExtensions.Extensions()]
     } );
@@ -162,6 +162,9 @@ public class CSharpSyntaxTests
     public void Spreads_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpListCases.Spreads );
 
     [TestMethod]
+    public void ListRests_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpListCases.Rests );
+
+    [TestMethod]
     public void ListPatterns_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpListCases.Patterns );
 
     [TestMethod]
@@ -184,6 +187,9 @@ public class CSharpSyntaxTests
         for ( var i = 0; i < cases.Length; i++ )
         {
             var script = $"{cases[i].Setup} {cases[i].Result};";
+
+            if ( script.Contains( "Immutable" ) )
+                script = $"using System.Collections.Immutable; {script}";
 
             Assert.AreNotEqual( "refused", expected[i], $"This is not C#: {script}" );
 

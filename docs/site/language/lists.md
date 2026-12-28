@@ -35,6 +35,8 @@ and a value inside another list. The list can become:
 
 - an array
 - a `List<T>`, or an interface that it has, such as `IEnumerable<T>` or `IReadOnlyList<T>`
+- a `Span<T>` or a `ReadOnlySpan<T>`
+- an immutable collection such as `ImmutableArray<T>`, or another type that names the method that builds it
 - any type with an empty constructor and an `Add` method that takes one value
 
 A list that is empty, or that has values with no common type, needs a type: `List<int> x = [];`.
@@ -52,6 +54,8 @@ int[] all = [0, .. first, 3];
 all.Length; // 4
 ```
 
+It can also add some items only when they are wanted: `[1, .. isLong ? [2, 3] : []]`.
+
 ## Testing a list
 
 A pattern in brackets tests the number of items and each item. `..` stands for any number of items,
@@ -68,4 +72,12 @@ path switch {
 ```
 
 It works for a `string`, an array, and any type with a `Length` or a `Count` and items by number.
-Unlike C#, `..` can't name the items that it skips, as `.. var rest` does.
+
+A pattern after `..` tests or names the items that it skips:
+
+```xs
+[1, 2, 3, 4] is [var first, .. var rest] ? rest.Count : 0; // 3
+```
+
+They come as the same kind of collection: an array gives an array, and a `string` gives a `string`. A
+collection that can't be cut, such as an `IList<T>`, gives a `List<T>`.

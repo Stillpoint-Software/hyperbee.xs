@@ -1,5 +1,6 @@
 ﻿using System.Collections;
 using System.Linq.Expressions;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using static System.Linq.Expressions.Expression;
 
@@ -19,7 +20,7 @@ internal static class ListValue
 
     public static Expression Literal( IReadOnlyList<ListItem> items )
     {
-        var values = items.Select( ItemOf ).ToArray();
+        var values = items.SelectMany( ItemsFor ).ToArray();
 
         if ( Array.Exists( values, value => value == null ) || ImplicitConversion.FindCommonType( values ) is not { } type )
             return new UntypedListExpression( items );
@@ -45,16 +46,23 @@ internal static class ListValue
     public static bool IsList( Expression value ) =>
         ItemsOf( value ) != null || value is ConditionalExpression choice && (IsList( choice.IfTrue ) || IsList( choice.IfFalse ));
 
-    // Stands in for the items of a collection, which have a type but no value yet
+    // The values that say what a list holds. A collection has one that stands in for its items, and a
+    // choice such as b ? [1] : [] has those of its lists. A null says that it isn't known.
 
-    private static Expression ItemOf( ListItem item )
+    private static IEnumerable<Expression> ItemsFor( ListItem item )
     {
         if ( !item.IsSpread )
-            return item.Value;
+            return [item.Value];
 
-        return ItemTypeOf( item.Value.Type ) is { } type
-            ? TupleNames.Set( Parameter( type ), TupleNames.OfItem( item.Value ) )
-            : null;
+        if ( ItemTypeOf( item.Value.Type ) is { } type )
+            return [TupleNames.Set( Parameter( type ), TupleNames.OfItem( item.Value ) )];
+
+        return item.Value switch
+        {
+            UntypedListExpression list => list.Items.SelectMany( ItemsFor ),
+            UntypedChoiceExpression choice => choice.Values.SelectMany( value => ItemsFor( new( value, IsSpread: true ) ) ),
+            _ => [null]
+        };
     }
 
     /// <summary>
@@ -74,32 +82,99 @@ internal static class ListValue
         static bool IsSequence( Type candidate ) => candidate.IsGenericType && candidate.GetGenericTypeDefinition() == typeof( IEnumerable<> );
     }
 
-    // The type to create for a type that is asked for, and what it holds. Null when a list can't be one.
+    // The type to create for a type that is asked for, what it holds, and what makes the type of an array,
+    // if anything does. Null when a list can't be one.
 
-    private static (Type Created, Type Item)? FindCollection( Type type )
+    private static (Type Created, Type Item, Func<Expression, Expression> Finish)? FindCollection( Type type )
     {
         if ( type.ContainsGenericParameters )
             return null;
 
         if ( type.IsSZArray )
-            return (type, type.GetElementType());
+            return (type, type.GetElementType(), null);
+
+        if ( FindBuilder( type ) is var (item1, finish) )
+            return (item1.MakeArrayType(), item1, finish);
 
         if ( type.IsInterface )
         {
             return type.IsGenericType && type.GetGenericArguments() is [var only] && !only.IsByRefLike && typeof( List<> ).MakeGenericType( only ) is var list && type.IsAssignableFrom( list )
-                ? (list, only)
+                ? (list, only, null)
                 : null;
         }
 
         if ( type.IsAbstract || !type.IsValueType && type.GetConstructor( Type.EmptyTypes ) == null )
             return null;
 
-        return ItemTypeOf( type ) is { } item && type.GetMethod( "Add", [item] ) is { IsStatic: false } ? (type, item) : null;
+        return ItemTypeOf( type ) is { } item && type.GetMethod( "Add", [item] ) is { IsStatic: false } ? (type, item, null) : null;
+    }
+
+    /// <summary>
+    /// Compares two types that a list can be, for a method that takes both. Negative when the first is better.
+    /// </summary>
+    public static int Compare( Expression list, Type one, Type other )
+    {
+        // Something that holds the values, sooner than an object that is the list
+
+        if ( ItemTypeOf( one ) == null != (ItemTypeOf( other ) == null) )
+            return ItemTypeOf( one ) == null ? 1 : -1;
+
+        // The type of the values as they are: [Task.FromResult( 1 )] holds tasks that have a result
+
+        if ( ItemTypeOf( list.Type ) is { } item && ItemTypeOf( one ) == item != (ItemTypeOf( other ) == item) )
+            return ItemTypeOf( one ) == item ? -1 : 1;
+
+        // An array sooner than a span, which can't be kept, and a span sooner than what is made from one
+
+        return RankOf( one ).CompareTo( RankOf( other ) );
+    }
+
+    private static int RankOf( Type type ) =>
+        !type.IsGenericType ? 0
+        : type.GetGenericTypeDefinition() == typeof( ReadOnlySpan<> ) ? 1
+        : type.GetGenericTypeDefinition() == typeof( Span<> ) ? 2
+        : FindBuilder( type ) != null ? 3 : 0;
+
+    // A span, and a type that says which method makes it from its values, as ImmutableArray does
+
+    private static (Type Item, Func<Expression, Expression> Finish)? FindBuilder( Type type )
+    {
+        if ( !type.IsGenericType || type.GetGenericArguments() is not [var item] || item.IsByRefLike )
+            return null;
+
+        if ( type.GetGenericTypeDefinition() is var definition && (definition == typeof( Span<> ) || definition == typeof( ReadOnlySpan<> )) )
+            return (item, array => New( type.GetConstructor( [array.Type] )!, array ));
+
+        // .NET Standard doesn't have the attribute
+
+        var builder = type.GetCustomAttributesData().FirstOrDefault( data => data.AttributeType.FullName == "System.Runtime.CompilerServices.CollectionBuilderAttribute" );
+
+        if ( builder?.ConstructorArguments is not [{ Value: Type owner }, { Value: string name }] )
+            return null;
+
+        // One that takes an array works everywhere. .NET's interpreter can't hold a span.
+
+        var methods = owner.GetMethods( BindingFlags.Public | BindingFlags.Static )
+            .Where( method => method.Name == name && method.IsGenericMethodDefinition && method.GetGenericArguments().Length == 1 && method.GetParameters().Length == 1 )
+            .Select( method => method.MakeGenericMethod( item ) )
+            .Where( method => type.IsAssignableFrom( method.ReturnType ) )
+            .ToArray();
+
+        if ( Array.Find( methods, method => method.GetParameters()[0].ParameterType == item.MakeArrayType() ) is { } takesArray )
+            return (item, array => ToType( Call( takesArray, array ) ));
+
+        var span = typeof( ReadOnlySpan<> ).MakeGenericType( item );
+
+        return Array.Find( methods, method => method.GetParameters()[0].ParameterType == span ) is { } takesSpan
+            ? (item, array => ToType( Call( takesSpan, New( span.GetConstructor( [array.Type] )!, array ) ) ))
+            : null;
+
+        Expression ToType( Expression value ) => value.Type == type ? value : Expression.Convert( value, type );
     }
 
     public static Expression Bind( IReadOnlyList<ListItem> items, Type type )
     {
-        if ( FindCollection( type ) is not var (created, itemType) )
+        if ( FindCollection( type ) is not var (created, itemType, finish) )
             return null;
 
         var values = new Expression[items.Count];
@@ -113,14 +188,14 @@ internal static class ListValue
         }
 
         var shape = created.IsArray || created.IsGenericType && created.GetGenericArguments().Length == 1
-            ? TupleNames.OfItems( itemType, [.. items.Select( ItemOf ).OfType<Expression>()] )
+            ? TupleNames.OfItems( itemType, [.. items.SelectMany( ItemsFor ).OfType<Expression>()] )
             : null;
 
         var result = items.Any( item => item.IsSpread )
             ? Fill( created, itemType, items, values, shape )
             : Create( created, itemType, values, shape );
 
-        return TupleNames.Set( result, shape );
+        return TupleNames.Set( finish == null ? result : finish( result ), shape );
     }
 
     /// <summary>
@@ -128,8 +203,8 @@ internal static class ListValue
     /// </summary>
     public static string WhyNot( IReadOnlyList<ListItem> items, Type type )
     {
-        if ( FindCollection( type ) is not var (_, itemType) )
-            return $"A list can't be a '{type}'. It can be an array, a List, or a type with an empty constructor and an 'Add' method for one value.";
+        if ( FindCollection( type ) is not var (_, itemType, _) )
+            return $"A list can't be a '{type}'. It can be an array, a List, a span, an immutable collection, or a type with an empty constructor and an 'Add' method for one value.";
 
         var wrong = items.First( item => Convert( item, itemType ) == null );
 

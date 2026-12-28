@@ -48,6 +48,18 @@ public partial class XsParser
             return place;
         }
 
+        // The items between the first and the last ones of a list, which can be one of the others too
+
+        public Place Rest( int first, int last, Type type )
+        {
+            var key = (first, last);
+
+            if ( !_members.TryGetValue( key, out var place ) )
+                _members[key] = place = new Place( type );
+
+            return place;
+        }
+
         // What a type gives when it is taken apart into a number of values
 
         public Place Part( Type from, int count, int index, Type given )
@@ -204,6 +216,9 @@ public partial class XsParser
 
                     for ( var i = 0; i < list.Last?.Count; i++ )
                         items.Add( Read( list.Last[i], place.Item( i - list.Last.Count, list.ItemType ), list.ItemType, isTrue ) );
+
+                    if ( list.Rest != null )
+                        items.Add( Read( list.Rest, place.Rest( list.First.Count, list.Last.Count, list.RestType ), list.RestType, isTrue ) );
 
                     return Join( isTrue, [.. items] );
 

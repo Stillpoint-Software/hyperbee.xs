@@ -506,6 +506,7 @@ public partial class XsParser
             var offset = cursor.Offset;
             var first = new List<Pattern>();
             List<Pattern> last = null;
+            Pattern rest = null;
 
             TryReadChar( context, '[' );
 
@@ -519,7 +520,7 @@ public partial class XsParser
                     context.SkipWhiteSpace();
 
                     if ( !TryPeekChar( context, ',' ) && !TryPeekChar( context, ']' ) )
-                        throw new SyntaxException( "A '..' in a pattern can't test or name the items that it skips.", cursor );
+                        rest = Read( context );
 
                     last = [];
                 }
@@ -537,7 +538,10 @@ public partial class XsParser
                 throw new SyntaxException( "Invalid pattern: expected ',' or ']'.", cursor );
             }
 
-            return new ListPattern( first, last, ReadName( context ), offset );
+            return new ListPattern( first, last, ReadName( context ), offset )
+            {
+                Rest = rest is DiscardPattern or VarPattern { Name: "_" } ? null : rest
+            };
         }
 
         private static string ReadPartName( ParseContext context, out int offset )

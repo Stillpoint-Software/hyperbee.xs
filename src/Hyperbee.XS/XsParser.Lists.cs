@@ -75,6 +75,30 @@ public partial class XsParser
         return context.Scanner.ReadText( ".." );
     }
 
+    // Some of the items of a collection, as the same kind of collection. Null when it has none to give.
+
+    private static Expression Slice( Expression list, Expression start, Expression count )
+    {
+        var type = list.Type;
+        var item = ListValue.ItemTypeOf( type );
+
+        // Only members of .NET itself, so that a saved script doesn't need this library
+
+        var slice = type.IsSZArray ? Call( New( typeof( ArraySegment<> ).MakeGenericType( item ).GetConstructor( [type, typeof( int ), typeof( int )] )!, list, start, count ), "ToArray", null )
+            : Find( type == typeof( string ) ? "Substring" : "Slice" ) ?? Find( "GetRange" )
+            ?? (item != null && typeof( IEnumerable<> ).MakeGenericType( item ).IsAssignableFrom( type ) ? TakeItems() : null);
+
+        return slice == null ? null : TupleNames.Set( slice, slice.Type == type ? TupleNames.Of( list ) : TupleNames.OfItems( item, [TupleNames.Set( Parameter( item ), TupleNames.OfItem( list ) )] ) );
+
+        Expression Find( string name ) =>
+            type.GetMethod( name, [typeof( int ), typeof( int )] ) is { IsStatic: false } method && method.ReturnType != typeof( void ) ? Call( list, method, start, count ) : null;
+
+        Expression TakeItems() =>
+            Call( typeof( Enumerable ), nameof( Enumerable.ToList ), [item],
+                Call( typeof( Enumerable ), nameof( Enumerable.Take ), [item],
+                    Call( typeof( Enumerable ), nameof( Enumerable.Skip ), [item], list, start ), count ) );
+    }
+
     // [1, .., var last]. The items after the ".." count from the end.
 
     private sealed record ListPattern( IReadOnlyList<Pattern> First, IReadOnlyList<Pattern> Last, string Name, int Offset ) : Pattern
@@ -83,12 +107,18 @@ public partial class XsParser
         public bool TakesAnyLength => Last != null && Count == 0;
 
         /// <summary>
+        /// What the items that the ".." skips have to match, in [1, .. var rest].
+        /// </summary>
+        public Pattern Rest { get; init; }
+        public Type RestType { get; private set; }
+
+        /// <summary>
         /// The type of the items, and the name of the length, once the pattern is built.
         /// </summary>
         public Type ItemType { get; private set; }
         public string LengthName { get; private set; }
 
-        public override bool Declares => Name is not (null or "_") || First.Concat( Last ?? [] ).Any( item => item.Declares );
+        public override bool Declares => Name is not (null or "_") || First.Concat( Last ?? [] ).Any( item => item.Declares ) || Rest?.Declares == true;
 
         protected override Match Create( ParseContext context, Expression input )
         {
@@ -114,18 +144,27 @@ public partial class XsParser
 
             ItemType = first.Type;
 
-            if ( TakesAnyLength )
+            if ( TakesAnyLength && Rest == null )
                 return True;
 
             return Hold( length, held =>
             {
-                var test = Last == null ? Equal( held, Constant( Count ) ) : (Expression) GreaterThanOrEqual( held, Constant( Count ) );
+                var test = Last == null ? Equal( held, Constant( Count ) ) : TakesAnyLength ? True : (Expression) GreaterThanOrEqual( held, Constant( Count ) );
 
                 for ( var i = 0; i < First.Count; i++ )
                     test = Both( test, BuildItem( First[i], Constant( i ) ) );
 
                 for ( var i = 0; i < Last?.Count; i++ )
                     test = Both( test, BuildItem( Last[i], Subtract( held, Constant( Last.Count - i ) ) ) );
+
+                if ( Rest != null )
+                {
+                    var rest = Slice( list, Constant( First.Count ), Count == 0 ? held : Subtract( held, Constant( Count ) ) )
+                        ?? throw new SyntaxException( $"A '{list.Type}' can't give the items that a '..' skips.", context.Scanner.Cursor, Offset );
+
+                    RestType = rest.Type;
+                    test = Both( test, Hold( rest, value => Rest.Build( context, value ).Test ) );
+                }
 
                 return test;
             } );

@@ -50,6 +50,14 @@ public class ListTests
     [DataRow( "var d = new Dictionary<string, int[]> { [\"a\"] = [42] }; d[\"a\"][0];" )]
     [DataRow( "new List<int[]> { new[] { 1 }, [42] }[1][0];" )]
     [DataRow( "var b = true; int[] x = [1, .. b ? [40, 1] : []]; x.Sum();" )] // C# refuses the choice
+    [DataRow( "var b = true; var x = [1, .. b ? [40, 1] : []]; x.Sum();" )]
+    [DataRow( "var b = false; var x = [42, .. b ? [40, 1] : []]; x.Sum();" )]
+    [DataRow( "var b = true; var x = [.. b ? [] : [1.5], 42]; (int) x.Sum();" )]
+    [DataRow( "var n = 2; var x = [1, .. n switch { 1 => [], 2 => [41], _ => n > 5 ? [] : [7] }]; x.Sum();" )]
+    [DataRow( "var b = true; var x = [.. b ? [( id: 42, n: 1 )] : []]; x[0].id;" )]
+    [DataRow( "IList<int> x = new List<int> { 1, 40, 2 }; x is [1, .. var rest] ? rest.Sum() : 0;" )] // C# needs a Slice
+    [DataRow( "var x = [40, 0, 2]; x is [var a, .. [_, var b]] ? a + b : 0;" )]
+    [DataRow( "async { var x = [40, 2]; await Task.Delay( 1 ); x is [.. var rest] ? rest.Sum() : 0; }.Result;" )]
     public void List_ShouldWork_WithEveryCompiler_AndAsText( string script )
     {
         var tree = Xs.Parse( script );
@@ -83,6 +91,28 @@ public class ListTests
 
     // "^" marks the place that the error has to show, and is not part of the script
 
+    // .NET's interpreter can't hold a span
+
+    [TestMethod]
+    [DataRow( "Span<int> x = [40, 0, 2]; x.Length + 39;" )]
+    [DataRow( "ReadOnlySpan<int> x = [40, 0, 2]; x.ToArray().Sum();" )]
+    [DataRow( "int[] a = [1, 1]; Span<int> x = [40, .. a]; x.ToArray().Sum();" )]
+    [DataRow( "new ListHost().First( [42, 6] );" )]
+    [DataRow( "new ListHost().Pick( [42, 6] ) == \"array\" ? 42 : 0;" )]
+    [DataRow( "string.Format( \"{0}{1}\", [4, 2] ) == \"42\" ? 42 : 0;" )]
+    [DataRow( "async { var x = await Task.WhenAll( [Task.FromResult( 40 ), Task.FromResult( 2 )] ); x.Sum(); }.Result;" )]
+    [DataRow( "new ListHost().Take( [42, 6] ) == \"list\" ? 42 : 0;" )]
+    [DataRow( "new ListHost().Keep( [42, 6] ) == \"read-only\" ? 42 : 0;" )]
+    [DataRow( "string.Concat( [\"4\", \"2\"] ) == \"42\" ? 42 : 0;" )]
+    [DataRow( "string.Join( ',', [\"4\", \"2\"] ) == \"4,2\" ? 42 : 0;" )]
+    [DataRow( "Task.WhenAll( [Task.FromResult( 40 ), Task.FromResult( 2 )] ).Result.Sum();" )]
+    public void List_ShouldBecomeASpan( string script )
+    {
+        Assert.AreEqual( 42, Lambda<Func<int>>( Xs.Parse( script ) ).Compile()() );
+        Assert.AreEqual( 42, HyperbeeCompiler.Compile( Lambda<Func<int>>( Xs.Parse( script ) ) )() );
+        Assert.AreEqual( 42, HyperbeeCompiler.Compile( Lambda<Func<int>>( Xs.Parse( Xs.Parse( script ).ToXS( WriterConfig ) ) ) )() );
+    }
+
     [TestMethod]
     [DataRow( "^var x = [];", "An empty list needs a type" )]
     [DataRow( "^[1, \"a\"];", "no common type" )]
@@ -99,7 +129,9 @@ public class ListTests
     [DataRow( "object x = [1]; x is ^[1];", "A list pattern needs a value with a 'Length' or a 'Count'" )]
     [DataRow( "var b = true; ^byte x = b ? 1 : 2;", "can't be set to" )]
     [DataRow( "var x = [1]; x is [.., ^..];", "can have one '..'" )]
-    [DataRow( "var x = [1]; x is [.. ^var y];", "can't test or name the items that it skips" )]
+    [DataRow( "var x = [1]; x is [.. var y^ 1];", "expected ',' or ']'" )]
+    [DataRow( "var x = [1, .. ^null];", "'..' takes the items of a collection" )]
+    [DataRow( "var x = [1]; x switch { [.. var y] => 1, ^[1] => 2, _ => 3 };", "This case never runs" )]
     [DataRow( "var x = [1]; x switch { [_, ..] => 1, ^[1, 2] => 2, _ => 3 };", "This case never runs" )]
     [DataRow( "var x = [1]; x switch { [1, ..] => 1, ^[1, 2] => 2, _ => 3 };", "This case never runs" )]
     [DataRow( "var x = new[] { 1 }; x switch { [] => 1, [_, ..] => 2, null => 3, ^_ => 4 };", "This case never runs" )]
@@ -117,6 +149,7 @@ public class ListTests
 
     [TestMethod]
     [DataRow( "var x = [1]; x switch { [1, ..] => 1, [.., 1] => 2, _ => 3 };" )]
+    [DataRow( "var x = [1]; x switch { [1, .. [2]] => 1, [1, ..] => 2, [.. [2]] => 3, [2] => 4, _ => 5 };" )]
     [DataRow( "var x = [1]; x switch { [.., 1] => 1, [1] => 2, _ => 3 };" )]
     [DataRow( "var x = [1]; x switch { [_] => 1, [_, _] => 2, [] => 3, _ => 4 };" )]
     public void Case_ShouldBeAccepted_WhenItCanRun( string script ) => Assert.AreEqual( typeof( int ), Xs.Parse( script ).Type );
