@@ -178,6 +178,25 @@ public class CliTests
         Assert.AreEqual( assemblyName ?? "out", AssemblyName.GetAssemblyName( Path.Combine( _folder, "out.dll" ) ).Name );
     }
 
+    // A file from .NET 11 also loads on .NET 10, the oldest one that XS runs on
+
+    [TestMethod]
+    [DataRow( "1 + 2;" )]
+    [DataRow( "new HashSet<int> { 1, 2 }.Sum() + new { A = 1 }.A;" )]
+    public void Compile_ShouldNotNeedANewerVersionOfDotNet( string script )
+    {
+        Assert.AreEqual( 0, Compile( script ), _console.Output );
+
+        using var file = new System.Reflection.PortableExecutable.PEReader( File.OpenRead( Path.Combine( _folder, "out.dll" ) ) );
+        var metadata = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader( file );
+
+        foreach ( var handle in metadata.AssemblyReferences )
+        {
+            var reference = metadata.GetAssemblyReference( handle );
+            Assert.IsLessThanOrEqualTo( 10, reference.Version.Major, $"{metadata.GetString( reference.Name )} {reference.Version}" );
+        }
+    }
+
     [TestMethod]
     public void Compile_ShouldNameTheFileAfterTheScript_WithNoOutput()
     {

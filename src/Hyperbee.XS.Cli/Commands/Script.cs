@@ -1,7 +1,11 @@
 ﻿
+using System.Buffers.Binary;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Reflection.Emit;  // For PersistedAssemblyBuilder
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
@@ -90,6 +94,7 @@ internal static class Script
 
                 using var assembly = new MemoryStream();
                 assemblyBuilder.Save( assembly );
+                TakeOlderFramework( assembly, frameworkPath );
 
                 ctx.Status( "Checking..." );
                 var needs = Verify( assembly, frameworkPath );
@@ -101,6 +106,37 @@ internal static class Script
             } );
 
         return "Success";
+    }
+
+    // The file names the assemblies of .NET with the version that this runs on, and an older .NET would
+    // refuse those. The oldest version that XS runs on will do, because a newer .NET takes that too.
+
+    private static void TakeOlderFramework( MemoryStream assembly, string frameworkPath )
+    {
+        const int OldestVersion = 10;
+
+        assembly.Position = 0;
+
+        using var file = new PEReader( assembly, PEStreamOptions.LeaveOpen );
+        var metadata = file.GetMetadataReader();
+
+        var table = file.PEHeaders.MetadataStartOffset + metadata.GetTableMetadataOffset( TableIndex.AssemblyRef );
+        var rowSize = metadata.GetTableRowSize( TableIndex.AssemblyRef );
+        var row = 0;
+
+        foreach ( var handle in metadata.AssemblyReferences )
+        {
+            var reference = metadata.GetAssemblyReference( handle );
+            var start = table + rowSize * row++;
+
+            if ( reference.Version.Major != Environment.Version.Major || reference.Version.Major <= OldestVersion ||
+                 !File.Exists( Path.Combine( frameworkPath, $"{metadata.GetString( reference.Name )}.dll" ) ) )
+                continue;
+
+            // A row starts with the four parts of the version
+
+            BinaryPrimitives.WriteUInt64LittleEndian( assembly.GetBuffer().AsSpan( start ), OldestVersion );
+        }
     }
 
     // Compiles every method in the file without running the script, so a file that would fail
