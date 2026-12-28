@@ -16,7 +16,7 @@ public class NamedArgumentTests
     [DataRow( "NamedHost.Missing( a: 1 );", "not found" )]
     [DataRow( "new NamedThing( x: 1 );", "has no parameter 'x'" )]
     [DataRow( "new NamedThing( size: \"x\" );", "No constructor" )]
-    [DataRow( "int F( int a, int b ) => a; F( b: 1 );", "a value for each parameter: a, b" )]
+    [DataRow( "int F( int a, int b ) => a; F( b: 1 );", "The function needs a value for 'a'." )]
     [DataRow( "int F( int a, int b ) => a; F( a: 1 );", "This function takes" )]
     [DataRow( "int F( int a, int b ) => a; F( 1, c: 1 );", "'F' has no parameter 'c'" )]
     [DataRow( "void F( ref int a, int b ) { } var x = 1; F( b: 1, a: x );", "'a' needs 'ref'" )]
