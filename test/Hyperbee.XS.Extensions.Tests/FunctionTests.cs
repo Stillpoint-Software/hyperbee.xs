@@ -175,7 +175,6 @@ public class FunctionTests
     [DataRow( "var f = ( ref int x ) => x; f( 5 );", "The parameter 'arg1' needs 'ref'" )]
     [DataRow( "switch ( 1 ) { case 1: int F() => 1; break; case 2: ^F(); break; }", "'F' does not exist" )]
     [DataRow( "int F( ^params int[] x ) => 1;", "can't have 'params'" )]
-    [DataRow( "int F( int x ^= 1 ) => x;", "can't have a default value" )]
     [DataRow( "^var F( int x ) => x;", "needs its types written out" )]
     [DataRow( "int F() => 1; int ^F( int x ) => x;", "'F' is already declared" )]
     [DataRow( "int F() => 1; var ^F = 2;", "'F' is already declared" )]

@@ -46,6 +46,14 @@ public class PromptSessionTests
     }
 
     [TestMethod]
+    public void AFunction_ShouldKeepItsDefaults_InALaterCommand()
+    {
+        var results = Session( "int F( int a, int b = 2 ) => a * 10 + b;", "F( 1 );", "F( a: 4 );", "F( 1, 3 );" );
+
+        CollectionAssert.AreEqual( new object[] { 12, 42, 13 }, results[1..] );
+    }
+
+    [TestMethod]
     public void AFunction_ShouldChangeAPartOfAStruct_InAnArrayOrAList()
     {
         var results = Session(

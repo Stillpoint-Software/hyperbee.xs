@@ -92,7 +92,7 @@ public partial class XsParser
             return true;
         }
 
-        private static void DeclareAll( XsContext context, FunctionGroup group )
+        private void DeclareAll( XsContext context, FunctionGroup group )
         {
             for ( var frame = context.Scope.Frame; frame != null; frame = frame.Parent )
             {
@@ -119,7 +119,7 @@ public partial class XsParser
             cursor.ResetPosition( start );
         }
 
-        private static LocalFunction ReadHeader( XsContext context )
+        private LocalFunction ReadHeader( XsContext context )
         {
             var cursor = context.Scanner.Cursor;
             var offset = cursor.Offset;
@@ -138,6 +138,7 @@ public partial class XsParser
             TryReadChar( context, '(' );
 
             var parameters = new List<(string Name, Type Type, TupleShape Shape, string Modifier)>();
+            var defaults = new List<Expression>();
 
             while ( !TryReadChar( context, ')' ) )
             {
@@ -160,7 +161,20 @@ public partial class XsParser
                 context.SkipWhiteSpace();
 
                 if ( TryPeekChar( context, '=' ) )
-                    throw new SyntaxException( "A parameter of a function in a script can't have a default value.", cursor );
+                {
+                    if ( modifier != null )
+                        throw new SyntaxException( $"The '{modifier}' parameter '{parameter.ToString()}' can't have a default value.", cursor );
+
+                    TryReadChar( context, '=' );
+                    defaults.Add( ReadDefault( context, parameter.ToString(), type ) );
+                }
+                else
+                {
+                    if ( defaults.Count > 0 && defaults[^1] != null )
+                        throw new SyntaxException( $"The parameter '{parameter.ToString()}' needs a default value too, because the one before it has one.", cursor );
+
+                    defaults.Add( null );
+                }
 
                 if ( TryReadChar( context, ',' ) )
                     continue;
@@ -189,12 +203,44 @@ public partial class XsParser
             if ( delegateType.IsGenericType && shapes.ToArray() is { Length: > 0 } all && all.Length == delegateType.GetGenericArguments().Length )
                 TupleNames.Set( variable, TupleShape.Create( null, all ) );
 
-            var function = new LocalFunction( name, variable, [.. parameters], returnType, returnShape, offset );
+            var function = new LocalFunction( name, variable, [.. parameters], returnType, returnShape, offset ) { Defaults = [.. defaults] };
 
             Functions.Add( variable, function );
             TargetTypedExpression.WithChoice( variable, type => ConvertFunction( variable, type ) );
 
             return function;
+        }
+
+        // The header is read before the statements of its block, so only a constant is known here
+
+        private Expression ReadDefault( XsContext context, string name, Type type )
+        {
+            context.SkipWhiteSpace();
+
+            var cursor = context.Scanner.Cursor;
+            var offset = cursor.Offset;
+            var parsed = new ParseResult<Expression>();
+
+            try
+            {
+                if ( !expression.Parse( context, ref parsed ) )
+                    throw NoConstant();
+            }
+            catch ( Exception exception ) when ( ScriptError.IsMistake( exception ) || exception is SyntaxException )
+            {
+                throw NoConstant();
+            }
+
+            var value = parsed.Value;
+
+            if ( value is TargetTypedExpression ? !TargetTypedExpression.TryBind( value, type, out var converted ) : !TryConvert( value, type, out converted ) )
+                throw new SyntaxException( $"The default value of '{name}' has to be a '{type}', but this is {(IsNull( value ) ? "null" : value is TargetTypedExpression ? "a value without a type" : $"a '{value.Type}'")}.", cursor, offset );
+
+            return converted is DefaultExpression ? converted
+                : IsConstant( converted ) ? Constant( Evaluate( converted ), type )
+                : throw NoConstant();
+
+            SyntaxException NoConstant() => new( $"The default value of '{name}' has to be a constant, such as 5, \"text\" or null.", cursor, offset );
         }
 
         private static NamedType ReadType( XsContext context )

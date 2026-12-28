@@ -109,6 +109,25 @@ b; // 42
 A lambda takes them too, as in `( ref int x ) => x++`. A lambda, a function or a block that runs later can't use such
 a parameter of the function around it. Copy it to a variable first.
 
+## Default values for parameters
+
+A call can leave out a parameter that has a default value:
+
+```xs
+int Total( int price, int count = 1, int discount = 0 ) => price * count - discount;
+
+Total( 40 );              // 40
+Total( 20, 2 );           // 40
+Total( 45, discount: 3 ); // 42
+```
+
+- **The value has to be a constant**, such as a number, a text, `null`, `default` or an enum value.
+- **A function is read before the statements of its block.** So a `const` can be a default value only when a block around that one declares it.
+- **Every parameter after it** needs a default value too. `ref`, `out` and `in` parameters can't have one.
+- **Only a call by the function's name** can leave a parameter out. A delegate that holds the function needs every value, as in C#.
+
+A lambda can't have default values.
+
 ## Functions in a case
 
 A function can stand directly in a `case` of a `switch` statement. It belongs to that case, so the others don't see it.
@@ -119,7 +138,6 @@ These are refused:
 
 - type parameters, as in `T First<T>( List<T> list )`
 - `params` parameters
-- default values for parameters
 - two functions with the same name in one block
 - `async` before the function. Return an [`async` block](async-await.md) instead:
 

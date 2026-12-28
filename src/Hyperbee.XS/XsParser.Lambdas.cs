@@ -101,15 +101,25 @@ public partial class XsParser
         if ( !typeof( Delegate ).IsAssignableFrom( targetExpression.Type ) || targetExpression.Type.GetMethod( "Invoke" ) is not { } invoke )
             throw new SyntaxException( $"Only a function can be called, but this is a '{targetExpression.Type}'." );
 
+        var own = targetExpression is ParameterExpression variable && Functions.TryGetValue( variable, out var function ) ? function : null;
+
         if ( args is NamedArguments named )
         {
-            var own = targetExpression is ParameterExpression variable && Functions.TryGetValue( variable, out var function ) ? function : null;
             var names = own == null ? invoke.GetParameters().Select( parameter => parameter.Name ) : own.Parameters.Select( parameter => parameter.Name );
 
-            return CallInOrder( named, own?.Name ?? "The function", [[.. names]], ordered => ordered.Any( arg => arg is MissingArgumentExpression )
-                ? throw new SyntaxException( $"The function needs a value for each parameter: {string.Join( ", ", names )}." )
-                : InvokeFunction( targetExpression, ordered ) );
+            return CallInOrder( named, own?.Name ?? "The function", [[.. names]], ordered =>
+            {
+                var all = own?.Complete( ordered ) ?? ordered;
+
+                if ( !all.Any( arg => arg is MissingArgumentExpression ) )
+                    return InvokeFunction( targetExpression, all );
+
+                var missing = names.Where( ( _, i ) => i < all.Count && all[i] is MissingArgumentExpression && own?.Defaults[i] == null );
+                throw new SyntaxException( $"The function needs a value for {string.Join( " and ", missing.Select( name => $"'{name}'" ) )}." );
+            } );
         }
+
+        args = own?.Complete( args ) ?? args;
 
         args = CheckModifiers( targetExpression, invoke, args );
         TupleNames.Prepare( targetExpression, args );

@@ -11,6 +11,23 @@ namespace Hyperbee.XS.Core;
 internal sealed record LocalFunction( string Name, ParameterExpression Variable, (string Name, Type Type, TupleShape Shape, string Modifier)[] Parameters, Type ReturnType, TupleShape ReturnShape, int Offset )
 {
     /// <summary>
+    /// The default of each parameter, or null for one that every call has to give.
+    /// </summary>
+    public Expression[] Defaults { get; init; } = [];
+
+    /// <summary>
+    /// Adds the defaults of the parameters that a call leaves out. The ones that have none stay out.
+    /// </summary>
+    public IReadOnlyList<Expression> Complete( IReadOnlyList<Expression> args )
+    {
+        if ( args.Count > Defaults.Length || !Array.Exists( Defaults, value => value != null ) )
+            return args;
+
+        var all = Defaults.Select( ( value, i ) => i < args.Count && args[i] is not MissingArgumentExpression ? args[i] : value ).ToArray();
+        return Array.IndexOf( all, null ) < 0 ? all : args;
+    }
+
+    /// <summary>
     /// Where the script first uses the function outside the functions of its block, or null.
     /// </summary>
     public int? FirstUse { get; set; }
