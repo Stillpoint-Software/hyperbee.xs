@@ -1,4 +1,5 @@
 ﻿using System.Linq.Expressions;
+using System.Runtime.CompilerServices;
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
 using Parlot;
@@ -369,7 +370,12 @@ public partial class XsParser
 
             var result = TakeApart( right, work );
 
-            return Block( work.Variables, [.. work.Body, .. work.Assignments, result] );
+            var block = Block( work.Variables, [.. work.Body, .. work.Assignments, result] );
+
+            if ( work.IsNew )
+                NewVariables.Add( block, null );
+
+            return block;
         }
 
         /// <summary>
@@ -382,6 +388,13 @@ public partial class XsParser
 
             return Block( typeof( void ), work.Variables, work.Body );
         }
+
+        private static readonly ConditionalWeakTable<Expression, object> NewVariables = new();
+
+        /// <summary>
+        /// Whether a block is var ( a, b ) = ( 1, 2 ), where no variable has its value before all of them have.
+        /// </summary>
+        public static bool IsDeclaration( Expression block ) => NewVariables.TryGetValue( block, out _ );
 
         private sealed record Work( bool IsNew, List<ParameterExpression> Declared )
         {

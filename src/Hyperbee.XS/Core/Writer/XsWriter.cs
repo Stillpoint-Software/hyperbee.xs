@@ -102,7 +102,7 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
 
     // The default of a type, without its name when it has none. Null when there is no way to write that.
 
-    private string GetEmpty( Type type, TupleShape shape )
+    internal string GetEmpty( Type type, TupleShape shape )
     {
         if ( !AnonymousTypes.HasNoName( type ) )
             return $"default( {GetTypeString( type, shape )} )";
@@ -115,6 +115,9 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
                 ? $"( {string.Join( ", ", values.Select( ( value, i ) => shape?.Names?[i] is { } name ? $"{name}: {value}" : value ) )} )"
                 : null;
         }
+
+        if ( IsPair( type ) )
+            return GetPairs( type.GetGenericArguments() ) is { } pairs ? $"{pairs}.FirstOrDefault( item => false )" : null;
 
         // A function that is used before it is set
 
@@ -136,6 +139,12 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
         return GetSample( type, shape ) is { } sample ? $"(false ? {sample} : null)" : null;
     }
 
+    private static bool IsPair( Type type ) => type.IsGenericType && type.GetGenericTypeDefinition() == typeof( KeyValuePair<,> );
+
+    private string GetPairs( Type[] types ) => GetEmpty( types[0], null ) is { } key && GetEmpty( types[1], null ) is { } value
+        ? $"new[] {{ 1 }}.ToDictionary( item => {key}, item => {value} )"
+        : null;
+
     private string GetSample( Type type, TupleShape shape )
     {
         if ( AnonymousTypes.IsAnonymous( type ) )
@@ -150,12 +159,16 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
         if ( type.IsArray && type.GetArrayRank() == 1 )
             return GetEmpty( type.GetElementType()!, shape?.Parts[0] ) is { } element ? $"new[] {{ {element} }}" : null;
 
+        if ( type.IsGenericType && type.GetGenericTypeDefinition() == typeof( Dictionary<,> ) )
+            return GetPairs( type.GetGenericArguments() );
+
         if ( !type.IsGenericType || type.GetGenericArguments() is not [var held] || GetEmpty( held, shape?.Parts[0] ) is not { } item )
             return null;
 
         var definition = type.GetGenericTypeDefinition();
 
         return definition == typeof( List<> ) ? $"[{item}]"
+            : definition == typeof( HashSet<> ) ? $"new[] {{ {item} }}.ToHashSet()"
             : definition == typeof( IEnumerable<> ) ? $"new[] {{ {item} }}.Select( item => item )"
             : null;
     }

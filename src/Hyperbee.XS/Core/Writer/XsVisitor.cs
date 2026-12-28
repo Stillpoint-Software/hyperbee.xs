@@ -267,7 +267,11 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
     {
         using var writer = context.GetWriter();
 
-        if ( node.Type != typeof( void ) )
+        if ( AnonymousTypes.HasNoName( node.Type ) && writer.GetEmpty( node.Type, TupleNames.Of( node ) ) is { } empty )
+        {
+            writer.Write( empty );
+        }
+        else if ( node.Type != typeof( void ) )
         {
             writer.Write( "default(" );
             writer.WriteTypeOf( node );

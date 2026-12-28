@@ -200,7 +200,37 @@ internal sealed class FunctionDeclaration( LocalFunction function, LambdaExpress
                 return base.VisitBinary( node );
 
             Visit( node.Right );
-            Visit( node.Left );
+
+            if ( _waiting != null )
+                _waiting.Add( node.Left );
+            else
+                Visit( node.Left );
+
+            return node;
+        }
+
+        // In var ( a, b ) = ( 1, F() ), F can't use a yet
+
+        private List<Expression> _waiting;
+
+        protected override Expression VisitBlock( BlockExpression node )
+        {
+            if ( !XsParser.TupleTarget.IsDeclaration( node ) )
+                return base.VisitBlock( node );
+
+            var outer = _waiting;
+            _waiting = [];
+
+            foreach ( var step in node.Expressions.SkipLast( 1 ) )
+                Visit( step );
+
+            var assigned = _waiting;
+            _waiting = outer;
+
+            foreach ( var variable in assigned )
+                Visit( variable );
+
+            Visit( node.Result );
             return node;
         }
     }

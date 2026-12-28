@@ -46,6 +46,10 @@ public class FunctionOrderTests
     [DataRow( "var r = ^F(); var start = 41; int F() { var g = () => start; return g(); } r;", "start" )]
     [DataRow( "var r = async { ^F(); }.Result; var start = 41; int F() => start; r;", "start" )]
 
+    [DataRow( "var ( a, b ) = ( 1, ^F() ); int F() => a; b;", "a" )]
+    [DataRow( "var ( a, ( b, c ) ) = ( 1, ( 2, ^F() ) ); int F() => b; c;", "b" )]
+    [DataRow( "( int a, var b ) = ( 1, ^G() ); int G() => F(); int F() => a; b;", "a" )]
+
     // In a block, a lambda, a function, an async block and an enumerable block
 
     [DataRow( "{ var r = ^F(); var start = 41; int F() => start; r; }", "start" )]

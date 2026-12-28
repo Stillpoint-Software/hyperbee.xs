@@ -33,6 +33,13 @@ public class AnonymousObjectTests
     [DataRow( "var o = new { A = 1, B = 2, C = 3, D = 4, E = 5, F = 6, G = 7, H = 8, I = 6 }; o.A + o.B + o.C + o.D + o.E + o.F + o.G + o.H + o.I;" )]
     [DataRow( "try { throw new Exception( new { A = 42 }.ToString() ); } catch ( Exception e ) { e.Message == \"{ A = 42 }\" ? 42 : 0; }" )]
     [DataRow( "var o = new { N = null as string }; o.N == null ? 42 : 0;" )]
+    [DataRow( "var o = new { A = 1 }; o = null; o == null ? 42 : 0;" )]
+    [DataRow( "var o = new { A = new { B = \"x\", C = new List<int>() }, D = ( 1, 2 ) }; o = null; o == null ? 42 : 0;" )]
+    [DataRow( "var l = new[] { new { A = 1 } }.ToList(); l = null; l == null ? 42 : 0;" )]
+    [DataRow( "var d = new[] { new { A = 1 } }.ToDictionary( x => x ); d = null; d == null ? 42 : 0;" )]
+    [DataRow( "var s = new[] { new { A = 1 } }.ToHashSet(); s = null; s == null ? 42 : 0;" )]
+    [DataRow( "var ( d, n ) = ( new[] { new { A = 40 } }.ToDictionary( x => x.A ), 2 ); d[40].A + n;" )]
+    [DataRow( "var ( p, n ) = ( new[] { new { A = 40 } }.ToDictionary( x => x.A ).First(), 2 ); p.Value.A + n;" )]
     public void Object_ShouldWork_WithEveryCompiler_AndAsText( string script )
     {
         var tree = Xs.Parse( script );
@@ -76,7 +83,7 @@ public class AnonymousObjectTests
     [TestMethod]
     public void ToXS_ShouldSayWhy_WhenItNeedsTheNameOfTheType()
     {
-        var tree = Xs.Parse( "var ( a, b ) = ( new[] { new { A = 40 } }.ToDictionary( x => x.A ), 2 ); a[40].A + b;" );
+        var tree = Xs.Parse( "var a = new[] { new { A = 40 } }.ToLookup( x => x.A ); var f = () => a[40].First().A + 2; if ( a == null ) a = null; f();" );
 
         Assert.AreEqual( 42, Lambda<Func<int>>( tree ).Compile()() );
         StringAssert.Contains( Assert.ThrowsExactly<NotSupportedException>( () => tree.ToXS( WriterConfig ) ).Message, "anonymous object has no name" );

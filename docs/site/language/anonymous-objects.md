@@ -54,7 +54,7 @@ a.Equals( b ); // true
 The type has no name that a script can write. Use `var` for a variable, and leave out the type of a lambda's parameter. This also means:
 
 - A [local function](local-functions.md) can give or take one only as an `object`. Use a [tuple with names](tuples.md) instead.
-- `ToXS()` throws a `NotSupportedException` where the text would need the type's name, as for a variable that `var ( a, b )` declares for a dictionary of these objects.
+- `ToXS()` throws a `NotSupportedException` where the text would need the type's name and there is no other way to write it. A list, an array, a dictionary or a `HashSet` of these objects is no problem.
 
 ## Hosts
 
