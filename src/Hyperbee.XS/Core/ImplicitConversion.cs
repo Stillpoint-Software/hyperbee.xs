@@ -141,11 +141,28 @@ internal static class ImplicitConversion
     }
 
     /// <summary>
+    /// Converts a value that goes to a declared type. A constant calculation goes to a smaller type when
+    /// its result fits: byte b = 1 + 2.
+    /// </summary>
+    public static bool TryConvertTo( Expression value, Type type, out Expression result )
+    {
+        if ( TryConvert( value, type, out result ) )
+            return true;
+
+        // Only a calculation, because any other constant has been tried
+
+        if ( value is not (BinaryExpression or UnaryExpression) || value.Type != typeof( int ) && value.Type != typeof( long ) || !IsNumber( Nullable.GetUnderlyingType( type ) ?? type ) )
+            return false;
+
+        return XsParser.ResultOfConstant( value ) is { } constant && TryConvert( Constant( constant ), type, out result );
+    }
+
+    /// <summary>
     /// Converts a value to a type exactly, so that both sides of a choice have one type.
     /// </summary>
     public static bool TryConvertExactly( Expression value, Type type, out Expression result )
     {
-        if ( !TryConvert( value, type, out result ) )
+        if ( !TryConvertTo( value, type, out result ) )
             return false;
 
         if ( result.Type != type )
@@ -156,7 +173,7 @@ internal static class ImplicitConversion
 
     public static Expression ConvertOrKeep( Expression value, Type type )
     {
-        if ( TryConvert( value, type, out var result ) )
+        if ( TryConvertTo( value, type, out var result ) )
             return result;
 
         if ( value is TargetTypedExpression target )
@@ -181,19 +198,32 @@ internal static class ImplicitConversion
             return Unify( ref left, ref right );
 
         // A constant takes the type of the other side when it can: x ? 1 : someByte
-        if ( TryConvertExactly( right, left.Type, out var converted ) )
+        if ( TryMatch( right, left.Type, out var converted ) )
         {
             right = converted;
             return true;
         }
 
-        if ( TryConvertExactly( left, right.Type, out converted ) )
+        if ( TryMatch( left, right.Type, out converted ) )
         {
             left = converted;
             return true;
         }
 
         return false;
+
+        // A calculation keeps its own type here, because neither side has a declared one
+
+        static bool TryMatch( Expression value, Type type, out Expression result )
+        {
+            if ( !TryConvert( value, type, out result ) )
+                return false;
+
+            if ( result.Type != type )
+                result = Convert( result, type );
+
+            return true;
+        }
 
         // Beside null, an int becomes an int?
         static bool Unify( ref Expression value, ref Expression none )

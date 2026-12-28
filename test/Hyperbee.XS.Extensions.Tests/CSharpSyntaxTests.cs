@@ -177,6 +177,9 @@ public class CSharpSyntaxTests
     public void Checked_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpCheckedCases.Checked );
 
     [TestMethod]
+    public void Constants_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpConstantCases.Constants );
+
+    [TestMethod]
     public void Locks_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpLockCases.Locks );
 
     [TestMethod]

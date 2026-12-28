@@ -473,6 +473,11 @@ public partial class XsParser
         first.IsArray && (second.IsArray || second.IsInterface) || second.IsArray && first.IsInterface ||
         typeof( Delegate ).IsAssignableFrom( first ) && typeof( Delegate ).IsAssignableFrom( second );
 
+    /// <summary>
+    /// The result of a calculation with constants, or null when it has something else.
+    /// </summary>
+    internal static object ResultOfConstant( Expression value ) => IsConstant( value ) ? Evaluate( value ) : null;
+
     private static object Evaluate( Expression constant )
     {
         if ( constant is ConstantExpression { Value: var value } )

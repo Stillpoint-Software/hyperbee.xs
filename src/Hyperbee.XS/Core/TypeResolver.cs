@@ -476,7 +476,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             if ( arg is ByRefArgumentExpression argument )
                 return argument.Bind( type.GetElementType()! );
 
-            if ( ImplicitConversion.TryConvert( arg, type, out var converted ) )
+            if ( ImplicitConversion.TryConvertTo( arg, type, out var converted ) )
                 return converted;
 
             TargetTypedExpression.ThrowIfNoTarget( arg );
@@ -554,7 +554,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
         static bool Accepts( Type type, Type argumentType, Expression arg ) =>
             TargetTypedExpression.Find( arg ) == null && argumentType != null && (type.IsAssignableFrom( argumentType ) || IsWideningConversion( argumentType, type )) ||
-            arg != null && ImplicitConversion.TryConvert( arg, type, out _ );
+            arg != null && ImplicitConversion.TryConvertTo( arg, type, out _ );
     }
 
     /// <summary>
