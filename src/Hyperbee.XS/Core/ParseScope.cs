@@ -139,6 +139,9 @@ public class Frame
     public LabelTarget ContinueLabel { get; }
     public LabelTarget ReturnLabel { get; private set; }
 
+    // How many functions, lambdas and async blocks are around the code being read
+    internal int FunctionDepth { get; }
+
     public Dictionary<string, LabelTarget> Labels { get; } = new();
 
     public Frame( FrameType frameType, Frame parent = null, LabelTarget breakLabel = null, LabelTarget continueLabel = null )
@@ -147,6 +150,7 @@ public class Frame
         Parent = parent;
         BreakLabel = breakLabel;
         ContinueLabel = continueLabel;
+        FunctionDepth = (parent?.FunctionDepth ?? 0) + (frameType == FrameType.Method ? 1 : 0);
         _outerRegion = frameType == FrameType.Method ? null : FindMethod()?.Region;
     }
 

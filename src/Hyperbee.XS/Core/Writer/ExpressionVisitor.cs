@@ -3,7 +3,7 @@ using System.Linq.Expressions;
 
 namespace Hyperbee.XS.Core.Writer;
 
-internal class ExpressionVisitor( ExpressionWriterContext context ) : global::System.Linq.Expressions.ExpressionVisitor
+internal class ExpressionVisitor( ExpressionWriterContext context ) : DeepVisitor
 {
     protected override Expression VisitBinary( BinaryExpression node )
     {

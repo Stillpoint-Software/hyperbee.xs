@@ -5,7 +5,7 @@ using System.Runtime.CompilerServices;
 
 namespace Hyperbee.XS.Core.Writer;
 
-internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expressions.ExpressionVisitor
+internal class XsVisitor( XsWriterContext context ) : DeepVisitor
 {
     protected override Expression VisitBinary( BinaryExpression node )
     {

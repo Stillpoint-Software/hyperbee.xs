@@ -207,7 +207,7 @@ internal sealed class FunctionDeclaration( LocalFunction function, LambdaExpress
 
     // Takes variables out of what a stop shows to the debugger
 
-    private sealed class CaptureTrimmer( ParameterExpression[] variables ) : ExpressionVisitor
+    private sealed class CaptureTrimmer( ParameterExpression[] variables ) : DeepVisitor
     {
         protected override Expression VisitListInit( ListInitExpression node )
         {
@@ -223,7 +223,7 @@ internal sealed class FunctionDeclaration( LocalFunction function, LambdaExpress
 
     // Leaves out the stops for the debugger, which name every variable and function
 
-    private abstract class CodeVisitor : ExpressionVisitor
+    private abstract class CodeVisitor : DeepVisitor
     {
         protected override Expression VisitConditional( ConditionalExpression node )
         {

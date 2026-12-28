@@ -417,6 +417,7 @@ public partial class XsParser
                 (Terms.Text( ">>=" ), CompoundAssign( ExpressionType.RightShift, RightShiftAssign ))
             )
             .WithScriptErrors()
+            .Nested()
             .Named( "expression" );
     }
 
@@ -700,9 +701,48 @@ public partial class XsParser
         if ( !IsConcat( left, right ) )
             return OperateIfPossible( ExpressionType.Add, left, right );
 
-        return left.Type == typeof( string ) && right.Type == typeof( string )
+        return ShortenText( left.Type == typeof( string ) && right.Type == typeof( string )
             ? Add( left, right, ConcatStrings )
-            : Add( Box( left ), Box( right ), ConcatObjects );
+            : Add( Box( left ), Box( right ), ConcatObjects ) );
+    }
+
+    // Each addition is a level of the tree, and a compiler can overflow the stack on a few thousand of them.
+    // So every hundred become one call, that joins them all.
+
+    private const int MaxAdditions = 100;
+
+    private static readonly MethodInfo ConcatArray = typeof( string ).GetMethod( nameof( string.Concat ), [typeof( string[] )] )!;
+    private static readonly MethodInfo TextOfObject = typeof( string ).GetMethod( nameof( string.Concat ), [typeof( object )] )!;
+
+    private static Expression ShortenText( Expression addition )
+    {
+        var parts = new List<Expression>();
+        var text = addition;
+
+        while ( text is BinaryExpression { NodeType: ExpressionType.Add } add && (add.Method == ConcatStrings || add.Method == ConcatObjects) )
+        {
+            parts.Add( add.Right );
+            text = add.Left;
+
+            if ( parts.Count == MaxAdditions )
+                break;
+        }
+
+        if ( parts.Count < MaxAdditions )
+            return addition;
+
+        // The start can be such a call already
+
+        if ( text is MethodCallExpression { Arguments: [NewArrayExpression joined] } call && call.Method == ConcatArray )
+            parts.AddRange( joined.Expressions.Reverse() );
+        else
+            parts.Add( text );
+
+        parts.Reverse();
+
+        // Each part becomes text before the next one runs
+
+        return Call( ConcatArray, NewArrayInit( typeof( string ), parts.Select( part => part.Type == typeof( string ) ? part : Call( TextOfObject, part ) ) ) );
     }
 
     private static Expression AddOrConcatAssign( Expression left, Expression right )

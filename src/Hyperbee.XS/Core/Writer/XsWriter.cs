@@ -160,7 +160,7 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
             : null;
     }
 
-    private sealed class Finder( ParameterExpression variable ) : System.Linq.Expressions.ExpressionVisitor
+    private sealed class Finder( ParameterExpression variable ) : DeepVisitor
     {
         private bool _found;
 

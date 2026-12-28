@@ -43,8 +43,7 @@ BlockComment = '/*' (* anything but the next '*/' *) '*/' ;
 ```
 
 - **Block comments don't nest**, as in C#. One without an end is an error.
-- **Nesting has a limit.** A script that nests blocks, groups or calls too deeply for the stack of the thread is
-  a syntax error. A thread with 1 MB has room for about 30 nested `if` blocks, or 70 plain ones.
+- **Nesting has a limit.** A script that nests expressions, blocks or functions too deeply is refused (section 9).
 - **A newline never ends a statement.** Only `;` does (section 2.6).
 
 ### 2.2 Identifiers
@@ -735,10 +734,13 @@ XS does not have this C# yet. Each is a syntax error today.
 XS uses version 1.7.13 of the Hyperbee expression compiler. No defect of that version is known that a script
 can reach. A host that references an older version has the defects below. Update the compiler package there.
 
-One limit remains, and the .NET compiler has it too: more than about 1,000 additions of text or calls in a row
-in one expression, such as `s + s + s + ...` or `s.Trim().Trim()...`, can end the process. How many fit depends
-on the stack of the thread. Split the expression, use a loop, or use `string.Concat`. Numbers, `&&`, `||` and
-`??` have no such limit, and neither have statements in a row.
+Two limits remain:
+
+- Expressions and blocks can be 800 levels deep, and functions, lambdas and `async` blocks 100. An `if` with
+  a block takes two levels, so a chain of 390 `else if` fits. A deeper script is refused with a syntax error.
+- More than about 1,000 calls in a row, such as `s.Trim().Trim()...`, can end the process. How many fit
+  depends on the stack of the thread. The .NET compiler has this limit too. Use a loop, or a variable for a
+  part of the calls.
 
 With version 1.7.11 or older, the first two of these end the process:
 

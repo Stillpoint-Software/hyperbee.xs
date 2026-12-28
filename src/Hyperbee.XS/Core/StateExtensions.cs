@@ -203,7 +203,7 @@ public static class StateExtensions
         }
     }
 
-    internal class ParameterReplacer : ExpressionVisitor
+    internal class ParameterReplacer : DeepVisitor
     {
         private readonly Dictionary<ParameterExpression, ParameterExpression> _locals;
 

@@ -486,7 +486,7 @@ public partial class XsParser
         return Lambda<Func<object>>( Convert( known, typeof( object ) ) ).Compile( preferInterpretation: true )();
     }
 
-    private sealed class ConstantValues : ExpressionVisitor
+    private sealed class ConstantValues : DeepVisitor
     {
         protected override Expression VisitParameter( ParameterExpression node ) =>
             Constants.TryGetValue( node, out var value ) ? Visit( (Expression) value ) : node;

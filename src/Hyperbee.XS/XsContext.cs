@@ -32,6 +32,9 @@ public class XsContext : ParseContext
     // What the last expression that did not parse lacks: a name that exists, or a value after an operator
     internal (string Message, int Start, int End) Missing { get; set; } = (null, -1, -1);
 
+    // How many parsers of values are inside each other
+    internal int Nesting { get; set; }
+
     // Where the last block, or keyword form that ends with its body, starts and ends
     internal (int Start, int End) Body { get; set; } = (-1, -1);
 

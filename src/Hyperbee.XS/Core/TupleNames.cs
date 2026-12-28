@@ -198,7 +198,7 @@ public static class TupleNames
             Expect( last, type, shape );
     }
 
-    private sealed class ReturnFinder( LabelTarget label, Action<Expression> found ) : ExpressionVisitor
+    private sealed class ReturnFinder( LabelTarget label, Action<Expression> found ) : DeepVisitor
     {
         protected override Expression VisitGoto( GotoExpression node )
         {

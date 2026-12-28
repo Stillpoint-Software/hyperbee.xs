@@ -64,7 +64,7 @@ internal static class CapturedExceptions
         return finder.Captured.Count > 0;
     }
 
-    private sealed class Finder : ExpressionVisitor
+    private sealed class Finder : DeepVisitor
     {
         private readonly Dictionary<ParameterExpression, int> _depths = [];
         private int _depth;
@@ -100,7 +100,7 @@ internal static class CapturedExceptions
         }
     }
 
-    private sealed class Copier( HashSet<ParameterExpression> captured ) : ExpressionVisitor
+    private sealed class Copier( HashSet<ParameterExpression> captured ) : DeepVisitor
     {
         private readonly Dictionary<ParameterExpression, ParameterExpression> _copies = [];
 

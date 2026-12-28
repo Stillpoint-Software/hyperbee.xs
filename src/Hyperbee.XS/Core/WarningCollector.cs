@@ -69,7 +69,7 @@ internal sealed class WarningCollector
         }
     }
 
-    private sealed class LambdaFinder( WarningCollector warnings ) : ExpressionVisitor
+    private sealed class LambdaFinder( WarningCollector warnings ) : DeepVisitor
     {
         protected override Expression VisitLambda<T>( Expression<T> node )
         {

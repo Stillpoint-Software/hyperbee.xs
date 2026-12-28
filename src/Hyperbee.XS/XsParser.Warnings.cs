@@ -98,7 +98,7 @@ public partial class XsParser
     private static bool HasLabel( Expression node, HashSet<LabelTarget> labels ) =>
         labels.Count > 0 && JumpFinder.Has( node, labels.Contains, ofLabels: true );
 
-    private sealed class JumpFinder( Func<LabelTarget, bool> isTarget, bool ofLabels ) : ExpressionVisitor
+    private sealed class JumpFinder( Func<LabelTarget, bool> isTarget, bool ofLabels ) : DeepVisitor
     {
         private bool _found;
 
@@ -128,7 +128,7 @@ public partial class XsParser
 
     private static bool IsUnused( Expression node ) => node.Type != typeof( void ) && node is not DirectiveExpression && EffectFinder.HasNone( node );
 
-    private sealed class EffectFinder : ExpressionVisitor
+    private sealed class EffectFinder : DeepVisitor
     {
         private bool _found;
 

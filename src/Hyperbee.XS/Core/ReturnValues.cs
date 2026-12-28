@@ -167,7 +167,7 @@ internal sealed class ReturnValues
     // Around a return, nothing changes. It keeps the type that it has as an expression, because an "if" or a
     // block around it can have that type too. What has no return in it stays the same object.
 
-    private sealed class Converter( HashSet<LabelTarget> labels, LabelTarget label ) : ExpressionVisitor
+    private sealed class Converter( HashSet<LabelTarget> labels, LabelTarget label ) : DeepVisitor
     {
         private int _count;
 

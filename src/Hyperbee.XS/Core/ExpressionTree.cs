@@ -21,7 +21,7 @@ internal static class ExpressionTree
     /// </summary>
     public static Expression Quote( LambdaExpression lambda ) => Expression.Quote( (LambdaExpression) new WithoutChecks().Visit( lambda )! );
 
-    private sealed class WithoutChecks : ExpressionVisitor
+    private sealed class WithoutChecks : DeepVisitor
     {
         protected override Expression VisitLambda<T>( Expression<T> node )
         {
