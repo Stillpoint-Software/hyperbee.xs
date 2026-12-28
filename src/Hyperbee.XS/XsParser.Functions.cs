@@ -380,7 +380,11 @@ public partial class XsParser
 
     internal static bool CanSkipReturn( Expression value, ParseContext context )
     {
-        value = XsParsersHelper.WithoutStop( value );
+        if ( context is XsContext { SkippableReturns: var skippable } && skippable.Contains( value ) )
+            return true;
+
+        if ( XsParsersHelper.WithoutStop( value ) is var statement && statement != value )
+            return CanSkipReturn( statement, context );
 
         switch ( value )
         {
@@ -394,7 +398,7 @@ public partial class XsParser
                 return CanSkipReturn( cases.DefaultBody, context ) || cases.Cases.Any( item => CanSkipReturn( item.Body, context ) );
 
             case not ConditionalExpression:
-                return context is XsContext { SkippableReturns: var skippable } && skippable.Contains( value );
+                return false;
         }
 
         var choice = (ConditionalExpression) value;

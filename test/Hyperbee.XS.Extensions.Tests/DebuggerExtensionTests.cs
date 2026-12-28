@@ -203,6 +203,20 @@ public class DebuggerExtensionTests
         }
     }
 
+    [TestMethod]
+    [DataRow( "var x = 1; using var m = new MemoryStream(); if ( x > 5 ) { return 1; }" )]
+    [DataRow( "var x = 1; { using var m = new MemoryStream(); if ( x > 5 ) { return 1; } }" )]
+    [DataRow( "var f = ( int x ) => { using var m = new MemoryStream(); if ( x > 5 ) { return 1; } }; f( 1 );" )]
+    [DataRow( "async { var x = 1; using var m = new MemoryStream(); if ( x > 5 ) { return 1; } };" )]
+    public void Script_ShouldBeRefused_AlsoWithADebugger( string script )
+    {
+        var expected = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( script ) );
+        var actual = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( script, new XsDebugger() ) );
+
+        Assert.Contains( "can end without a value", expected.Message );
+        Assert.AreEqual( expected.Message, actual.Message );
+    }
+
     private static XsDebugger Stops( Action<DebugBreak> handler, int line ) => new()
     {
         BreakMode = BreakMode.Statements,
