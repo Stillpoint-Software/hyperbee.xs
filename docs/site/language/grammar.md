@@ -733,13 +733,19 @@ XS does not have this C# yet. Each is a syntax error today.
 
 ## 9. Known defects
 
-Three defects are known with version 1.7.11 of the Hyperbee expression compiler, which XS uses. The .NET
-compiler has none of them. The first two end the process:
+XS uses version 1.7.13 of the Hyperbee expression compiler. No defect of that version is known that a script
+can reach. A host that references an older version has the defects below. Update the compiler package there.
+
+One limit remains, and the .NET compiler has it too: more than about 1,000 additions of text or calls in a row
+in one expression, such as `s + s + s + ...` or `s.Trim().Trim()...`, can end the process. How many fit depends
+on the stack of the thread. Split the expression, use a loop, or use `string.Concat`. Numbers, `&&`, `||` and
+`??` have no such limit, and neither have statements in a row.
+
+With version 1.7.11 or older, the first two of these end the process:
 
 - `new int[n]` when `n` is an `int?` or another nullable number. Write `new int[n.Value]`.
-- An expression with more than about 1,000 operators or calls in a row, such as `1 + 1 + 1 + ...` or
-  `s.Trim().Trim()...`. How many fit depends on the stack of the thread. Statements in a row have no limit.
-  Split the expression, or use a loop.
+- An expression with more than about 1,000 operators in a row, such as `1 + 1 + 1 + ...`. In an `async` block
+  this also needs version 1.7.17 of Hyperbee.Expressions.
 - A lambda or function with more than 16 parameters and variables from outside together. The script is refused
   with an `ArgumentException` when it is compiled. Put some of the values in a tuple or an object.
 
@@ -756,10 +762,8 @@ also wrong with those versions:
 - A number that a .NET method has as the default of an `object` parameter is a new object for each call.
 - `x is void` fails. It should be `false`.
 
-Update the compiler package.
-
 With version 1.7.9 or older, a lambda or function that reads the variable of a `for`, `foreach` or
-`using` can see the wrong value or throw a `NullReferenceException`. Update the compiler package.
+`using` can see the wrong value or throw a `NullReferenceException`.
 
 ## 10. Keywords
 
