@@ -19,7 +19,7 @@ internal static class Suggestion
     /// <param name="shortest">How long a name has to be for one that differs in more than its case.</param>
     public static string Find( string name, IEnumerable<string> candidates, int shortest = 3 )
     {
-        var limit = name.Length < shortest ? 0 : name.Length < 6 ? 1 : 2;
+        var limit = name.Length < shortest ? 0 : name.Length < 9 ? 1 : 2;
 
         string best = null;
         var bestDistance = limit + 1;
