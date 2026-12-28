@@ -9,6 +9,93 @@ namespace Hyperbee.XS;
 
 public partial class XsParser
 {
+    // order with { Id = 2 }
+
+    private sealed class WithParser( Expression source, Parser<Expression> expression ) : Parser<Expression>
+    {
+        public override bool Parse( ParseContext context, ref ParseResult<Expression> result )
+        {
+            context.EnterParser( this );
+
+            var cursor = context.Scanner.Cursor;
+            var start = cursor.Position;
+
+            context.SkipWhiteSpace();
+
+            var word = cursor.Offset;
+
+            if ( context.IsAfterBody() || !TryReadWord( context, "with" ) || !TryReadChar( context, '{' ) )
+            {
+                cursor.ResetPosition( start );
+                context.ExitParser( this );
+                return false;
+            }
+
+            var type = source.Type;
+
+            if ( source is TargetTypedExpression target )
+                throw target.NoTarget();
+
+            if ( ImplicitConversion.IsNull( source ) || !AnonymousTypes.IsAnonymous( type ) )
+                throw new SyntaxException( $"'with' copies an anonymous object, but this is {(ImplicitConversion.IsNull( source ) ? "null" : $"a '{type}'")}.", cursor, word );
+
+            var names = new List<string>();
+            var values = new List<Expression>();
+
+            while ( !TryReadChar( context, '}' ) )
+            {
+                context.SkipWhiteSpace();
+
+                var place = cursor.Offset;
+                var name = AnonymousObjectParser.ReadName( cursor ) ??
+                    throw new SyntaxException( "Invalid syntax: expected 'Name = value' after 'with {'.", cursor, place );
+
+                if ( type.GetProperty( name ) is not { } property )
+                    throw ScriptError.At( context, place, context is XsContext { Resolver: var resolver } ? resolver.NoMember( type, name ) : new InvalidOperationException( name ) );
+
+                if ( names.Contains( name ) )
+                    throw new SyntaxException( $"'{name}' has a value already.", cursor, place );
+
+                context.SkipWhiteSpace();
+
+                var offset = cursor.Offset;
+                var parsed = new ParseResult<Expression>();
+
+                if ( !expression.Parse( context, ref parsed ) )
+                    throw context.FindMistake( InvalidExpressionMessage );
+
+                names.Add( name );
+                values.Add( ConvertTo( context, property, parsed.Value, offset ) );
+
+                if ( TryReadChar( context, ',' ) )
+                    continue;
+
+                if ( TryReadChar( context, '}' ) )
+                    break;
+
+                throw context.FindMistake( "Invalid syntax: expected ',' or '}' after a value of 'with'." );
+            }
+
+            result.Set( start.Offset, cursor.Offset, ObjectCopy.Create( source, [.. names], values ) );
+            context.ExitParser( this );
+            return true;
+        }
+
+        private Expression ConvertTo( ParseContext context, System.Reflection.PropertyInfo property, Expression value, int offset )
+        {
+            var type = property.PropertyType;
+
+            TupleNames.Expect( value, type, TupleNames.OfMember( property, TupleNames.Of( source ) ) );
+
+            if ( ImplicitConversion.TryConvert( value, type, out var converted ) )
+                return converted;
+
+            throw value is TargetTypedExpression target
+                ? ScriptError.At( context, offset, target.CannotBe( type ) )
+                : new SyntaxException( $"'{property.Name}' is a '{type}', and can't be set to {(ImplicitConversion.IsNull( value ) ? "null" : $"a '{value.Type}'")}.", context.Scanner.Cursor, offset );
+        }
+    }
+
     // new { Id = 1, order.Name, total }
 
     private sealed class AnonymousObjectParser( Parser<Expression> expression ) : Parser<Expression>
@@ -102,7 +189,7 @@ public partial class XsParser
 
         // Name =, and not a comparison
 
-        private static string ReadName( Cursor cursor )
+        internal static string ReadName( Cursor cursor )
         {
             var text = cursor.Span;
             var end = 0;

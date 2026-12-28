@@ -185,7 +185,7 @@ list.Count;
 ```ebnf
 Statement       = Function | TerminatedStmt | ExpressionStmt | LabelStmt ;
 
-Function        = ( 'void' | TypeName ) Identifier '(' [ Parameter { ',' Parameter } ] ')'
+Function        = ( 'void' | TypeName ) Identifier '(' [ Parameter [ '=' Expression ] { ',' Parameter [ '=' Expression ] } ] ')'
                   ( Block | '=>' Expression ';' ) ;     (* Parameter: see 5.4 *)
 
 TerminatedStmt  = 'break' ';'
@@ -229,7 +229,7 @@ Tightest first. Operators on one row share a level.
 | Cast | `as?` `as` | left | binds tighter than unary, so `-x as int` is `-(x as int)` |
 | Unary | `?` `!?` `!` `-` `+` `~` `^` `++x` `--x` `(T) x` `await x` | right | `?` and `!?` are XS-only |
 | Range | `..` | none | |
-| Switch | `x switch { ... }` | left | |
+| Switch | `x switch { ... }` `x with { ... }` | left | `with` copies anonymous objects only |
 | Exponent | `**` | right | XS-only |
 | Multiplicative | `*` `/` `%` | left | |
 | Additive | `+` `-` | left | |
@@ -282,7 +282,9 @@ Shift          = Additive { ( '<<' | '>>' | '>>>' ) Additive } ;
 Additive       = Multiplicative { ( '+' | '-' ) Multiplicative } ;
 Multiplicative = Exponent { ( '*' | '/' | '%' ) Exponent } ;
 Exponent       = Switched [ '**' Exponent ] ;
-Switched       = Range { 'switch' '{' Arm { ',' Arm } [ ',' ] '}' } ;
+Switched       = Range { 'switch' '{' Arm { ',' Arm } [ ',' ] '}'
+                       | 'with' '{' [ NewValue { ',' NewValue } [ ',' ] ] '}' } ;
+NewValue       = Identifier '=' Expression ;
 Arm            = Pattern [ 'when' Expression ] '=>' OrThrow ;
 
 Range          = Unary [ '..' [ Unary ] ] | '..' [ Unary ] ;
@@ -485,7 +487,7 @@ Initializer = Elements
 
 Content     = Initializer | Expression ;                (* '{' with a ';' after its first part is a block *)
 
-DefaultExpr = 'default' '(' TypeName ')' ;
+DefaultExpr = 'default' [ '(' TypeName ')' ] ;        (* the type can be left out where the place gives it *)
 TypeOfExpr  = 'typeof' '(' TypeName ')' ;
 NameOfExpr  = 'nameof' '(' QualifiedId ')' ;
 SizeOfExpr  = 'sizeof' '(' TypeName ')' ;
@@ -788,7 +790,7 @@ variable can shadow it. For example, after `var if = 5;`, the name `if` is the v
 | `break` `continue` `goto` `return` `throw` | start of a statement | 4 |
 | `throw` | after `??`, in a choice, a lambda or a switch arm | 5.1 |
 | `var` `const` `if` `else` `switch` `case` `default` `loop` `do` `while` `try` `catch` `finally` `new` `typeof` `nameof` `sizeof` `checked` `unchecked` `lock` | expression | 5.5 |
-| `as` `as?` `is` `switch` | after an operand | 5.1 |
+| `as` `as?` `is` `switch` `with` | after an operand | 5.1 |
 | `and` `or` `not` `when` `_` | in a pattern | 5.2 |
 | `when` | after `catch` and its type | 5.5 |
 | `out` `ref` `in` | start of an argument, before a name | 5.3 |

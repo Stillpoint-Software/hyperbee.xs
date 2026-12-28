@@ -104,6 +104,9 @@ internal static class XsPrecedence
             case ExpressionType.Block when ListValue.FindFilled( node ) != null:
                 return Primary;
 
+            case ExpressionType.Block when ObjectCopy.FindWritten( node ) != null:
+                return Power;
+
             case ExpressionType.Block when node is BlockExpression { Expressions.Count: 1, Variables.Count: 0 } block:
                 return Of( block.Expressions[0] ); // written without its braces
 

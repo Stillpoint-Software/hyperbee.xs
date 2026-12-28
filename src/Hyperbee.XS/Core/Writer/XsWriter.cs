@@ -287,7 +287,7 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
 
         static bool IsStatementForm( Expression node, StringBuilder output, int start ) => node switch
         {
-            BlockExpression when ListValue.FindFilled( node ) != null || XsParser.TupleTarget.FindWritten( node ) != null => false,
+            BlockExpression when ObjectCopy.FindWritten( node ) != null || ListValue.FindFilled( node ) != null || XsParser.TupleTarget.FindWritten( node ) != null => false,
             BlockExpression { Variables.Count: 0, Expressions: [var only] } => IsStatementForm( only, output, start ),
             LabelExpression { DefaultValue: { } value and not DefaultExpression } => IsStatementForm( value, output, start ),
             ConditionalExpression => StartsWith( output, start, "if" ), // and not "a ? b : c"

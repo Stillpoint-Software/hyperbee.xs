@@ -35,6 +35,18 @@ numbers
     .Sum; // 4
 ```
 
+## A copy with other values
+
+`with` copies an object and gives some of the values anew. The first object stays as it is:
+
+```xs
+var order = new { Id = 7, Total = 12.5 };
+var next = order with { Id = 8 };
+next.Total; // 12.5
+```
+
+It works on anonymous objects only. A new value has to fit the type that the old one has.
+
 ## Rules
 
 - **The values can't be changed** after the object is made.

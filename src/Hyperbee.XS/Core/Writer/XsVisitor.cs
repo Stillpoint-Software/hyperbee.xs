@@ -246,6 +246,21 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
             return node;
         }
 
+        if ( ObjectCopy.FindWritten( node ) is { } copy )
+        {
+            WriteOperand( copy.Source, XsPrecedence.Unary );
+            writer.Write( " with { " );
+
+            for ( var i = 0; i < copy.Names.Length; i++ )
+            {
+                writer.Write( $"{(i > 0 ? ", " : "")}{copy.Names[i]} = " );
+                writer.WriteExpression( copy.Values[i] );
+            }
+
+            writer.Write( copy.Names.Length > 0 ? " }" : "}" );
+            return node;
+        }
+
         // [1, .. a], and [1, .. a].ToArray() for an array
 
         if ( ListValue.FindFilled( node ) is { } filled )

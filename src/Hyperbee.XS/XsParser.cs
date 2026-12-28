@@ -343,7 +343,8 @@ public partial class XsParser
 
         operand.Parser = new RangeParser( unaryExpression )
             .LeftAssociative( // switch expression
-                left => new SwitchExpressionParser( left, patterns, expression )
+                left => new SwitchExpressionParser( left, patterns, expression ),
+                left => new WithParser( left, expression )
             )
             .RightOperators( // exponent
                 (Terms.Text( "**" ), SafePower)
