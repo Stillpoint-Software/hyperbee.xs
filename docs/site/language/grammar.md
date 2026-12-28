@@ -737,7 +737,7 @@ XS does not have this C# yet. Each is a syntax error today.
 
 ## 9. Known defects
 
-XS uses version 1.7.13 of the Hyperbee expression compiler. No defect of that version is known that a script
+XS uses version 1.7.14 of the Hyperbee expression compiler. No defect of that version is known that a script
 can reach. A host that references an older version has the defects below. Update the compiler package there.
 
 Three limits remain:
