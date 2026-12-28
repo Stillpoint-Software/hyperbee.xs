@@ -41,6 +41,14 @@ Func<Task<double>> one = () => async { return 1; }; // 1.0
 Task<object> any = async { return "a"; };
 ```
 
+Where a `ValueTask` or a `ValueTask<T>` is expected, the block becomes one:
+
+```xs
+ValueTask<int> Load( int id ) => async { await Task.Delay( 1 ); id * 10; };
+
+await Load( 4 ); // 40
+```
+
 `async { }` gives a `Task` that is done.
 
 `await` applies to what comes directly after it, as `-` does. An operator after that works with the result. Use parentheses to wait for the whole expression:

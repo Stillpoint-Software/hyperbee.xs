@@ -57,6 +57,8 @@ internal abstract class TargetTypedExpression : Expression
         return WithChoice( value, bind );
     }
 
+    public static bool HasChoice( Expression value ) => Choices.TryGetValue( value, out _ );
+
     public static bool PrefersTarget( Expression value ) => Preferred.TryGetValue( value, out _ );
 
     public static bool TryBind( Expression value, Type type, out Expression result )

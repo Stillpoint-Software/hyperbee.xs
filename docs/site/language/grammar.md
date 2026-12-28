@@ -139,7 +139,8 @@ NullLiteral    = 'null' ;
 
 ### 2.6 Statement termination
 
-A statement ends with one or more `;`. Only a statement that is a block, or that ends with its
+A statement ends with one or more `;`. A block, a `case` and a script can also start with one or
+more, which do nothing. Only a statement that is a block, or that ends with its
 own body, needs none: `if`, `switch`, `try`, `loop`, `while`, `for`, `foreach`, `using ( ... )`,
 `async` and `enumerable`. A local function with its body in braces needs none either.
 
@@ -366,7 +367,7 @@ Literal    = NumericLiteral | RawStringLiteral | CharLiteral | StringLiteral
            | VerbatimLiteral | InterpolatedLiteral | BooleanLiteral | NullLiteral | ExtensionLiteral ;
 
 Variable   = Identifier ;                   (* only a name already declared in scope *)
-Block      = '{' { Statement } '}' ;
+Block      = '{' { ';' } { Statement } '}' ;
 Tuple      = '(' TupleValue ',' TupleValue { ',' TupleValue } ')' ;
 TupleValue = [ Identifier ':' ] Expression ;
 List       = '[' [ ListItem { ',' ListItem } [ ',' ] ] ']' ;
@@ -456,8 +457,8 @@ Declarator  = Identifier [ '=' ( Expression | Elements ) ] ;     (* 'const' need
 IfExpr      = 'if' '(' Expression ')' Statement [ 'else' Statement ] ;
 
 SwitchExpr  = 'switch' ( '(' Expression ')' | Tuple ) '{' { Case } [ DefaultCase ] '}' ;
-Case        = 'case' ( Expression | Pattern [ 'when' Expression ] ) ':' { Statement } ;
-DefaultCase = 'default' ':' { Statement } ;
+Case        = 'case' ( Expression | Pattern [ 'when' Expression ] ) ':' { ';' } { Statement } ;
+DefaultCase = 'default' ':' { ';' } { Statement } ;
 
 LoopExpr    = 'loop' Block ;
 DoExpr      = 'do' Statement 'while' '(' Expression ')' ;
@@ -604,9 +605,9 @@ ForExpr        = 'for' '(' [ Expression ] ';' [ Expression ] ';' [ Expression { 
 ForEachExpr    = 'foreach' '(' ( ( 'var' | TypeName ) Identifier | 'var' TupleNames | TupleTarget ) 'in' Expression ')' Statement ;
 UsingExpr      = 'using' '(' ( 'var' | TypeName ) Identifier '=' Expression ')' Statement
                | 'using' ( 'var' | TypeName ) Identifier '=' Expression ';' ;
-AsyncExpr      = 'async' '{' { Statement } '}' ;
+AsyncExpr      = 'async' '{' { ';' } { Statement } '}' ;
 AwaitExpr      = 'await' Unary ;
-EnumerableExpr = 'enumerable' '{' { Statement } '}' ;
+EnumerableExpr = 'enumerable' '{' { ';' } { Statement } '}' ;
 YieldExpr      = 'yield' Expression ;
 InjectExpr     = 'inject' '<' TypeName '>' [ '::' QualifiedId ] ;
 ConfigExpr     = 'config' [ '<' TypeName '>' ] '::' QualifiedId ;

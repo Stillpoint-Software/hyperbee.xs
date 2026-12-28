@@ -227,7 +227,7 @@ public partial class XsParser
             },
             Between(
                 OpenBrace,
-                ZeroOrMany( statement ),
+                Statements( statement ),
                 CloseBrace
             )
             .Then( ConvertToSingleExpression ),
@@ -465,7 +465,7 @@ public partial class XsParser
                 .And( new CaseLabelParser( expression, patterns ) )
                 .AndSkip( Colon )
                 .And(
-                    ZeroOrMany( BreakOn( EndCase(), statement ) )
+                    Statements( BreakOn( EndCase(), statement ) )
                 )
                 .Then( static ( ctx, parts ) =>
                 {
@@ -493,7 +493,7 @@ public partial class XsParser
                     return true;
                 } )
                 .SkipAnd( Colon )
-                .SkipAnd( ZeroOrMany( BreakOn( EndCase(), statement ) ) )
+                .SkipAnd( Statements( BreakOn( EndCase(), statement ) ) )
                 .Then( CaseBody )
                 .Named( "default case" );
         }

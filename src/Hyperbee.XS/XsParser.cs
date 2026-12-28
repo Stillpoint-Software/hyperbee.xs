@@ -180,7 +180,7 @@ public partial class XsParser
         // Create the final parser
 
         var xs = ZeroOrMany( directives )
-            .And( ZeroOrMany( statement ) );
+            .And( Statements( statement ) );
 
         return SynthesizeMethod( xs );
     }
@@ -561,6 +561,28 @@ public partial class XsParser
 
     internal static Expression CreateBlock( ParseContext context, IReadOnlyList<Expression> statements, Func<IReadOnlyList<Expression>, Expression> create, Func<Type, Type> valueType )
     {
+        var block = CreateOwnBlock( context, statements, create, valueType );
+
+        // A block that is a Task and gives no value can be a ValueTask too
+
+        return block.Type == typeof( Task ) && !TargetTypedExpression.HasChoice( block )
+            ? TargetTypedExpression.WithChoice( block, target => ToValueTask( target, _ => block ) )
+            : block;
+    }
+
+    // An async block is a Task, and a ValueTask where one is asked for
+
+    private static Expression ToValueTask( Type type, Func<Type, Expression> create )
+    {
+        var task = type == typeof( ValueTask ) ? typeof( Task )
+            : type.IsGenericType && type.GetGenericTypeDefinition() == typeof( ValueTask<> ) ? typeof( Task<> ).MakeGenericType( type.GetGenericArguments() )
+            : null;
+
+        return task != null && create( task ) is { } value ? New( type.GetConstructor( [task] )!, value ) : null;
+    }
+
+    private static Expression CreateOwnBlock( ParseContext context, IReadOnlyList<Expression> statements, Func<IReadOnlyList<Expression>, Expression> create, Func<Type, Type> valueType )
+    {
         if ( statements.Count == 0 )
             return create( statements );
 
@@ -590,7 +612,7 @@ public partial class XsParser
         Expression Convert( Type target )
         {
             if ( valueType( target ) is not { } type )
-                return null;
+                return ToValueTask( target, task => task == typeof( Task ) && task.IsAssignableFrom( block.Type ) ? block : Convert( task ) );
 
             var code = returns == null ? [.. statements, Default( type )] : returns.Convert( statements, type );
 

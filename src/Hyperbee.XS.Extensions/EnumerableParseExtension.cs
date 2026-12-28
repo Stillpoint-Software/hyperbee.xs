@@ -24,7 +24,7 @@ public class EnumerableParseExtension : IParseExtension, IExpressionWriter, IXsW
             Between(
                 // This is basically a block, but we need the parts
                 Terms.Char( '{' ),
-                ZeroOrMany( statement ),
+                XsParsers.Statements( statement ),
                 Terms.Char( '}' )
             ).Named( "enumerable block" )
             .Then<Expression>( static ( ctx, parts ) =>

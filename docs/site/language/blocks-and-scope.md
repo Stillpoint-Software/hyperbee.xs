@@ -9,7 +9,7 @@ nav_order: 3
 
 ## Statements
 
-A statement ends with `;`. Only one that is a block, or that ends with its own body, needs none, such as `if ( x ) { ... }` or `while ( x ) { ... }`. A newline never ends a statement.
+A statement ends with `;`. Only one that is a block, or that ends with its own body, needs none, such as `if ( x ) { ... }` or `while ( x ) { ... }`. A newline never ends a statement. A `;` too many does nothing, as in `a = 1;;` or `{ ; }`. The body of an `if` or a loop can't be a `;` alone: write `{ }`.
 
 ## Blocks
 
