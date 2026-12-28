@@ -1102,6 +1102,12 @@ public partial class XsParser
 
     private static Expression NewObject( TypeResolver resolver, Type type, TupleShape shape, IReadOnlyList<Expression> arguments, IReadOnlyList<Initializer> initial )
     {
+        if ( arguments is NamedArguments named )
+        {
+            return CallInOrder( named, $"new {type.Name}", [.. type.GetConstructors().Select( item => item.GetParameters().Select( parameter => parameter.Name ).ToArray() )],
+                ordered => NewObject( resolver, type, shape, ordered, initial ) );
+        }
+
         // new Func<int, int>( x => x + 1 )
 
         if ( arguments.Count == 1 && !type.IsAbstract && typeof( Delegate ).IsAssignableFrom( type ) && initial is null or { Count: 0 } &&
@@ -1117,7 +1123,7 @@ public partial class XsParser
         {
             throw new InvalidOperationException( type.IsAbstract
                 ? $"A '{type}' can't be created, because it is {(type.IsInterface ? "an interface" : type.IsSealed ? "static" : "abstract")}."
-                : $"No constructor of '{type}' takes {TypeResolver.Describe( arguments.Select( arg => arg is TargetTypedExpression ? null : arg.Type ) )}." );
+                : $"No constructor of '{type}' takes {TypeResolver.Describe( arguments.Where( arg => arg is not MissingArgumentExpression ).Select( arg => arg is TargetTypedExpression ? null : arg.Type ) )}." );
         }
 
         var create = constructor == null

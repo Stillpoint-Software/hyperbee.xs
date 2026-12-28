@@ -15,7 +15,8 @@ public partial class XsParser
 {
     private static Parser<IReadOnlyList<Expression>> ArgsParser( Parser<Expression> expression )
     {
-        return Parsers.Separated( Parsers.Terms.Char( ',' ), new ArgumentParser( expression ), 0, int.MaxValue );
+        return Parsers.Separated( Parsers.Terms.Char( ',' ), new ArgumentParser( expression ), 0, int.MaxValue )
+            .Then( static args => args == null ? null : NamedArguments.Create( args ) );
     }
 
     // out var x, out int x, out _, out x, ref x, in x, or a value
@@ -36,17 +37,21 @@ public partial class XsParser
 
             context.SkipWhiteSpace();
 
+            if ( TryReadName( context, out var name ) )
+                context.SkipWhiteSpace();
+
+            var valueStart = cursor.Position;
             var offset = cursor.Offset;
 
             if ( TryReadKeyword( context, out var keyword ) )
             {
                 context.SkipWhiteSpace();
-                result.Set( start.Offset, cursor.Offset, ParseByRef( context, keyword ) );
+                SetResult( ParseByRef( context, keyword ), ref result );
                 context.ExitParser( this );
                 return true;
             }
 
-            cursor.ResetPosition( start );
+            cursor.ResetPosition( name == null ? start : valueStart );
 
             var parsed = expression.Parse( context, ref result );
 
@@ -55,8 +60,40 @@ public partial class XsParser
             if ( parsed )
                 XsParsers.RequireValue( context, result.Value, offset );
 
+            if ( parsed && name != null )
+                SetResult( result.Value, ref result );
+            else if ( name != null )
+                throw context.FindMistake( $"The argument '{name}' needs a value." );
+
             context.ExitParser( this );
             return parsed;
+
+            void SetResult( Expression value, ref ParseResult<Expression> result ) =>
+                result.Set( start.Offset, cursor.Offset, name == null ? value : new NamedArgumentExpression( name, value ) );
+        }
+
+        // name: value
+
+        private static bool TryReadName( ParseContext context, out string name )
+        {
+            var cursor = context.Scanner.Cursor;
+            var text = cursor.Span;
+            var at = 0;
+
+            name = null;
+
+            if ( !SourceText.SkipIdentifier( text, ref at ) )
+                return false;
+
+            var end = at;
+            SourceText.SkipSpace( text, ref at );
+
+            if ( at >= text.Length || text[at] != ':' )
+                return false;
+
+            name = text[..end].ToString();
+            cursor.Advance( at + 1 );
+            return true;
         }
 
         // A variable can be called "out" too, but then no name follows it
@@ -124,6 +161,9 @@ public partial class XsParser
                 throw new SyntaxException( $"'{keyword}' needs a variable, a field or an element of an array.", cursor );
 
             var target = parsed.Value;
+
+            if ( keyword != "in" && ElementPlace.Find( target ) != null )
+                throw new SyntaxException( $"'{keyword}' can't take this element. Put what comes before the '[' in a variable first.", cursor );
 
             if ( keyword != "in" )
                 ThrowIfConstant( target );

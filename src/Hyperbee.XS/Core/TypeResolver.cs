@@ -132,7 +132,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
         // An argument that takes its type from the parameter has none to look at yet, and neither has the
         // result of () => x ? 1 : "a". A Task<int> is a Task too, and only comparing the arguments finds the
         // method that keeps its result. A list is an object[] sooner than one object.
-        var method = args.Any( arg => TargetTypedExpression.Find( arg ) != null || arg != null && (HoldsTaskResult( arg.Type ) || ListValue.IsList( arg )) )
+        var method = args.Any( arg => arg is MissingArgumentExpression || TargetTypedExpression.Find( arg ) != null || arg != null && (HoldsTaskResult( arg.Type ) || ListValue.IsList( arg )) )
             ? null
             : ResolveMethod( type, methodName, typeArgs, args, extended: false, out ambiguous );
 
@@ -184,6 +184,9 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
             var argumentTypes = isExtension ? callerTypes : callerTypes[1..]; // extension methods have the first argument as the caller
             MethodInfo method = candidate;
+
+            if ( args is OrderedArguments ordered && !ordered.Fits( candidate.GetParameters().Skip( isExtension ? 1 : 0 ) ) )
+                continue;
 
             // list.Reverse<int>() is not the Reverse of List<T>, which has no type arguments
             if ( typeArgs.Count > 0 && !candidate.IsGenericMethodDefinition )
@@ -346,7 +349,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
     private InvalidOperationException NoMethod( Type type, string name, IReadOnlyList<Expression> args )
     {
         return GetCandidateMethods( name, type ).Any( method => !IsExtensionCall( method, type ) || TakesInstance( method.GetParameters()[0].ParameterType ) )
-            ? new InvalidOperationException( $"The method '{name}' of '{type}' can't be called with {Describe( args.Select( arg => arg is TargetTypedExpression ? null : arg.Type ) )}." )
+            ? new InvalidOperationException( $"The method '{name}' of '{type}' can't be called with {Describe( args.Where( arg => arg is not MissingArgumentExpression ).Select( arg => arg is TargetTypedExpression ? null : arg.Type ) )}." )
             : new InvalidOperationException( $"Method '{name}' not found on type '{type}'." );
 
         // Whether an extension method is one of this type: Select is one of a list, and not of an int
@@ -385,7 +388,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
         var constructors = type.GetConstructors();
 
         // GetConstructor would widen the arguments too, and calls some of the choices ambiguous
-        var exact = constructors.FirstOrDefault( constructor =>
+        var exact = args is OrderedArguments ? null : constructors.FirstOrDefault( constructor =>
             constructor.GetParameters().Select( parameter => parameter.ParameterType ).SequenceEqual( args.Select( arg => arg.Type ) ) );
 
         if ( exact != null )
@@ -396,6 +399,9 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
         foreach ( var constructor in constructors )
         {
+            if ( args is OrderedArguments ordered && !ordered.Fits( constructor.GetParameters() ) )
+                continue;
+
             if ( !IsApplicableExtended( constructor.GetParameters(), types, args ) )
                 continue;
 
@@ -430,6 +436,12 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
         for ( var i = 0; i < single; i++ )
         {
+            if ( i < args.Count && args[i] is MissingArgumentExpression )
+            {
+                result[i] = DefaultArgument( parameters[i] );
+                continue;
+            }
+
             if ( i < args.Count && args[i] is UntypedLambdaExpression lambda )
                 lambda.ExpectNames( TupleNames.OfLambdaParameters( method, i, lambda ) );
             else if ( i < args.Count && args[i] is ByRefArgumentExpression byRef )
@@ -510,6 +522,14 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
         for ( var i = 0; i < argumentTypes.Length; i++ )
         {
+            if ( args[i] is MissingArgumentExpression )
+            {
+                if ( i >= single || !parameters[i].IsOptional )
+                    return false;
+
+                continue;
+            }
+
             if ( args[i] is ByRefArgumentExpression byRef )
             {
                 if ( i >= single || !byRef.Fits( parameters[i] ) )
@@ -537,6 +557,26 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             arg != null && ImplicitConversion.TryConvert( arg, type, out _ );
     }
 
+    /// <summary>
+    /// Negative when the first type is the better one for an argument, and 0 when neither is.
+    /// </summary>
+    internal static int CompareTargets( Expression arg, Type first, Type second )
+    {
+        if ( first == second )
+            return 0;
+
+        if ( !ImplicitConversion.IsNull( arg ) && (first == arg.Type || second == arg.Type) )
+            return first == arg.Type ? -1 : 1;
+
+        if ( ListValue.IsList( arg ) && ListValue.Compare( arg, first, second ) is var order and not 0 )
+            return order;
+
+        if ( first.IsAssignableFrom( second ) || IsWideningConversion( second, first ) )
+            return 1;
+
+        return second.IsAssignableFrom( first ) || IsWideningConversion( first, second ) ? -1 : 0;
+    }
+
     // Negative when m1 is the better one for these arguments
 
     private static int CompareExtended( MethodBase m1, MethodBase m2, IReadOnlyList<Expression> args, Type type )
@@ -549,7 +589,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             var t1 = ParameterType( p1, i );
             var t2 = ParameterType( p2, i );
 
-            if ( t1 == t2 )
+            if ( t1 == t2 || args[i] is MissingArgumentExpression )
                 continue;
 
             var argType = args[i].Type;
@@ -740,6 +780,12 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
         return types;
     }
 
+    /// <summary>
+    /// The names of the parameters of each method with a name, without what stands before the "." of a call.
+    /// </summary>
+    internal IReadOnlyList<string[]> GetParameterNames( Type type, string methodName ) =>
+        [.. GetCandidateMethods( methodName, type ).Select( method => method.GetParameters().Skip( IsExtensionCall( method, type ) ? 1 : 0 ).Select( parameter => parameter.Name ).ToArray() )];
+
     private IEnumerable<MethodInfo> GetCandidateMethods( string methodName, Type type )
     {
         var extensionMethods = _extensionMethodCache.TryGetValue( methodName, out var extensions )
@@ -922,7 +968,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
         for ( var i = 0; i < parameters.Length; i++ )
         {
-            if ( i >= argumentTypes.Length )
+            if ( i >= argumentTypes.Length || args[i] is MissingArgumentExpression )
             {
                 if ( !parameters[i].HasDefaultValue )
                     return null; // Missing argument for non-default parameter
@@ -1193,7 +1239,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
     }
 
     [MethodImpl( MethodImplOptions.AggressiveInlining )]
-    private static Type TypeOf( Expression expression )
+    internal static Type TypeOf( Expression expression )
     {
         ThrowIf.Null( expression );
 

@@ -168,6 +168,9 @@ public class CSharpSyntaxTests
     public void Ranges_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpRangeCases.Ranges );
 
     [TestMethod]
+    public void NamedArguments_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpNamedCases.Named );
+
+    [TestMethod]
     public void InOperators_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpInCases.Operators );
 
     [TestMethod]

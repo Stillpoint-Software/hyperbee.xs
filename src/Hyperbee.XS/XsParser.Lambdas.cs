@@ -101,6 +101,16 @@ public partial class XsParser
         if ( !typeof( Delegate ).IsAssignableFrom( targetExpression.Type ) || targetExpression.Type.GetMethod( "Invoke" ) is not { } invoke )
             throw new SyntaxException( $"Only a function can be called, but this is a '{targetExpression.Type}'." );
 
+        if ( args is NamedArguments named )
+        {
+            var own = targetExpression is ParameterExpression variable && Functions.TryGetValue( variable, out var function ) ? function : null;
+            var names = own == null ? invoke.GetParameters().Select( parameter => parameter.Name ) : own.Parameters.Select( parameter => parameter.Name );
+
+            return CallInOrder( named, own?.Name ?? "The function", [[.. names]], ordered => ordered.Any( arg => arg is MissingArgumentExpression )
+                ? throw new SyntaxException( $"The function needs a value for each parameter: {string.Join( ", ", names )}." )
+                : InvokeFunction( targetExpression, ordered ) );
+        }
+
         args = CheckModifiers( targetExpression, invoke, args );
         TupleNames.Prepare( targetExpression, args );
 

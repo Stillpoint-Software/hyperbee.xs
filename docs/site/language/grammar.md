@@ -383,7 +383,7 @@ MemberSuffix = '.' Identifier [ '<' TypeList '>' ] [ '(' [ Arguments ] ')' ] ;
 InvokeSuffix = '(' [ Arguments ] ')' ;
 IndexSuffix  = '[' Expression { ',' Expression } ']' ;
 NullSuffix   = '?' ( MemberSuffix | IndexSuffix ) ;     (* skips the rest of the chain on null *)
-Arguments    = Argument { ',' Argument } ;
+Arguments    = [ Identifier ':' ] Argument { ',' [ Identifier ':' ] Argument } ;
 Argument     = Expression
              | 'out' ( 'var' Identifier | TypeName Identifier | '_' | Target )
              | 'ref' Target
@@ -399,6 +399,8 @@ Target       = Expression ;                  (* a variable, a field or an array 
   lambda, and with a `=` they are what a tuple is taken apart into. See [Tuples](tuples.md).
 - **A method's type arguments are inferred** from its arguments, as in C#. When the arguments say
   nothing about one, name it: `list.OfType<string>()`.
+- **An argument with a name** goes to that parameter: `text.Substring( length: 2, startIndex: 1 )`. The
+  arguments run in the order in which they are written. See [Method calls](method-calls.md).
 - **`out var x` declares `x`** in the scope around the call, as in C#. `out _` ignores the value.
 
 ```xs
@@ -724,7 +726,6 @@ XS does not have this C# yet. Each is a syntax error today.
 
 | Syntax | Until then |
 |---|---|
-| Named arguments `f( x: 1 )` | arguments in order |
 | `checked` and `unchecked` | a wider type |
 | `sizeof` and `lock` | `Monitor.Enter` and `Monitor.Exit` for `lock` |
 | `>>>`, unary `+` and `x!` | |

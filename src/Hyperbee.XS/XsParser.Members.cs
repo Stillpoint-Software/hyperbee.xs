@@ -81,22 +81,32 @@ public partial class XsParser
                 if ( args != null && typeArgs == null && targetExpression is not ConstantExpression { Value: Type } && FindFunction( resolver, targetExpression, name ) is { } function )
                     return InvokeFunction( function, args );
 
-                TupleNames.Prepare( targetExpression, args, shapes );
+                return args is NamedArguments named
+                    ? CallInOrder( named, name, resolver.GetParameterNames( TypeResolver.TypeOf( targetExpression ), name ), Rewrite )
+                    : Rewrite( args );
 
-                var result = resolver.RewriteMemberExpression( targetExpression, name, typeArgs, args );
-
-                switch ( result )
+                Expression Rewrite( IReadOnlyList<Expression> args )
                 {
-                    case MethodCallExpression call when shapes != null:
-                        TupleNames.SetTypeArguments( call, shapes );
-                        return TupleNames.Set( call, TupleNames.OfCall( call, shapes ) );
+                    TupleNames.Prepare( targetExpression, args, shapes );
 
-                    // Box<( int x, int y )>.Empty
-                    case MemberExpression { Expression: null } member:
-                        return TupleNames.Set( member, TupleNames.OfMember( member.Member, TupleNames.Of( targetExpression ) ) );
+                    var result = resolver.RewriteMemberExpression( targetExpression, name, typeArgs, args );
 
-                    default:
-                        return result;
+                    if ( args is OrderedArguments && result is MethodCallExpression { Object: null } made && targetExpression is not ConstantExpression { Value: Type } )
+                        ExtensionCalls.AddOrUpdate( made, null );
+
+                    switch ( result )
+                    {
+                        case MethodCallExpression call when shapes != null:
+                            TupleNames.SetTypeArguments( call, shapes );
+                            return TupleNames.Set( call, TupleNames.OfCall( call, shapes ) );
+
+                        // Box<( int x, int y )>.Empty
+                        case MemberExpression { Expression: null } member:
+                            return TupleNames.Set( member, TupleNames.OfMember( member.Member, TupleNames.Of( targetExpression ) ) );
+
+                        default:
+                            return result;
+                    }
                 }
             } );
     }
