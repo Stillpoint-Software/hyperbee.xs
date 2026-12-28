@@ -96,15 +96,24 @@ internal static class CheckedMath
             case UnaryExpression { Method: { } method }:
                 return StateOf( method );
 
-            case BinaryExpression { NodeType: ExpressionType.AddChecked or ExpressionType.SubtractChecked or ExpressionType.MultiplyChecked or
-                    ExpressionType.AddAssignChecked or ExpressionType.SubtractAssignChecked or ExpressionType.MultiplyAssignChecked }:
+            case BinaryExpression
+            {
+                NodeType: ExpressionType.AddChecked or ExpressionType.SubtractChecked or ExpressionType.MultiplyChecked or
+                    ExpressionType.AddAssignChecked or ExpressionType.SubtractAssignChecked or ExpressionType.MultiplyAssignChecked
+            }:
             case UnaryExpression { NodeType: ExpressionType.NegateChecked }:
                 return IsWhole( node.Type ) ? true : null;
 
-            case BinaryExpression { NodeType: ExpressionType.Add or ExpressionType.Subtract or ExpressionType.Multiply or
-                    ExpressionType.AddAssign or ExpressionType.SubtractAssign or ExpressionType.MultiplyAssign }:
-            case UnaryExpression { NodeType: ExpressionType.Negate or ExpressionType.PreIncrementAssign or ExpressionType.PreDecrementAssign or
-                    ExpressionType.PostIncrementAssign or ExpressionType.PostDecrementAssign }:
+            case BinaryExpression
+            {
+                NodeType: ExpressionType.Add or ExpressionType.Subtract or ExpressionType.Multiply or
+                    ExpressionType.AddAssign or ExpressionType.SubtractAssign or ExpressionType.MultiplyAssign
+            }:
+            case UnaryExpression
+            {
+                NodeType: ExpressionType.Negate or ExpressionType.PreIncrementAssign or ExpressionType.PreDecrementAssign or
+                    ExpressionType.PostIncrementAssign or ExpressionType.PostDecrementAssign
+            }:
                 return IsWhole( node.Type ) ? false : null;
 
             case UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } convert:

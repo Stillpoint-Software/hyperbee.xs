@@ -99,7 +99,8 @@ internal static class StackGuard
             {
                 exception = ExceptionDispatchInfo.Capture( e );
             }
-        }, StackSize ) { IsBackground = true, Name = "XS" };
+        }, StackSize )
+        { IsBackground = true, Name = "XS" };
 
         thread.Start();
         thread.Join();

@@ -359,7 +359,7 @@ public partial class XsParser
             )
             .LeftOperators( // shift
                 (Terms.Text( "<<" ), Operator( ExpressionType.LeftShift )),
-                (Terms.Text( ">>>" ), UnsignedShift ),
+                (Terms.Text( ">>>" ), UnsignedShift),
                 (Terms.Text( ">>" ), Operator( ExpressionType.RightShift ))
             );
 
