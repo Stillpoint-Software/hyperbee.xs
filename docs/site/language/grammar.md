@@ -489,7 +489,7 @@ Content     = Initializer | Expression ;                (* '{' with a ';' after 
 
 DefaultExpr = 'default' [ '(' TypeName ')' ] ;        (* the type can be left out where the place gives it *)
 TypeOfExpr  = 'typeof' '(' TypeName ')' ;
-NameOfExpr  = 'nameof' '(' QualifiedId ')' ;
+NameOfExpr  = 'nameof' '(' ( QualifiedId | TypeName { '.' Identifier } ) ')' ;
 SizeOfExpr  = 'sizeof' '(' TypeName ')' ;
 LockExpr    = 'lock' '(' Expression ')' Statement ;
 CheckedExpr = ( 'checked' | 'unchecked' ) ( '(' Expression ')' | Block ) ;

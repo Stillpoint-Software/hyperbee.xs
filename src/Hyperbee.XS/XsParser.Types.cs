@@ -169,10 +169,27 @@ public partial class XsParser
 
         var name = Terms.Identifier().And( ZeroOrMany( Terms.Char( '.' ).SkipAnd( Terms.Identifier() ) ) );
 
+        // List<int>, or a member of it
+
+        var generic = typeConstant.ElseError( UnknownTypeMessage )
+            .And( ZeroOrMany( Terms.Char( '.' ).SkipAnd( Terms.Identifier() ) ) )
+            .Then<Expression>( ( ctx, parts ) =>
+            {
+                var (constant, rest) = parts;
+                var type = (Type) ((ConstantExpression) constant).Value!;
+                var names = rest.Select( part => part.ToString() ).ToArray();
+
+                if ( names.Length == 0 )
+                    return Constant( type.Name.Split( '`' )[0] );
+
+                var (_, resolver) = ctx;
+                return HasMembers( type, names ) ? Constant( names[^1] ) : throw resolver.NoMember( type, names[^1] );
+            } );
+
         return new( "nameof",
             Between(
                 Terms.Char( '(' ),
-                name.Then<Expression>( ( ctx, parts ) =>
+                If( HasTypeArguments, generic ).Or( name.Then<Expression>( ( ctx, parts ) =>
                 {
                     var (first, rest) = parts;
                     var names = rest.Select( part => part.ToString() ).Prepend( first.ToString() ).ToArray();
@@ -181,11 +198,18 @@ public partial class XsParser
                         throw new SyntaxException( ctx.DescribeName( string.Join( ".", names ), ctx.Scanner.Cursor.Offset ), ctx.Scanner.Cursor );
 
                     return Constant( names[^1] );
-                } ),
+                } ) ),
                 Terms.Char( ')' )
             ).ElseError( "Invalid nameof: expected the name of a variable, a type or a member." )
             .Named( "nameof" )
         );
+
+        static bool HasTypeArguments( ParseContext ctx )
+        {
+            var text = ctx.Scanner.Cursor.Span;
+            var end = text.IndexOfAny( '<', ')' );
+            return end > 0 && text[end] == '<';
+        }
 
         static bool Exists( ParseContext ctx, string[] names )
         {
