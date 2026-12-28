@@ -2,7 +2,7 @@
 layout: default
 title: Pattern Matching
 parent: Language
-nav_order: 22
+nav_order: 23
 ---
 
 # Pattern Matching

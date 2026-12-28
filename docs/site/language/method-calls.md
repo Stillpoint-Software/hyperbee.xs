@@ -2,7 +2,7 @@
 layout: default
 title: Method Calls
 parent: Language
-nav_order: 18
+nav_order: 19
 ---
 
 # Method Calls

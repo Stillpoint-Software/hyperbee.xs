@@ -2,7 +2,7 @@
 layout: default
 title: Grammar
 parent: Language
-nav_order: 35
+nav_order: 36
 ---
 
 # Grammar
@@ -452,7 +452,8 @@ can.
 
 ```ebnf
 KeywordExpr = Declaration | IfExpr | SwitchExpr | LoopExpr | DoExpr | TryExpr
-            | NewExpr | DefaultExpr | TypeOfExpr | NameOfExpr | SizeOfExpr | CheckedExpr | ExtensionExpr ;
+            | NewExpr | DefaultExpr | TypeOfExpr | NameOfExpr | SizeOfExpr | CheckedExpr
+            | LockExpr | ExtensionExpr ;
 
 Declaration = 'var' ( Identifier | TupleNames ) '=' Expression
             | [ 'const' ] TypeName Declarator { ',' Declarator } ;
@@ -487,6 +488,7 @@ DefaultExpr = 'default' '(' TypeName ')' ;
 TypeOfExpr  = 'typeof' '(' TypeName ')' ;
 NameOfExpr  = 'nameof' '(' QualifiedId ')' ;
 SizeOfExpr  = 'sizeof' '(' TypeName ')' ;
+LockExpr    = 'lock' '(' Expression ')' Statement ;
 CheckedExpr = ( 'checked' | 'unchecked' ) ( '(' Expression ')' | Block ) ;
 ```
 
@@ -781,7 +783,7 @@ variable can shadow it. For example, after `var if = 5;`, the name `if` is the v
 | `using` | directive, at the start of a script | 3 |
 | `break` `continue` `goto` `return` `throw` | start of a statement | 4 |
 | `throw` | after `??`, in a choice, a lambda or a switch arm | 5.1 |
-| `var` `const` `if` `else` `switch` `case` `default` `loop` `do` `while` `try` `catch` `finally` `new` `typeof` `nameof` `sizeof` `checked` `unchecked` | expression | 5.5 |
+| `var` `const` `if` `else` `switch` `case` `default` `loop` `do` `while` `try` `catch` `finally` `new` `typeof` `nameof` `sizeof` `checked` `unchecked` `lock` | expression | 5.5 |
 | `as` `as?` `is` `switch` | after an operand | 5.1 |
 | `and` `or` `not` `when` `_` | in a pattern | 5.2 |
 | `when` | after `catch` and its type | 5.5 |

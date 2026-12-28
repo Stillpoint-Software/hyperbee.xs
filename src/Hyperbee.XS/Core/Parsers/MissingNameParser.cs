@@ -12,7 +12,7 @@ internal sealed class MissingNameParser( XsConfig config ) : Parser<Expression>,
 {
     private static readonly HashSet<string> Keywords =
     [
-        "as", "break", "case", "catch", "checked", "const", "continue", "default", "do", "else", "finally", "goto", "if", "in", "is", "loop", "nameof", "new",
+        "as", "break", "case", "catch", "checked", "const", "continue", "default", "do", "else", "finally", "goto", "if", "in", "is", "lock", "loop", "nameof", "new",
         "out", "ref", "return", "sizeof", "switch", "throw", "try", "typeof", "unchecked", "using", "var", "when", "while"
     ];
 

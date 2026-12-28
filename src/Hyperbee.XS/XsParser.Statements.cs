@@ -140,6 +140,7 @@ public partial class XsParser
             "typeof" => "typeof( Type )",
             "nameof" => "nameof( name )",
             "sizeof" => "sizeof( Type )",
+            "lock" => "lock ( value ) ...",
             "checked" => "checked( value ) or checked { ... }",
             "unchecked" => "unchecked( value ) or unchecked { ... }",
             _ => null

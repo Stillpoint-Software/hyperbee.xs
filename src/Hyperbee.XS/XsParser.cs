@@ -241,6 +241,7 @@ public partial class XsParser
                 CheckedParser( "unchecked", false, expression, blockExpression ),
                 NameOfParser( variable, typeConstant ),
                 SizeOfParser(),
+                LockParser( expression, statement ),
                 NewParser( expression ),
                 ConditionalParser( expression, statement ),
                 LoopParser( blockExpression ),

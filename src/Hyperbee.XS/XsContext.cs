@@ -218,7 +218,7 @@ public static class XsContextExtensions
     }
 
     /// <summary>
-    /// Refuses <c>await</c> in the condition of a catch of an async block, where .NET can't wait.
+    /// Refuses <c>await</c> in the condition of a catch of an async block, where .NET can't wait, and in a lock.
     /// </summary>
     public static void ThrowIfCatchCondition( this ParseContext context, string keyword )
     {
@@ -228,6 +228,19 @@ public static class XsContextExtensions
 
         if ( frame.Method.IsAsync && frame.InMethod().Any( outer => outer.IsCatchCondition ) )
             throw new SyntaxException( $"'{keyword}' can't be used in the condition of a catch in an async block.", cursor, FindWord( cursor, keyword, cursor.Offset ) );
+
+        if ( frame.Method.IsAsync )
+            ThrowIfLocked( context, keyword );
+    }
+
+    // Another thread could go on after the wait, and can't give the lock back
+
+    private static void ThrowIfLocked( ParseContext context, string keyword )
+    {
+        var cursor = context.Scanner.Cursor;
+
+        if ( context.Scope().Frame.InMethod().Any( outer => outer.IsLock ) )
+            throw new SyntaxException( $"'{keyword}' can't be used in a lock.", cursor, FindWord( cursor, keyword, cursor.Offset ) );
     }
 
     /// <summary>
@@ -275,6 +288,9 @@ public static class XsContextExtensions
     public static T WithWait<T>( this ParseContext context, T expression, WaitKind kind ) where T : Expression
     {
         ValueJumps.SetKind( expression, kind );
+
+        if ( kind == WaitKind.Yield )
+            ThrowIfLocked( context, "yield" );
 
         if ( kind != WaitKind.EnumerableBlock )
             context.Scope().Frame.AddWait( kind );
