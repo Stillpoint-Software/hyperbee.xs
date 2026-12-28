@@ -30,6 +30,16 @@ public class TupleTests
     [DataRow( "enumerable { foreach ( var ( a, b ) in new[] { ( 40, 2 ) } ) { yield a; yield b; } }.Sum();" )]
     [DataRow( "enumerable { yield ( 40, 2 ); }.Select( t => t.Item1 + t.Item2 ).First();" )]
     [DataRow( "var ( a, b ) = ( 40, 2 ); a + b;" )]
+    [DataRow( "async { var ( a, _, _, _, _, _, _, h, i ) = await Task.FromResult( ( 1, 2, 3, 4, 5, 6, 7, 40, 1 ) ); a + h + i; }.Result;" )]
+    [DataRow( "async { var t = ( 1, 2, 3, 4, 5, 6, 7, h: await Task.FromResult( 40 ), i: 2 ); await Task.Yield(); t.h += t.i; t.Item8; }.Result;" )]
+    [DataRow( "enumerable { yield ( 1, 2, 3, 4, 5, 6, 7, h: 40, 2 ); }.Select( t => t.h + t.Item9 ).First();" )]
+    [DataRow( "var t = new ValueTuple<int, int, int, int, int, int, int, ValueTuple<int>>( 1, 2, 3, 4, 5, 6, 7, new ValueTuple<int>( 42 ) ); t.Item8;" )]
+    [DataRow( "var r = new ValueTuple<int, int>( 40, 2 ); var t = new ValueTuple<int, int, int, int, int, int, int, ValueTuple<int, int>>( 1, 2, 3, 4, 5, 6, 7, r ); t.Item8 + t.Item9;" )]
+    [DataRow( "List<ValueTuple<int, int, int, int, int, int, int, ValueTuple<( int x, int y )>>> l = [( 1, 2, 3, 4, 5, 6, 7, ( 40, 2 ) )]; l[0].Item8.x + l[0].Item8.y;" )]
+    [DataRow( "( int a, int, int, int, int, int, int, string s ) t = ( 42, 2, 3, 4, 5, 6, 7, null ); t.s == null ? t.a : 0;" )]
+    [DataRow( "( int a, int, int, int, int, int, int, Func<int, int> f ) t = ( 41, 2, 3, 4, 5, 6, 7, x => x + 1 ); t.f( t.a );" )]
+    [DataRow( "( int, int, int, int, int, int, int, int h )? t = ( 1, 2, 3, 4, 5, 6, 7, 42 ); t is { h: 42 } ? t.Value.h : 0;" )]
+    [DataRow( "var x = 0; { ( int, int, int, int, int, int, int, int h ) t; t.h = 42; x = t.Item8; } x;" )]
     [DataRow( "async { var t = await Task.FromResult( ( id: 40, n: 2 ) ); t.id + t.n; }.Result;" )]
     [DataRow( "async { ( await Task.FromResult( ( id: 42, n: 2 ) ) ).id; }.Result;" )]
     [DataRow( "async { await Task.Delay( 1 ); ( id: 40, n: 2 ); }.Result.id + 2;" )]
@@ -107,6 +117,10 @@ public class TupleTests
     [DataRow( "var x = 1; ( x, \"a\" );", "( x, \"\"\"a\"\"\" )" )]
     [DataRow( "new ValueTuple<int, int>( 1, 2 );", "( 1, 2 )" )]
     [DataRow( "( ( 1, 2 ), 3 );", "( ( 1, 2 ), 3 )" )]
+    [DataRow( "( 1, 2, 3, 4, 5, 6, 7, 8, 9 );", "( 1, 2, 3, 4, 5, 6, 7, 8, 9 )" )]
+    [DataRow( "var t = ( 1, 2, 3, 4, 5, 6, 7, h: 8, 9 ); t.h + t.Item9;", "t.h + t.Item9" )]
+    [DataRow( "var t = ( 1, 2, 3, 4, 5, 6, 7, h: 8, 9 ); t.h = 5; t;", "t.h = 5;" )]
+    [DataRow( "( int, int, int, int, int, int, int, int h ) t; t;", "( int, int, int, int, int, int, int, int h ) t" )]
     public void Writer_ShouldWriteTuples( string script, string expected )
     {
         StringAssert.Contains( Xs.Parse( script ).ToXS( WriterConfig ), expected );
@@ -115,8 +129,15 @@ public class TupleTests
     // "^" marks the place that the error has to show, and is not part of the script
 
     [TestMethod]
-    [DataRow( "^( 1, 2, 3, 4, 5, 6, 7, 8 );", "at most 7" )]
-    [DataRow( "^( int, int, int, int, int, int, int, int ) t;", "at most 7" )]
+    [DataRow( "var t = ( 1, 2, 3, 4, 5, 6, 7, 8 ); t.^Item9;", "'Item9' not found" )]
+    [DataRow( "var t = ( 1, 2, 3, 4, 5, 6, 7, h: 8 ); t.Rest.^h;", "'h' not found" )]
+    [DataRow( "^var ( a, b, c, d, e, f, g, h ) = ( 1, 2, 3, 4, 5, 6, 7, 8, 9 );", "8 values, but the right side gives 9" )]
+    [DataRow( "( 1, 2, 3, 4, 5, 6, 7, 8 ) ^== ( 1, 2, 3, 4, 5, 6, 7, 8, 9 );", "8 values can't be compared with one that has 9" )]
+    [DataRow( "var t = ( 1, 2, 3, 4, 5, 6, 7, 8 ); t is ^( 1, 2, 3, 4, 5, 6, 7 );", "The pattern has 7 values, but the tuple has 8" )]
+    [DataRow( "( 1, 2, 3, 4, 5, 6, 7, 8, ^Item8: 9 );", "'Item8' can only name the value in place 8" )]
+    [DataRow( "( 1, 2, 3, 4, 5, 6, 7, ^Rest: 8 );", "'Rest' can't name a value" )]
+    [DataRow( "^( int, int, int, int, int, int, int, string ) t = ( 1, 2, 3, 4, 5, 6, 7, 8 );", "can't be set to" )]
+    [DataRow( "^( 1, 2, 3, 4, 5, 6, 7, 8 ).Item8 = 5;", "changes a copy" )]
     [DataRow( "var t = ( 1, ^Console.WriteLine() );", "A value is needed here" )]
     [DataRow( "^var ( a, b ) = ( 1, 2, 3 );", "2 values, but the right side gives 3" )]
     [DataRow( "var t = ( 1, 2, 3 ); ^var ( a, b ) = t;", "2 values, but the right side gives 3" )]
@@ -221,7 +242,35 @@ public class TupleTests
     }
 
     [TestMethod]
+    public void Prompt_ShouldKeepALongTuple()
+    {
+        var scope = new ParseScope();
+        scope.EnterScope( FrameType.Method );
+        var state = new Dictionary<string, object>();
+
+        Run( "var t = ( 1, 2, 3, 4, 5, 6, 7, h: 39, i: 2 );" );
+        Run( "t.h++;" );
+        Run( "var ( a, _, _, _, _, _, _, b, c ) = t;" );
+
+        Assert.AreEqual( 42, Run( "t.h + t.Item9;" ) );
+        Assert.AreEqual( 43, Run( "a + b + c;" ) );
+        Assert.AreEqual( (1, 2, 3, 4, 5, 6, 7, 40, 2), Run( "t;" ) );
+
+        object Run( string script ) => Xs.ParseWithState( script, scope, state ).InvokeWithState( scope );
+    }
+
+    [TestMethod]
+    public void Tuple_ShouldHoldAHundredValues()
+    {
+        var script = $"var t = ( {string.Join( ", ", Enumerable.Range( 1, 100 ) )} ); t.Item100++; t.Item50 + t.Item100;";
+
+        Assert.AreEqual( 151, Lambda<Func<int>>( Xs.Parse( script ) ).Compile()() );
+        Assert.AreEqual( 151, HyperbeeCompiler.Compile( Lambda<Func<int>>( Xs.Parse( script ) ) )() );
+    }
+
+    [TestMethod]
     [DataRow( "( int x, int y ) p = ( ^y: 1, x: 2 ); p;", "'y' is ignored" )]
+    [DataRow( "( int, int, int, int, int, int, int, int h, int i ) p = ( 1, 2, 3, 4, 5, 6, 7, ^i: 8, h: 9 ); p;", "'i' is ignored" )]
     [DataRow( "( int x, int y ) p = ( 1, 2 ); p = ( ^a: 1, y: 2 ); p;", "'a' is ignored" )]
     [DataRow( "Func<int, ( int x, int y )> f = v => ( x: v, y: 2 ); f( 1 );", null )]
     [DataRow( "( int x, int y ) p = ( x: 1, y: 2 ); p;", null )]

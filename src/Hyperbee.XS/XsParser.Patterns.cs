@@ -252,7 +252,7 @@ public partial class XsParser
             // The names of a tuple are not known any more when the patterns are compared
             path[0] = TupleNames.FindField( TupleNames.Of( value ), path[0] ) ?? path[0];
 
-            var member = resolver.RewriteMemberExpression( value, path[0], null, null );
+            var member = TupleValue.FindField( value, path[0] ) ?? resolver.RewriteMemberExpression( value, path[0], null, null );
 
             if ( path.Length == 1 )
                 return Hold( member, held => pattern.Build( context, held ).Test );

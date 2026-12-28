@@ -227,6 +227,84 @@ internal static class CSharpTupleCases
         ("var t = ( id: 1, n: 2 );", "t switch { { n: 2 } => \"two\", _ => \"other\" }"),
         ("var t = ( id: 1, n: 2 );", "( t switch { { n: 2 } => ( a: 1, b: 2 ), _ => ( a: 3, b: 4 ) } ).b"),
     ];
+
+    // More than seven values, which .NET nests in the last one
+
+    public static readonly (string Setup, string Result)[] Long =
+    [
+        ("", "( 1, 2, 3, 4, 5, 6, 7, 8 )"),
+        ("", "( 1, 2, 3, 4, 5, 6, 7, 8, 9 )"),
+        ("", "( 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 )"),
+        ("", "( 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 )"),
+        ("", "( 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 )"),
+        ("", "( 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22 )"),
+        ("var t = ( 1, 2, 3, 4, 5, 6, 7, 8 );", "t.Item8"),
+        ("var t = ( 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 );", "t.Item7 + t.Item8 * 10 + t.Item14 * 100 + t.Item15 * 1000 + t.Item16 * 10000"),
+        ("var t = ( 1, 2, 3, 4, 5, 6, 7, 8, 9 );", "t.Rest"),
+        ("var t = ( 1, 2, 3, 4, 5, 6, 7, 8, 9 );", "t.Rest.Item2"),
+        ("var t = ( 1, 2, 3, 4, 5, 6, 7, 8, 9 );", "t.GetType() == typeof( ValueTuple<int, int, int, int, int, int, int, ValueTuple<int, int>> )"),
+        ("var t = ( 1, 2, 3, 4, 5, 6, 7, 8 );", "typeof( ( int, int, int, int, int, int, int, int ) ) == t.GetType()"),
+        ("var t = ( 1, 2, 3, 4, 5, 6, 7, \"h\" );", "t.ToString()"),
+        ("var t = ( 1, 2, 3, 4, 5, 6, 7, \"h\" ); t.Item8 += \"!\"; t.Item1++;", "t"),
+        ("var t = ( 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 ); t.Item16++; t.Item15 = 5; t.Item8 *= 2;", "t"),
+        ("( int, int, int, int, int, int, int, string ) t = ( 1, 2, 3, 4, 5, 6, 7, null );", "t"),
+        ("( long, int, int, int, int, int, byte, long, object ) t = ( 1, 2, 3, 4, 5, 6, 7, 8, \"i\" );", "t"),
+        ("var t = ( 1, 2, 3, 4, 5, 6, 7, 8, 9 ); ( long, long, long, long, long, long, long, long, double ) u = t;", "u"),
+        ("var t = ( 1, 2, 3, 4, 5, 6, 7, 8, 9 ); ( int, int, int, int, int, int, int, int, int )? u = t;", "u.Value.Item9"),
+        ("( int, int, int, int, int, int, int, int )? t = null; ( long, long, long, long, long, long, long, long )? u = t;", "u"),
+        ("object o = ( 1, 2, 3, 4, 5, 6, 7, 8 );", "( ( int, int, int, int, int, int, int, int ) ) o"),
+        ("var t = ( 1.5, 2, 3, 4, 5, 6, 7, 8.7 );", "( ( int, int, int, int, int, int, int, int ) ) t"),
+        ("( int, int, int, int, int, int, int, Func<int, int> ) t = ( 1, 2, 3, 4, 5, 6, 7, x => x + 1 );", "t.Item8( 2 )"),
+        ("( int, int, int, int, int, int, int, int )[] l = { ( 1, 2, 3, 4, 5, 6, 7, 8 ) };", "l[0].Item8"),
+        ("( int, int, int, int, int, int, int, int )[] l = { ( 1, 2, 3, 4, 5, 6, 7, 8 ) }; l[0].Item8 = 9;", "l[0]"),
+        ("", "new List<( int, int, int, int, int, int, int, string )> { ( 1, 2, 3, 4, 5, 6, 7, \"a\" ) }"),
+        ("", "new[] { ( 1, 2, 3, 4, 5, 6, 7, 8, 9 ) }.Select( t => t.Item9 )"),
+        ("", "default( ( int, int, int, int, int, int, int, string ) )"),
+        ("Func<( int, int, int, int, int, int, int, int )> f = () => { return ( 1, 2, 3, 4, 5, 6, 7, 8 ); };", "f().Item8"),
+        ("Func<( int, int, int, int, int, int, int, int ), int> f = p => p.Item1 + p.Item8;", "f( ( 1, 2, 3, 4, 5, 6, 7, 8 ) )"),
+        ("", "( 1, 2, 3, 4, 5, 6, 7, 8 ) == ( 1, 2, 3, 4, 5, 6, 7, 8 )"),
+        ("var t = ( 1, 2, 3, 4, 5, 6, 7, 8, 9 );", "t == ( 1, 2, 3, 4, 5, 6, 7, 8, 9L )"),
+        ("var t = ( 1, 2, 3, 4, 5, 6, 7, 8, 9 );", "t != ( 1, 2, 3, 4, 5, 6, 7, 8, 0 )"),
+        ("var t = ( 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 ); var u = t; u.Item16 = 0;", "( t == t, t == u, t.Equals( t ), t.Equals( u ) )"),
+        ("var d = new Dictionary<( int, int, int, int, int, int, int, int ), string> { [( 1, 2, 3, 4, 5, 6, 7, 8 )] = \"a\" };", "d[( 1, 2, 3, 4, 5, 6, 7, 8 )]"),
+        ("var n = 0;", "( n++, n++, n++, n++, n++, n++, n++, n++, n++ )"),
+        ("var ( a, b, c, d, e, f, g, h ) = ( 1, 2, 3, 4, 5, 6, 7, 8 );", "a + h * 10"),
+        ("var t = ( 1, 2, 3, 4, 5, 6, 7, 8, 9 ); var ( a, _, _, _, _, _, _, h, i ) = t;", "( a, h, i )"),
+        ("var t = ( 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 ); var ( a, _, _, _, _, _, _, h, _, _, _, _, _, n, o, p ) = t;", "( a, h, n, o, p )"),
+        ("int a = 1, b = 2, c = 3, d = 4, e = 5, f = 6, g = 7, h = 8; ( a, b, c, d, e, f, g, h ) = ( h, g, f, e, d, c, b, a );", "( a, b, c, d, e, f, g, h )"),
+        ("int a = 0, h = 0; var t = ( a, _, _, _, _, _, _, h ) = ( 1, 2, 3, 4, 5, 6, 7, 8 );", "t"),
+        ("var s = 0; foreach ( var ( a, _, _, _, _, _, _, h ) in new[] { ( 1, 2, 3, 4, 5, 6, 7, 8 ) } ) s += a + h;", "s"),
+        ("var t = ( 1, 2, 3, 4, 5, 6, 7, ( 8, 9 ) ); var ( a, _, _, _, _, _, _, ( x, y ) ) = t;", "a + x * y"),
+        ("var ( a, _, _, _, _, _, _, h, i ) = Tuple.Create( 1, 2, 3, 4, 5, 6, 7, 8 ).ToValueTuple() is var q ? ( q.Item1, 0, 0, 0, 0, 0, 0, q.Item8, 3 ) : ( 0, 0, 0, 0, 0, 0, 0, 0, 0 );", "a + h + i"),
+        ("var ( a, _, _, _, _, _, _, h ) = Tuple.Create( 1, 2, 3, 4, 5, 6, 7, 8 );", "a + h"),
+        ("var r = new Tuple<int, int, int, int, int, int, int, Tuple<int, int>>( 1, 2, 3, 4, 5, 6, 7, Tuple.Create( 8, 9 ) ); var ( a, _, _, _, _, _, _, h, i ) = r;", "( a, h, i )"),
+        ("var t = ( 1, 2, 3, 4, 5, 6, 7, 8 );", "t is ( 1, _, _, _, _, _, _, var h ) ? h : 0"),
+        ("var t = ( 1, 2, 3, 4, 5, 6, 7, 8, 9 );", "t is ( 1, 2, 3, 4, 5, 6, 7, 8, > 9 )"),
+        ("var t = ( 1, 2, 3, 4, 5, 6, 7, 8, 9 );", "t is { Item9: 9, Item8: > 7 }"),
+        ("object o = ( 1, 2, 3, 4, 5, 6, 7, 8, 9 );", "o is ( _, _, _, _, _, _, _, var h, 9 ) ? h : 0"),
+        ("object o = ( 1, 2, 3, 4, 5, 6, 7, 8, 9 );", "o is ( _, _, _, _, _, _, _, _ )"),
+        ("var t = ( 1, 2, 3, 4, 5, 6, 7, 8 );", "t switch { ( 1, _, _, _, _, _, _, 7 ) => \"seven\", ( _, _, _, _, _, _, _, 8 ) => \"eight\", _ => \"none\" }"),
+        ("( int, int, int, int, int, int, int, int )? t = ( 1, 2, 3, 4, 5, 6, 7, 8 );", "t is ( _, _, _, _, _, _, _, var h ) ? h : 0"),
+        ("var t = ( 1, 2, 3, 4, 5, 6, 7, 8 );", "t is var ( a, b, c, d, e, f, g, h ) ? a + h : 0"),
+        ("var t = ( a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: \"i\" );", "t is ( a: 1, _, _, _, _, _, _, h: 8, i: var i ) ? i : \"\""),
+        ("var t = ( a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8 );", "t.a + t.h"),
+        ("var t = ( a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: \"i\" ); t.h = 5; t.i += \"x\"; t.h++;", "t"),
+        ("var t = ( a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: \"i\" ); var u = t;", "u.i + u.Item9 + u.h"),
+        ("( int a, int, int, int, int, int, int, int h, string name ) t = ( 1, 2, 3, 4, 5, 6, 7, 8, \"n\" );", "t.name + t.h + t.Item7"),
+        ("var t = ( a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: \"i\" );", "new[] { t }.Select( r => r.i ).First()"),
+        ("var t = ( a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: \"i\" );", "new[] { t }.ToList().Where( r => r.h == 8 ).First().i"),
+        ("var t = ( a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: \"i\" );", "new[] { t }.ToDictionary( r => r.h, r => r )[8].i"),
+        ("var t = ( 1, 2, 3, 4, 5, 6, 7, p: ( x: 8, y: 9 ), q: ( z: 10, 11 ) );", "t.p.y + t.q.z + t.Item8.x"),
+        ("var l = new List<( int a, int b, int c, int d, int e, int f, int g, int h, ( int x, int y ) p )> { ( 1, 2, 3, 4, 5, 6, 7, 8, ( 9, 10 ) ) }; var s = 0; foreach ( var r in l ) s += r.h * r.p.y;", "s"),
+        ("var t = ( a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: \"i\" );", "t is { h: 8, i: \"i\" }"),
+        ("var t = ( a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: \"i\" );", "nameof( t.i )"),
+        ("var t = ( a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: \"i\" ); var ( a, b, c, d, e, f, g, h, i ) = t;", "( a, b, c, d, e, f, g, h, i ).i"),
+        ("var t = ( a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: \"i\" ); var f = ( ( int a, int b, int c, int d, int e, int f, int g, int h, string i ) p ) => p.i + p.h;", "f( t )"),
+        ("var h = new LongTupleHost();", "h.Row.id + h.Row.name + h.Row.last.y"),
+        ("var h = new LongTupleHost();", "h.Rows.First().last.x + h.Rows.First().name"),
+        ("var h = new LongTupleHost();", "h.Get().p.a + h.Get().p.i + h.Get().other"),
+        ("var h = new LongTupleHost();", "h.Row is ( id: 1, _, _, _, _, _, _, name: var n, last: ( x: 5, _ ) ) ? n : \"\""),
+    ];
 }
 
 public class TupleHost
@@ -242,6 +320,15 @@ public class TupleHost
     public IEnumerable<(int id, string name)> All() => [(1, "a"), (2, "b")];
     public int Pick( Func<(int id, string name), int> pick ) => pick( Best );
     public string With( Joined join ) => join( Best );
+}
+
+public class LongTupleHost
+{
+    public (int id, int, int, int, int, int, int, string name, (int x, int y) last) Row { get; set; } = (1, 2, 3, 4, 5, 6, 7, "eight", (5, 6));
+
+    public IEnumerable<(int id, int, int, int, int, int, int, string name, (int x, int y) last)> Rows => [Row];
+
+    public ((int a, int b, int c, int d, int e, int f, int g, int h, string i) p, int other) Get() => ((1, 2, 3, 4, 5, 6, 7, 8, "i"), 9);
 }
 
 public class TupleBox<T>( T value )

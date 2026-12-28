@@ -114,7 +114,7 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
 
         if ( TupleValue.IsTuple( type ) )
         {
-            var values = type.GetGenericArguments().Select( ( item, i ) => GetEmpty( item, shape?.Parts[i] ) ).ToArray();
+            var values = TupleValue.TypesOf( type ).Select( ( item, i ) => GetEmpty( item, shape?.Parts[i] ) ).ToArray();
 
             return Array.IndexOf( values, null ) < 0
                 ? $"( {string.Join( ", ", values.Select( ( value, i ) => shape?.Names?[i] is { } name ? $"{name}: {value}" : value ) )} )"
@@ -292,10 +292,10 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
             return GetTypeString( type, shape ) + ranks;
         }
 
-        var arguments = type.GetGenericArguments().Select( ( argument, i ) => GetTypeString( argument, shape.Parts[i] ) ).ToArray();
+        var arguments = TupleValue.TypesOf( type ).Select( ( argument, i ) => GetTypeString( argument, shape.Parts[i] ) ).ToArray();
 
-        if ( shape.Names != null )
-            return $"( {string.Join( ", ", arguments.Select( ( argument, i ) => shape.Names[i] == null ? argument : $"{argument} {shape.Names[i]}" ) )} )";
+        if ( TupleValue.IsTuple( type ) )
+            return $"( {string.Join( ", ", arguments.Select( ( argument, i ) => shape.Names?[i] == null ? argument : $"{argument} {shape.Names[i]}" ) )} )";
 
         return Nullable.GetUnderlyingType( type ) != null ? $"{arguments[0]}?" : $"{type.Name.Split( '`' )[0]}<{string.Join( ", ", arguments )}>";
     }

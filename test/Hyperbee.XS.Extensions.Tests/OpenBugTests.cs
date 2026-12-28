@@ -138,7 +138,7 @@ public class OpenBugTests
     [DataRow( "new Func<int, int>( 5 );", "No constructor of" )]
     [DataRow( "new Func<int, int>( ( string s ) => 1 );", "No constructor of" )]
     [DataRow( "var t = ( ( int a ) => a, 1 ); t.Item1( \"a\" );", "This function takes" )]
-    [DataRow( "var t = ( 1, 2 ); t.Item1( 1 );", "Method 'Item1' not found" )]
+    [DataRow( "var t = ( 1, 2 ); t.Item1( 1 );", "Only a function can be called" )]
     [DataRow( "var a = new List<int>(); a.Clear<int>();", "can't be called with" )]
     [DataRow( "int F() { return ^k; } var k = 5; F();", "The name 'k' does not exist" )]
     [DataRow( "if ( true ) ^int F() => 1;", "A function has to stand directly in a block" )]

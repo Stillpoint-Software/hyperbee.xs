@@ -367,7 +367,7 @@ Literal    = NumericLiteral | RawStringLiteral | CharLiteral | StringLiteral
 
 Variable   = Identifier ;                   (* only a name already declared in scope *)
 Block      = '{' { Statement } '}' ;
-Tuple      = '(' TupleValue ',' TupleValue { ',' TupleValue } ')' ;     (* up to seven *)
+Tuple      = '(' TupleValue ',' TupleValue { ',' TupleValue } ')' ;
 TupleValue = [ Identifier ':' ] Expression ;
 List       = '[' [ ListItem { ',' ListItem } [ ',' ] ] ']' ;
 ListItem   = [ '..' ] Expression ;

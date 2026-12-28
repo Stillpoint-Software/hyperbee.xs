@@ -155,9 +155,9 @@ public partial class XsParser
                 Expression value = variable;
                 var members = names.AsSpan( 1 );
 
-                while ( members.Length > 0 && TupleNames.FindField( TupleNames.Of( value ), members[0] ) is { } field )
+                while ( members.Length > 0 && TupleNames.FindField( value, members[0] ) is { } field )
                 {
-                    value = Field( value, field );
+                    value = field;
                     members = members[1..];
                 }
 

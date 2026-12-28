@@ -73,8 +73,8 @@ public partial class XsParser
 
                 var (_, resolver) = ctx;
 
-                if ( args == null && targetExpression is not ConstantExpression && TupleNames.FindField( TupleNames.Of( targetExpression ), name ) is { } field )
-                    return Expression.Field( targetExpression, field );
+                if ( args == null && targetExpression is not ConstantExpression && TupleNames.FindField( targetExpression, name ) is { } field )
+                    return field;
 
                 // t.Item1( 2 ), where the member holds a function
 
@@ -103,8 +103,8 @@ public partial class XsParser
 
     private static Expression FindFunction( TypeResolver resolver, Expression target, string name )
     {
-        if ( TupleNames.FindField( TupleNames.Of( target ), name ) is { } field )
-            return Expression.Field( target, field );
+        if ( TupleNames.FindField( target, name ) is { } field )
+            return field;
 
         var type = resolver.ResolveMember( target.Type, name ) switch
         {

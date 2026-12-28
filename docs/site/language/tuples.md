@@ -7,7 +7,7 @@ nav_order: 27
 
 # Tuples
 
-A tuple holds two to seven values in one, which is useful for returning more than one value or
+A tuple holds two or more values in one, which is useful for returning more than one value or
 grouping related values. It works as in C#, and is a .NET `ValueTuple`.
 
 ## Usage
@@ -21,6 +21,9 @@ person.Item2 += 1;
 ```
 
 A value that is a function can be called through its name, as in `t.Item1( 2 )`.
+
+There is no limit to the number of values. .NET keeps the ones after the seventh in a tuple of their own,
+called `Rest`, but a script doesn't need to know: `Item8` is the eighth value, and it can have a name.
 
 A tuple can be changed where it is kept: in a variable, a field or an array. Anywhere else, such as
 an item of a list, a change would be made to a copy and lost, so it is refused:

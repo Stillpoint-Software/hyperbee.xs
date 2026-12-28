@@ -243,7 +243,8 @@ public partial class XsParser
 
         Claim ReadMember( Place place, Type type, ReadOnlySpan<string> path, Pattern pattern, bool isTrue )
         {
-            var expression = resolver.RewriteMemberExpression( Parameter( type ), path[0], null, null );
+            var input = Parameter( type );
+            var expression = TupleValue.FindField( input, path[0] ) ?? resolver.RewriteMemberExpression( input, path[0], null, null );
             var member = place.Member( expression, path[0] );
 
             return path.Length == 1

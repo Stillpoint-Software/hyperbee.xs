@@ -159,7 +159,7 @@ internal class TypeRuntimeParser : Parser<NamedType>, ISeekable
         if ( resolvedType != null )
         {
             var named = genericArgs.Count > 0
-                ? new NamedType( Close( context, start, resolvedType, [.. genericArgs.Select( arg => arg.Type )] ), TupleShape.Create( null, [.. genericArgs.Select( arg => arg.Shape )] ) )
+                ? Named( Close( context, start, resolvedType, [.. genericArgs.Select( arg => arg.Type )] ), [.. genericArgs.Select( arg => arg.Shape )] )
                 : new NamedType( resolvedType, null );
 
             named = ReadSuffix( context, named );
@@ -172,6 +172,8 @@ internal class TypeRuntimeParser : Parser<NamedType>, ISeekable
         cursor.ResetPosition( start );
         context.ExitParser( this );
         return false;
+
+        static NamedType Named( Type type, TupleShape[] shapes ) => new( type, TupleShape.OfArguments( type, shapes ) );
     }
 
     private static Type Close( ParseContext context, TextPosition start, Type type, Type[] arguments )

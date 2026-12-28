@@ -483,7 +483,7 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
         using var writer = context.GetWriter();
 
         if ( node.Expression != null )
-            WriteOperand( node.Expression, XsPrecedence.Primary );
+            WriteOperand( TupleValue.FindPlace( node ).Tuple ?? node.Expression, XsPrecedence.Primary );
         else
             writer.WriteType( node.Member.DeclaringType );
 
@@ -501,16 +501,8 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
 
     private static string NameOf( MemberExpression node )
     {
-        if ( node.Expression == null || !TupleValue.IsTuple( node.Expression.Type ) || TupleNames.Of( node.Expression )?.Names is not { } names )
-            return null;
-
-        for ( var i = 0; i < names.Length; i++ )
-        {
-            if ( node.Member.Name == $"Item{i + 1}" )
-                return names[i];
-        }
-
-        return null;
+        var (tuple, place) = TupleValue.FindPlace( node );
+        return tuple == null ? null : TupleNames.Of( tuple )?.Names?[place - 1] ?? $"Item{place}";
     }
 
     protected override Expression VisitMemberInit( MemberInitExpression node )

@@ -148,7 +148,7 @@ public static class TupleNames
 
         }
 
-        if ( TupleValue.IsTuple( type ) && TupleValue.ValuesOf( value ) is { } values && type.GetGenericArguments() is { } types && types.Length == values.Count )
+        if ( TupleValue.IsTuple( type ) && TupleValue.ValuesOf( value ) is { } values && TupleValue.TypesOf( type ) is { } types && types.Length == values.Count )
         {
             for ( var i = 0; i < types.Length; i++ )
                 Expect( values[i], types[i], shape?.Parts[i] );
@@ -345,8 +345,11 @@ public static class TupleNames
             case MethodCallExpression call:
                 return OfCall( call, null );
 
-            case NewExpression created when TupleValue.IsTuple( created.Type ) && created.Arguments.Count > 0:
-                return TupleShape.Create( null, [.. created.Arguments.Select( Of )] );
+            case NewExpression created when TupleValue.ValuesOf( created ) is { } values:
+                return TupleShape.Create( null, [.. values.Select( Of )] );
+
+            case NewExpression { Arguments.Count: > 0 } created when TupleValue.IsTuple( created.Type ):
+                return TupleShape.OfArguments( created.Type, [.. created.Arguments.Select( Of )] );
 
             case MemberInitExpression created:
                 return Of( created.NewExpression );
@@ -471,9 +474,10 @@ public static class TupleNames
         if ( type is { IsGenericType: true } && shape != null )
         {
             var parameters = type.GetGenericTypeDefinition().GetGenericArguments();
+            var parts = TupleValue.Nest( type, shape.Parts, rest => TupleShape.Create( null, rest ) );
 
             for ( var i = 0; i < parameters.Length; i++ )
-                map[parameters[i]] = shape.Parts[i];
+                map[parameters[i]] = parts[i];
         }
 
         return map;
@@ -491,7 +495,7 @@ public static class TupleNames
             return TupleShape.Create( null, [Fill( formal.GetElementType()!, map )] );
 
         return formal.IsGenericType
-            ? TupleShape.Create( null, [.. formal.GetGenericArguments().Select( argument => Fill( argument, map ) )] )
+            ? TupleShape.Create( null, [.. TupleValue.TypesOf( formal ).Select( argument => Fill( argument, map ) )] )
             : null;
     }
 
@@ -532,7 +536,7 @@ public static class TupleNames
     {
         var at = 0;
         var shape = Read( type );
-        return at == names.Count ? shape : null; // a tuple with more than seven values nests the rest
+        return at == names.Count ? shape : null;
 
         TupleShape Read( Type current )
         {
@@ -548,16 +552,18 @@ public static class TupleNames
             var arguments = current.GetGenericArguments();
             string[] own = null;
 
-            if ( TupleValue.IsTuple( current ) )
+            if ( TupleValue.CountOf( current ) is > 0 and var count )
             {
-                own = [.. names.Skip( at ).Take( arguments.Length )];
-                at += arguments.Length;
+                own = [.. names.Skip( at ).Take( count )];
+                at += count;
 
-                if ( own.Length < arguments.Length )
+                if ( own.Length < count )
                     return null;
             }
 
-            return TupleShape.Create( own, [.. arguments.Select( Read )] );
+            // The "Rest" of a long tuple is listed again, without names
+
+            return TupleShape.OfArguments( current, [.. arguments.Select( Read )], own );
         }
     }
 
@@ -752,16 +758,22 @@ public static class TupleNames
             return;
 
         var parts = View( view, actual, shape )?.Parts;
-        var (formals, actuals) = (formal.GetGenericArguments(), view.GetGenericArguments());
+        var (formals, actuals) = (TupleValue.TypesOf( formal ), TupleValue.TypesOf( view ));
 
-        for ( var i = 0; i < formals.Length; i++ )
+        for ( var i = 0; i < formals.Length && formals.Length == actuals.Length; i++ )
             Learn( formals[i], actuals[i], parts?[i], map, agree );
     }
 
     // Names that a script writes
 
     /// <summary>
-    /// The field that a name stands for, or null when the tuple has no such name.
+    /// The field that a name or an Item9 of a tuple stands for, or null when it has none.
+    /// </summary>
+    internal static MemberExpression FindField( Expression tuple, string name ) =>
+        TupleValue.FindField( tuple, FindField( Of( tuple ), name ) ?? name );
+
+    /// <summary>
+    /// The same as the name of a field, or null when the script didn't give the name.
     /// </summary>
     internal static string FindField( TupleShape shape, string name ) =>
         shape?.Names != null && Array.IndexOf( shape.Names, name ) is >= 0 and var index ? $"Item{index + 1}" : null;
@@ -785,7 +797,7 @@ public static class TupleNames
 
 /// <summary>
 /// The names inside a type: those of a tuple, and those inside each of its type arguments. An array
-/// has one part, for its elements.
+/// has one part, for its elements. A tuple has one for each value, however .NET nests them.
 /// </summary>
 internal sealed class TupleShape
 {
@@ -801,6 +813,12 @@ internal sealed class TupleShape
 
         return names == null && Array.TrueForAll( parts, part => part == null ) ? null : new( names, parts );
     }
+
+    /// <summary>
+    /// The same from the shapes of the type arguments, where a long tuple has one for all the values in "Rest".
+    /// </summary>
+    public static TupleShape OfArguments( Type type, TupleShape[] arguments, string[] names = null ) =>
+        Create( names, TupleValue.Flatten( type, arguments, rest => rest?.Parts ) );
 
     public static TupleShape Agree( TupleShape one, TupleShape other )
     {
