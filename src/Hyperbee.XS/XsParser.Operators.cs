@@ -385,8 +385,52 @@ public partial class XsParser
         if ( target is ParameterExpression variable )
             ScriptLambda.SetName( converted, variable.Name );
 
-        return Assign( target, converted );
+        return target is MemberExpression { Expression: { Type.IsValueType: true } and not ParameterExpression } member && CanAssign( member.Expression )
+            ? AssignInStruct( member, converted )
+            : Assign( target, converted );
+
+        static bool CanAssign( Expression owner ) => owner switch
+        {
+            MemberExpression { Member: System.Reflection.FieldInfo { IsInitOnly: false } } field =>
+                field.Expression is not { Type.IsValueType: true } or ParameterExpression || CanAssign( field.Expression ),
+            IndexExpression => true,
+            _ => false
+        };
     }
+
+    // x[0].A = 1, and t.Item8 = 1, which is t.Rest.Item1. The interpreter of .NET changes a copy of a struct
+    // that isn't a variable itself, so this changes one that is, and puts it back.
+
+    private static Expression AssignInStruct( MemberExpression target, Expression value )
+    {
+        var variables = new List<ParameterExpression>();
+        var body = new List<Expression>();
+
+        var held = (MemberExpression) HoldTarget( target, variables, body );
+        var result = TupleNames.Variable( value );
+        var owner = TupleNames.Variable( held.Expression! );
+
+        var block = Block(
+            [.. variables, result, owner],
+            [
+                .. body,
+                Assign( result, value ),
+                Assign( owner, held.Expression ),
+                Assign( held.Update( owner ), result ),
+                AssignValue( held.Expression, owner ),
+                result
+            ] );
+
+        AssignmentsInStructs.Add( block, Assign( target, value ) );
+        return block;
+    }
+
+    private static readonly ConditionalWeakTable<Expression, Expression> AssignmentsInStructs = new();
+
+    /// <summary>
+    /// The assignment that a script wrote, when it takes more than one step to do.
+    /// </summary>
+    internal static Expression FindAssignment( Expression steps ) => AssignmentsInStructs.TryGetValue( steps, out var written ) ? written : null;
 
     private static Func<Expression, Expression, Expression> CompoundAssign(
         ExpressionType type,

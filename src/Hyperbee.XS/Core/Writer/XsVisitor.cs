@@ -201,6 +201,12 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
             return node;
         }
 
+        if ( XsParser.FindAssignment( node ) is { } assignment )
+        {
+            writer.WriteExpression( assignment );
+            return node;
+        }
+
         var count = node.Expressions.Count;
         if ( count == 1 && node.Variables.Count == 0 && !context.ForceBlock )
         {

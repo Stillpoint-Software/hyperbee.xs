@@ -79,17 +79,27 @@ public class TupleTests
         }
     }
 
-    // The interpreter of .NET loses what is written to a field of a struct in an array, with any tree
+    // The interpreter of .NET loses what is written to a field of a struct, unless a variable holds the struct
 
     [TestMethod]
-    public void Parts_ShouldGoToAStructInAnArray()
+    [DataRow( "var x = new Pair[1]; ( x[0].A, x[0].B ) = ( 1, 2 ); x[0].A * 10 + x[0].B;" )]
+    [DataRow( "var x = new Pair[1]; x[0].A = 1; x[0].B = 2; x[0].A * 10 + x[0].B;" )]
+    [DataRow( "var x = new Pair[1]; x[0].A += 10; x[0].A++; x[0].A++;  x[0].A;" )]
+    [DataRow( "var x = new Pair[2]; var i = 0; x[i++].A = 5; x[i].A = 7; x[0].A + x[1].A + ( i == 1 ? 0 : 100 );" )]
+    [DataRow( "var x = new Pair[1]; Func<int> f = () => { x[0].B = 2; return 10; }; x[0].A = f(); x[0].A + x[0].B;" )]
+    [DataRow( "var t = ( 1, new Pair() ); t.Item2.A = 12; t.Item2.A;" )]
+    [DataRow( "var t = ( 1, ( 2, ( 3, 4 ) ) ); t.Item2.Item2.Item1 = 8; t.Item2.Item2.Item1 + t.Item2.Item2.Item2;" )]
+    [DataRow( "var x = new[] { ( a: 1, b: ( c: 2, d: 3 ) ) }; x[0].b.c = x[0].b.d = 6; x[0].b.c + x[0].b.d;" )]
+    [DataRow( "var h = new PairHolder(); h.Pair.A = 12; h.Pair.A;" )]
+    [DataRow( "var x = new Pair[1]; var y = x[0].A = 12; y;" )]
+    public void Parts_ShouldGoToAStructInAnArray( string script )
     {
-        const string script = "var x = new Pair[1]; ( x[0].A, x[0].B ) = ( 1, 2 ); x[0].A * 10 + x[0].B;";
-
         var parser = new XsParser( new XsConfig( TypeResolver.Create( typeof( object ).Assembly, typeof( Pair ).Assembly ) ) );
 
         Assert.AreEqual( 12, Lambda<Func<int>>( parser.Parse( script ) ).Compile()() );
+        Assert.AreEqual( 12, Lambda<Func<int>>( parser.Parse( script ) ).Compile( preferInterpretation: true )() );
         Assert.AreEqual( 12, HyperbeeCompiler.Compile( Lambda<Func<int>>( parser.Parse( script ) ) )() );
+        Assert.AreEqual( 12, Lambda<Func<int>>( parser.Parse( parser.Parse( script ).ToXS( WriterConfig ) ) ).Compile()() );
     }
 
     [TestMethod]
@@ -269,6 +279,11 @@ public class TupleTests
 
         Assert.AreEqual( (1, "a"), Lambda<Func<(int, string)>>( tree ).Compile()() );
     }
+}
+
+public class PairHolder
+{
+    public Pair Pair;
 }
 
 public class TupleRows : List<(int id, int n)>;
