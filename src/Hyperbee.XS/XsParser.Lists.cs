@@ -88,7 +88,7 @@ public partial class XsParser
             : Find( type == typeof( string ) ? "Substring" : "Slice" ) ?? Find( "GetRange" )
             ?? (item != null && typeof( IEnumerable<> ).MakeGenericType( item ).IsAssignableFrom( type ) ? TakeItems() : null);
 
-        return slice == null ? null : TupleNames.Set( slice, slice.Type == type ? TupleNames.Of( list ) : TupleNames.OfItems( item, [TupleNames.Set( Parameter( item ), TupleNames.OfItem( list ) )] ) );
+        return slice == null || item == null ? slice : TupleNames.Set( slice, slice.Type == type ? TupleNames.Of( list ) : TupleNames.OfItems( item, [TupleNames.Set( Parameter( item ), TupleNames.OfItem( list ) )] ) );
 
         Expression Find( string name ) =>
             type.GetMethod( name, [typeof( int ), typeof( int )] ) is { IsStatic: false } method && method.ReturnType != typeof( void ) ? Call( list, method, start, count ) : null;
@@ -116,7 +116,8 @@ public partial class XsParser
         /// The type of the items, and the name of the length, once the pattern is built.
         /// </summary>
         public Type ItemType { get; private set; }
-        public string LengthName { get; private set; }
+        public string LengthName => _lengthName;
+        private string _lengthName;
 
         public override bool Declares => Name is not (null or "_") || First.Concat( Last ?? [] ).Any( item => item.Declares ) || Rest?.Declares == true;
 
@@ -137,7 +138,7 @@ public partial class XsParser
 
         private Expression BuildItems( ParseContext context, Expression list )
         {
-            var length = FindLength( context, list );
+            var length = FindLength( context, list, out _lengthName );
 
             if ( length == null || GetItem( Constant( 0 ) ) is not { } first )
                 throw new SyntaxException( $"A list pattern needs a value with a 'Length' or a 'Count' and items by number, but this is a '{list.Type}'.", context.Scanner.Cursor, Offset );
@@ -187,27 +188,29 @@ public partial class XsParser
             }
         }
 
-        private Expression FindLength( ParseContext context, Expression list )
-        {
-            var (_, resolver) = context;
+    }
 
-            foreach ( var name in new[] { "Length", "Count" } )
+    private static Expression FindLength( ParseContext context, Expression list, out string name )
+    {
+        var (_, resolver) = context;
+
+        foreach ( var member in new[] { "Length", "Count" } )
+        {
+            try
             {
-                try
+                if ( resolver.RewriteMemberExpression( list, member, null, null ) is { } length && length.Type == typeof( int ) )
                 {
-                    if ( resolver.RewriteMemberExpression( list, name, null, null ) is { } length && length.Type == typeof( int ) )
-                    {
-                        LengthName = name;
-                        return length;
-                    }
-                }
-                catch ( Exception exception ) when ( ScriptError.IsMistake( exception ) )
-                {
-                    // It has the other one, or none
+                    name = member;
+                    return length;
                 }
             }
-
-            return null;
+            catch ( Exception exception ) when ( ScriptError.IsMistake( exception ) )
+            {
+                // It has the other one, or none
+            }
         }
+
+        name = null;
+        return null;
     }
 }

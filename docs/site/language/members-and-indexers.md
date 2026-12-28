@@ -50,4 +50,23 @@ var length = name?.ToUpper().Length; // null
 var first = list?[0];                // null
 ```
 
-To read from the end, use `x[x.Length - 1]`. To take a part, use `Skip` and `Take`.
+## From the end, and parts
+
+`^1` is the last item, `^2` the one before it. `a[1..3]` is the part from item 1 up to item 3, without item 3. Either side of `..` can be left out.
+
+```xs
+var numbers = new int[] { 1, 2, 3, 4, 5 };
+var last = numbers[^1];         // 5
+numbers[^1] = 50;
+numbers[^2]++;
+
+var middle = numbers[1..3];     // 2, 3
+var tail = numbers[^2..];       // 5, 50
+var word = "hello"[1..^1];      // "ell"
+last + middle.Length + tail.Length + word.Length; // 12
+```
+
+- **It works on** arrays, text, lists, spans and every type that C# takes: one with `Length` or `Count` and an indexer for an `int`, or with a `Slice` method for a part.
+- **A part of an array is a new array.** A part of a `List` is a new list.
+- **They are values too.** `var end = ^1;` is a `System.Index`, and `var part = 1..3;` a `System.Range`.
+- **`ref` and `out`** can't take an item from the end. Use its place, as in `ref a[a.Length - 1]`.

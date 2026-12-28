@@ -131,6 +131,16 @@ var length = s?.Length;        // null if 's' is null, and the rest is skipped
 var first = list?[0];
 ```
 
+## From the end, and parts
+
+```xs
+var numbers = new int[] { 1, 2, 3, 4 };
+var last = numbers[^1];        // 4
+var part = numbers[1..3];      // 2, 3
+```
+
+See [Members and Indexers](members-and-indexers.md).
+
 ## Choices
 
 ```xs
@@ -169,8 +179,8 @@ Binary operators follow C# precedence. Tightest first:
 |---|---|---|
 | 1 | `.` `?.` `[]` `?[]` call, postfix `++` `--` | left |
 | 2 | `as` `as?` | left |
-| 3 | prefix `++` `--`, `?` `!?` `!` `-` `~`, `(T)` | prefix |
-| 4 | `x switch { ... }`, then `**` | left, right |
+| 3 | prefix `++` `--`, `?` `!?` `!` `-` `~` `^`, `(T)` | prefix |
+| 4 | `..`, then `x switch { ... }`, then `**` | none, left, right |
 | 5 | `*` `/` `%` | left |
 | 6 | `+` `-` | left |
 | 7 | `<<` `>>` | left |

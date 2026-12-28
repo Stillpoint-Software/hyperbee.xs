@@ -313,7 +313,8 @@ public partial class XsParser
             (Terms.Text( "!?" ), Unary( "!?", IsFalse )),
             (Terms.Text( "!" ), NotValue),
             (Terms.Text( "-" ).AndSkip( Not( Literals.Char( '-' ) ) ), Unary( "-", NegateValue )), // "--" is the prefix operator
-            (Terms.Text( "~" ), Unary( "~", Complement ))
+            (Terms.Text( "~" ), Unary( "~", Complement )),
+            (Terms.Text( "^" ), Unary( "^", FromEnd ))
         ).WithScriptErrors().Named( "unary" );
 
         unary.Parser = unaryExpression;
@@ -333,7 +334,7 @@ public partial class XsParser
         // relational level sees it, and "&" or "|" meeting "&&", "||" or a
         // compound assignment finds no operand and rolls back.
 
-        operand.Parser = unaryExpression
+        operand.Parser = new RangeParser( unaryExpression )
             .LeftAssociative( // switch expression
                 left => new SwitchExpressionParser( left, patterns, expression )
             )
@@ -747,6 +748,9 @@ public partial class XsParser
 
     private static Expression AddOrConcatAssign( Expression left, Expression right )
     {
+        if ( ElementPlace.Find( left ) is { } place )
+            return place.With( element => AddOrConcatAssign( element, right ) );
+
         // The target has to be able to hold the text
         if ( !IsConcat( left, right ) || !left.Type.IsAssignableFrom( typeof( string ) ) )
             return CompoundAssign( ExpressionType.Add, AddAssign )( left, right );
@@ -807,7 +811,7 @@ public partial class XsParser
     }
 
     internal static bool IsTarget( Expression expression ) =>
-        expression is ParameterExpression or MemberExpression or IndexExpression;
+        expression is ParameterExpression or MemberExpression or IndexExpression || ElementPlace.Find( expression ) != null;
 
     internal const string InvalidStepMessage = "The operand of ++ or -- must be a variable, a member or an indexer.";
 
@@ -821,6 +825,9 @@ public partial class XsParser
     {
         if ( !IsTarget( target ) )
             throw new SyntaxException( InvalidStepMessage );
+
+        if ( ElementPlace.Find( target ) is { } place )
+            return place.With( element => StepValue( element, increment, prefix ) );
 
         ThrowIfConstant( target );
 
@@ -904,6 +911,11 @@ public partial class XsParser
             case IndexExpression index:
                 var instance = index.Object == null ? null : HoldObject( index.Object );
                 return index.Update( instance!, index.Arguments.Select( Hold ).ToArray() );
+
+            case BlockExpression when ElementPlace.Find( target ) is { } place:
+                variables.AddRange( place.Variables );
+                body.AddRange( place.Body );
+                return HoldTarget( place.Element, variables, body );
 
             default:
                 return target;

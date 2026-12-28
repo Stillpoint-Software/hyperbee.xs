@@ -24,14 +24,14 @@ public partial class XsParser
                 var (_, resolver) = ctx;
 
                 TargetTypedExpression.ThrowIfNoTarget( targetExpression );
-                return resolver.RewriteIndexerExpression( targetExpression, indexes );
+                return GetFromEnd( ctx, targetExpression, indexes ) ?? resolver.RewriteIndexerExpression( targetExpression, indexes );
             }
         );
     }
 
     private static Parser<Expression> MemberAccessParser( Expression targetExpression, Parser<Expression> expression )
     {
-        return Terms.Char( '.' )
+        return If( static ctx => !ctx.StartsWith( ".." ), Terms.Char( '.' ) ) // ".." is a range
             .SkipAnd(
                 Terms.Identifier().ElseInvalidIdentifier()
                 .And(

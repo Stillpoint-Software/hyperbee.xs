@@ -165,6 +165,9 @@ public class CSharpSyntaxTests
     public void Trees_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpTreeCases.Trees );
 
     [TestMethod]
+    public void Ranges_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpRangeCases.Ranges );
+
+    [TestMethod]
     public void InOperators_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpInCases.Operators );
 
     [TestMethod]

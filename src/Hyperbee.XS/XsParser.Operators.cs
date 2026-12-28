@@ -383,6 +383,7 @@ public partial class XsParser
             ParameterExpression => true,
             MemberExpression { Member: System.Reflection.FieldInfo } member => member.Expression is not { Type.IsValueType: true } owner || IsPlace( owner ),
             IndexExpression index => index.Indexer == null,
+            BlockExpression when ElementPlace.Find( value ) is { } place => IsPlace( place.Element ),
             _ => value.NodeType == ExpressionType.ArrayIndex
         };
     }
@@ -391,6 +392,9 @@ public partial class XsParser
     {
         if ( target is TupleTarget tuple )
             return tuple.Assign( value );
+
+        if ( ElementPlace.Find( target ) is { } place )
+            return place.With( element => AssignValue( element, value ) );
 
         ThrowIfConstant( target );
         TupleNames.Expect( value, target.Type, TupleNames.Of( target ) );
@@ -409,6 +413,7 @@ public partial class XsParser
             MemberExpression { Member: System.Reflection.FieldInfo { IsInitOnly: false } } field =>
                 field.Expression is not { Type.IsValueType: true } or ParameterExpression || CanAssign( field.Expression ),
             IndexExpression => true,
+            BlockExpression => ElementPlace.Find( owner ) != null,
             _ => false
         };
     }
@@ -436,8 +441,12 @@ public partial class XsParser
                 result
             ] );
 
-        AssignmentsInStructs.Add( block, Assign( target, value ) );
+        if ( !StandsInBlock( target ) )
+            AssignmentsInStructs.Add( block, Assign( target, value ) );
+
         return block;
+
+        static bool StandsInBlock( Expression value ) => value is MemberExpression { Expression: { } owner } ? StandsInBlock( owner ) : value is BlockExpression;
     }
 
     private static readonly ConditionalWeakTable<Expression, Expression> AssignmentsInStructs = new();
@@ -453,6 +462,9 @@ public partial class XsParser
     {
         return ( left, right ) =>
         {
+            if ( ElementPlace.Find( left ) is { } place )
+                return place.With( element => CompoundAssign( type, assign )( element, right ) );
+
             ThrowIfConstant( left );
 
             var target = Underlying( left.Type );

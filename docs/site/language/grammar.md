@@ -226,7 +226,8 @@ Tightest first. Operators on one row share a level.
 |---|---|---|---|
 | Primary | `x.y` `x?.y` `f(x)` `a[i]` `a?[i]` `x++` `x--` | left | |
 | Cast | `as?` `as` | left | binds tighter than unary, so `-x as int` is `-(x as int)` |
-| Unary | `?` `!?` `!` `-` `~` `++x` `--x` `(T) x` `await x` | right | `?` and `!?` are XS-only; there is no unary `+` |
+| Unary | `?` `!?` `!` `-` `~` `^` `++x` `--x` `(T) x` `await x` | right | `?` and `!?` are XS-only; there is no unary `+` |
+| Range | `..` | none | |
 | Switch | `x switch { ... }` | left | |
 | Exponent | `**` | right | XS-only |
 | Multiplicative | `*` `/` `%` | left | |
@@ -280,12 +281,14 @@ Shift          = Additive { ( '<<' | '>>' ) Additive } ;
 Additive       = Multiplicative { ( '+' | '-' ) Multiplicative } ;
 Multiplicative = Exponent { ( '*' | '/' | '%' ) Exponent } ;
 Exponent       = Switched [ '**' Exponent ] ;
-Switched       = Unary { 'switch' '{' Arm { ',' Arm } [ ',' ] '}' } ;
+Switched       = Range { 'switch' '{' Arm { ',' Arm } [ ',' ] '}' } ;
 Arm            = Pattern [ 'when' Expression ] '=>' OrThrow ;
+
+Range          = Unary [ '..' [ Unary ] ] | '..' [ Unary ] ;
 
 Unary          = UnaryOp Unary | Prefix | TypeCast | Cast ;
 TypeCast       = '(' TypeName ')' Unary ;
-UnaryOp        = '?' | '!?' | '!' | '-' | '~' ;
+UnaryOp        = '?' | '!?' | '!' | '-' | '~' | '^' ;
 Prefix         = ( '++' | '--' ) Accessor ;               (* a variable, member or indexer *)
 
 Cast           = Accessor { ( 'as?' | 'as' ) Accessor } ;   (* right side must name a type *)
@@ -722,7 +725,6 @@ XS does not have this C# yet. Each is a syntax error today.
 | Syntax | Until then |
 |---|---|
 | Named arguments `f( x: 1 )` | arguments in order |
-| `a[^1]` and `a[1..3]` | `a[a.Length - 1]`, `Skip` and `Take` |
 | `checked` and `unchecked` | a wider type |
 | `sizeof` and `lock` | `Monitor.Enter` and `Monitor.Exit` for `lock` |
 | `>>>`, unary `+` and `x!` | |
