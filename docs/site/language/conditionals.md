@@ -32,6 +32,13 @@ var result = if ( x == 42 ) {
 result;
 ```
 
+When a statement starts with `if`, it ends at its last `}`. To go on with its value, put the `if` in parentheses:
+
+```xs
+var x = 42;
+( if ( x == 42 ) { 1; } else { 2; } ) + 10; // 11
+```
+
 The branches need a common type for the `if` to have a value. A branch that throws needs none. For a short choice, use `? :`:
 
 ```xs

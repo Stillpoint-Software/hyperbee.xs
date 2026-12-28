@@ -146,8 +146,15 @@ own body, needs none: `if`, `switch`, `try`, `loop`, `while`, `for`, `foreach`, 
 When one of these is only part of a statement, the statement still needs its `;`. So do a
 lambda with a block body, an initializer, a `switch` expression and `do ... while ( ... )`.
 
-A `(` or `[` after such a statement starts the next one, as in C#. `if ( a ) { f; } ( 2 );` is two
-statements, not a call. As part of a value the block goes on: `var x = { f; } ( 2 );` is a call.
+A `(`, a `[` or an operator after such a statement starts the next one. `if ( a ) { f; } ( 2 );` is
+two statements, not a call, and so is `if ( a ) { b = 1; } -b;`. An operator that needs a value
+before it is an error there, as in `if ( a ) { 1; } * 2;`. A `.` goes on with the block:
+`{ "a"; }.Length;`.
+
+As part of a value the form goes on, and an operator takes all of it, not only its last block:
+`var x = { f; } ( 2 );` is a call, and `var x = if ( a ) { 1; } else { 2; } + 10;` is 11 or 12.
+Parentheses make a statement a value: `( if ( a ) { 1; } else { 2; } ) + 10;`.
+
 Nothing after a `;` belongs to the statement before it: `if ( a ) b = 1; -b;` is two statements.
 
 ```xs

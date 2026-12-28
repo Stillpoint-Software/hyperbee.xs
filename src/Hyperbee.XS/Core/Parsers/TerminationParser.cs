@@ -175,8 +175,8 @@ public static partial class XsParsers
         context is XsContext xsContext && context.Scanner.Cursor.Offset is var offset && offset >= xsContext.Terminator.Start && offset <= xsContext.Terminator.End;
 
     /// <summary>
-    /// True after a statement that ends with its own body. A "(" or "[" there starts the next one,
-    /// as in "if ( a ) { ... } ( b, c ) = d;".
+    /// True after a statement that ends with its own body. A "(", a "[" or an operator there starts the next one,
+    /// as in "if ( a ) { ... } ( b, c ) = d;" and "if ( a ) { ... } -b;".
     /// </summary>
     internal static bool IsAfterBody( this ParseContext context )
     {
@@ -194,6 +194,102 @@ public static partial class XsParsers
 
         cursor.ResetPosition( position );
         return offset == xsContext.Body.End;
+    }
+
+    /// <summary>
+    /// Refuses an operator that needs a value before it, right after a statement that has ended with a '}'.
+    /// </summary>
+    internal static void ThrowIfOperatorAfterBody( this ParseContext context )
+    {
+        var cursor = context.Scanner.Cursor;
+        var text = cursor.Buffer;
+
+        if ( context.IsAfterTerminator() || BodyParser.LastChar( text, 0, cursor.Offset ) != '}' )
+            return;
+
+        var start = cursor.Offset;
+        SourceText.SkipSpace( text, ref start );
+
+        if ( FindOperator( context, text.AsSpan( start ) ) is { } found )
+            throw new SyntaxException( $"The '}}' has ended the statement, so '{found}' has no value before it. Put the statement in parentheses to use its value.", cursor, start );
+    }
+
+    // The longest one first. A "-", "+", "!", "~", "++" or "--" can start a statement.
+
+    private static readonly string[] OperatorsAfterValue =
+    [
+        ">>>=", "**=", "??=", "<<=", ">>=", ">>>", "**", "??", "<<", ">>", "<=", ">=", "==", "!=", "&&", "||", "+=", "-=", "*=", "/=", "%=", "^=", "&=", "|=", "..",
+        "*", "/", "%", "<", ">", "&", "^", "|", "="
+    ];
+
+    private static string FindOperator( ParseContext context, ReadOnlySpan<char> text )
+    {
+        if ( text.StartsWith( "=>" ) )
+            return null;
+
+        foreach ( var symbol in OperatorsAfterValue )
+        {
+            if ( text.StartsWith( symbol ) )
+                return symbol;
+        }
+
+        // A text has no sign, so this one was to join two values
+
+        if ( text is ['+', ..] )
+        {
+            var operand = 1;
+            SourceText.SkipSpace( text, ref operand );
+            return operand < text.Length && text[operand..] is ['"' or '`', ..] or ['$' or '@', '"' or '$' or '@', ..] ? "+" : null;
+        }
+
+        // "? x" is an operator of XS that can start a statement, and "a ? b : c" is not
+
+        if ( text is ['?', ..] )
+            return HasColon( text[1..] ) ? "?" : null;
+
+        var end = 0;
+
+        if ( !SourceText.SkipIdentifier( text, ref end ) )
+            return null;
+
+        var word = text[..end].ToString();
+        SourceText.SkipSpace( text, ref end );
+        var next = end < text.Length ? text[end] : default;
+
+        return word switch
+        {
+            "switch" or "with" when next == '{' => word,
+            "is" or "as" when char.IsLetter( next ) || next is '(' or '?' or '>' or '<' or '[' or '{' or '"' || char.IsDigit( next ) =>
+                context.Scope().Variables.TryGetValue( word, out _ ) ? null : word,
+            _ => null
+        };
+    }
+
+    private static bool HasColon( ReadOnlySpan<char> text )
+    {
+        var depth = 0;
+
+        for ( var at = 0; at < text.Length; )
+        {
+            if ( SourceText.SkipString( text, ref at ) )
+                continue;
+
+            var current = text[at++];
+
+            switch ( current )
+            {
+                case '(' or '[' or '{':
+                    depth++;
+                    break;
+                case ')' or ']' or '}' when --depth < 0:
+                case ';' when depth == 0:
+                    return false;
+                case ':' when depth == 0:
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

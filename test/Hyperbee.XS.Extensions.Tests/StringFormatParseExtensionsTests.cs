@@ -93,7 +93,7 @@ public class StringFormatParseExtensionTests
     [DataRow( "`{ 1 , 3 }|{ 2 :D2}`;", "  1|02" )]
     [DataRow( "`{DateTime.MinValue:yyyy-MM-dd}`;", "0001-01-01" )]
     [DataRow( "`{\"a\"}{\"b\"}{\"c\"}{\"d\"}{\"e\"}{\"f\"}{\"g\"}{\"h\"}{\"i\"}{\"j\"}{\"k\"}{\"l\"}`;", "abcdefghijkl" )]
-    [DataRow( "var x = 1; { var x = 2; `{x}`; } + `{x}`;", "21" )]
+    [DataRow( "var x = 1; ( { var x = 2; `{x}`; } ) + `{x}`;", "21" )]
     [DataRow( "var e = enumerable { for ( var i = 0; i < 3; i++ ) { yield `<{i + 1}>`; } }; string.Concat( e );", "<1><2><3>" )]
     public void Hole_ShouldHoldAnExpression( string script, string expected )
     {

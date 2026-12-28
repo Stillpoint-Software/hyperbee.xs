@@ -73,7 +73,7 @@ public class RefusedCodeTests
     // Jumps into a value, and out of what only looks like ordinary code
     [DataRow( "goto ^a; var x = { a: 5; }; 7;", "can't enter a value" )]
     [DataRow( "var x = 0; goto ^a; x = { a: 5; }; 7;", "can't enter a value" )]
-    [DataRow( "goto ^a; { a: 5; } + 1; 7;", "can't enter a value" )]
+    [DataRow( "goto ^a; ( { a: 5; } ) + 1; 7;", "can't enter a value" )]
     [DataRow( "goto ^a; Math.Abs( { a: 5; } ); 7;", "can't enter a value" )]
     [DataRow( "goto ^a; var r = if ( true ) { a: 5; } else { 6; }; 7;", "can't enter a value" )]
     [DataRow( "goto ^a; throw { a: new Exception(); };", "can't enter a value" )]

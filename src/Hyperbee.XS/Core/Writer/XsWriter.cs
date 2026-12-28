@@ -272,12 +272,6 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
 
         WriteTerminated();
 
-        // After a '}', the parser takes a '(' or a '-' as more of the statement before it.
-        if ( EndsWithBrace( output, start ) && StartsWithOperator( output, start ) )
-        {
-            output.Insert( start, ";\n" );
-        }
-
         static Expression Unwrap( Expression node ) => node switch
         {
             BlockExpression { Variables.Count: 0, Expressions: [var only] } => Unwrap( only ),
@@ -303,21 +297,6 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
             return start + word.Length <= output.Length && output.ToString( start, word.Length ) == word;
         }
 
-        static bool EndsWithBrace( StringBuilder output, int end )
-        {
-            while ( end > 0 && char.IsWhiteSpace( output[end - 1] ) )
-                end--;
-
-            return end > 0 && output[end - 1] == '}';
-        }
-
-        static bool StartsWithOperator( StringBuilder output, int start )
-        {
-            while ( start < output.Length && char.IsWhiteSpace( output[start] ) )
-                start++;
-
-            return start < output.Length && (output[start] is '(' or '-');
-        }
     }
 
     /// <summary>

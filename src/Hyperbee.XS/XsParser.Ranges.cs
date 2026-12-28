@@ -47,7 +47,7 @@ public partial class XsParser
                 return false;
             }
 
-            if ( !hasStart || context.StartsWith( ".." ) )
+            if ( !hasStart || !context.IsAfterBody() && context.StartsWith( ".." ) )
             {
                 var first = hasStart ? ToIndex( result.Value ) : Constant( 0 );
 

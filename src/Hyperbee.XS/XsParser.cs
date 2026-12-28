@@ -398,7 +398,7 @@ public partial class XsParser
             )
             .And( // conditional
                 OneOrDefault(
-                    Located( Terms.Char( '?' ) )
+                    If( static ctx => !ctx.IsAfterBody(), Located( Terms.Char( '?' ) ) )
                         .And( Choice( expression ) )
                         .AndSkip( Terms.Char( ':' ) )
                         .And( Choice( expression ) )

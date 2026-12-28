@@ -722,7 +722,7 @@ public partial class XsParser
             context.EnterParser( this );
 
             var start = context.Scanner.Cursor.Offset;
-            var isMatch = TryReadWord( context, "is" );
+            var isMatch = !context.IsAfterBody() && TryReadWord( context, "is" );
             var offset = context.Scanner.Cursor.Offset - 2;
 
             if ( isMatch )
@@ -760,7 +760,7 @@ public partial class XsParser
             var cursor = context.Scanner.Cursor;
             var start = cursor.Position;
 
-            if ( !TryReadWord( context, "switch" ) || !TryReadChar( context, '{' ) )
+            if ( context.IsAfterBody() || !TryReadWord( context, "switch" ) || !TryReadChar( context, '{' ) )
             {
                 cursor.ResetPosition( start );
                 context.ExitParser( this );
