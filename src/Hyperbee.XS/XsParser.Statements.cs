@@ -954,8 +954,8 @@ public partial class XsParser
                                 .And( content )
                                 .Then( static parts => new Initializer( parts.Item1.ToString(), null, [parts.Item2.Value], parts.Item2.Nested ) ),
 
-                            // [key] = value
-                            Between( Terms.Char( '[' ), Separated( Terms.Char( ',' ), item ), Terms.Char( ']' ) )
+                            // [key] = value, and not a list such as [.. a, 1]
+                            If( StartsKey, Between( Terms.Char( '[' ), Separated( Terms.Char( ',' ), item ), Terms.Char( ']' ) ) )
                                 .AndSkip( Terms.Char( '=' ) )
                                 .And( content )
                                 .Then( static parts => new Initializer( null, parts.Item1, [parts.Item2.Value], parts.Item2.Nested ) ),
@@ -1054,6 +1054,30 @@ public partial class XsParser
 
     // What an initializer gives a member, a key, or the Add method. "Nested" is an initializer for what the
     // member or key holds, and then there is no value.
+    // Whether a "[" opens the key of an initializer, which has a "=" after its "]"
+
+    private static bool StartsKey( ParseContext context )
+    {
+        var text = context.Scanner.Cursor.Span;
+        var at = 0;
+
+        SourceText.SkipSpace( text, ref at );
+
+        if ( at == text.Length || text[at] != '[' )
+            return false;
+
+        do
+            at = SourceText.SkipExpression( text, at + 1 );
+        while ( at < text.Length && text[at] == ',' );
+
+        if ( at == text.Length || text[at] != ']' )
+            return false;
+
+        at++;
+        SourceText.SkipSpace( text, ref at );
+        return at < text.Length && text[at] == '=';
+    }
+
     private sealed record Initializer( string Member, IReadOnlyList<Expression> Keys, IReadOnlyList<Expression> Values, IReadOnlyList<Initializer> Nested = null );
 
     // An array with values has their number, so XS can't use a size that says something else
