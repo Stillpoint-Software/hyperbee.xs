@@ -148,6 +148,7 @@ lambda with a block body, an initializer, a `switch` expression and `do ... whil
 
 A `(` or `[` after such a statement starts the next one, as in C#. `if ( a ) { f; } ( 2 );` is two
 statements, not a call. As part of a value the block goes on: `var x = { f; } ( 2 );` is a call.
+Nothing after a `;` belongs to the statement before it: `if ( a ) b = 1; -b;` is two statements.
 
 ```xs
 var a = 1;;

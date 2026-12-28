@@ -133,6 +133,9 @@ internal sealed class TerminationParser<T> : Parser<T>, ISeekable
                 context.SkipWhiteSpace();
             }
 
+            if ( xsContext != null )
+                xsContext.Terminator = (end.Offset, cursor.Offset);
+
             cursor.ResetPosition( end );
         }
         else if ( xsContext?.Body == (start.Offset, cursor.Offset) || BodyParser.LastChar( cursor.Buffer, start.Offset, end.Offset ) == ';' )
@@ -165,11 +168,21 @@ internal sealed class TerminationParser<T> : Parser<T>, ISeekable
 public static partial class XsParsers
 {
     /// <summary>
+    /// True after a ';' that is the end of a body, as in "if ( a ) b = 1; -b;". An operator there starts the next
+    /// statement.
+    /// </summary>
+    internal static bool IsAfterTerminator( this ParseContext context ) =>
+        context is XsContext xsContext && context.Scanner.Cursor.Offset is var offset && offset >= xsContext.Terminator.Start && offset <= xsContext.Terminator.End;
+
+    /// <summary>
     /// True after a statement that ends with its own body. A "(" or "[" there starts the next one,
     /// as in "if ( a ) { ... } ( b, c ) = d;".
     /// </summary>
     internal static bool IsAfterBody( this ParseContext context )
     {
+        if ( context.IsAfterTerminator() )
+            return true;
+
         if ( context is not XsContext { StatementStart: >= 0 } xsContext || xsContext.Body.Start != xsContext.StatementStart )
             return false;
 

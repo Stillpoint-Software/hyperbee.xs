@@ -58,7 +58,7 @@ internal sealed class OperatorParser<T> : Parser<T>, ISeekable
             var end = cursor.Position;
             var found = new ParseResult<(string Text, Func<T, T, T> Combine)>();
 
-            if ( !_operator.Parse( context, ref found ) )
+            if ( context.IsAfterTerminator() || !_operator.Parse( context, ref found ) )
                 break;
 
             var offset = _showTarget ? SkipSpace( cursor.Buffer, first ) : cursor.Offset - found.Value.Text.Length;

@@ -50,6 +50,32 @@ public class TerminationTests
         Assert.StartsWith( "Invalid termination, missing ';'.", error.Message );
     }
 
+    // Nothing after the ';' belongs to the statement before it
+
+    [TestMethod]
+    [DataRow( "var x = 5; if ( x > 1 ) x = 3; -x;", -3 )]
+    [DataRow( "var x = 5; if ( x > 1 ) x = 3; +x;", 3 )]
+    [DataRow( "var x = 5; if ( x > 1 ) x = 3; else x = 4; -x;", -3 )]
+    [DataRow( "var x = 5; if ( x > 1 ) x = 3; /* ; */ -x;", -3 )]
+    [DataRow( "var x = 5; if ( x > 1 ) { x = 3; } ; -x;", -3 )]
+    [DataRow( "var x = 5; if ( x > 1 ) { x = 3; } else { x = 4; } ; -x;", -3 )]
+    [DataRow( "var x = 5; while ( x > 1 ) x--; -x;", -1 )]
+    [DataRow( "var x = 5; while ( x > 1 ) { x--; } ; -x;", -1 )]
+    [DataRow( "var x = 5; for ( var i = 0; i < 2; i++ ) x--; -x;", -3 )]
+    [DataRow( "var x = 5; foreach ( var i in new[] { 1, 2 } ) x--; -x;", -3 )]
+    [DataRow( "var x = 5; { if ( x > 1 ) x = 3; -x; }", -3 )]
+    [DataRow( "var x = 5; var y = if ( x > 1 ) x = 3; else 2; -y;", -3 )]
+    [DataRow( "var x = 5; var y = if ( x > 1 ) x = 3; else 2; ( x + y );", 6 )]
+    [DataRow( "var x = 5; var f = () => { if ( x > 1 ) return 3; -x; }; f();", 3 )]
+    [DataRow( "var x = 0; var f = () => { if ( x > 1 ) return 3; -7; }; f();", -7 )]
+    public void Statement_ShouldEnd_AtItsTerminator( string script, int expected )
+    {
+        var lambda = Lambda<Func<int>>( Xs.Parse( script ) );
+
+        Assert.AreEqual( expected, lambda.Compile()() );
+        Assert.AreEqual( expected, HyperbeeCompiler.Compile( lambda )() );
+    }
+
     [TestMethod]
     [DataRow( "if ( true ) { 1; } 2;" )]
     [DataRow( "if ( true ) { 1; } // } comment\n2;" )]
