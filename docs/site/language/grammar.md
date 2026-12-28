@@ -728,7 +728,6 @@ XS does not have this C# yet. Each is a syntax error today.
 | `>>>`, unary `+` and `x!` | |
 | Raw interpolated strings `$"""..."""` | `$"..."` |
 | Initializers inside initializers: `new T { P = { A = 1 } }` | assign the members after it |
-| Lambdas for an expression tree, as `IQueryable` takes | |
 
 ## 9. Known defects
 

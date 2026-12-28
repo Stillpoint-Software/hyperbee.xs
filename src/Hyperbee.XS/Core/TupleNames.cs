@@ -125,6 +125,9 @@ public static class TupleNames
         if ( Nullable.GetUnderlyingType( type ) is { } inner )
             (type, shape) = (inner, shape?.Parts[0]);
 
+        if ( ExpressionTree.IsTree( type ) && value is LambdaExpression or UntypedLambdaExpression )
+            (type, shape) = OfTree( type, shape );
+
         switch ( value )
         {
             case UntypedLambdaExpression lambda:
@@ -219,6 +222,9 @@ public static class TupleNames
 
         if ( isElement )
             (formal, shape) = (formal.GetElementType()!, shape?.Parts[0]);
+
+        (formal, shape) = OfTree( formal, shape );
+        (type, _) = OfTree( type, null );
 
         var place = typeof( Delegate ).IsAssignableFrom( formal ) && formal.GetMethod( "Invoke" ) is { } invoke ? invoke.ReturnType : formal;
 
@@ -638,8 +644,15 @@ public static class TupleNames
 
     internal static TupleShape OfByRef( MethodBase method, int index, ByRefArgumentExpression argument ) => OfParameter( method, index, argument ).Shape;
 
+    // An Expression<Func<...>> has the names of its Func
+
+    private static (Type Type, TupleShape Shape) OfTree( Type type, TupleShape shape ) =>
+        ExpressionTree.IsTree( type ) ? (type.GetGenericArguments()[0], shape?.Parts[0]) : (type, shape);
+
     internal static TupleShape[] OfDelegateParameters( Type type, TupleShape shape )
     {
+        (type, shape) = OfTree( type, shape );
+
         if ( !typeof( Delegate ).IsAssignableFrom( type ) )
             return null;
 
@@ -653,6 +666,8 @@ public static class TupleNames
 
     private static TupleShape OfDelegateResult( Type type, TupleShape shape )
     {
+        (type, shape) = OfTree( type, shape );
+
         var definition = type.IsGenericType ? type.GetGenericTypeDefinition() : type;
 
         return typeof( Delegate ).IsAssignableFrom( type ) && definition.GetMethod( "Invoke" ) is { } invoke
@@ -714,7 +729,7 @@ public static class TupleNames
 
     private static void LearnLambda( Type formal, LambdaExpression lambda, Dictionary<Type, TupleShape> map )
     {
-        if ( !typeof( Delegate ).IsAssignableFrom( formal ) || formal.GetMethod( "Invoke" ) is not { } invoke )
+        if ( ExpressionTree.DelegateOf( formal )?.GetMethod( "Invoke" ) is not { } invoke )
             return;
 
         var parameters = invoke.GetParameters();

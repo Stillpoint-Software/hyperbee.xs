@@ -155,7 +155,7 @@ internal sealed class UntypedLambdaExpression( IReadOnlyList<string> names, Func
     /// </summary>
     public Type[] GetParameterTypes( Type type )
     {
-        if ( !typeof( Delegate ).IsAssignableFrom( type ) || type.GetMethod( "Invoke" ) is not { } invoke )
+        if ( ExpressionTree.DelegateOf( type )?.GetMethod( "Invoke" ) is not { } invoke )
             return null;
 
         var types = invoke.GetParameters().Select( parameter => parameter.ParameterType ).ToArray();

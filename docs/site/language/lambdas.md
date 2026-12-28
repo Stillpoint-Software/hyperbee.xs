@@ -72,3 +72,21 @@ half( 5 ); // 2.5
 `var f = x => x;` is refused, because nothing says what `x` is. Write `( int x ) => x`.
 
 To give a function a name, and to call it above its declaration, use a [local function](local-functions.md).
+
+## Lambdas that are read and not run
+
+A lambda can go to an `Expression<Func<...>>`. The method that gets it can read what the lambda says, as
+`IQueryable` does to make a database query of it:
+
+```csharp
+var config = new XsConfig( TypeResolver.Create( typeof( Queryable ).Assembly ) );
+```
+
+```
+orders.Where( o => o.Total > 100 ).OrderBy( o => o.Date ).ToList();
+```
+
+- **An `IQueryable` stays one.** `Where` on it is the one of `Queryable`, so the source gets the whole query.
+- **The host has to reference `System.Linq.Queryable`.** Without it, a script only has the methods that read the items
+  into memory first.
+- **A method that takes both** a `Func` and an `Expression` of it gets the `Func`.

@@ -986,6 +986,19 @@ internal class XsVisitor( XsWriterContext context ) : global::System.Linq.Expres
                 writer.Write( ".Length" );
                 break;
 
+            // The type says that the lambda is read and not run
+
+            case ExpressionType.Quote:
+                if ( !AnonymousTypes.HasNoName( node.Type ) )
+                {
+                    writer.Write( "(" );
+                    writer.WriteType( node.Type );
+                    writer.Write( ") " );
+                }
+
+                WriteOperand( node.Operand, XsPrecedence.Cast );
+                break;
+
             case ExpressionType.Convert:
             case ExpressionType.ConvertChecked:
                 // "as" takes no type in parentheses

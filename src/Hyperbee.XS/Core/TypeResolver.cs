@@ -86,7 +86,10 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             return types.FirstOrDefault( found => found.FullName == typeName )
                 ?? types.FirstOrDefault( found => found.IsVisible && !found.IsNested )
                 ?? types.FirstOrDefault( found => found.IsVisible )
-                ?? types.FirstOrDefault();
+                ?? types.FirstOrDefault()
+
+                // A lambda can always go to a method that reads it, also when the host doesn't reference the type
+                ?? (typeName == typeof( Expression<> ).Name || typeName == typeof( Expression<> ).FullName ? typeof( Expression<> ) : null);
         } );
 
         static Type GetTypeFromKeyword( string typeName )
@@ -577,10 +580,19 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             if ( t2.IsAssignableFrom( t1 ) || IsWideningConversion( t1, t2 ) )
                 return -1;
 
+            // A lambda runs, unless only a method that reads it fits
+            if ( args[i] is LambdaExpression or UntypedLambdaExpression && ExpressionTree.IsTree( t1 ) != ExpressionTree.IsTree( t2 ) && !HasOtherReceiver() )
+                return ExpressionTree.IsTree( t1 ) ? 1 : -1;
+
             // C# prefers the signed type of two that take the same constant
             if ( IsUnsigned( t1 ) != IsUnsigned( t2 ) )
                 return IsUnsigned( t1 ) ? 1 : -1;
         }
+
+        // An IQueryable goes to Queryable.Where sooner than to Enumerable.Where
+
+        if ( HasOtherReceiver() )
+            return m1.GetParameters()[0].ParameterType.IsAssignableFrom( m2.GetParameters()[0].ParameterType ) ? 1 : -1;
 
         var isExpanded1 = IsExpanded( p1 );
 
@@ -597,6 +609,13 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
         // More parameters of their own means fewer in "params"
         return p1.Length == p2.Length ? Depth( m2 ).CompareTo( Depth( m1 ) )
             : isExpanded1 ? p2.Length.CompareTo( p1.Length ) : p1.Length.CompareTo( p2.Length );
+
+        // Whether both are extension methods, and one of them is for a type that the other one takes too
+
+        bool HasOtherReceiver() =>
+            m1 is MethodInfo info1 && m2 is MethodInfo info2 && IsExtensionCall( info1, type ) && IsExtensionCall( info2, type ) &&
+            info1.GetParameters()[0].ParameterType is var r1 && info2.GetParameters()[0].ParameterType is var r2 &&
+            r1.IsAssignableFrom( r2 ) != r2.IsAssignableFrom( r1 );
 
         static int Generality( MethodBase method )
         {
@@ -621,7 +640,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                 : parameters[i].ParameterType;
 
         static Type ReturnType( Type delegateType ) =>
-            typeof( Delegate ).IsAssignableFrom( delegateType ) ? delegateType.GetMethod( "Invoke" )?.ReturnType : null;
+            ExpressionTree.DelegateOf( delegateType )?.GetMethod( "Invoke" )?.ReturnType;
 
         static Type LambdaReturnType( Expression arg, Type delegateType ) => arg switch
         {
@@ -943,7 +962,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
                 // Converter<int, string> takes ( int x ) => x.ToString() as well as a Func does
 
-                case LambdaExpression typed when typeof( Delegate ).IsAssignableFrom( parameterType ) && parameterType.GetMethod( "Invoke" ) is { } signature:
+                case LambdaExpression typed when ExpressionTree.DelegateOf( parameterType )?.GetMethod( "Invoke" ) is { } signature:
                     var declared = signature.GetParameters();
 
                     if ( declared.Length != typed.Parameters.Count )
@@ -1008,7 +1027,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
         // True for a delegate that returns a type which is not known yet
         bool IsUnsettled( Type type, out MethodInfo invoke )
         {
-            invoke = typeof( Delegate ).IsAssignableFrom( type ) ? type.GetMethod( "Invoke" ) : null;
+            invoke = ExpressionTree.DelegateOf( type )?.GetMethod( "Invoke" );
             return invoke != null && Close( invoke.ReturnType ) == null;
         }
 

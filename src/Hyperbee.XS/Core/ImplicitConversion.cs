@@ -117,7 +117,7 @@ internal static class ImplicitConversion
     {
         result = lambda;
 
-        if ( !typeof( Delegate ).IsAssignableFrom( type ) || type.ContainsGenericParameters || type.GetMethod( "Invoke" ) is not { } invoke )
+        if ( ExpressionTree.DelegateOf( type ) is not { ContainsGenericParameters: false } delegateType || delegateType.GetMethod( "Invoke" ) is not { } invoke )
             return false;
 
         if ( !invoke.GetParameters().Select( parameter => parameter.ParameterType ).SequenceEqual( lambda.Parameters.Select( parameter => parameter.IsByRef ? parameter.Type.MakeByRefType() : parameter.Type ) ) )
@@ -135,7 +135,8 @@ internal static class ImplicitConversion
         else if ( invoke.ReturnType == typeof( void ) ? body is TargetTypedExpression : !TryConvertExactly( body, invoke.ReturnType, out body ) )
             return false;
 
-        result = ScriptLambda.Convert( lambda, type, body );
+        var converted = ScriptLambda.Convert( lambda, delegateType, body );
+        result = delegateType == type ? converted : ExpressionTree.Quote( converted );
         return true;
     }
 
