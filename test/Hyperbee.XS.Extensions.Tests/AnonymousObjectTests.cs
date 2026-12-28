@@ -83,9 +83,10 @@ public class AnonymousObjectTests
     [TestMethod]
     public void ToXS_ShouldSayWhy_WhenItNeedsTheNameOfTheType()
     {
-        var tree = Xs.Parse( "var a = new[] { new { A = 40 } }.ToLookup( x => x.A ); var f = () => a[40].First().A + 2; if ( a == null ) a = null; f();" );
+        // A host can make a type that no script can say
 
-        Assert.AreEqual( 42, Lambda<Func<int>>( tree ).Compile()() );
+        var tree = Default( typeof( Queue<> ).MakeGenericType( Xs.Parse( "new { A = 40 };" ).Type ) );
+
         StringAssert.Contains( Assert.ThrowsExactly<NotSupportedException>( () => tree.ToXS( WriterConfig ) ).Message, "anonymous object has no name" );
     }
 

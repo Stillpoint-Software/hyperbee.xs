@@ -12,6 +12,9 @@ public class XsWriterContext
     public bool SkipTerminated = false;
     public bool ForceBlock = false;
 
+    // The expression that stands as a statement, where an "if" isn't written as "a ? b : c"
+    internal Expression Statement;
+
     internal string Indention => Config.Indentation;
 
     internal IXsWriter[] ExtensionWriters => Config.Writers;
@@ -55,15 +58,8 @@ public class XsWriterContext
 
         // if ( a ) { 1; } else { 2; } has a value when it is last, and this script has none
 
-        if ( expression.Type == typeof( void ) && GivesValue( expression ) )
-            writer.Write( "{ }\n" );
-
-        static bool GivesValue( Expression node ) => node switch
-        {
-            BlockExpression block => GivesValue( block.Expressions[^1] ),
-            ConditionalExpression choice => GivesValue( choice.IfTrue ) && GivesValue( choice.IfFalse ),
-            _ => node.Type != typeof( void )
-        };
+        if ( expression.Type == typeof( void ) )
+            writer.WriteNoValue( expression );
     }
 
     public XsWriter GetWriter()

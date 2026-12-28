@@ -120,6 +120,9 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
             writer.WriteStatement( asyncBlock.Expressions[i] );
         }
 
+        if ( !asyncBlock.Type.IsGenericType )
+            writer.WriteNoValue( asyncBlock.Expressions[^1] );
+
         writer.Outdent();
         writer.Write( "}\n" );
         context.SkipTerminated = true;

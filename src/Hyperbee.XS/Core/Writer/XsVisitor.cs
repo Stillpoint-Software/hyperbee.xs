@@ -55,7 +55,7 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
         {
             var variable = (ParameterExpression) left;
 
-            writer.WriteTypeOf( variable );
+            writer.WriteDeclaredType( variable );
             writer.Write( $" {writer.GetParameterName( variable )}" );
         }
         else
@@ -169,10 +169,18 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
                 break;
         }
 
-        WriteOperand( right, rightAssociative ? precedence : precedence + 1 );
+        if ( node.NodeType == ExpressionType.Assign && !isTyped && IsNullWithoutName( right ) )
+            writer.Write( "null" );
+        else
+            WriteOperand( right, rightAssociative ? precedence : precedence + 1 );
 
         return node;
     }
+
+    // Beside something of its type, null needs no type, which has no name
+
+    private static bool IsNullWithoutName( Expression node ) =>
+        node is DefaultExpression or ConstantExpression { Value: null } && !node.Type.IsValueType && AnonymousTypes.HasNoName( node.Type );
 
     // Joining text boxes a value that is not text. XS does that itself when it reads "a" + 1, so
     // the cast is left out, as long as the other side is still text.
@@ -230,6 +238,31 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
             return node;
         }
 
+        if ( XsParser.TupleTarget.FindWritten( node ) is { } taken )
+        {
+            WritePlaces( taken.Places );
+            writer.Write( " = " );
+            WriteOperand( taken.Right, XsPrecedence.Assignment );
+            return node;
+        }
+
+        // [1, .. a], and [1, .. a].ToArray() for an array
+
+        if ( ListValue.FindFilled( node ) is { } filled )
+        {
+            writer.Write( "[" );
+
+            for ( var i = 0; i < filled.Count; i++ )
+            {
+                writer.Write( i > 0 ? ", " : "" );
+                writer.Write( filled[i].IsSpread ? ".. " : "" );
+                writer.WriteExpression( filled[i].Value );
+            }
+
+            writer.Write( node.Type.IsArray ? "].ToArray()" : "]" );
+            return node;
+        }
+
         var count = node.Expressions.Count;
         if ( count == 1 && node.Variables.Count == 0 && !context.ForceBlock )
         {
@@ -255,9 +288,85 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
         return node;
     }
 
+    // var ( a, b ) when every place is a new variable, and ( a, int b, var c ) for any others
+
+    private void WritePlaces( XsParser.TuplePlace[] places )
+    {
+        using var writer = context.GetWriter();
+
+        var isNew = AreNew( places );
+
+        writer.Write( isNew ? "var " : "" );
+        Write( places );
+
+        bool AreNew( XsParser.TuplePlace[] items ) => Array.TrueForAll( items, item => item.Nested != null
+            ? AreNew( item.Nested )
+            : item.Target == null && item.DeclaredType == null && (item.Variable == null || !context.Parameters.ContainsKey( item.Variable )) );
+
+        void Write( XsParser.TuplePlace[] items )
+        {
+            for ( var i = 0; i < items.Length; i++ )
+            {
+                writer.Write( i == 0 ? "( " : ", " );
+
+                if ( items[i].Nested is { } nested )
+                    Write( nested );
+                else if ( items[i].Target is { } target )
+                    writer.WriteExpression( target );
+                else
+                    WriteVariable( items[i] );
+            }
+
+            writer.Write( " )" );
+        }
+
+        void WriteVariable( XsParser.TuplePlace place )
+        {
+            if ( !isNew && (place.Variable == null || !context.Parameters.ContainsKey( place.Variable )) )
+                writer.Write( place.DeclaredType == null ? "var " : $"{writer.GetDeclaredType( place.DeclaredType, place.Shape )} " );
+
+            writer.Write( place.Variable == null ? "_" : writer.GetParameterName( place.Variable ) );
+        }
+    }
+
+    /// <summary>
+    /// Whether an "if" can be written as "a ? b : c".
+    /// </summary>
+    internal static bool IsChoice( ConditionalExpression node )
+    {
+        return node.Type != typeof( void ) && IsValue( node.IfTrue ) && IsValue( node.IfFalse ) && !(HasNoType( node.IfTrue ) && HasNoType( node.IfFalse ));
+
+        bool IsValue( Expression value ) => value.Type == node.Type && value is not LambdaExpression && XsPrecedence.Of( value ) > XsPrecedence.Lowest;
+
+        static bool HasNoType( Expression value ) => value is ConstantExpression { Value: null } || IsNullWithoutName( value );
+    }
+
     protected override Expression VisitConditional( ConditionalExpression node )
     {
         using var writer = context.GetWriter();
+
+        if ( node != context.Statement && IsChoice( node ) )
+        {
+            WriteOperand( node.Test, XsPrecedence.Coalesce );
+            writer.Write( " ? " );
+            WriteSide( node.IfTrue );
+            writer.Write( " : " );
+
+            if ( node.IfFalse is ConditionalExpression )
+                writer.WriteExpression( node.IfFalse );
+            else
+                WriteSide( node.IfFalse );
+
+            return node;
+        }
+
+        void WriteSide( Expression value )
+        {
+            if ( IsNullWithoutName( value ) )
+                writer.Write( "null" );
+            else
+                WriteOperand( value, XsPrecedence.Coalesce );
+        }
 
         writer.Write( "if(" );//, indent: true );
         writer.WriteExpression( node.Test );
@@ -297,7 +406,7 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
         else if ( node.Type != typeof( void ) )
         {
             writer.Write( "default(" );
-            writer.WriteTypeOf( node );
+            writer.WriteDeclaredType( node );
             writer.Write( ")" );
         }
         else
@@ -466,7 +575,7 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
                 if ( parameter.IsByRef )
                     writer.Write( $"{XsParser.ModifierOf( parameter ) ?? "ref"} " );
 
-                writer.WriteTypeOf( parameter );
+                writer.WriteDeclaredType( parameter );
                 writer.Write( " " );
             }
 
@@ -479,7 +588,12 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
 
         writer.Write( ") => " );
 
-        writer.WriteExpression( node.Body );
+        // ( ref int x ) => x++ gives the value, and no type says that it doesn't
+
+        if ( node.ReturnType == typeof( void ) && AnonymousTypes.IsFunction( node.Type ) && XsWriter.GivesValue( node.Body ) )
+            writer.WriteBody( node.Body, hasValue: false );
+        else
+            writer.WriteExpression( node.Body );
 
         return node;
     }
@@ -707,15 +821,23 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
             return node;
         }
 
-        writer.Write( "new " );
-
         if ( AnonymousTypes.NamesOf( node.Type ) is { } anonymous )
         {
-            writer.Write( "{ " );
+            writer.Write( "new { " );
             WriteItems( node.Arguments, anonymous );
             writer.Write( " }" );
             return node;
         }
+
+        // new List<...>() of something without a name
+
+        if ( AnonymousTypes.HasNoName( node.Type ) && node.Arguments.Count == 0 && writer.GetEmptyList( node.Type, TupleNames.Of( node ) ) is { } empty )
+        {
+            writer.Write( empty );
+            return node;
+        }
+
+        writer.Write( "new " );
 
         // A struct need not have a constructor.
         writer.WriteTypeOf( node );
@@ -749,6 +871,13 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
     protected override Expression VisitNewArray( NewArrayExpression node )
     {
         using var writer = context.GetWriter();
+
+        if ( AnonymousTypes.HasNoName( node.Type ) && node.NodeType == ExpressionType.NewArrayInit && node.Expressions.Count == 0 &&
+             writer.GetEmptyList( typeof( List<> ).MakeGenericType( node.Type.GetElementType()! ), TupleNames.Of( node ) ) is { } empty )
+        {
+            writer.Write( $"{empty}.ToArray()" );
+            return node;
+        }
 
         writer.Write( "new " );
 
@@ -965,7 +1094,7 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
         using var writer = context.GetWriter();
         WriteOperand( node.Expression, XsPrecedence.Relational + 1 );
         writer.Write( " is " );
-        writer.WriteType( node.TypeOperand );
+        writer.Write( node.TypeOperand == typeof( void ) ? "void" : writer.GetTypeString( node.TypeOperand ) );
         return node;
     }
     protected override CatchBlock VisitCatchBlock( CatchBlock node )

@@ -351,6 +351,20 @@ public partial class XsParser
         public int End { get; init; }
     }
 
+    // ( a, b ) = t as the script wrote it, for the text of a finished expression
+
+    internal sealed record TupleAssignment( TuplePlace[] Places, Expression Right )
+    {
+        public bool Declares( ParameterExpression variable ) => Declares( Places, variable );
+
+        private static bool Declares( TuplePlace[] places, ParameterExpression variable ) =>
+            Array.Exists( places, place => place.Nested == null ? place.Variable == variable : Declares( place.Nested, variable ) );
+    }
+
+    // One of: other places, something that exists, a new variable, or nothing for "_"
+
+    internal sealed record TuplePlace( TuplePlace[] Nested, Expression Target, ParameterExpression Variable, Type DeclaredType, TupleShape Shape );
+
     // The left side of ( a, b ) = t. It is never part of a finished expression.
 
     internal sealed class TupleTarget( ParseContext context, IReadOnlyList<TuplePart> parts ) : Expression
@@ -375,6 +389,9 @@ public partial class XsParser
             if ( work.IsNew )
                 NewVariables.Add( block, null );
 
+            if ( CanBeText( right ) && Array.TrueForAll( Targets(), target => !StandsInBlock( target ) ) )
+                Written.Add( block, new TupleAssignment( ToText( work ), right ) );
+
             return block;
         }
 
@@ -389,6 +406,34 @@ public partial class XsParser
             return Block( typeof( void ), work.Variables, work.Body );
         }
 
+        private static readonly ConditionalWeakTable<Expression, TupleAssignment> Written = new();
+
+        /// <summary>
+        /// What a script wrote to take a value apart, or null when the steps say more than that would.
+        /// </summary>
+        public static TupleAssignment FindWritten( Expression block ) => Written.TryGetValue( block, out var written ) ? written : null;
+
+        private TuplePlace[] ToText( Work work ) =>
+            [.. parts.Select( part => new TuplePlace( part.Nested?.ToText( work ), part.Target, work.Named.GetValueOrDefault( part ), part.DeclaredType, part.Shape ) )];
+
+        private Expression[] Targets() => [.. parts.SelectMany( part => part.Nested?.Targets() ?? (part.Target == null ? [] : [part.Target]) )];
+
+        // An element such as x.List[^1], whose place takes a step of its own
+
+        private static bool StandsInBlock( Expression target ) => target switch
+        {
+            BlockExpression => true,
+            MemberExpression { Expression: { } owner } => StandsInBlock( owner ),
+            IndexExpression { Object: { } owner } => StandsInBlock( owner ),
+            _ => false
+        };
+
+        // A value that takes its type from the left side has another text on its own
+
+        private static bool CanBeText( Expression value ) => TupleValue.ValuesOf( value ) is { } values
+            ? values.All( CanBeText )
+            : value is not (TargetTypedExpression or LambdaExpression or ConstantExpression { Value: null } or DefaultExpression) && !ListValue.IsList( value );
+
         private static readonly ConditionalWeakTable<Expression, object> NewVariables = new();
 
         /// <summary>
@@ -402,6 +447,7 @@ public partial class XsParser
             public List<Expression> Body { get; } = [];
             public List<Expression> Assignments { get; } = [];
             public Dictionary<TuplePart, Expression> Targets { get; } = [];
+            public Dictionary<TuplePart, ParameterExpression> Named { get; } = [];
 
             public Expression Hold( Expression value )
             {
@@ -475,6 +521,7 @@ public partial class XsParser
                     }
 
                     Declare( variable, part, work );
+                    work.Named[part] = variable;
                     results[i] = work.IsNew ? variable : ((BinaryExpression) work.Assignments[^1]).Right;
                 }
             }

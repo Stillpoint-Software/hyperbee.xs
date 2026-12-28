@@ -191,12 +191,28 @@ internal static class ListValue
             ? TupleNames.OfItems( itemType, [.. items.SelectMany( ItemsFor ).OfType<Expression>()] )
             : null;
 
-        var result = items.Any( item => item.IsSpread )
+        var isFilled = items.Any( item => item.IsSpread );
+
+        var result = isFilled
             ? Fill( created, itemType, items, values, shape )
             : Create( created, itemType, values, shape );
 
+        if ( isFilled && (created.IsArray || created.IsGenericType && created.GetGenericTypeDefinition() == typeof( List<> )) && items.All( HasItemType ) )
+            Filled.Add( result, items );
+
         return TupleNames.Set( finish == null ? result : finish( result ), shape );
+
+        bool HasItemType( ListItem item ) =>
+            item.Value is not (TargetTypedExpression or LambdaExpression or ConstantExpression { Value: null }) && !IsList( item.Value ) &&
+            (item.IsSpread ? ItemTypeOf( item.Value.Type ) : item.Value.Type) == itemType;
     }
+
+    private static readonly ConditionalWeakTable<Expression, IReadOnlyList<ListItem>> Filled = new();
+
+    /// <summary>
+    /// The items of the list that a block fills, when they say what type it has, or null.
+    /// </summary>
+    public static IReadOnlyList<ListItem> FindFilled( Expression block ) => Filled.TryGetValue( block, out var items ) ? items : null;
 
     /// <summary>
     /// Why a list can't be a type.
