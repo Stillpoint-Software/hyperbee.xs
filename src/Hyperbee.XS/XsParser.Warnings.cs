@@ -43,7 +43,7 @@ public partial class XsParser
             if ( IsUnused( statement ) )
                 warnings.Add( offsets[i - first], "This statement does nothing, because its value isn't used." );
 
-            if ( isLast || !AlwaysLeaves( statement, xsContext ) || HasLabel( statements[i + 1], xsContext.Labels ) )
+            if ( isLast || !context.AlwaysLeaves( statements[i] ) || HasLabel( statements[i + 1], xsContext.Labels ) )
                 continue;
 
             canRun = false;
@@ -144,6 +144,7 @@ public partial class XsParser
             switch ( node )
             {
                 case null or LambdaExpression:
+                case ConditionalExpression stop when XsParsersHelper.IsStop( stop, out _ ):
                     return node;
 
                 case BinaryExpression { NodeType: ExpressionType.Assign or (>= ExpressionType.AddAssign and <= ExpressionType.SubtractAssignChecked) }:

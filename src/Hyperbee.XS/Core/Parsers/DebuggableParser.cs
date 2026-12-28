@@ -153,6 +153,11 @@ public static class XsParsersHelper
             ? inner
             : statement;
 
+    // The stop that was put before a statement, or null
+
+    internal static Expression StopOf( Expression statement ) =>
+        statement is BlockExpression { Expressions: [ConditionalExpression stop, _] } && IsStop( stop, out _ ) ? stop : null;
+
     public static Expression CaptureVariables( LinkedDictionary<string, ParameterExpression> variables ) => Capture( Nearest( variables, [] ) );
 
     // Only the nearest variable of each name, and none that can't be an object, such as a span

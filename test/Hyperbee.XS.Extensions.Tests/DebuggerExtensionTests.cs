@@ -217,6 +217,16 @@ public class DebuggerExtensionTests
         Assert.AreEqual( expected.Message, actual.Message );
     }
 
+    [TestMethod]
+    public void Break_ShouldStop_AtTheEndOfACase()
+    {
+        var lines = new List<string>();
+        var debugger = new XsDebugger { BreakMode = BreakMode.Statements, Handler = stop => lines.Add( $"{stop.Line} {string.Join( ",", stop.Variables.Select( item => $"{item.Key}={item.Value}" ).Order() )}" ) };
+
+        Assert.AreEqual( 7, Run( "var y = 0;\nswitch ( 2 )\n{\n    case 1:\n        break;\n    case 2:\n        var z = 7;\n        y = z;\n        break;\n}\ny;", debugger ) );
+        Assert.AreEqual( "1 y=0|2 y=0|7 y=0,z=0|8 y=0,z=7|9 y=7,z=7|11 y=7", string.Join( "|", lines ) );
+    }
+
     private static XsDebugger Stops( Action<DebugBreak> handler, int line ) => new()
     {
         BreakMode = BreakMode.Statements,

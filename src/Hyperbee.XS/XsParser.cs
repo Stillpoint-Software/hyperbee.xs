@@ -541,15 +541,19 @@ public partial class XsParser
         ConvertToSingleExpression( context, expressions, 0 );
 
     // skipped: how many statements at the end were left out
+    // stop: where the debugger stops for them, or null
 
-    private static Expression ConvertToSingleExpression( ParseContext context, IReadOnlyList<Expression> expressions, int skipped )
+    private static Expression ConvertToSingleExpression( ParseContext context, IReadOnlyList<Expression> expressions, int skipped, Expression stop = null )
     {
         if ( expressions == null || expressions.Count == 0 )
-            return Default( typeof( void ) );
+            return stop ?? Default( typeof( void ) );
 
         expressions = FunctionDeclaration.TakeFrom( expressions, out var functions );
 
         WarnAboutStatements( context, expressions, skipped, hasResult: true );
+
+        if ( stop != null )
+            expressions = [.. expressions, stop];
 
         if ( expressions.Any( IsDeclarations ) )
             expressions = [.. expressions.SelectMany( expression => IsDeclarations( expression ) ? ((BlockExpression) expression).Expressions : (IEnumerable<Expression>) [expression] )];

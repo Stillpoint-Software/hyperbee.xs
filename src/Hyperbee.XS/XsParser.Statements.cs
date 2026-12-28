@@ -556,12 +556,12 @@ public partial class XsParser
 
             Expression Create()
             {
-                if ( statements.Count == 0 || statements[^1] is not GotoExpression { Kind: GotoExpressionKind.Break } last || last.Target != frame.BreakLabel )
+                if ( statements.Count == 0 || XsParsersHelper.WithoutStop( statements[^1] ) is not GotoExpression { Kind: GotoExpressionKind.Break } last || last.Target != frame.BreakLabel )
                     return ConvertToSingleExpression( ctx, statements );
 
                 frame.BreakCount--;
 
-                var result = ConvertToSingleExpression( ctx, [.. statements.SkipLast( 1 )], skipped: 1 );
+                var result = ConvertToSingleExpression( ctx, [.. statements.SkipLast( 1 )], skipped: 1, XsParsersHelper.StopOf( statements[^1] ) );
                 return result.Type == typeof( void ) ? result : Block( typeof( void ), result );
             }
         }
