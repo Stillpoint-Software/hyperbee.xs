@@ -8,16 +8,6 @@ namespace Hyperbee.XS.Core;
 
 internal static class CapturedExceptions
 {
-    public static Expression Copy( Expression expression )
-    {
-        // Most scripts have no such catch, and keep the tree that they have
-
-        var finder = new Finder();
-        finder.Visit( expression );
-
-        return finder.Captured.Count == 0 ? expression : new Copier( finder.Captured ).Visit( expression );
-    }
-
     /// <summary>
     /// Makes a catch, with its exception in a variable of a block when a lambda uses it.
     /// </summary>
@@ -98,35 +88,5 @@ internal static class CapturedExceptions
 
             return node;
         }
-    }
-
-    private sealed class Copier( HashSet<ParameterExpression> captured ) : DeepVisitor
-    {
-        private readonly Dictionary<ParameterExpression, ParameterExpression> _copies = [];
-
-        protected override CatchBlock VisitCatchBlock( CatchBlock node )
-        {
-            if ( node.Variable == null || !captured.Contains( node.Variable ) )
-                return base.VisitCatchBlock( node );
-
-            return Expression.MakeCatchBlock( node.Test, node.Variable, WithCopy( node.Variable, node.Body ), WithCopy( node.Variable, node.Filter ) );
-        }
-
-        private Expression WithCopy( ParameterExpression variable, Expression part )
-        {
-            if ( part == null )
-                return null;
-
-            var copy = Expression.Variable( variable.Type, variable.Name );
-            _copies[variable] = copy;
-
-            var body = Visit( part );
-            _copies.Remove( variable );
-
-            return Expression.Block( part.Type, [copy], Expression.Assign( copy, variable ), body );
-        }
-
-        protected override Expression VisitParameter( ParameterExpression node ) =>
-            _copies.TryGetValue( node, out var copy ) ? copy : node;
     }
 }

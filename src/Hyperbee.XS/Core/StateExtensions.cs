@@ -42,8 +42,8 @@ public static class StateExtensions
         try
         {
             return Expression
-                .Lambda( delegateType, CapturedExceptions.Copy( expression ) )
-                .Compile( preferInterpretation: true )  // TODO: Allow ServiceProvider to be passed in.
+                .Lambda( delegateType, expression )
+                .Compile()
                 .DynamicInvoke();
         }
         finally

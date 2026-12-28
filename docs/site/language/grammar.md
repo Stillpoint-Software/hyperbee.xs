@@ -748,9 +748,9 @@ Three limits remain:
 - More than about 1,000 calls in a row, such as `s.Trim().Trim()...`, can end the process. How many fit
   depends on the stack of the thread. The .NET compiler has this limit too. Use a loop, or a variable for a
   part of the calls.
-- With .NET's interpreter, which `Compile( preferInterpretation: true )` and the prompt use, a function can't
+- With .NET's interpreter, which a host gets with `Compile( preferInterpretation: true )`, a function can't
   change a field of a struct that is itself in an array or another struct, as in `F( ref a[0].Item2 )`. The
-  change is lost. A compiled script, which is what `xs run` uses, does it right.
+  change is lost. `xs run`, the prompt and notebooks don't use the interpreter, and do it right.
 
 With version 1.7.11 or older, the first two of these end the process:
 

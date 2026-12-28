@@ -46,6 +46,19 @@ public class PromptSessionTests
     }
 
     [TestMethod]
+    public void AFunction_ShouldChangeAPartOfAStruct_InAnArrayOrAList()
+    {
+        var results = Session(
+            "void Set( ref int x ) { x = 42; }",
+            "var a = new[] { ( 1, 2 ) }; Set( ref a[0].Item2 );",
+            "a[0].Item2;",
+            "var t = ( 1, ( 2, 3 ) ); Set( ref t.Item2.Item1 ); t.Item2.Item1;",
+            "Set( ref a[0].Item1 ); a[0].Item1;" );
+
+        CollectionAssert.AreEqual( new object[] { 42, 42, 42 }, results[2..] );
+    }
+
+    [TestMethod]
     public void AScriptThatThrows_ShouldKeepTheVariables()
     {
         var results = Session( "var x = 1;", "x = 2; int.Parse( \"q\" );", "x;", "var y = 3;", "x + y;" );
