@@ -12,6 +12,7 @@ nav_order: 20
 ```xs
 var x = 5;
 var isNegative = -x;
+var same = +x;                 // Gives a byte, a short or a char as an int
 var isNot = !( x == 5 );
 var isTrue = ?( x == 5 );
 var isFalse = !?( x == 5 );
@@ -121,6 +122,7 @@ var andResult = x & y;       // Bitwise AND
 var orResult = x | y;        // Bitwise OR
 var leftShift = x << y;      // Left Shift
 var rightShift = x >> y;     // Right Shift
+var unsigned = -8 >>> 28;    // Right Shift that fills up with zeros, 15 here
 ```
 
 ## Prefix and Postfix Operators
@@ -158,6 +160,8 @@ var part = numbers[1..3];      // 2, 3
 
 See [Members and Indexers](members-and-indexers.md).
 
+`s!` says that `s` is not `null`, as in C#. XS doesn't warn about `null`, so it changes nothing. It lets you paste C# that has it.
+
 ## Choices
 
 ```xs
@@ -186,6 +190,7 @@ x &= y;         // AND assignment
 x |= y;         // OR assignment
 x <<= 1;        // Left shift assignment
 x >>= 1;        // Right shift assignment
+x >>>= 1;       // Right shift assignment that fills up with zeros
 ```
 
 ## Precedence
@@ -194,13 +199,13 @@ Binary operators follow C# precedence. Tightest first:
 
 | Level | Operators | Associativity |
 |---|---|---|
-| 1 | `.` `?.` `[]` `?[]` call, postfix `++` `--` | left |
+| 1 | `.` `?.` `[]` `?[]` call, postfix `++` `--` `!` | left |
 | 2 | `as` `as?` | left |
-| 3 | prefix `++` `--`, `?` `!?` `!` `-` `~` `^`, `(T)` | prefix |
+| 3 | prefix `++` `--`, `?` `!?` `!` `-` `+` `~` `^`, `(T)` | prefix |
 | 4 | `..`, then `x switch { ... }`, then `**` | none, left, right |
 | 5 | `*` `/` `%` | left |
 | 6 | `+` `-` | left |
-| 7 | `<<` `>>` | left |
+| 7 | `<<` `>>` `>>>` | left |
 | 8 | `<` `<=` `>` `>=` `is` | left |
 | 9 | `==` `!=` | left |
 | 10 | `&` | left |

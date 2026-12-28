@@ -123,7 +123,7 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
                 writer.Write( " | " );
                 break;
             case ExpressionType.RightShift:
-                writer.Write( " >> " );
+                writer.Write( node.Method?.Name == "op_UnsignedRightShift" ? " >>> " : " >> " );
                 break;
             case ExpressionType.LeftShift:
                 writer.Write( " << " );
@@ -1052,6 +1052,11 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
             case ExpressionType.Negate:
             case ExpressionType.NegateChecked:
                 writer.Write( "-" );
+                WriteOperand( node.Operand, XsPrecedence.Cast );
+                break;
+
+            case ExpressionType.UnaryPlus:
+                writer.Write( "+" );
                 WriteOperand( node.Operand, XsPrecedence.Cast );
                 break;
 

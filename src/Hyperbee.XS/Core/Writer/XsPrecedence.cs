@@ -62,6 +62,7 @@ internal static class XsPrecedence
             case ExpressionType.Coalesce:
                 return Coalesce;
 
+            case ExpressionType.UnaryPlus:
             case ExpressionType.Negate:
             case ExpressionType.NegateChecked:
             case ExpressionType.Not:

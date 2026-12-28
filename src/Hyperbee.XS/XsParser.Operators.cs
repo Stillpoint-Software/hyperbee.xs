@@ -646,6 +646,67 @@ public partial class XsParser
         return result;
     }
 
+    private static Expression PlusValue( Expression value )
+    {
+        if ( InOperator.Unary( "op_UnaryPlus", value ) is { } plus )
+            return plus;
+
+        var widened = Widen( value );
+        return widened is ConstantExpression && IsNumber( Underlying( widened.Type ) ) ? widened : UnaryPlus( widened );
+    }
+
+    // The tree has no ">>>", so a number moves its bits as the unsigned number that has the same ones
+
+    private static Expression UnsignedShift( Expression left, Expression right )
+    {
+        if ( IsNull( left ) )
+            throw new InvalidOperationException( ScriptError.OfOperator( ">>>", left, right ) );
+
+        left = Widen( left );
+
+        var type = Underlying( left.Type );
+
+        if ( type == typeof( uint ) || type == typeof( ulong ) )
+            return Operate( ExpressionType.RightShift, left, right );
+
+        if ( type == typeof( int ) || type == typeof( long ) )
+        {
+            var unsigned = type == typeof( int ) ? typeof( uint ) : typeof( ulong );
+            var shifted = Operate( ExpressionType.RightShift, Convert( left, SameNullable( unsigned, left.Type ) ), right );
+
+            return Convert( shifted, SameNullable( type, shifted.Type ) );
+        }
+
+        // An operator of a type itself, such as Int128
+
+        var method = type.GetMethods( BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy ).FirstOrDefault( found =>
+            found.Name == "op_UnsignedRightShift" && found.GetParameters() is [var one, var other] && InOperator.TypeOf( one ) == type &&
+            (Underlying( right.Type ) == InOperator.TypeOf( other ) || TryConvert( right, InOperator.TypeOf( other ), out _ )) );
+
+        if ( method == null )
+            throw new InvalidOperationException( ScriptError.OfOperator( ">>>", left, right ) );
+
+        if ( !IsNullable( right.Type ) )
+            right = ConvertOrKeep( right, InOperator.TypeOf( method.GetParameters()[1] ) );
+
+        if ( InOperator.TakesIn( method ) )
+            return InOperator.Call( ExpressionType.RightShift, method, left, right );
+
+        var isLifted = IsNullable( left.Type ) || IsNullable( right.Type );
+
+        return MakeBinary( ExpressionType.RightShift, Lift( left ), Lift( right ), liftToNull: false, method );
+
+        Expression Lift( Expression value ) => isLifted && !IsNullable( value.Type ) ? Convert( value, typeof( Nullable<> ).MakeGenericType( value.Type ) ) : value;
+
+        static Type SameNullable( Type type, Type other ) => IsNullable( other ) ? typeof( Nullable<> ).MakeGenericType( type ) : type;
+    }
+
+    private static Expression UnsignedShiftAssign( Expression left, Expression right )
+    {
+        ThrowIfConstant( left );
+        return AssignOnce( left, value => Cast( UnsignedShift( value, right ), left.Type ) );
+    }
+
     // Expression.Not flips the bits of a number, which is what "~" is for
 
     private static Expression NotValue( Expression value )

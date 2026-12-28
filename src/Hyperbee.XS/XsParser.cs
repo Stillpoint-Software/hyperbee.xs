@@ -240,6 +240,7 @@ public partial class XsParser
                 CheckedParser( "checked", true, expression, blockExpression ),
                 CheckedParser( "unchecked", false, expression, blockExpression ),
                 NameOfParser( variable, typeConstant ),
+                SizeOfParser(),
                 NewParser( expression ),
                 ConditionalParser( expression, statement ),
                 LoopParser( blockExpression ),
@@ -317,6 +318,7 @@ public partial class XsParser
             (Terms.Text( "!?" ), Unary( "!?", IsFalse )),
             (Terms.Text( "!" ), NotValue),
             (Terms.Text( "-" ).AndSkip( Not( Literals.Char( '-' ) ) ), Unary( "-", NegateValue )), // "--" is the prefix operator
+            (Terms.Text( "+" ).AndSkip( Not( Literals.Char( '+' ) ) ), Unary( "+", PlusValue )),
             (Terms.Text( "~" ), Unary( "~", Complement )),
             (Terms.Text( "^" ), Unary( "^", FromEnd ))
         ).WithScriptErrors().Named( "unary" );
@@ -351,11 +353,12 @@ public partial class XsParser
                 (Terms.Text( "%" ), Operator( ExpressionType.Modulo ))
             )
             .LeftOperators( // additive
-                (Terms.Text( "+" ), AddOrConcat),       // peek and use increment
+                (Terms.Text( "+" ).AndSkip( Not( Literals.Char( '+' ) ) ), AddOrConcat), // "++" can start the next statement
                 (Terms.Text( "-" ), Operator( ExpressionType.Subtract ))   // peek and use decrement
             )
             .LeftOperators( // shift
                 (Terms.Text( "<<" ), Operator( ExpressionType.LeftShift )),
+                (Terms.Text( ">>>" ), UnsignedShift ),
                 (Terms.Text( ">>" ), Operator( ExpressionType.RightShift ))
             );
 
@@ -419,6 +422,7 @@ public partial class XsParser
                 (Terms.Text( "&=" ), CompoundAssign( ExpressionType.And, AndAssign )),
                 (Terms.Text( "|=" ), CompoundAssign( ExpressionType.Or, OrAssign )),
                 (Terms.Text( "<<=" ), CompoundAssign( ExpressionType.LeftShift, LeftShiftAssign )),
+                (Terms.Text( ">>>=" ), UnsignedShiftAssign),
                 (Terms.Text( ">>=" ), CompoundAssign( ExpressionType.RightShift, RightShiftAssign ))
             )
             .WithScriptErrors()

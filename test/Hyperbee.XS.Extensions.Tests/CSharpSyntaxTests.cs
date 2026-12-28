@@ -177,6 +177,9 @@ public class CSharpSyntaxTests
     public void Checked_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpCheckedCases.Checked );
 
     [TestMethod]
+    public void SmallSyntax_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpSmallCases.Small );
+
+    [TestMethod]
     public void InOperators_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpInCases.Operators );
 
     [TestMethod]

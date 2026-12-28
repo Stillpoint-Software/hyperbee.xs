@@ -1,5 +1,6 @@
 ﻿using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
 using Parlot;
@@ -120,6 +121,46 @@ public partial class XsParser
                 .Then<Expression>( static type => Convert( Constant( type ), typeof( Type ) ) )
                 .Named( "typeof" )
         );
+    }
+
+    private static KeywordParserPair<Expression> SizeOfParser()
+    {
+        return new( "sizeof",
+            Between( Terms.Char( '(' ), TypeRuntime( TypeSuffix.Declared ).ElseError( InvalidTypeMessage ), Terms.Char( ')' ) )
+                .Then( SizeOf )
+                .Named( "sizeof" )
+        );
+    }
+
+    private static Expression SizeOf( Type type )
+    {
+        var number = type.IsEnum ? Enum.GetUnderlyingType( type ) : type;
+
+        var size = Type.GetTypeCode( number ) switch
+        {
+            TypeCode.Boolean or TypeCode.Byte or TypeCode.SByte => 1,
+            TypeCode.Char or TypeCode.Int16 or TypeCode.UInt16 => 2,
+            TypeCode.Int32 or TypeCode.UInt32 or TypeCode.Single => 4,
+            TypeCode.Int64 or TypeCode.UInt64 or TypeCode.Double => 8,
+            TypeCode.Decimal => 16,
+            _ => 0
+        };
+
+        if ( size > 0 )
+            return Constant( size );
+
+        // The size of another struct can depend on the computer that runs the script
+
+        var hasReferences = !type.IsValueType || type == typeof( void ) || type.IsByRefLike ||
+            (bool) typeof( RuntimeHelpers ).GetMethod( nameof( RuntimeHelpers.IsReferenceOrContainsReferences ) )!.MakeGenericMethod( type ).Invoke( null, null )!;
+
+        // .NET Standard doesn't say where this is
+
+        var sizeOf = typeof( object ).Assembly.GetType( "System.Runtime.CompilerServices.Unsafe" )?.GetMethod( "SizeOf" );
+
+        return hasReferences || sizeOf == null
+            ? throw new SyntaxException( $"'sizeof' needs a type that holds only numbers and other plain values, and '{type}' does not." )
+            : Call( sizeOf.MakeGenericMethod( type ) );
     }
 
     private static KeywordParserPair<Expression> NameOfParser( Parser<Expression> variable, Parser<Expression> typeConstant )
@@ -318,8 +359,36 @@ public partial class XsParser
         left => MemberAccessParser( left, expression ),
         left => LambdaInvokeParser( left, expression ),
         left => IndexerAccessParser( left, expression ),
-        left => NullConditionalParser( left, expression )
+        left => NullConditionalParser( left, expression ),
+        NotNullParser
     ];
+
+    // x! says that x is not null, which XS doesn't ask for. "x != y" and "x ! = y" are something else.
+
+    private static readonly Parser<Expression> NoNotNull = Terms.Char( '!' ).When( static ( _, _ ) => false ).Then<Expression>( static _ => null );
+
+    private static Parser<Expression> NotNullParser( Expression value )
+    {
+        return value.Type == typeof( void ) || value is ConstantExpression { Value: Type }
+            ? NoNotNull
+            : If( static ctx => !ctx.IsAfterBody(), Terms.Char( '!' ) )
+                .When( static ( ctx, _ ) => !StartsAssignment( ctx ) )
+                .Then( _ => value );
+
+        static bool StartsAssignment( ParseContext context )
+        {
+            var cursor = context.Scanner.Cursor;
+            var start = cursor.Position;
+            var isNext = cursor.Current == '=';
+
+            context.SkipWhiteSpace();
+
+            var starts = isNext || cursor.Current == '=' && cursor.PeekNext() is not ('=' or '>');
+
+            cursor.ResetPosition( start );
+            return starts;
+        }
+    }
 
     // Arrays
 

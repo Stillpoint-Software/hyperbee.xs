@@ -1,11 +1,11 @@
 ---
 layout: default
-title: Typeof, Nameof and Default
+title: Typeof, Nameof, Sizeof and Default
 parent: Language
 nav_order: 29
 ---
 
-# Typeof, Nameof and Default
+# Typeof, Nameof, Sizeof and Default
 
 ## Typeof
 
@@ -24,6 +24,16 @@ type.IsGenericType; // true
 var answer = 42;
 nameof( answer ) + " " + nameof( Math.PI ); // "answer PI"
 ```
+
+## Sizeof
+
+`sizeof` gives how many bytes a value takes:
+
+```xs
+sizeof( int ) + sizeof( decimal ); // 20
+```
+
+It takes a number, a `bool`, a `char`, an enum, and any other struct that holds only such values. C# takes other structs only in `unsafe` code.
 
 ## Default
 
