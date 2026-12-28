@@ -139,6 +139,8 @@ public partial class XsParser
             "var" => "var name = value;",
             "typeof" => "typeof( Type )",
             "nameof" => "nameof( name )",
+            "checked" => "checked( value ) or checked { ... }",
+            "unchecked" => "unchecked( value ) or unchecked { ... }",
             _ => null
         };
 

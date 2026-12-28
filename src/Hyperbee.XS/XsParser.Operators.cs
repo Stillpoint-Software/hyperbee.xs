@@ -21,7 +21,7 @@ public partial class XsParser
     {
         var result = Operate( type, left, right );
 
-        if ( IsConstant( left ) && IsConstant( right ) && (type is ExpressionType.Divide or ExpressionType.Modulo || Underlying( result.Type ) == typeof( decimal )) )
+        if ( IsConstant( left ) && IsConstant( right ) && (type is ExpressionType.Divide or ExpressionType.Modulo || Underlying( result.Type ) == typeof( decimal ) || CheckedMath.IsOn) )
             ThrowIfFails( result );
 
         return result;
@@ -87,10 +87,10 @@ public partial class XsParser
                 right = Promote( right, promoted );
             }
 
-            return MakeBinary( type, left, right );
+            return CheckedMath.MakeBinary( type, left, right );
         }
 
-        if ( FindOperator( type, left, right ) is { } method && (left.Type != right.Type || InOperator.TakesIn( method )) )
+        if ( FindOperator( type, left, right ) is { } method && (left.Type != right.Type || InOperator.TakesIn( method ) || CheckedMath.IsOn) )
         {
             var parameters = method.GetParameters();
             var isLifted = IsNullable( left.Type ) || IsNullable( right.Type );
@@ -257,7 +257,7 @@ public partial class XsParser
 
         var result = Operate( type, ToNumber( left ), ToNumber( right ) );
 
-        return Convert( result, IsNullable( result.Type ) ? typeof( Nullable<> ).MakeGenericType( enumType ) : enumType );
+        return CheckedMath.Convert( result, IsNullable( result.Type ) ? typeof( Nullable<> ).MakeGenericType( enumType ) : enumType );
 
         bool TakesNumber( Expression value ) =>
             Underlying( value.Type ) == number || TypeResolver.IsWideningConversion( Underlying( value.Type ), number ) || TryConvert( value, number, out _ );
@@ -312,14 +312,24 @@ public partial class XsParser
         left = WithoutNullable( left );
         right = WithoutNullable( right );
 
-        var methods = left.Type.GetMethods( BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy )
-            .Concat( right.Type.GetMethods( BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy ) )
-            .Where( method => method.Name == name && method.GetParameters().Length == 2 && (!isLifted || CanLift( method )) )
-            .Distinct()
-            .ToArray();
+        // In "checked", a type can have another operator
 
-        return methods.FirstOrDefault( method => Matches( method, exactly: true ) )
-            ?? methods.FirstOrDefault( method => Matches( method, exactly: false ) );
+        if ( CheckedMath.IsOn && type is ExpressionType.Add or ExpressionType.Subtract or ExpressionType.Multiply or ExpressionType.Divide && Find( $"op_Checked{name[3..]}" ) is { } found )
+            return found;
+
+        return Find( name );
+
+        MethodInfo Find( string name )
+        {
+            var methods = left.Type.GetMethods( BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy )
+                .Concat( right.Type.GetMethods( BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy ) )
+                .Where( method => method.Name == name && method.GetParameters().Length == 2 && (!isLifted || CanLift( method )) )
+                .Distinct()
+                .ToArray();
+
+            return methods.FirstOrDefault( method => Matches( method, exactly: true ) )
+                ?? methods.FirstOrDefault( method => Matches( method, exactly: false ) );
+        }
 
         static Expression WithoutNullable( Expression value ) =>
             IsNullable( value.Type ) ? Default( Underlying( value.Type ) ) : value;
@@ -497,13 +507,28 @@ public partial class XsParser
                     return AssignOnce( left, value => Operate( type, value, right ) );
             }
 
+            if ( CheckedMath.IsOn && type is ExpressionType.Add or ExpressionType.Subtract or ExpressionType.Multiply or ExpressionType.Divide )
+                return AssignOnce( left, value => Operate( type, value, right ) );
+
             return IsInStruct( left )
                 ? AssignOnce( left, value => MakeBinary( type, value, right ) )
                 : assign( left, right );
         };
     }
 
-    private static Expression Cast( Expression value, Type type ) => value.Type == type ? value : Convert( value, type );
+    private static Expression Cast( Expression value, Type type ) => value.Type == type ? value : CheckedMath.Convert( value, type );
+
+    // A cast that the script has written, which C# tries when it is constant
+
+    private static Expression ConvertByScript( Expression value, Type type )
+    {
+        var result = Cast( value, type );
+
+        if ( CheckedMath.IsOn && result.NodeType == ExpressionType.ConvertChecked && IsConstant( value ) )
+            ThrowIfFails( result );
+
+        return result;
+    }
 
     // ( long ) 5
 
@@ -538,7 +563,7 @@ public partial class XsParser
         // A lambda takes the type it is given
         return value is LambdaExpression && TryConvert( value, type, out var lambda )
             ? lambda
-            : InOperator.Conversion( value, type ) ?? ScriptError.Build( () => Cast( value, type ), () => ScriptError.OfConversion( value, type ) );
+            : InOperator.Conversion( value, type ) ?? ScriptError.Build( () => ConvertByScript( value, type ), () => ScriptError.OfConversion( value, type ) );
 
         static bool TryCast( Expression value, Type type, out Expression result )
         {
@@ -604,14 +629,21 @@ public partial class XsParser
             _ => null
         };
 
-        if ( negative != null && !IsNullable( value.Type ) )
+        var isSmallest = CheckedMath.IsOn && value is ConstantExpression { Value: int.MinValue or long.MinValue };
+
+        if ( negative != null && !IsNullable( value.Type ) && !isSmallest )
             return Constant( negative );
 
         // The negative of a uint is a long
         if ( Underlying( value.Type ) == typeof( uint ) )
             return Negate( Convert( value, IsNullable( value.Type ) ? typeof( long? ) : typeof( long ) ) );
 
-        return InOperator.Unary( "op_UnaryNegation", value ) ?? Negate( Widen( value ) );
+        var result = InOperator.Unary( "op_UnaryNegation", value ) ?? CheckedMath.Negate( Widen( value ) );
+
+        if ( CheckedMath.IsOn && IsConstant( value ) )
+            ThrowIfFails( result );
+
+        return result;
     }
 
     // Expression.Not flips the bits of a number, which is what "~" is for

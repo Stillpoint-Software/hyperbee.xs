@@ -63,6 +63,23 @@ A cast wraps around too: `(byte) 300` is `44`. A cast from a `decimal` gives an 
 
 `**` is different: it never wraps around, and gives an error.
 
+`checked` turns a result that doesn't fit into an `OverflowException`, and `unchecked` turns that off again. Both take a value in parentheses or a block:
+
+```xs
+var count = int.MaxValue;
+var text = "fits";
+try { count = checked( count + 1 ); } catch ( OverflowException ) { text = "too large"; }
+
+checked {
+    var small = (byte) 200;        // casts are checked too
+    count = unchecked( count + 1 );
+}
+text; // "too large"
+```
+
+- **It counts for what is written inside it**, also in lambdas. A function that is called there keeps its own rules.
+- **It has no effect** on a `float` or `double`, on shifts, or on `**`.
+
 ### Division by zero
 
 A whole number or a `decimal` can't be divided by zero. `1 / 0` is a syntax error when both sides are constants, and so is a result that never fits, as in `int.MinValue / -1` or `decimal.MaxValue + 1`. With a variable, it throws when it runs. A `float` or `double` gives infinity or `NaN` instead:

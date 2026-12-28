@@ -264,12 +264,17 @@ public partial class XsParser
 
             var visible = context.Scope().Variables.EnumerateItems().ToArray();
             var end = cursor.Offset;
+            var isChecked = CheckedMath.IsOn;
 
             result.Set( start.Offset, end, new UntypedLambdaExpression( names, ( types, shapes ) => xsContext.Warnings == null ? Parse( types, shapes ) : xsContext.Warnings.CollectApart( () => Parse( types, shapes ) ) ) );
             context.ExitParser( this );
             return true;
 
-            LambdaExpression Parse( Type[] types, TupleShape[] shapes ) => ParseBody( xsContext, offset, names, types, shapes, body, end, visible );
+            LambdaExpression Parse( Type[] types, TupleShape[] shapes )
+            {
+                using var _ = CheckedMath.Set( isChecked );
+                return ParseBody( xsContext, offset, names, types, shapes, body, end, visible );
+            }
         }
 
         private static bool TryReadNames( ReadOnlySpan<char> text, ref int at, out List<string> names )

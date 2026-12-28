@@ -452,7 +452,7 @@ can.
 
 ```ebnf
 KeywordExpr = Declaration | IfExpr | SwitchExpr | LoopExpr | DoExpr | TryExpr
-            | NewExpr | DefaultExpr | TypeOfExpr | NameOfExpr | ExtensionExpr ;
+            | NewExpr | DefaultExpr | TypeOfExpr | NameOfExpr | CheckedExpr | ExtensionExpr ;
 
 Declaration = 'var' ( Identifier | TupleNames ) '=' Expression
             | [ 'const' ] TypeName Declarator { ',' Declarator } ;
@@ -486,6 +486,7 @@ Content     = Initializer | Expression ;                (* '{' with a ';' after 
 DefaultExpr = 'default' '(' TypeName ')' ;
 TypeOfExpr  = 'typeof' '(' TypeName ')' ;
 NameOfExpr  = 'nameof' '(' QualifiedId ')' ;
+CheckedExpr = ( 'checked' | 'unchecked' ) ( '(' Expression ')' | Block ) ;
 ```
 
 - **`new { Id = 1 }` makes an [anonymous object](anonymous-objects.md)**, whose type has no name.
@@ -729,7 +730,6 @@ XS does not have this C# yet. Each is a syntax error today.
 
 | Syntax | Until then |
 |---|---|
-| `checked` and `unchecked` | a wider type |
 | `sizeof` and `lock` | `Monitor.Enter` and `Monitor.Exit` for `lock` |
 | `>>>`, unary `+` and `x!` | |
 | Raw interpolated strings `$"""..."""` | `$"..."` |

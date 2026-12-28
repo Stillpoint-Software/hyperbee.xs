@@ -107,6 +107,8 @@ public partial class XsParser
             Warnings = options.Warnings == null ? null : new WarningCollector()
         };
 
+        using var _ = CheckedMath.Set( false );
+
         try
         {
             var result = _xs.Parse( context );
@@ -235,6 +237,8 @@ public partial class XsParser
                 DeclarationParser( expression ),
                 ConstantDeclarationParser( expression ),
                 TypeOfParser(),
+                CheckedParser( "checked", true, expression, blockExpression ),
+                CheckedParser( "unchecked", false, expression, blockExpression ),
                 NameOfParser( variable, typeConstant ),
                 NewParser( expression ),
                 ConditionalParser( expression, statement ),
@@ -673,7 +677,7 @@ public partial class XsParser
     private static Expression ConvertAs( Expression value, Type type, Expression named )
     {
         if ( !TupleValue.IsTuple( Nullable.GetUnderlyingType( type ) ?? type ) )
-            return InOperator.Conversion( value, type ) ?? Convert( value, type );
+            return InOperator.Conversion( value, type ) ?? ConvertByScript( value, type );
 
         TupleNames.Expect( value, type, TupleNames.Of( named ) );
         return CastValue( type, value );
@@ -837,7 +841,9 @@ public partial class XsParser
         if ( InOperator.Unary( increment ? "op_Increment" : "op_Decrement", target ) != null )
             return AssignOnce( target, value => InOperator.Unary( increment ? "op_Increment" : "op_Decrement", value ), givePrevious: !prefix );
 
-        if ( !needsCast && !IsInStruct( target ) )
+        var isChecked = CheckedMath.IsOn && (CheckedMath.IsWhole( type ) || FindStep( type ) != null);
+
+        if ( !needsCast && !isChecked && !IsInStruct( target ) )
         {
             return (increment, prefix) switch
             {
@@ -855,13 +861,18 @@ public partial class XsParser
             if ( needsCast )
                 return Cast( Operate( increment ? ExpressionType.Add : ExpressionType.Subtract, value, Constant( 1 ) ), value.Type );
 
+            if ( isChecked && FindStep( value.Type ) is { } step )
+                return increment ? Increment( value, step ) : Decrement( value, step );
+
             // A type of its own can define "++" and "--"
-            if ( !value.Type.IsPrimitive && value.Type != typeof( decimal ) )
+            if ( !type.IsPrimitive && type != typeof( decimal ) )
                 return increment ? Increment( value ) : Decrement( value );
 
-            var one = Constant( System.Convert.ChangeType( 1, value.Type ) );
-            return increment ? Add( value, one ) : Subtract( value, one );
+            Expression one = Constant( System.Convert.ChangeType( 1, type ) );
+            return CheckedMath.MakeBinary( increment ? ExpressionType.Add : ExpressionType.Subtract, value, CastTo( one, value.Type ) );
         }
+
+        MethodInfo FindStep( Type owner ) => CheckedMath.Find( owner, increment ? "op_CheckedIncrement" : "op_CheckedDecrement", owner );
     }
 
     private static bool IsInStruct( Expression target )

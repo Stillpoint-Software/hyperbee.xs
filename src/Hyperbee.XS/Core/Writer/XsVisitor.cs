@@ -7,8 +7,31 @@ namespace Hyperbee.XS.Core.Writer;
 
 internal class XsVisitor( XsWriterContext context ) : DeepVisitor
 {
+    private bool _isChecked;
+
+    // Writes "checked( ... )" around arithmetic that is an error when it doesn't fit, and "unchecked( ... )"
+    // around any other arithmetic inside that.
+
+    private bool WriteChecked( Expression node )
+    {
+        if ( CheckedMath.StateOf( node ) is not { } isChecked || isChecked == _isChecked )
+            return false;
+
+        using var writer = context.GetWriter();
+
+        writer.Write( isChecked ? "checked( " : "unchecked( " );
+        _isChecked = isChecked;
+        Visit( node );
+        _isChecked = !isChecked;
+        writer.Write( " )" );
+        return true;
+    }
+
     protected override Expression VisitBinary( BinaryExpression node )
     {
+        if ( WriteChecked( node ) )
+            return node;
+
         using var writer = context.GetWriter();
 
         if ( node.NodeType == ExpressionType.ArrayIndex )
@@ -982,10 +1005,24 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
 
     protected override Expression VisitUnary( UnaryExpression node )
     {
+        if ( WriteChecked( node ) )
+            return node;
+
         using var writer = context.GetWriter();
 
         switch ( node.NodeType )
         {
+            // XS has "++" only for a variable: { var x = value; ++x; x; }
+
+            case ExpressionType.Increment or ExpressionType.Decrement:
+                var held = Expression.Variable( node.Type );
+
+                writer.WriteExpression( Expression.Block( [held],
+                    Expression.Assign( held, node.Operand ),
+                    node.NodeType == ExpressionType.Increment ? Expression.PreIncrementAssign( held, node.Method ) : Expression.PreDecrementAssign( held, node.Method ),
+                    held ) );
+                break;
+
             case ExpressionType.PreIncrementAssign:
                 writer.Write( "++" );
                 writer.WriteExpression( node.Operand );
