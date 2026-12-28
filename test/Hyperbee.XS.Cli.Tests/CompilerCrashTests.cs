@@ -5,7 +5,8 @@ using Hyperbee.Xs.Cli.Commands;
 namespace Hyperbee.XS.Cli.Tests;
 
 /// <summary>
-/// Scripts that end the process with Hyperbee.Expressions.Compiler 1.7.11, so each one runs in a process of its own.
+/// Scripts that end the process with Hyperbee.Expressions.Compiler 1.7.11 or 1.7.14, so each one runs in a process of
+/// its own.
 /// </summary>
 [TestClass]
 public class CompilerCrashTests
@@ -84,6 +85,35 @@ public class CompilerCrashTests
     [DataRow( 10_000 )]
     public void LongCoalesce_ShouldWork_WithNullableNumbers( int count ) =>
         AssertResult( $"int? x = null; {string.Join( " ?? ", Enumerable.Repeat( "x", count ) )} ?? 7;", "7" );
+
+    // version 1.7.14 compiles these, and .NET overflows the stack when it runs the method
+
+    [TestMethod]
+    [DataRow( 1000 )]
+    [DataRow( 3000 )]
+    [DataRow( 10_000 )]
+    public void LongCallChain_ShouldWork( int count ) =>
+        AssertResult( $"var s = \"a\"; s{Repeat( ".Trim()", count )}.Length;", "1" );
+
+    [TestMethod]
+    [DataRow( 1000 )]
+    [DataRow( 10_000 )]
+    public void LongCallChain_ShouldWork_WithExtensionMethods( int count ) =>
+        AssertResult( $"var s = Enumerable.Range( 0, 3 ); s{Repeat( ".Append( 1 )", count )} == null ? 0 : 1;", "1" );
+
+    [TestMethod]
+    [DataRow( 3000 )]
+    [DataRow( 10_000 )]
+    public void LongCallChain_ShouldWork_InALambda( int count ) =>
+        AssertResult( $"var k = 1; Func<int> f = () => new System.Text.StringBuilder(){Repeat( ".Append( k )", count )}.Length; f();", $"{count}" );
+
+    [TestMethod]
+    [DataRow( 3000 )]
+    [DataRow( 10_000 )]
+    public void LongCallChain_ShouldWork_InAnAsyncBlock( int count ) =>
+        AssertResult( $"( async {{ var s = \"a\"; await System.Threading.Tasks.Task.Yield(); s{Repeat( ".Trim()", count )}.Length; }} ).Result;", "1" );
+
+    private static string Repeat( string text, int count ) => string.Concat( Enumerable.Repeat( text, count ) );
 
     [TestMethod]
     [DataRow( 1000 )]

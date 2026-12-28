@@ -747,19 +747,20 @@ XS does not have this C# yet. Each is a syntax error today.
 
 ## 9. Known defects
 
-XS uses version 1.7.14 of the Hyperbee expression compiler. No defect of that version is known that a script
+XS uses version 1.7.15 of the Hyperbee expression compiler. No defect of that version is known that a script
 can reach. A host that references an older version has the defects below. Update the compiler package there.
 
-Three limits remain:
+Two limits remain:
 
 - Expressions and blocks can be 800 levels deep, and functions, lambdas and `async` blocks 100. An `if` with
   a block takes two levels, so a chain of 390 `else if` fits. A deeper script is refused with a syntax error.
-- More than about 1,000 calls in a row, such as `s.Trim().Trim()...`, can end the process. How many fit
-  depends on the stack of the thread. The .NET compiler has this limit too. Use a loop, or a variable for a
-  part of the calls.
 - With .NET's interpreter, which a host gets with `Compile( preferInterpretation: true )`, a function can't
   change a field of a struct that is itself in an array or another struct, as in `F( ref a[0].Item2 )`. The
   change is lost. `xs run`, the prompt and notebooks don't use the interpreter, and do it right.
+
+With version 1.7.14 or older, more than about 1,000 calls in a row, such as `s.Trim().Trim()...`, can end the
+process. How many fit depends on the stack of the thread. The .NET compiler has this limit too. Use a loop, or a
+variable for a part of the calls.
 
 With version 1.7.11 or older, the first two of these end the process:
 

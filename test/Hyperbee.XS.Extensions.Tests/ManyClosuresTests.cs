@@ -211,6 +211,26 @@ public class ManyClosuresTests
         }
     }
 
+    // version 1.7.14 of the compiler gives an object[]
+
+    [TestMethod]
+    [DataRow( false )]
+    [DataRow( true )]
+    public void Closures_ShouldHaveAClosureAsTarget( bool hyperbee )
+    {
+        var fs = Compile( Parse<List<Delegate>>(
+            "var fs = new List<Delegate>(); for ( var i = 0; i < 3; i++ ) { var x = i; Func<int> f = () => x; fs.Add( f ); } fs;" ), hyperbee )();
+
+        for ( var i = 0; i < fs.Count; i++ )
+        {
+            var type = fs[i].Target!.GetType();
+            Assert.AreEqual( "System.Runtime.CompilerServices.Closure", type.FullName );
+
+            var locals = (object[]) type.GetField( "Locals" )!.GetValue( fs[i].Target )!;
+            Assert.IsTrue( locals.OfType<StrongBox<int>>().Any( box => box.Value == i ), $"closure {i}" );
+        }
+    }
+
     [TestMethod]
     [DataRow( "Func<int>", "() => x", false )]
     [DataRow( "Func<int>", "() => x", true )]
