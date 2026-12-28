@@ -931,7 +931,14 @@ public partial class XsParser
         var item = Value( expression );
         var single = item.Then( static value => new Initializer( null, null, [value] ) );
 
-        var initializers =
+        // Name = { ... } fills what the member holds already, unless the braces are a block with a value
+
+        var initializers = Deferred<IReadOnlyList<Initializer>>();
+        var content = new NestedInitializerParser( initializers )
+            .Then( static nested => (Value: (Expression) null, Nested: nested) )
+            .Or( item.Then( static value => (Value: value, Nested: (IReadOnlyList<Initializer>) null) ) );
+
+        initializers.Parser =
             Terms.Char( '{' )
                 .SkipAnd(
                     Separated(
@@ -940,14 +947,14 @@ public partial class XsParser
                             // Name = value
                             Terms.Identifier()
                                 .AndSkip( Terms.Char( '=' ).AndSkip( Not( Literals.Char( '=' ) ) ) )
-                                .And( item )
-                                .Then( static parts => new Initializer( parts.Item1.ToString(), null, [parts.Item2] ) ),
+                                .And( content )
+                                .Then( static parts => new Initializer( parts.Item1.ToString(), null, [parts.Item2.Value], parts.Item2.Nested ) ),
 
                             // [key] = value
                             Between( Terms.Char( '[' ), Separated( Terms.Char( ',' ), item ), Terms.Char( ']' ) )
                                 .AndSkip( Terms.Char( '=' ) )
-                                .And( item )
-                                .Then( static parts => new Initializer( null, parts.Item1, [parts.Item2] ) ),
+                                .And( content )
+                                .Then( static parts => new Initializer( null, parts.Item1, [parts.Item2.Value], parts.Item2.Nested ) ),
 
                             // { key, value }, which can turn out to be a block with statements
                             Between( Terms.Char( '{' ), Separated( Terms.Char( ',' ), Located( expression ) ), Terms.Char( '}' ) )
@@ -1041,8 +1048,9 @@ public partial class XsParser
     private static bool IsNegative( Expression size ) =>
         ImplicitConversion.IsNumber( Underlying( size.Type ) ) && IsConstant( size ) && Evaluate( size ) is { } value and not char && System.Convert.ToDouble( value ) < 0;
 
-    // What an initializer gives a member, a key, or the Add method
-    private sealed record Initializer( string Member, IReadOnlyList<Expression> Keys, IReadOnlyList<Expression> Values );
+    // What an initializer gives a member, a key, or the Add method. "Nested" is an initializer for what the
+    // member or key holds, and then there is no value.
+    private sealed record Initializer( string Member, IReadOnlyList<Expression> Keys, IReadOnlyList<Expression> Values, IReadOnlyList<Initializer> Nested = null );
 
     // An array with values has their number, so XS can't use a size that says something else
 
@@ -1135,60 +1143,21 @@ public partial class XsParser
         if ( initial == null || initial.Count == 0 )
             return create;
 
-        if ( initial.All( item => item.Member != null ) )
-        {
-            return MemberInit( create, initial.Select( item =>
-            {
-                var member = resolver.ResolveMember( type, item.Member )
-                    ?? throw new InvalidOperationException( $"Member '{item.Member}' not found on type '{type}'." );
-
-                if ( member is PropertyInfo { CanWrite: false } or FieldInfo { IsInitOnly: true } )
-                    throw new InvalidOperationException( $"'{item.Member}' of '{type}' can't be written." );
-
-                var memberType = member is FieldInfo field ? field.FieldType : ((PropertyInfo) member).PropertyType;
-
-                TupleNames.Expect( item.Values[0], memberType, TupleNames.OfMember( member, shape ) );
-
-                return ScriptError.Build(
-                    () => Bind( member, ImplicitConversion.ConvertOrKeep( item.Values[0], memberType ) ),
-                    () => $"'{item.Member}' is a '{memberType}', and can't be set to a '{item.Values[0].Type}'." );
-            } ) );
-        }
+        if ( CanBind( resolver, type, initial ) )
+            return MemberInit( create, BindMembers( resolver, type, shape, initial ) );
 
         if ( initial.All( item => item.Member == null && item.Keys == null ) )
-        {
-            return ListInit( create, initial.Select( item =>
-            {
-                TupleNames.Prepare( create, item.Values );
-
-                var add = resolver.ResolveMethod( type, "Add", null, item.Values );
-
-                if ( add == null || add.IsStatic )
-                    throw new InvalidOperationException( $"Type '{type}' has no Add method that takes the values of its initializer." );
-
-                return ElementInit( add, TypeResolver.ConvertArguments( add, item.Values ) );
-            } ) );
-        }
+            return ListInit( create, AddItems( resolver, create, initial ) );
 
         // An expression tree has no node for a key, so the assignments are written out
 
         var created = TupleNames.Variable( create );
+        var variables = new List<ParameterExpression> { created };
         var body = new List<Expression> { Assign( created, create ) };
 
-        foreach ( var item in initial )
-        {
-            var target = item switch
-            {
-                { Member: { } member } => resolver.RewriteMemberExpression( created, member, null, null ),
-                { Keys: { } keys } => resolver.RewriteIndexerExpression( created, keys ),
-                _ => throw new InvalidOperationException( "An initializer cannot mix keys and values." )
-            };
-
-            body.Add( AssignValue( target, item.Values[0] ) );
-        }
-
+        FillObject( resolver, () => created, initial, variables, body );
         body.Add( created );
 
-        return Block( [created], body );
+        return Block( variables, body );
     }
 }

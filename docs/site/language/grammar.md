@@ -477,9 +477,11 @@ ObjectCtor  = '(' [ Arguments ] ')' [ Initializer ] | Initializer ;
 ArrayCtor   = '[' Arguments ']' { '[' ']' } | '[' ']' { '[' ']' } Elements ;
 Elements    = '{' [ Expression { ',' Expression } [ ',' ] ] '}' ;
 Initializer = Elements
-            | '{' Identifier '=' Expression { ',' Identifier '=' Expression } '}'
-            | '{' '[' Arguments ']' '=' Expression { ',' '[' Arguments ']' '=' Expression } '}'
+            | '{' Identifier '=' Content { ',' Identifier '=' Content } '}'
+            | '{' '[' Arguments ']' '=' Content { ',' '[' Arguments ']' '=' Content } '}'
             | '{' '{' Arguments '}' { ',' '{' Arguments '}' } '}' ;
+
+Content     = Initializer | Expression ;                (* '{' with a ';' after its first part is a block *)
 
 DefaultExpr = 'default' '(' TypeName ')' ;
 TypeOfExpr  = 'typeof' '(' TypeName ')' ;
@@ -501,7 +503,8 @@ NameOfExpr  = 'nameof' '(' QualifiedId ')' ;
   catch body, and nowhere else. The `catch` is skipped when its condition is `false`.
 - **An initializer after `new T( ... )` or `new T`** sets members, sets keys, or calls `Add`. One
   initializer does one of these. After `new T[]` it supplies the array elements, and `new T[n]`
-  gives bounds. Jagged arrays repeat `[]`.
+  gives bounds. Jagged arrays repeat `[]`. An initializer after `Name =` or `[key] =` fills what is
+  there already: `new T { Items = { 1, 2 } }`.
 
 ```xs
 var x = 2;
@@ -730,7 +733,6 @@ XS does not have this C# yet. Each is a syntax error today.
 | `sizeof` and `lock` | `Monitor.Enter` and `Monitor.Exit` for `lock` |
 | `>>>`, unary `+` and `x!` | |
 | Raw interpolated strings `$"""..."""` | `$"..."` |
-| Initializers inside initializers: `new T { P = { A = 1 } }` | assign the members after it |
 
 ## 9. Known defects
 

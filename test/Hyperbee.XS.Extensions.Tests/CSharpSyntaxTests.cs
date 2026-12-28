@@ -171,6 +171,9 @@ public class CSharpSyntaxTests
     public void NamedArguments_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpNamedCases.Named );
 
     [TestMethod]
+    public void NestedInitializers_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpInitializerCases.Nested );
+
+    [TestMethod]
     public void InOperators_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpInCases.Operators );
 
     [TestMethod]

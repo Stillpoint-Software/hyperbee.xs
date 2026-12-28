@@ -26,6 +26,21 @@ var ages = new Dictionary<string, int> { ["Ann"] = 30, ["Bob"] = 40 };
 var pairs = new Dictionary<string, int> { { "Ann", 30 }, { "Bob", 40 } };
 ```
 
+An initializer without `new` fills what a member already holds:
+
+```xs
+var culture = new System.Globalization.CultureInfo( "en-US" ) {
+    NumberFormat = { CurrencySymbol = "EUR ", CurrencyDecimalDigits = 0 }
+};
+culture.NumberFormat.CurrencySymbol; // "EUR "
+```
+
+It can add items and set keys too: `new Order { Lines = { first, second }, Prices = { ["a"] = 1 } }`.
+
+- **The member needs no setter**, because it isn't replaced. When it holds `null`, the script throws a `NullReferenceException`.
+- **A property that gives a struct** can't be filled, because it gives a copy. Use `new`, as in `Point = new Point { X = 1 }`.
+- **Braces with statements** are still a block with a value: `Capacity = { var size = 5; size * 2; }`.
+
 ## Arrays
 
 Give an array its size, or its elements:

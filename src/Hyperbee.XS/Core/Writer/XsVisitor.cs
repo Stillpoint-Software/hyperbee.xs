@@ -518,26 +518,62 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
 
     protected override Expression VisitMemberInit( MemberInitExpression node )
     {
-        if ( node.Bindings.Any( binding => binding is not MemberAssignment ) )
-            throw new NotSupportedException( "XS has no text form for an initializer inside an object initializer." );
-
         using var writer = context.GetWriter();
 
         writer.WriteExpression( node.NewExpression );
-        writer.Write( " { " );
-
-        for ( var i = 0; i < node.Bindings.Count; i++ )
-        {
-            if ( i > 0 )
-                writer.Write( ", " );
-
-            writer.Write( $"{node.Bindings[i].Member.Name} = " );
-            writer.WriteExpression( ((MemberAssignment) node.Bindings[i]).Expression );
-        }
-
-        writer.Write( " }" );
+        writer.Write( " " );
+        WriteBindings( node.Bindings );
 
         return node;
+
+        void WriteBindings( IReadOnlyList<MemberBinding> bindings )
+        {
+            writer.Write( "{ " );
+
+            for ( var i = 0; i < bindings.Count; i++ )
+            {
+                if ( i > 0 )
+                    writer.Write( ", " );
+
+                writer.Write( $"{bindings[i].Member.Name} = " );
+
+                switch ( bindings[i] )
+                {
+                    case MemberAssignment assignment:
+                        writer.WriteExpression( assignment.Expression );
+                        break;
+
+                    case MemberMemberBinding nested:
+                        WriteBindings( nested.Bindings );
+                        break;
+
+                    case MemberListBinding list:
+                        WriteItems( list.Initializers );
+                        break;
+                }
+            }
+
+            writer.Write( " }" );
+        }
+
+        // One item that is a statement would make the braces a block
+
+        void WriteItems( IReadOnlyList<ElementInit> items )
+        {
+            var isStatement = items is [{ Arguments: [BlockExpression or ConditionalExpression or TryExpression or SwitchExpression or LoopExpression or { NodeType: ExpressionType.Extension }] }];
+
+            writer.Write( isStatement ? "{ (" : "{ " );
+
+            for ( var i = 0; i < items.Count; i++ )
+            {
+                if ( i > 0 )
+                    writer.Write( ", " );
+
+                VisitElementInit( items[i] );
+            }
+
+            writer.Write( isStatement ? ") }" : " }" );
+        }
     }
 
     protected override Expression VisitMethodCall( MethodCallExpression node )
