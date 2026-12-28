@@ -1,20 +1,33 @@
-﻿# XS.Extensions (Lab): Sample Extensions for Hyperbee.XS
+# Hyperbee.XS.Extensions.Lab: sample extensions for XS
 
-### **What is XS?**
+[XS](https://github.com/Stillpoint-Software/hyperbee.xs) is a C#-like scripting language for .NET. It compiles scripts to delegates at runtime,
+and each script becomes a standard expression tree (`System.Linq.Expressions`).
+This package has sample extensions, which may change between versions:
 
-[XS](https://github.com/Stillpoint-Software/hyperbee.xs) is a lightweight scripting language designed to simplify and enhance the use of C# expression trees.
-It provides a familiar C#-like syntax while offering advanced extensibility, making it a compelling choice for developers
-building domain-specific languages (DSLs), rules engines, or dynamic runtime logic systems.
+| Extension | Adds |
+| --------- | ---- |
+| `FetchParseExtension` | `fetch`, for HTTP requests |
+| `JsonParseExtension` | `json`, to read JSON, with an optional JSONPath as in `json text::/$.Last/` |
+| `RegexParseExtension` | `regex`, to match text as in `regex text::/[a-z]+/` |
 
-XS.Extensions (Lab) is a collection of sample and proposed extensions for the XS language, including:
+```
+dotnet add package Hyperbee.XS
+dotnet add package Hyperbee.XS.Extensions.Lab
+```
 
-- Fetch
-- Json
-- JsonPath
-- Reduce
-- Map
+```csharp
+using Hyperbee.XS;
+using Hyperbee.XS.Core;
+using Hyperbee.Xs.Extensions.Lab;
+
+var config = new XsConfig( TypeResolver.Create() ) { Extensions = [new JsonParseExtension(), new RegexParseExtension()] };
+var parser = new XsParser( config );
+```
+
+The standard extensions, such as `foreach` and `async`, are in
+[`Hyperbee.XS.Extensions`](https://www.nuget.org/packages/Hyperbee.XS.Extensions). To write your own, see [Extensions](https://stillpoint-software.github.io/hyperbee.xs/extensions.html).
 
 ## Contributing
 
-We welcome contributions! Please see our [Contributing Guide](https://github.com/Stillpoint-Software/.github/blob/main/.github/CONTRIBUTING.md) 
+We welcome contributions! Please see our [Contributing Guide](https://github.com/Stillpoint-Software/.github/blob/main/.github/CONTRIBUTING.md)
 for more details.

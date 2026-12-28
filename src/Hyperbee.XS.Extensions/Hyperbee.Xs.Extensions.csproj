@@ -7,14 +7,14 @@
     <Authors>Stillpoint Software, Inc.</Authors>
     <PackageId>Hyperbee.XS.Extensions</PackageId>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageTags>expressions;script</PackageTags>
+    <PackageTags>scripting;script;scripting-language;csharp-script;expression-tree;expressions;async;await;yield;foreach;dsl;xs</PackageTags>
 
     <PackageIcon>icon.png</PackageIcon>
     <PackageProjectUrl>https://stillpoint-software.github.io/hyperbee.xs/</PackageProjectUrl>
-    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <Copyright>Stillpoint Software, Inc.</Copyright>
     <Title>Hyperbee Expression Script [XS] Language Extensions</Title>
-    <Description>Expression Script [XS] language extensions.</Description>
+    <Description>The standard extensions of XS, the C#-like scripting language for .NET: for, foreach, while, using, async and await, enumerable and yield, backtick strings, NuGet packages, dependency injection, configuration and debug.</Description>
     <RepositoryUrl>https://github.com/Stillpoint-Software/Hyperbee.XS</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReleaseNotes>https://github.com/Stillpoint-Software/Hyperbee.XS/releases/latest</PackageReleaseNotes>
