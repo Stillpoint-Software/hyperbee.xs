@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Text.RegularExpressions;
 using Hyperbee.Xs.Cli.Commands;
 
 namespace Hyperbee.XS.Cli.Tests;
@@ -29,7 +30,9 @@ public class CompilerCrashTests
             var output = process.StandardOutput.ReadToEnd();
             process.WaitForExit();
 
-            return (process.ExitCode, output + error.Result);
+            // the tool colors its output on GitHub
+
+            return (process.ExitCode, Regex.Replace( output + error.Result, @"\x1B\[[0-9;]*m", "" ));
         }
         finally
         {
