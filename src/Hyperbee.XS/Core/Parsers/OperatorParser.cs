@@ -65,10 +65,12 @@ internal sealed class OperatorParser<T> : Parser<T>, ISeekable
             var right = new ParseResult<T>();
             first = cursor.Offset;
 
-            if ( !_right.Parse( context, ref right ) )
+            var isStep = IsStep( cursor.Buffer, cursor.Offset, found.Value.Text );
+
+            if ( isStep && StartsStatement( context, end ) || !_right.Parse( context, ref right ) )
             {
                 if ( context is XsContext xs && xs.Missing.End < cursor.Offset )
-                    xs.Missing = (IsStep( cursor.Buffer, cursor.Offset, found.Value.Text ) ? XsParser.InvalidStepMessage : $"The operator '{found.Value.Text}' needs a value after it.", cursor.Offset - found.Value.Text.Length, cursor.Offset);
+                    xs.Missing = (isStep ? XsParser.InvalidStepMessage : $"The operator '{found.Value.Text}' needs a value after it.", cursor.Offset - found.Value.Text.Length, cursor.Offset);
 
                 cursor.ResetPosition( end );
                 break;
@@ -99,6 +101,24 @@ internal sealed class OperatorParser<T> : Parser<T>, ISeekable
     // "5++" reads as 5 + with a "+" after it
 
     private static bool IsStep( string text, int offset, string found ) => found is "+" or "-" && offset < text.Length && text[offset] == found[0];
+
+    // "5--3" and "5++3" are 5 - -3 and 5 + +3. Any other "++" is a step, and so is the "--" of the statement
+    // after an if.
+
+    private static bool StartsStatement( ParseContext context, TextPosition end )
+    {
+        var cursor = context.Scanner.Cursor;
+        var operand = cursor.Position;
+
+        if ( cursor.Current == '+' && !(NumberLiteralParser.IsAsciiDigit( cursor.PeekNext() ) || cursor.PeekNext() == '.') )
+            return true;
+
+        cursor.ResetPosition( end );
+        var isAfterBody = context.IsAfterBody();
+        cursor.ResetPosition( operand );
+
+        return isAfterBody;
+    }
 
     private static T Combine( ParseContext context, (string Text, Func<T, T, T> Combine) found, T left, T right, int offset )
     {

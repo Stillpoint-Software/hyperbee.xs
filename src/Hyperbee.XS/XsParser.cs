@@ -354,8 +354,8 @@ public partial class XsParser
                 (Terms.Text( "%" ), Operator( ExpressionType.Modulo ))
             )
             .LeftOperators( // additive
-                (Terms.Text( "+" ).AndSkip( Not( Literals.Char( '+' ) ) ), AddOrConcat), // "++" can start the next statement
-                (Terms.Text( "-" ), Operator( ExpressionType.Subtract ))   // peek and use decrement
+                (Terms.Text( "+" ), AddOrConcat),
+                (Terms.Text( "-" ), Operator( ExpressionType.Subtract ))
             )
             .LeftOperators( // shift
                 (Terms.Text( "<<" ), Operator( ExpressionType.LeftShift )),
