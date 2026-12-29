@@ -1,0 +1,194 @@
+// Runs inside VS Code
+
+const assert = require( 'node:assert/strict' );
+const { appendFileSync } = require( 'node:fs' );
+const vscode = require( 'vscode' );
+
+const trusted = process.env.XS_TRUST === 'true';
+const sleep = time => new Promise( resolve => setTimeout( resolve, time ) );
+
+async function open( content ) {
+    const document = await vscode.workspace.openTextDocument( { language: 'xs', content } );
+    const editor = await vscode.window.showTextDocument( document );
+    return { document, editor };
+}
+
+async function until( find, what ) {
+    for ( let i = 0; i < 150; i++ ) {
+        const found = await find();
+        if ( found )
+            return found;
+        await sleep( 100 );
+    }
+
+    throw new Error( `Waited too long for ${what}` );
+}
+
+async function complete( document, position ) {
+    const list = await vscode.commands.executeCommand( 'vscode.executeCompletionItemProvider', document.uri, position );
+    return list.items.filter( item => item.kind !== vscode.CompletionItemKind.Text && item.kind !== vscode.CompletionItemKind.Snippet )
+        .map( item => item.label.label ?? item.label );
+}
+
+const problems = document => vscode.languages.getDiagnostics( document.uri );
+const tools = { until, problems, complete };
+
+const tests = {
+    'a file that ends in .xs is an XS file': async () => {
+        const uri = vscode.Uri.joinPath( vscode.workspace.workspaceFolders[ 0 ].uri, 'a.xs' );
+        await vscode.workspace.fs.writeFile( uri, Buffer.from( 'var x = 1;' ) );
+        assert.equal( ( await vscode.workspace.openTextDocument( uri ) ).languageId, 'xs' );
+    },
+
+    'snippets are there': async () => {
+        const { document } = await open( '' );
+        const list = await vscode.commands.executeCommand( 'vscode.executeCompletionItemProvider', document.uri, new vscode.Position( 0, 0 ) );
+        assert.ok( list.items.some( item => item.kind === vscode.CompletionItemKind.Snippet ) );
+    },
+
+    ...( trusted ? {
+        'an error shows up, and goes away when it is fixed': async () => {
+            const { document, editor } = await open( 'var x = 1;\nx.Foo;\n' );
+            const [ problem ] = await until( () => problems( document ).length && problems( document ), 'the error' );
+
+            assert.match( problem.message, /Foo/ );
+            assert.equal( document.getText( problem.range ), 'Foo' );
+            assert.equal( problem.source, 'xs' );
+
+            await editor.edit( edit => edit.replace( problem.range, 'ToString()' ) );
+            await until( () => problems( document ).length === 0, 'the error to go' );
+        },
+
+        'a dot offers the members': async () => {
+            const { document, editor } = await open( 'var list = new List<int>();\n' );
+
+            // The "type" command needs the keyboard focus, which another window can have
+            await editor.edit( edit => edit.insert( new vscode.Position( 1, 0 ), 'list.' ) );
+
+            const names = await complete( document, new vscode.Position( 1, 5 ) );
+            assert.ok( names.includes( 'Add' ) && names.includes( 'Count' ) && names.includes( 'Select' ), names.slice( 0, 20 ).join() );
+            assert.ok( !names.includes( 'list' ) );
+        },
+
+        'variables are offered': async () => {
+            const { document } = await open( 'var total = 1;\nto' );
+            assert.ok( ( await complete( document, new vscode.Position( 1, 2 ) ) ).includes( 'total' ) );
+        },
+
+        'new syntax has no errors': async () => {
+            const { document, editor } = await open( [
+                'nope;',
+                'var person = ( name: "Ada", age: 36 );',
+                'var ( name, age ) = person;',
+                'int Total( int price, int count = 1 ) => price * count;',
+                'var all = [1, 2, Total( count: 2, price: 3 )];',
+                'var order = new { Id = 7, name } with { Id = all[^1] };',
+                'lock ( order ) { checked { age += all[0..2].Count + sizeof( int ); } }',
+                'name!.Length + person.age >>> 1;'
+            ].join( '\n' ) );
+
+            await until( () => problems( document ).length, 'the error' );
+            await editor.edit( edit => edit.delete( new vscode.Range( 0, 0, 0, 5 ) ) );
+            await until( () => problems( document ).length === 0, `no errors, and not ${problems( document ).map( problem => problem.message )}` );
+        },
+
+        'the names of a tuple, an object and the arguments are offered': async () => {
+            const { document } = await open( [
+                'var person = ( name: "Ada", age: 36 );',
+                'person.age;',
+                'var order = new { Id = 7 };',
+                'var next = order with { ',
+                '};',
+                'Total( cou',
+                'int Total( int price, int count = 1 ) => price * count;'
+            ].join( '\n' ) );
+
+            assert.ok( ( await complete( document, new vscode.Position( 1, 7 ) ) ).includes( 'age' ) );
+            assert.ok( ( await complete( document, new vscode.Position( 3, 24 ) ) ).includes( 'Id =' ) );
+
+            const list = await vscode.commands.executeCommand( 'vscode.executeCompletionItemProvider', document.uri, new vscode.Position( 5, 10 ) );
+            const item = list.items.find( item => item.label === 'count:' );
+
+            assert.equal( item?.insertText, 'count: ' );
+            assert.equal( item.detail, 'int count = 1' );
+        },
+
+        'only the word at the end of a range is replaced': async () => {
+            const { document } = await open( 'var last = 1;\nvar all = [1];\nall[0..la];' );
+            const range = document.getWordRangeAtPosition( new vscode.Position( 2, 9 ) );
+
+            assert.equal( document.getText( range ), 'la' );
+            assert.ok( ( await complete( document, new vscode.Position( 2, 9 ) ) ).includes( 'last' ) );
+        },
+
+        'the server can be restarted': async () => {
+            const { document } = await open( 'var x = ;' );
+            await until( () => problems( document ).length, 'the error' );
+            await vscode.commands.executeCommand( 'xs.restartServer' );
+            await until( () => problems( document ).length, 'the error after the restart' );
+        },
+
+        ...require( './debug.cjs' ).create( tools )
+    } : {
+        'a folder that is not trusted leaves breakpoints alone': async () => {
+            const { document } = await open( 'var x = 1;\n\nx;\n' );
+            vscode.debug.addBreakpoints( [ new vscode.SourceBreakpoint( new vscode.Location( document.uri, new vscode.Position( 1, 0 ) ) ) ] );
+            await sleep( 1500 );
+            assert.deepEqual( vscode.debug.breakpoints.map( point => point.location.range.start.line ), [ 1 ] );
+            vscode.debug.removeBreakpoints( vscode.debug.breakpoints );
+        },
+
+        'a folder that is not trusted gets no server': async () => {
+            assert.equal( vscode.workspace.isTrusted, false );
+
+            const { document } = await open( 'var total = 1;\nvar x = ;\n' );
+            await vscode.extensions.getExtension( 'stillpoint-software.hyperbee-xs' ).activate();
+            await vscode.commands.executeCommand( 'xs.restartServer' );
+            await sleep( 3000 );
+
+            assert.equal( problems( document ).length, 0 );
+            assert.ok( !( await complete( document, new vscode.Position( 2, 0 ) ) ).includes( 'total' ) );
+        },
+
+        'a folder that is not trusted gets no debugging': async () => {
+            const uri = vscode.Uri.joinPath( vscode.workspace.workspaceFolders[ 0 ].uri, 'never.xs' );
+            const proof = vscode.Uri.joinPath( vscode.workspace.workspaceFolders[ 0 ].uri, 'ran.txt' );
+
+            await vscode.workspace.fs.writeFile( uri, Buffer.from( `System.IO.File.WriteAllText( @"${proof.fsPath}", "it ran" );`.replace( '@"', '"' ).replace( /\\/g, '/' ) ) );
+            await vscode.window.showTextDocument( await vscode.workspace.openTextDocument( uri ) );
+
+            const sessions = [];
+            vscode.debug.onDidStartDebugSession( session => sessions.push( session ) );
+
+            // VS Code asks whether to trust the folder, and nobody answers
+
+            void vscode.commands.executeCommand( 'workbench.action.debug.start' ).then( undefined, () => {} );
+            void vscode.commands.executeCommand( 'workbench.action.debug.run' ).then( undefined, () => {} );
+            await sleep( 6000 );
+
+            assert.equal( sessions.length, 0 );
+            assert.equal( vscode.debug.activeDebugSession, undefined );
+            await assert.rejects( async () => vscode.workspace.fs.stat( proof ) );
+        }
+    } )
+};
+
+// VS Code writes to the console as well
+const log = text => appendFileSync( process.env.XS_RESULTS, `${text}\n` );
+
+exports.run = async () => {
+    let failed = 0;
+
+    for ( const [ name, test ] of Object.entries( tests ) ) {
+        try {
+            await test();
+            log( `ok ${trusted ? 'trusted' : 'not trusted'}: ${name}` );
+        } catch ( error ) {
+            failed++;
+            log( `not ok ${trusted ? 'trusted' : 'not trusted'}: ${name}\n  ${error.stack.replace( /\n/g, '\n  ' )}` );
+        }
+    }
+
+    if ( failed )
+        throw new Error( `${failed} failed` );
+};

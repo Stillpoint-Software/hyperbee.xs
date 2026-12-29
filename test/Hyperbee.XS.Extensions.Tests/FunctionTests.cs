@@ -235,4 +235,16 @@ public class FunctionTests
         Assert.AreEqual( 42, Lambda<Func<int>>( Xs.Parse( script, debugger ) ).Compile()() );
         Assert.AreEqual( "1,4,5,7", string.Join( ",", hits ) );
     }
+
+    // The stop before a statement keeps a debug() with a condition in its else
+
+    [TestMethod]
+    public void Function_ShouldNotReadAVariableOfADebugCondition_BeforeItIsThere()
+    {
+        const string script = "var x = F();\nvar a = 5;\nint F()\n{\n    debug( a > 1 );\n    return 1;\n}\nx;";
+
+        var expected = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( script, new XsDebugger() ) );
+
+        StringAssert.Contains( expected.Message, "the variable 'a' that it needs" );
+    }
 }

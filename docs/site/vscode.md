@@ -1,0 +1,165 @@
+﻿---
+layout: default
+title: VS Code
+nav_order: 3.5
+description: "Write and debug XS scripts in Visual Studio Code: install the extension, errors as you type, completion, breakpoints, stepping, watches and launch settings."
+---
+
+# Visual Studio Code
+
+The Hyperbee XS extension edits and debugs `.xs` files in Visual Studio Code. It runs a script by itself, so you need no application around it.
+
+To debug scripts inside your own application, see [Debugging](debugging.md).
+
+## Install
+
+You need:
+
+- Visual Studio Code 1.90 or later
+- The .NET 10 runtime or later
+
+The extension is a file in the [GitHub releases](https://github.com/Stillpoint-Software/hyperbee.xs/releases) of XS. Releases up to 1.13.0 don't have it.
+
+1. Download `hyperbee-xs-<version>.vsix` from the assets of a release.
+2. In VS Code, open the **Extensions** view.
+3. Open the **...** menu of the view, and choose **Install from VSIX...**.
+4. Choose the file.
+
+Or install it from a command line:
+
+```
+code --install-extension hyperbee-xs-<version>.vsix
+```
+
+VS Code doesn't update an extension from a file by itself. To update it, install the file of a newer release.
+
+The extension looks for `dotnet` in `DOTNET_ROOT`, and then in the `PATH`. The setting `xs.dotnetPath` names another one.
+
+### Versions
+
+The extension has the version of the XS release that it comes with, and runs scripts with that version of XS. Your application can use another one.
+
+An extension can't have a suffix such as `-alpha` in its version. So the one in the release `1.14.0-alpha` has the version `1.14.0` in VS Code, and only the name of the file has the suffix.
+
+## Edit
+
+- **Highlighting and snippets:** type `foreach`, `switch`, `tuple` or another keyword, and choose the snippet.
+- **Errors and [warnings](warnings.md):** they appear as you type, and come from the parser of XS. It stops at the first error, so you see one error at a time.
+- **Completion:** variables, functions, members, types and keywords. It also knows the names of tuple values and arguments, and the members in `new T { }`, `x with { }` and `x is { }`.
+
+Typing never downloads anything. When a [`package`](language/package-directive.md) line names a package that is not on your computer, the editor marks the line with a warning and doesn't check the rest. Run the script once to download the package.
+
+If the editor stops answering, run **XS: Restart Language Server** from the command palette.
+
+## Debug
+
+Open a script and press **F5**. It needs no `launch.json`. **Ctrl+F5** runs the script without stops.
+
+What the script writes, and its result, appear in the debug console.
+
+```xs
+var prices = [20, 200];
+var total = 0;
+
+foreach ( var price in prices ) {
+    // 10% off above 100
+    total += if ( price > 100 ) { price * 9 / 10; } else { price; };
+}
+
+total;
+```
+
+This script gives `200`.
+
+### Breakpoints
+
+Click beside a line number to set a breakpoint. The script can stop only where a statement starts, so a breakpoint on another line moves:
+
+- In the script above, one on line 3 moves to line 4, and one on the comment in line 5 moves to line 6.
+- One on the second line of a longer statement moves to the next statement, and not back to its own.
+- When no statement follows, the breakpoint goes away. The status bar says so.
+
+A breakpoint stays where it is while the script has an error, and when you edit the text around it. The debugger finds the right line when the script runs.
+
+`debug();` in a script stops it as a breakpoint does. `debug( price > 100 );` stops only when the condition is true.
+
+### Step and pause
+
+**Step Over**, **Step Into** and **Step Out** work with the functions of the script, and follow `async` code. The call stack shows the functions and their lines.
+
+**Pause** stops the script at the next statement that it runs.
+
+When tasks of the script stand still at the same time, each has its own entry in the call stack, and goes on by itself.
+
+### Variables and watches
+
+- **See:** the variables of the function where the script stopped, with the names of tuple values.
+- **Change:** choose **Set Value** for a variable, a member or an item. Write the value as in a script, such as `"text"` or `42`. The script goes on with it.
+- **Watch:** any XS expression, such as `price * 2` or `prices.Sum()`.
+- **Debug console:** the same expressions. `total = 5` changes the variable.
+
+### Launch settings
+
+A `launch.json` can set more. The **Run and Debug** view has a link to create one:
+
+```json
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "xs",
+            "request": "launch",
+            "name": "Debug XS script",
+            "program": "${file}",
+            "stopOnEntry": true,
+            "packages": ["Humanizer.Core"]
+        }
+    ]
+}
+```
+
+| Setting       | Default                  | Meaning |
+|---------------|--------------------------|---------|
+| `program`     | None, it is required     | The script to run: a full path, or one that starts at `cwd`. |
+| `cwd`         | The folder of the script | The folder to run in, as a full path. |
+| `stopOnEntry` | `false`                  | Stop at the first statement. |
+| `references`  | `[]`                     | Assembly files that the script uses. A relative path starts at the folder to run in. |
+| `packages`    | `[]`                     | NuGet packages that the script uses, as `Name` or `Name:1.2.3`. |
+
+## Folders that you don't trust
+
+In a folder that you have not [trusted](https://code.visualstudio.com/docs/editor/workspace-trust), only highlighting and snippets work.
+
+- Debugging is off, because it runs the script.
+- Errors and completion are off, because they load the packages that a script names, and those can run code.
+- A value for `xs.dotnetPath` in the settings of the folder is ignored.
+
+## Limits
+
+**Editing**
+
+- The editor knows the extensions of the `Hyperbee.XS.Extensions` package. The [`xs` tool](cli/cli.md) leaves some of them out, such as `inject` and `config`, so a script without errors here can have one there.
+- The editor doesn't know the types and extensions that your application adds to XS.
+- It doesn't read `launch.json` either. A type from its `references` or `packages` gets an error in the editor, and the script still runs.
+- There is no hover text, no going to a definition, no renaming and no formatting.
+
+**Breakpoints and steps**
+
+- There are no conditions on breakpoints, no log points and no stops at exceptions. Use `debug( condition );` for a condition.
+- A function without a block, such as `x => x + 1`, has no statement to stop at.
+- *Pause* doesn't work during a call into other .NET code, or in a loop without statements.
+- `async` blocks in the same function count as the same call. A step in one can end in the other.
+- After a step over an `await`, the script can stop in the function that called, when that goes on first.
+
+**Variables**
+
+- Variables are known only in the function where the script stopped, and not in the functions that called it.
+- A variable that holds a `Span<T>` or `ReadOnlySpan<T>` isn't shown, and a watch can't use it. A watch can make its own span, as in `numbers.AsSpan()[1]`.
+- The values of a tuple in a collection without an index, such as a `HashSet<T>`, are `Item1` and so on.
+
+**Running**
+
+- The debugger runs the script itself. It can't attach to an application that uses XS.
+- A script that uses `config` or `inject` can't be debugged, because it needs the services of your application.
+- `Console.ReadLine()` gives `null`, because the script has no input.
+- A script that calls itself without end stops the debugger, and the debug console doesn't say why.

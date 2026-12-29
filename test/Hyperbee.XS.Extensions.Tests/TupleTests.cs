@@ -328,6 +328,20 @@ public class TupleTests
 
         Assert.AreEqual( (1, "a"), Lambda<Func<(int, string)>>( tree ).Compile()() );
     }
+
+    [TestMethod]
+    [DataRow( "( id: 1, name: \"a\" );", "id Int32,name String" )]
+    [DataRow( "( 1, name: \"a\" );", " Int32,name String" )]
+    [DataRow( "( 1, 2 );", " Int32, Int32" )]
+    [DataRow( "( 1, 2, 3, 4, 5, 6, 7, 8L, last: 9.5 );", " Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int64,last Double" )]
+    [DataRow( "var l = [( id: 1, name: \"a\" )]; l[0];", "id Int32,name String" )]
+    [DataRow( "5;", null )]
+    public void GetTupleValues_ShouldHaveTheNames( string script, string expected )
+    {
+        var values = Xs.Parse( script ).GetTupleValues();
+
+        Assert.AreEqual( expected, values == null ? null : string.Join( ",", values.Select( item => $"{item.Name} {item.Value.Type.Name}" ) ) );
+    }
 }
 
 public class PairHolder

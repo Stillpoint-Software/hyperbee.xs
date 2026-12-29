@@ -1,0 +1,30 @@
+# Changelog
+
+The extension in a [release of XS](https://github.com/Stillpoint-Software/hyperbee.xs/releases) has the version of that release, and the notes of the release say what changed.
+The versions below are the builds before the first release with the extension.
+
+## 0.4.0
+
+- Spans: `foreach`, items by number and list patterns, with completion of what an item has
+- An operator right after the `}` of a statement is marked as an error, because it can be one statement or two
+- A watch that gives a span says how to see its items
+
+## 0.3.0
+
+- A breakpoint on a line where no statement starts moves to the next statement at once, also before the script runs. It goes away when there is none.
+
+## 0.2.0
+
+- Highlighting and snippets for the newer syntax
+- Completion of functions, and of the names of tuple values, arguments and the members in `new T { }`, `with { }` and `is { }`
+- Debugging of the newer syntax: tuples, lists, local functions, anonymous objects, `lock`, `checked`, ranges, and default and named arguments
+- Tuples show the names that the script gives their values
+- A watch works in a function that does not reach a `using` variable above it
+- A script with a span can be debugged. The span itself is not shown.
+
+## 0.1.0
+
+- Highlighting, snippets, bracket matching and comment toggling for `.xs` files
+- Errors and warnings as you type
+- Completion of variables, members, types and keywords
+- Debugging with breakpoints, steps, the call stack, variables, watches and the debug console

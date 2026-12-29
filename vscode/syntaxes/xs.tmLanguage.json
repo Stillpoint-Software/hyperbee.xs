@@ -1,0 +1,613 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "XS",
+  "scopeName": "source.xs",
+  "patterns": [
+    {
+      "include": "#code"
+    }
+  ],
+  "repository": {
+    "code": {
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#parentheses"
+        },
+        {
+          "include": "#directives"
+        },
+        {
+          "include": "#labels"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#new"
+        },
+        {
+          "include": "#members"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#functions"
+        },
+        {
+          "include": "#types"
+        },
+        {
+          "include": "#variables"
+        },
+        {
+          "include": "#operators"
+        }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.block.xs",
+          "begin": "/\\*",
+          "end": "\\*/"
+        },
+        {
+          "name": "comment.line.double-slash.xs",
+          "match": "//.*$"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.triple.xs",
+          "begin": "(\"{3,})",
+          "end": "\\1",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.xs"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.xs"
+            }
+          },
+          "patterns": []
+        },
+        {
+          "name": "string.interpolated.verbatim.xs",
+          "begin": "(?:\\$@|@\\$)\"",
+          "end": "\"(?!\")",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.xs"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.xs"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#doubled"
+            },
+            {
+              "include": "#braces"
+            },
+            {
+              "include": "#hole"
+            }
+          ]
+        },
+        {
+          "name": "string.interpolated.xs",
+          "begin": "\\$\"",
+          "end": "\"",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.xs"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.xs"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#escape"
+            },
+            {
+              "include": "#braces"
+            },
+            {
+              "include": "#hole"
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.double.verbatim.xs",
+          "begin": "@\"",
+          "end": "\"(?!\")",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.xs"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.xs"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#doubled"
+            }
+          ]
+        },
+        {
+          "name": "string.interpolated.xs",
+          "begin": "`",
+          "end": "`",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.xs"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.xs"
+            }
+          },
+          "patterns": [
+            {
+              "name": "constant.character.escape.xs",
+              "match": "\\\\`"
+            },
+            {
+              "include": "#escape"
+            },
+            {
+              "include": "#braces"
+            },
+            {
+              "include": "#hole"
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.double.xs",
+          "begin": "\"",
+          "end": "\"",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.xs"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.xs"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#escape"
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.single.xs",
+          "match": "'(\\\\(?:u[0-9A-Fa-f]{4}|x[0-9A-Fa-f]{1,4}|[0abfnrtv'\"\\\\])|[^'\\\\\\n])'",
+          "captures": {
+            "1": {
+              "patterns": [
+                {
+                  "include": "#escape"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "escape": {
+      "patterns": [
+        {
+          "name": "constant.character.escape.xs",
+          "match": "\\\\(?:u[0-9A-Fa-f]{4}|x[0-9A-Fa-f]{1,4}|[0abfnrtv'\"\\\\])"
+        },
+        {
+          "name": "invalid.illegal.escape.xs",
+          "match": "\\\\."
+        }
+      ]
+    },
+    "doubled": {
+      "name": "constant.character.escape.xs",
+      "match": "\"\""
+    },
+    "braces": {
+      "name": "constant.character.escape.xs",
+      "match": "\\{\\{|\\}\\}"
+    },
+    "hole": {
+      "name": "meta.interpolation.xs",
+      "begin": "\\{",
+      "end": "\\}",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.interpolation.begin.xs"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.interpolation.end.xs"
+        }
+      },
+      "patterns": [
+        {
+          "comment": "A \":\" outside any brackets starts the format, except the one of config::key",
+          "match": "(?<!:):(?!:)[^}\"`]*",
+          "name": "constant.other.format.xs"
+        },
+        {
+          "include": "#nested"
+        },
+        {
+          "include": "#code"
+        }
+      ]
+    },
+    "nested": {
+      "comment": "Brackets in a hole, so that a \"}\" or \":\" inside them does not end it",
+      "patterns": [
+        {
+          "begin": "\\(",
+          "end": "\\)",
+          "patterns": [
+            {
+              "include": "#nested"
+            },
+            {
+              "include": "#code"
+            }
+          ]
+        },
+        {
+          "begin": "\\[",
+          "end": "\\]",
+          "patterns": [
+            {
+              "include": "#nested"
+            },
+            {
+              "include": "#code"
+            }
+          ]
+        },
+        {
+          "begin": "\\{",
+          "end": "\\}",
+          "patterns": [
+            {
+              "include": "#nested"
+            },
+            {
+              "include": "#code"
+            }
+          ]
+        }
+      ]
+    },
+    "parentheses": {
+      "comment": "A name with a \":\" at the end of its line is that of a value here, and a label in a block",
+      "begin": "\\(",
+      "end": "\\)",
+      "patterns": [
+        {
+          "match": "^\\s*([A-Za-z_$][\\w$]*)\\s*(:)(?!:)",
+          "captures": {
+            "1": {
+              "name": "variable.other.xs"
+            },
+            "2": {
+              "name": "keyword.operator.conditional.xs"
+            }
+          }
+        },
+        {
+          "begin": "\\{",
+          "end": "\\}",
+          "patterns": [
+            {
+              "include": "#code"
+            }
+          ]
+        },
+        {
+          "include": "#code"
+        }
+      ]
+    },
+    "directives": {
+      "patterns": [
+        {
+          "match": "(?:(?<![\\w$.])|(?<=\\.\\.))(using|package)\\s+([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)(?=\\s*[;:])",
+          "captures": {
+            "1": {
+              "name": "keyword.other.directive.xs"
+            },
+            "2": {
+              "name": "entity.name.type.namespace.xs"
+            }
+          }
+        },
+        {
+          "name": "keyword.other.directive.xs",
+          "match": "(?:(?<![\\w$.])|(?<=\\.\\.))(?:source)(?![\\w$])(?=\\s*\")"
+        }
+      ]
+    },
+    "labels": {
+      "patterns": [
+        {
+          "match": "(?:(?<![\\w$.])|(?<=\\.\\.))(goto)\\s+([A-Za-z_$][\\w$]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.xs"
+            },
+            "2": {
+              "name": "entity.name.label.xs"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(?!default\\b)([A-Za-z_$][\\w$]*)\\s*:(?=\\s*(?:$|//|/\\*))",
+          "captures": {
+            "1": {
+              "name": "entity.name.label.xs"
+            }
+          }
+        }
+      ]
+    },
+    "numbers": {
+      "name": "constant.numeric.xs",
+      "match": "(?<![\\w$])(?:0[xX][0-9A-Fa-f](?:[0-9A-Fa-f_]*[0-9A-Fa-f])?|0[bB][01](?:[01_]*[01])?|(?:\\d(?:[\\d_]*\\d)?)?\\.\\d(?:[\\d_]*\\d)?(?:[eE][+-]?\\d(?:[\\d_]*\\d)?)?|\\d(?:[\\d_]*\\d)?(?:[eE][+-]?\\d(?:[\\d_]*\\d)?)?)(?:[uU][lL]?|[lL][uU]?|[nNfFdDmM])?(?![\\w$])"
+    },
+    "new": {
+      "match": "(?:(?<![\\w$.])|(?<=\\.\\.))(new)\\s+([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)",
+      "captures": {
+        "1": {
+          "name": "keyword.operator.new.xs"
+        },
+        "2": {
+          "patterns": [
+            {
+              "include": "#builtin"
+            },
+            {
+              "name": "entity.name.type.xs",
+              "match": "[\\w$.]+"
+            }
+          ]
+        }
+      }
+    },
+    "members": {
+      "patterns": [
+        {
+          "name": "keyword.operator.spread.xs",
+          "match": "\\.\\."
+        },
+        {
+          "match": "\\.\\s*([A-Za-z_$][\\w$]*)(?=\\s*(?:<[\\w\\s,.<>?\\[\\]()]*>)?\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "entity.name.function.xs"
+            }
+          }
+        },
+        {
+          "match": "\\.\\s*([A-Za-z_$][\\w$]*)",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.xs"
+            }
+          }
+        },
+        {
+          "comment": "A dot at the end of a line, with the name on the next one",
+          "begin": "\\.\\s*$",
+          "end": "([A-Za-z_$][\\w$]*)|(?=[^\\s/])",
+          "endCaptures": {
+            "1": {
+              "name": "variable.other.property.xs"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comments"
+            }
+          ]
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.xs",
+          "match": "(?:(?<![\\w$.])|(?<=\\.\\.))(?:if|else|switch|case|default|do|while|for|foreach|try|catch|finally|break|continue|goto|return|throw|using)(?![\\w$])"
+        },
+        {
+          "name": "keyword.control.xs",
+          "match": "(?:(?<![\\w$.])|(?<=\\.\\.))(?:loop|async|enumerable)(?![\\w$])(?=\\s*(?:\\{|$))"
+        },
+        {
+          "name": "keyword.control.xs",
+          "match": "(?:(?<![\\w$.])|(?<=\\.\\.))(?:checked|unchecked)(?![\\w$])(?=\\s*(?:[({]|$))"
+        },
+        {
+          "name": "keyword.control.xs",
+          "match": "(?:(?<![\\w$.])|(?<=\\.\\.))(?:debug|lock)(?![\\w$])(?=\\s*\\()"
+        },
+        {
+          "name": "keyword.control.xs",
+          "match": "(?:(?<![\\w$.])|(?<=\\.\\.))(?:await|yield|when)(?![\\w$])(?=\\s*$|\\s*[\\w$(\"'`@{\\[!~-])"
+        },
+        {
+          "name": "storage.modifier.argument.xs",
+          "match": "(?<=[(,]|[(,]\\s)in(?=\\s+[\\w$(])"
+        },
+        {
+          "name": "keyword.control.xs",
+          "match": "(?:(?<![\\w$.])|(?<=\\.\\.))(?:in)(?![\\w$])(?=\\s*$|\\s*[\\w$(\"'`@{\\[])"
+        },
+        {
+          "name": "keyword.other.config.xs",
+          "match": "(?:(?<![\\w$.])|(?<=\\.\\.))(?:config)(?![\\w$])(?=\\s*(?:<|::))"
+        },
+        {
+          "name": "keyword.other.inject.xs",
+          "match": "(?:(?<![\\w$.])|(?<=\\.\\.))(?:inject)(?![\\w$])(?=\\s*<)"
+        },
+        {
+          "name": "storage.type.var.xs",
+          "match": "(?:(?<![\\w$.])|(?<=\\.\\.))(?:var)(?![\\w$])"
+        },
+        {
+          "name": "storage.modifier.const.xs",
+          "match": "(?:(?<![\\w$.])|(?<=\\.\\.))(?:const)(?![\\w$])"
+        },
+        {
+          "name": "storage.modifier.argument.xs",
+          "match": "(?:(?<![\\w$.])|(?<=\\.\\.))(?:out|ref)(?![\\w$])(?=\\s+[\\w$(])"
+        },
+        {
+          "name": "keyword.operator.new.xs",
+          "match": "(?:(?<![\\w$.])|(?<=\\.\\.))(?:new)(?![\\w$])"
+        },
+        {
+          "name": "keyword.operator.expression.typeof.xs",
+          "match": "(?:(?<![\\w$.])|(?<=\\.\\.))(?:typeof)(?![\\w$])"
+        },
+        {
+          "name": "keyword.operator.expression.sizeof.xs",
+          "match": "(?:(?<![\\w$.])|(?<=\\.\\.))(?:sizeof)(?![\\w$])(?=\\s*\\()"
+        },
+        {
+          "name": "keyword.operator.expression.nameof.xs",
+          "match": "(?:(?<![\\w$.])|(?<=\\.\\.))(?:nameof)(?![\\w$])"
+        },
+        {
+          "name": "keyword.operator.expression.with.xs",
+          "match": "(?:(?<![\\w$.])|(?<=\\.\\.))(?:with)(?![\\w$])(?=\\s*(?:\\{|$))"
+        },
+        {
+          "name": "keyword.operator.expression.is.xs",
+          "match": "(?:(?<![\\w$.])|(?<=\\.\\.))(?:is)(?![\\w$])"
+        },
+        {
+          "name": "keyword.operator.expression.as.xs",
+          "match": "(?:(?<![\\w$.])|(?<=\\.\\.))as(?:\\?|(?![\\w$]))"
+        },
+        {
+          "name": "keyword.operator.expression.pattern.xs",
+          "match": "(?:(?<![\\w$.])|(?<=\\.\\.))(?:and|or|not)(?![\\w$])(?=\\s*$|\\s+[\\w$(\"'`@{\\[<>-])"
+        },
+        {
+          "name": "constant.language.boolean.xs",
+          "match": "(?:(?<![\\w$.])|(?<=\\.\\.))(?:true|false)(?![\\w$])"
+        },
+        {
+          "name": "constant.language.null.xs",
+          "match": "(?:(?<![\\w$.])|(?<=\\.\\.))(?:null)(?![\\w$])"
+        },
+        {
+          "include": "#builtin"
+        }
+      ]
+    },
+    "builtin": {
+      "name": "storage.type.xs",
+      "match": "(?:(?<![\\w$.])|(?<=\\.\\.))(?:int|long|short|byte|sbyte|uint|ulong|ushort|float|double|decimal|bool|char|string|object|void)(?![\\w$])"
+    },
+    "functions": {
+      "name": "entity.name.function.xs",
+      "match": "(?:(?<![\\w$.])|(?<=\\.\\.))[A-Za-z_$][\\w$]*(?=\\s*(?:<[\\w\\s,.<>?\\[\\]()]*>)?\\s*\\()"
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "variable.other.property.xs",
+          "match": "(?:(?<![\\w$.])|(?<=\\.\\.))[A-Z][\\w$]*(?=\\s*(?:=(?![=>])|:(?!:)))"
+        },
+        {
+          "name": "entity.name.type.xs",
+          "match": "(?:(?<![\\w$.])|(?<=\\.\\.))[A-Z][\\w$]*"
+        }
+      ]
+    },
+    "variables": {
+      "name": "variable.other.xs",
+      "match": "[A-Za-z_$][\\w$]*"
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "storage.type.function.arrow.xs",
+          "match": "=>"
+        },
+        {
+          "name": "keyword.operator.assignment.xs",
+          "match": "\\*\\*=|<<=|>>>?=|\\?\\?=|[-+*/%&|^]=|=(?!=)"
+        },
+        {
+          "name": "keyword.operator.comparison.xs",
+          "match": "==|!=|<=|>=|<(?!<)|>(?!>)"
+        },
+        {
+          "name": "keyword.operator.increment.xs",
+          "match": "\\+\\+|--"
+        },
+        {
+          "name": "keyword.operator.arithmetic.xs",
+          "match": "\\*\\*|[-+*/%]"
+        },
+        {
+          "name": "keyword.operator.logical.xs",
+          "match": "&&|\\|\\||!\\??"
+        },
+        {
+          "name": "keyword.operator.bitwise.xs",
+          "match": "<<|>>>?|[&|^~]"
+        },
+        {
+          "name": "keyword.operator.null-coalescing.xs",
+          "match": "\\?\\?"
+        },
+        {
+          "name": "keyword.operator.conditional.xs",
+          "match": "\\?|:"
+        },
+        {
+          "name": "punctuation.separator.comma.xs",
+          "match": ","
+        },
+        {
+          "name": "punctuation.terminator.statement.xs",
+          "match": ";"
+        }
+      ]
+    }
+  }
+}

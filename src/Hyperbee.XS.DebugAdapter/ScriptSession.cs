@@ -1,0 +1,416 @@
+﻿using System.Linq.Expressions;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json.Nodes;
+using Hyperbee.Expressions.Compiler;
+using Hyperbee.Xs.Extensions;
+using Hyperbee.XS.Core;
+
+namespace Hyperbee.XS.DebugAdapter;
+
+/// <summary>
+/// What the client wants to run.
+/// </summary>
+internal sealed record LaunchSettings
+{
+    public string Program { get; init; }
+    public string Folder { get; init; }
+    public bool StopOnEntry { get; init; }
+    public bool NoDebug { get; init; }
+    public IReadOnlyList<string> References { get; init; } = [];
+    public IReadOnlyList<string> Packages { get; init; } = [];
+}
+
+/// <summary>
+/// Where the client wants a breakpoint, with lines and columns from 1. The column can be missing.
+/// </summary>
+internal sealed record BreakpointRequest( int Line, int? Column );
+
+/// <summary>
+/// Where a breakpoint is, or no location when the script can't stop there.
+/// </summary>
+internal sealed record PlacedBreakpoint( int Id, DebugLocation? Location );
+
+/// <summary>
+/// One run of a script in this process, with its breakpoints, steps and stops.
+/// </summary>
+internal sealed class ScriptSession( ProtocolConnection connection, StandardStreams streams )
+{
+    // Room for a script that calls itself often, because the checks for the debugger take some
+    private const int StackSize = 16 * 1024 * 1024;
+
+    // Why the condition stopped the script, for the handler that runs right after it
+    [ThreadStatic]
+    private static string _reason;
+
+    private readonly Lock _gate = new();
+    private readonly SortedDictionary<int, ScriptStop> _stops = [];
+    private readonly HashSet<DebugLocation> _locations = [];
+    private readonly ConditionalWeakTable<Exception, DebugFrame> _thrown = new();
+
+    private List<ScriptStep> _steps = [];
+    private List<PlacedBreakpoint> _breakpoints = [];
+    private string _pending; // the reason for a stop at the next statement: entry or pause
+    private int _lastBreakpointId;
+    private bool _hasStarted;
+    private bool _hasEnded;
+
+    private LaunchSettings _settings;
+    private XsDebugger _debugger;
+    private Delegate _run;
+
+    public ScriptEvaluator Evaluator { get; private set; }
+    public string Program => _settings?.Program;
+
+    // Loading
+
+    /// <summary>
+    /// Reads the script, so that <see cref="Start"/> can run it.
+    /// </summary>
+    /// <exception cref="RequestException">The script can't run.</exception>
+    public void Load( LaunchSettings settings )
+    {
+        if ( !File.Exists( settings.Program ) )
+            throw new RequestException( $"The script '{settings.Program}' does not exist." );
+
+        if ( !Directory.Exists( settings.Folder ) )
+            throw new RequestException( $"The folder '{settings.Folder}' does not exist." );
+
+        _settings = settings;
+        Environment.CurrentDirectory = settings.Folder;
+
+        var config = CreateConfig( settings );
+        var warnings = new List<XsWarning>();
+
+        if ( !settings.NoDebug )
+        {
+            Evaluator = new ScriptEvaluator( config );
+
+            _debugger = new XsDebugger
+            {
+                BreakMode = BreakMode.Statements,
+                Breakpoints = [],
+                TrackCalls = true,
+                Locations = _locations,
+                Handler = Stop
+            };
+        }
+
+        try
+        {
+            var options = new XsCompileOptions { Debugger = _debugger, ScriptName = settings.Program, Warnings = warnings };
+            var script = new XsParser( config ).Parse( File.ReadAllText( settings.Program ), null, options );
+
+            _run = HyperbeeCompiler.Compile( Expression.Lambda( script ) );
+        }
+        catch ( SyntaxException exception )
+        {
+            throw new RequestException( $"{Place( exception.Line, exception.Column )}: {TextOf( exception )}" );
+        }
+        catch ( Exception exception )
+        {
+            throw new RequestException( $"The script can't be compiled. {exception.Message}" );
+        }
+
+        foreach ( var warning in warnings )
+            connection.SendOutput( "console", $"{Place( warning.Line, warning.Column )}: warning: {warning.Message}\n" );
+
+        if ( settings.StopOnEntry )
+            StopAtNext( "entry" );
+    }
+
+    private static XsConfig CreateConfig( LaunchSettings settings )
+    {
+        var references = new ReferenceManager();
+
+        foreach ( var reference in settings.References )
+        {
+            try
+            {
+                references.AddReference( references.LoadFromAssemblyPath( Path.GetFullPath( reference, settings.Folder ) ) );
+            }
+            catch ( Exception exception ) when ( exception is IOException or BadImageFormatException )
+            {
+                throw new RequestException( $"The reference '{reference}' can't be loaded. {exception.Message}" );
+            }
+        }
+
+        var resolver = TypeResolver.Create( references );
+
+        foreach ( var package in settings.Packages )
+        {
+            // "Name" or "Name:1.2.3", as in the package directive
+
+            var parts = package.Split( ':', 2, StringSplitOptions.TrimEntries );
+
+            try
+            {
+                PackageParseExtension.Resolve( parts[0], parts.Length == 2 ? parts[1].Trim( '"' ) : null, resolver ).GetAwaiter().GetResult();
+            }
+            catch ( Exception exception )
+            {
+                throw new RequestException( $"The package '{package}' can't be loaded. {exception.Message}" );
+            }
+        }
+
+        return new XsConfig( resolver ) { Extensions = [.. XsExtensions.Extensions()] };
+    }
+
+    // Running
+
+    public void Start()
+    {
+        lock ( _gate )
+        {
+            if ( _run == null || _hasStarted )
+                return;
+
+            _hasStarted = true;
+        }
+
+        if ( _debugger != null )
+            AppDomain.CurrentDomain.FirstChanceException += ( _, args ) => KeepPlace( args.Exception );
+
+        // A script can end the process, and an error on a thread of its own does too
+
+        AppDomain.CurrentDomain.ProcessExit += ( _, _ ) => End( Environment.ExitCode );
+        AppDomain.CurrentDomain.UnhandledException += ( _, args ) =>
+        {
+            if ( args.ExceptionObject is Exception exception )
+                Report( exception );
+
+            End( 1 );
+        };
+
+        new Thread( Run, StackSize ) { IsBackground = true, Name = "Script" }.Start();
+    }
+
+    private void Run()
+    {
+        var exitCode = 0;
+
+        try
+        {
+            var hasResult = _run.Method.ReturnType != typeof( void );
+            var result = StateExtensions.WaitForResultAsync( _run.DynamicInvoke() ).GetAwaiter().GetResult();
+
+            if ( hasResult && result != null )
+                connection.SendOutput( "console", $"Result: {StateExtensions.Describe( result )}\n" );
+        }
+        catch ( Exception exception )
+        {
+            Report( exception is TargetInvocationException { InnerException: { } inner } ? inner : exception );
+            exitCode = 1;
+        }
+
+        End( exitCode );
+    }
+
+    private void End( int exitCode )
+    {
+        lock ( _gate )
+        {
+            if ( _hasEnded )
+                return;
+
+            _hasEnded = true;
+        }
+
+        streams.Drain();
+        connection.SendEvent( "exited", new JsonObject { ["exitCode"] = exitCode } );
+        connection.SendEvent( "terminated" );
+    }
+
+    /// <summary>
+    /// The client has gone, so nobody needs to hear how the script ends.
+    /// </summary>
+    public void Leave()
+    {
+        lock ( _gate )
+            _hasEnded = true;
+    }
+
+    // The place of an error is known only when it is thrown, before the calls end
+
+    private void KeepPlace( Exception exception )
+    {
+        if ( !ScriptEvaluator.IsInspecting && _debugger.CurrentFrame is { } frame )
+            _thrown.TryAdd( exception, frame );
+    }
+
+    private void Report( Exception exception )
+    {
+        var text = new StringBuilder( $"{exception.GetType().FullName}: {exception.Message}\n" );
+
+        for ( var inner = exception.InnerException; inner != null; inner = inner.InnerException )
+            text.Append( $" ---> {inner.GetType().FullName}: {inner.Message}\n" );
+
+        if ( _thrown.TryGetValue( exception, out var frame ) )
+        {
+            for ( ; frame != null; frame = frame.Caller )
+                text.Append( $"   at {NameOf( frame )} in {Place( frame.Line, frame.Column )}\n" );
+        }
+
+        connection.SendOutput( "stderr", text.ToString() );
+    }
+
+    public static string NameOf( DebugFrame frame ) => frame.Depth == 0 ? "(script)" : frame.Name ?? "(function)";
+
+    private string Place( int line, int column ) => $"{_settings.Program}:{line}:{column}";
+
+    // The message of a syntax error ends with the place and the line of the script
+
+    public static string TextOf( SyntaxException exception )
+    {
+        var end = exception.Message.LastIndexOf( $"\n({exception.Line} {exception.Column})\n", StringComparison.Ordinal );
+        return end < 0 ? exception.Message : exception.Message[..end];
+    }
+
+    // Breakpoints
+
+    /// <summary>
+    /// Replaces the breakpoints. One where no statement starts moves to the next statement.
+    /// </summary>
+    public IReadOnlyList<PlacedBreakpoint> SetBreakpoints( IEnumerable<BreakpointRequest> requests )
+    {
+        lock ( _gate )
+        {
+            _breakpoints = [.. requests.Select( request => new PlacedBreakpoint( ++_lastBreakpointId, BreakpointPlace.Find( _locations, request.Line, request.Column ) ) )];
+
+            if ( _debugger != null )
+                _debugger.Breakpoints = [.. _breakpoints.Select( breakpoint => breakpoint.Location ).OfType<DebugLocation>().Distinct().Select( location => new XsDebugger.Breakpoint( location.Line, new( location.Column, location.Column ) ) )];
+
+            return _breakpoints;
+        }
+    }
+
+    // Stopping and going on
+
+    private void StopAtNext( string reason )
+    {
+        lock ( _gate )
+        {
+            _pending = reason;
+            UpdateCondition();
+        }
+    }
+
+    public void Pause() => StopAtNext( "pause" );
+
+    // Without a step there is no condition, so that the script runs at full speed
+
+    private void UpdateCondition()
+    {
+        if ( _debugger != null )
+            _debugger.StopCondition = _pending != null || _steps.Count > 0 ? EndsStep : null;
+    }
+
+    private bool EndsStep( DebugFrame frame )
+    {
+        if ( ScriptEvaluator.IsInspecting )
+            return false;
+
+        lock ( _gate )
+        {
+            if ( _steps.Any( step => step.EndsAt( frame ) ) )
+            {
+                _reason = "step";
+                return true;
+            }
+
+            if ( _pending == null )
+                return false;
+
+            _reason = _pending;
+            return true;
+        }
+    }
+
+    private void Stop( DebugBreak info )
+    {
+        var reason = _reason;
+        _reason = null;
+
+        if ( ScriptEvaluator.IsInspecting )
+            return;
+
+        ScriptStop stop;
+        JsonArray hits;
+
+        lock ( _gate )
+        {
+            // Two threads can get to the end of one step, or to one pause, at the same time
+
+            if ( _hasEnded || (reason == "step" && !_steps.Any( step => step.EndsAt( info.Frame ) )) || (reason is "pause" or "entry" && _pending != reason) )
+                return;
+
+            hits = [.. _breakpoints.Where( breakpoint => breakpoint.Location is { } location && location.Line == info.Line && location.Column == info.Column ).Select( breakpoint => (JsonNode) breakpoint.Id )];
+
+            _steps = [.. _steps.Where( step => !step.Follows( info.Frame ) )];
+            _pending = null;
+            UpdateCondition();
+
+            // A client sees one thread, unless more of them stand still
+
+            var threadId = 1;
+
+            while ( _stops.ContainsKey( threadId ) )
+                threadId++;
+
+            stop = new ScriptStop( threadId, info );
+            _stops.Add( threadId, stop );
+        }
+
+        var body = new JsonObject
+        {
+            ["reason"] = reason ?? "breakpoint",
+            ["threadId"] = stop.ThreadId,
+            ["allThreadsStopped"] = false
+        };
+
+        if ( hits.Count > 0 )
+            body["hitBreakpointIds"] = hits;
+        else if ( reason == null )
+            body["description"] = "Paused on debug()";
+
+        connection.SendEvent( "stopped", body );
+
+        stop.Wait();
+        stop.Dispose();
+    }
+
+    public ScriptStop FindStop( int threadId )
+    {
+        lock ( _gate )
+            return _stops.TryGetValue( threadId, out var stop ) ? stop : throw new RequestException( "The script is not stopped." );
+    }
+
+    public IReadOnlyList<int> StoppedThreads
+    {
+        get
+        {
+            lock ( _gate )
+                return [.. _stops.Keys];
+        }
+    }
+
+    /// <summary>
+    /// Lets the script go on, up to the end of a step when there is one.
+    /// </summary>
+    public void GoOn( ScriptStop stop, StepKind? kind )
+    {
+        lock ( _gate )
+        {
+            if ( !_stops.Remove( stop.ThreadId ) )
+                return;
+
+            if ( kind != null )
+                _steps = [.. _steps, new ScriptStep( kind.Value, stop.Frame )];
+
+            UpdateCondition();
+        }
+
+        stop.GoOn();
+    }
+}

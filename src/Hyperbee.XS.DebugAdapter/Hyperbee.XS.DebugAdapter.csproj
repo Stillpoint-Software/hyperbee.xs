@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!--
+      Pinned, not inherited: this is a program, so it needs a runtime. The VS Code extension carries the
+      net10.0 build, and RollForward lets that run where only a newer .NET is installed.
+    -->
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
+    <RollForward>Major</RollForward>
+    <Nullable>disable</Nullable>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>Hyperbee.XS.DebugAdapter</AssemblyName>
+    <RootNamespace>Hyperbee.XS.DebugAdapter</RootNamespace>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Hyperbee.XS.DebugAdapter.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Hyperbee.Expressions.Compiler" />
+    <PackageReference Update="Microsoft.SourceLink.GitHub" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Hyperbee.XS.Extensions\Hyperbee.Xs.Extensions.csproj" />
+    <ProjectReference Include="..\Hyperbee.XS\Hyperbee.XS.csproj" />
+  </ItemGroup>
+
+</Project>

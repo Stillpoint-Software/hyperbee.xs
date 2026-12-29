@@ -30,16 +30,23 @@ public sealed class StopPoint
     }
 
     /// <summary>
-    /// Whether the debugger stops here. This runs for every statement, so it allocates nothing.
+    /// Whether the debugger stops here. This runs for every statement, so it allocates nothing, unless the
+    /// host tracks the calls or has a condition.
     /// </summary>
-    public bool Stops() => _debugger.BreakMode == _mode && _debugger.StopsAt( ScriptName, Line, Column );
+    public bool Stops() => _mode == BreakMode.Call ? _debugger.StopsAtCall( this ) : _debugger.StopsAtStatement( this );
 
     /// <summary>
     /// Stops here. Returns the names of the variables that the debugger changed, or null for none.
     /// </summary>
     public HashSet<string> Stop( Dictionary<string, object> values )
     {
-        var stop = new DebugStop( _variables, values );
+        // A function that does not reach a variable has no value for it
+
+        var variables = values.Count == _variables.Count
+            ? _variables
+            : _variables.Where( item => values.ContainsKey( item.Key ) ).ToDictionary( item => item.Key, item => item.Value );
+
+        var stop = new DebugStop( variables, values );
 
         try
         {
@@ -60,6 +67,7 @@ internal sealed class DebugStop( IReadOnlyDictionary<string, ParameterExpression
 {
     private bool _hasEnded;
 
+    public IReadOnlyDictionary<string, ParameterExpression> Variables => variables;
     public HashSet<string> Changed { get; private set; }
 
     public void End() => _hasEnded = true;
@@ -92,9 +100,10 @@ internal sealed class DebugStop( IReadOnlyDictionary<string, ParameterExpression
 public sealed class FunctionPoint
 {
     private readonly XsDebugger _debugger;
-    private readonly string _scriptName;
-    private readonly int _line;
-    private readonly int _column;
+
+    internal string ScriptName { get; }
+    internal int Line { get; }
+    internal int Column { get; }
 
     // A function gets its name after it is read, from the variable that it is assigned to
     internal string Name { get; set; }
@@ -102,9 +111,9 @@ public sealed class FunctionPoint
     internal FunctionPoint( XsDebugger debugger, string scriptName, int line, int column )
     {
         _debugger = debugger;
-        _scriptName = scriptName;
-        _line = line;
-        _column = column;
+        ScriptName = scriptName;
+        Line = line;
+        Column = column;
     }
 
     /// <summary>
@@ -118,7 +127,7 @@ public sealed class FunctionPoint
     public void Exit( int depth )
     {
         if ( depth > 0 )
-            _debugger.ExitFunction( CreateCall( FunctionCallKind.Exit, depth ) );
+            _debugger.ExitFunction( this, depth );
     }
 
     internal FunctionCall CreateCall( FunctionCallKind kind, int depth ) => new()
@@ -126,9 +135,9 @@ public sealed class FunctionPoint
         Debugger = _debugger,
         Kind = kind,
         Name = Name,
-        ScriptName = _scriptName,
-        Line = _line,
-        Column = _column,
+        ScriptName = ScriptName,
+        Line = Line,
+        Column = Column,
         Depth = depth
     };
 }

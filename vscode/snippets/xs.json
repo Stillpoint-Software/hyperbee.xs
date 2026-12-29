@@ -1,0 +1,20 @@
+{
+  "if": { "prefix": "if", "description": "if statement", "body": [ "if ( ${1:true} ) {", "\t$0", "}" ] },
+  "if else": { "prefix": "ifelse", "description": "if and else", "body": [ "if ( ${1:true} ) {", "\t$2", "} else {", "\t$0", "}" ] },
+  "for": { "prefix": "for", "description": "for loop", "body": [ "for ( var ${1:i} = 0; ${1:i} < ${2:10}; ${1:i}++ ) {", "\t$0", "}" ] },
+  "foreach": { "prefix": "foreach", "description": "foreach loop", "body": [ "foreach ( var ${1:item} in ${2:[1, 2]} ) {", "\t$0", "}" ] },
+  "while": { "prefix": "while", "description": "while loop", "body": [ "while ( ${1:true} ) {", "\t$0", "}" ] },
+  "do": { "prefix": "do", "description": "do while loop", "body": [ "do {", "\t$0", "} while ( ${1:true} );" ] },
+  "loop": { "prefix": "loop", "description": "Repeats until break", "body": [ "loop {", "\t$0", "\tif ( ${1:true} ) break;", "}" ] },
+  "switch": { "prefix": "switch", "description": "switch statement", "body": [ "switch ( ${1:1} ) {", "\tcase ${2:1}:", "\t\t$0", "\t\tbreak;", "\tdefault:", "\t\tbreak;", "}" ] },
+  "try": { "prefix": "try", "description": "try and catch", "body": [ "try {", "\t$0", "} catch ( ${1:Exception} ${2:ex} ) {", "\t$3", "}" ] },
+  "using": { "prefix": "using", "description": "Closes a value when the block ends", "body": [ "using var ${1:stream} = ${2:new System.IO.MemoryStream()};", "$0" ] },
+  "lambda": { "prefix": "lambda", "description": "A function in a variable", "body": [ "var ${1:f} = ( ${2:int x} ) => ${3:x};", "$0" ] },
+  "function": { "prefix": "function", "description": "A function with a name", "body": [ "${1:int} ${2:Twice}( ${3:int x} ) {", "\treturn ${4:x * 2};$0", "}" ] },
+  "tuple": { "prefix": "tuple", "description": "Takes a tuple apart into variables", "body": [ "var ( ${1:a}, ${2:b} ) = ${3:( 1, 2 )};", "$0" ] },
+  "lock": { "prefix": "lock", "description": "Lets one thread at a time run a block", "body": [ "lock ( ${1:new object()} ) {", "\t$0", "}" ] },
+  "checked": { "prefix": "checked", "description": "Throws when a number gets too large", "body": [ "checked {", "\t$0", "}" ] },
+  "async": { "prefix": "async", "description": "async block", "body": [ "async {", "\t${1:await Task.Delay( 100 )};$0", "}" ] },
+  "enumerable": { "prefix": "enumerable", "description": "A block that gives its items with yield", "body": [ "var ${1:items} = enumerable {", "\tyield ${2:1};$0", "};" ] },
+  "package": { "prefix": "package", "description": "Loads a NuGet package", "body": [ "package ${1:Humanizer.Core};", "$0" ] }
+}

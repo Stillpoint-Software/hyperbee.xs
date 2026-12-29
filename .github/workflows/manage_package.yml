@@ -90,6 +90,16 @@ jobs:
           nuget_user: ${{ secrets.NUGET_USER }}
           nuget_api_key: ${{ secrets.NUGET_API_KEY }}
 
+  # Runs only after the packages are on NuGet, and nothing waits for it, so it can't stop them.
+  # When it fails, run the workflow "VS Code Extension" with the tag of the release.
+  vscode-extension:
+    needs: publish
+    permissions:
+      contents: write
+    uses: ./.github/workflows/vscode_extension.yml
+    with:
+      tag: ${{ github.event.release.tag_name }}
+
   result:
     needs: [publish, tests]
     if: always() && github.event_name == 'release'

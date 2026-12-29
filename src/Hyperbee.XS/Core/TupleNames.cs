@@ -43,6 +43,21 @@ public static class TupleNames
         return TupleShape.AreEqual( Of( expression ), From( expression.Type, source ) );
     }
 
+    /// <summary>
+    /// The values of a tuple, each with the name that the script gives it, or null for one without a name. A tool
+    /// that shows a tuple can use them. This is null when the expression is no tuple.
+    /// </summary>
+    public static IReadOnlyList<(string Name, Expression Value)> GetTupleValues( this Expression expression )
+    {
+        ThrowIf.Null( expression );
+
+        if ( !TupleValue.IsTuple( expression.Type ) )
+            return null;
+
+        var names = Of( expression )?.Names;
+        return [.. TupleValue.Fields( expression ).Select( ( field, i ) => (names?[i], field) )];
+    }
+
     private static TupleShape From( Type type, Expression source )
     {
         if ( Of( source ) is not { } shape )

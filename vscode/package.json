@@ -1,0 +1,191 @@
+{
+  "name": "hyperbee-xs",
+  "displayName": "Hyperbee XS",
+  "description": "Highlighting, errors as you type, completion and debugging for XS scripts.",
+  "version": "0.4.0",
+  "publisher": "stillpoint-software",
+  "license": "MIT",
+  "icon": "icon.png",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Stillpoint-Software/hyperbee.xs.git",
+    "directory": "vscode"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Debuggers",
+    "Snippets"
+  ],
+  "keywords": [
+    "xs",
+    "hyperbee",
+    "expression trees",
+    "script"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onDebugResolve:xs"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Only highlighting and snippets work. Errors and completion load the packages that a script names, and debugging runs it.",
+      "restrictedConfigurations": [
+        "xs.dotnetPath"
+      ]
+    },
+    "virtualWorkspaces": {
+      "supported": "limited",
+      "description": "Only highlighting and snippets work without files on this computer."
+    }
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "xs",
+        "aliases": [
+          "XS",
+          "Hyperbee XS"
+        ],
+        "extensions": [
+          ".xs"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "xs",
+        "scopeName": "source.xs",
+        "path": "./syntaxes/xs.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "xs",
+        "path": "./snippets/xs.json"
+      }
+    ],
+    "breakpoints": [
+      {
+        "language": "xs"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "xs",
+        "label": "XS",
+        "languages": [
+          "xs"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "The script to run: a full path, or one that starts at \"cwd\".",
+                "default": "${file}"
+              },
+              "cwd": {
+                "type": "string",
+                "description": "The folder to run in, as a full path. The default is the folder of the script.",
+                "default": "${workspaceFolder}"
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "Stop at the first statement.",
+                "default": false
+              },
+              "references": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Assembly files that the script uses. A relative path starts at the folder to run in.",
+                "default": []
+              },
+              "packages": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "NuGet packages that the script uses, as \"Name\" or \"Name:1.2.3\".",
+                "default": []
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "xs",
+            "request": "launch",
+            "name": "Debug XS script",
+            "program": "${file}"
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "XS: Debug the open script",
+            "description": "Runs the script in the editor and debugs it.",
+            "body": {
+              "type": "xs",
+              "request": "launch",
+              "name": "Debug XS script",
+              "program": "^\"\\${file}\""
+            }
+          }
+        ]
+      }
+    ],
+    "commands": [
+      {
+        "command": "xs.restartServer",
+        "title": "Restart Language Server",
+        "category": "XS"
+      }
+    ],
+    "configuration": {
+      "title": "XS",
+      "properties": {
+        "xs.dotnetPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "The `dotnet` program that runs the language server and the debugger. When empty, it is looked for in `DOTNET_ROOT` and then in the `PATH`. .NET 10 or later is needed."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p .",
+    "bundle": "esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node18 --external:vscode --outfile=dist/extension.js --minify --sourcemap",
+    "server": "dotnet publish ../src/Hyperbee.XS.LanguageServer/Hyperbee.XS.LanguageServer.csproj -c Release -f net10.0 -o server",
+    "adapter": "dotnet publish ../src/Hyperbee.XS.DebugAdapter/Hyperbee.XS.DebugAdapter.csproj -c Release -f net10.0 -o debugAdapter",
+    "build": "npm run compile && npm run bundle && npm run server && npm run adapter",
+    "test": "npm run compile && node --test test/highlighting test/unit",
+    "test:vscode": "npm run build && node test/vscode/run.mjs",
+    "package": "npm run build && vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "@types/node": "^18.19.130",
+    "@types/vscode": "1.90.0",
+    "@vscode/vsce": "2.32",
+    "esbuild": "^0.24.2",
+    "typescript": "5.6",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.4.1"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "overrides": {
+    "cheerio": "1.0.0-rc.12"
+  }
+}

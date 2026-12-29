@@ -277,7 +277,10 @@ internal sealed class FunctionDeclaration( LocalFunction function, LambdaExpress
             if ( !XsParsersHelper.IsStop( node, out var condition ) )
                 return base.VisitConditional( node );
 
+            // The statement is here when it is a debug( condition )
+
             Visit( condition );
+            Visit( node.IfFalse );
             return node;
         }
 
