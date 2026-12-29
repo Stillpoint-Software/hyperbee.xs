@@ -759,9 +759,9 @@ XS does not have this C# yet. Each is a syntax error today.
 
 ## 9. Known defects
 
-XS uses version 1.7.15 of the Hyperbee expression compiler. No defect of that version is known that a script
-can reach. The `Hyperbee.XS` package brings that version with it. A host that
-forces an older one has the defects below.
+XS uses version 1.7.18 of Hyperbee.Expressions and version 1.7.15 of the Hyperbee expression compiler. No defect of
+those versions is known that a script can reach. The packages bring them, so only a host that forces an older
+version has the defects below.
 
 Two limits remain:
 
@@ -771,9 +771,12 @@ Two limits remain:
   change a field of a struct that is itself in an array or another struct, as in `F( ref a[0].Item2 )`. The
   change is lost. `xs run`, the prompt and notebooks don't use the interpreter, and do it right.
 
-With version 1.7.14 or older, more than about 1,000 calls in a row, such as `s.Trim().Trim()...`, can end the
-process. How many fit depends on the stack of the thread. The .NET compiler has this limit too. Use a loop, or a
-variable for a part of the calls.
+With version 1.7.17 of Hyperbee.Expressions or older, an item of a span can't be the value of a `yield` or an `await`,
+as in `yield s[0];`. The script is refused with a syntax error. Put the item in a variable first.
+
+The versions below are those of the compiler. With version 1.7.14 or older, more than about 1,000 calls in a
+row, such as `s.Trim().Trim()...`, can end the process. How many fit depends on the stack of the thread. The
+.NET compiler has this limit too. Use a loop, or a variable for a part of the calls.
 
 With version 1.7.11 or older, the first two of these end the process:
 

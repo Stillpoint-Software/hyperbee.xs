@@ -68,10 +68,20 @@ total + numbers[1]; // 44
 - **An array goes to a span, and text to a `ReadOnlySpan<char>`**: `ReadOnlySpan<char> name = "abc";`. An
   argument does so when no other method takes it as it is.
 - **List patterns** work on a span too, as in `name is ['a', .. var rest]`.
-- **A span can't leave the place it is in.** A lambda, a function or an `async` block can't use one from around it,
-  and an `async` or `enumerable` block can't keep one across an `await` or a `yield`. An array, a list or an
-  `object` can't hold one. Copy the items with `ToArray()` for that.
+- **A span can't leave the place it is in.** A lambda, a function or an `async` block can't use one from around it.
+  An array, a list or an `object` can't hold one. Copy the items with `ToArray()` for that.
+- **An `await` or a `yield` can use a span in its value, but the span is gone after it.** `yield s[0];` works, and
+  a second `yield s[1];` is an error. So is a `yield` inside a `foreach` over a span.
 - **.NET's interpreter can't run a script with a span.** Both compilers can.
+
+```xs
+var first = async {
+    Span<int> numbers = [4, 5, 6];
+    await Task.FromResult( numbers[0] );
+};
+
+await first; // 4
+```
 
 ```xs
 Span<int> numbers = [1, 2, 3];

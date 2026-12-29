@@ -19,7 +19,7 @@
 - If a statement ends with a `}`, an operator right after it is an error. Write `( { 5; } - 2 );` for one expression, or `{ 5; }; -2;` for two statements.
 - `if`, `switch`, `try` and blocks have a value: `var x = if ( a ) { 1; } else { 2; };`
 - These work as in C#: `var` and typed variables, lambdas, LINQ methods, local functions, tuples, list expressions with `..`, anonymous objects, patterns, `switch` expressions, ranges, named arguments, `out var`, `try`, `lock`, `checked` and generics.
-- Spans work with items by number, `foreach`, ranges and list patterns. A lambda or an `async` block can't use one from outside it.
+- Spans work with items by number, `foreach`, ranges and list patterns. A lambda or an `async` block can't use one from outside it, and a span is gone after an `await` or a `yield`.
 - Await inside a block: `async { await Task.Delay( 1 ); 42; }` gives a `Task<int>`. Make a sequence with `enumerable { yield 1; }`.
 - Only in XS: `**` for powers, `x as? int`, `loop { ... }`, backtick strings with `{holes}`, and `package Some.Package;` (not in the `netstandard2.1` build).
 - Not in XS: class, struct and record declarations, LINQ query syntax (`from x in ...`), type parameters on local functions, and `$"""` strings.
