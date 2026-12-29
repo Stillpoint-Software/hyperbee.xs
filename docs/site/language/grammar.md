@@ -153,9 +153,12 @@ Write what you mean:
 - One statement: `( { 5; } - 2 );` is 3.
 - Two statements: `{ 5; }; -2;` is -2. `return -2;` is clear too.
 
-What can only start a statement does so, as in `if ( a ) { b = 1; } ++b;`. A `(` or a `[` starts the
-next statement too: `if ( a ) { f; } ( 2 );` is not a call. A `.` goes on with the block:
+What can only start a statement does so, as in `if ( a ) { b = 1; } ++b;`. A `.` goes on with the block:
 `{ "a"; }.Length;`.
+
+**A `(` or a `[` starts the next statement too, without an error.** `{ f; } ( 2 );` is 2 and doesn't
+call `f`, and `{ a; } [ 1 ];` is a new list, not item 1 of `a`. Put the whole statement in parentheses
+to call or index the value: `( { f; } ( 2 ) );`.
 
 As part of a value the form goes on, and an operator takes all of it, not only its last block:
 `var x = { f; } ( 2 );` is a call, and `var x = if ( a ) { 1; } else { 2; } + 10;` is 11 or 12.
