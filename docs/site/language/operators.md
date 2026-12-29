@@ -203,11 +203,11 @@ x >>>= 1;       // Right shift assignment that fills up with zeros
 
 ## After a block
 
-A statement that ends with its own `}` is complete, so an operator after it starts the next statement. Here `-x` is a statement of its own:
+If a statement ends with a `}`, an operator right after it is an error. Use parentheses for one expression, or a `;` for two statements:
 
 ```xs
 var x = 5;
-if ( x > 1 ) { x = 3; }
+if ( x > 1 ) { x = 3; };
 -x; // -3
 ```
 

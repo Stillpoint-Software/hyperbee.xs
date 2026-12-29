@@ -149,8 +149,9 @@ var script = expression.ToXS();             // 1 + 2 * 3;
 var code = expression.ToExpressionString(); // C# that builds the tree with Expression.Add( ... )
 ```
 
-`Compile` uses .NET's own expression compiler. To use
-[Hyperbee.Expressions.Compiler](https://github.com/Stillpoint-Software/hyperbee.expressions.compiler) instead, add that package and compile the lambda:
+`Compile` uses .NET's own expression compiler. To use the faster
+[Hyperbee.Expressions.Compiler](https://github.com/Stillpoint-Software/hyperbee.expressions.compiler),
+which comes with `Hyperbee.XS`, compile the lambda instead:
 
 ```csharp
 using Hyperbee.Expressions.Compiler;

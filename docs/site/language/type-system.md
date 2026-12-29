@@ -43,6 +43,8 @@ var root = Math.Sqrt( 4 );   // and so does a parameter
 
 - **Operators** use the larger of the two types. `byte`, `sbyte`, `short`, `ushort` and `char`
   calculate as `int`, so `b + b` is an `int` when `b` is a `byte`. `b += 1` and `b++` keep the type.
+- **A calculation with constants** counts as its result beside a `uint` or a `ulong`, so `u + ( 1 + 2 )` is a `uint`
+  when `u` is one.
 - **A conversion that can lose data** has to be written out: `(int) 1.5` or `1.5 as int`.
 - **`decimal` does not mix** with `float` or `double`. Convert one side.
 - **A nullable operand** makes the result nullable. `null` on either side of an arithmetic operator

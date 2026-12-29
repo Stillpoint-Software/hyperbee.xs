@@ -2,7 +2,7 @@
 
 > XS is a C#-like scripting language for .NET. It compiles scripts to delegates at runtime, and each script becomes a standard expression tree (System.Linq.Expressions). MIT licensed. Targets net11.0, net10.0 and netstandard2.1.
 
-- Install: `dotnet add package Hyperbee.XS` and `dotnet add package Hyperbee.XS.Extensions`
+- Install: `dotnet add package Hyperbee.XS` and `dotnet add package Hyperbee.XS.Extensions`. `Hyperbee.XS` brings Hyperbee.Expressions.Compiler with it.
 - Namespaces: `Hyperbee.XS`, `Hyperbee.XS.Core` and `Hyperbee.Xs.Extensions` (the last one has a lowercase s)
 - Set up: `var parser = new XsParser( new XsConfig( TypeResolver.Create( typeof( MyType ).Assembly ) ) { Extensions = [.. XsExtensions.Extensions()] } );`
 - Run: `var f = parser.Compile<Func<int, int>>( "x * 2 + 1;", "x" );` then `f( 20 )`. Compile once and call often.
@@ -15,9 +15,11 @@
 ## Writing XS
 
 - Write statements as in C#, without a class or a method around them. The value of the last statement is the result. `return` works too.
-- Every statement ends with `;`, except one that ends with its own `}`. What follows that `}` is a new statement, so `{ 5; } * 2;` is a syntax error. Write `( { 5; } ) * 2;`.
+- Every statement ends with `;`, except one that ends with its own `}`.
+- If a statement ends with a `}`, an operator right after it is an error. Write `( { 5; } - 2 );` for one expression, or `{ 5; }; -2;` for two statements.
 - `if`, `switch`, `try` and blocks have a value: `var x = if ( a ) { 1; } else { 2; };`
 - These work as in C#: `var` and typed variables, lambdas, LINQ methods, local functions, tuples, list expressions with `..`, anonymous objects, patterns, `switch` expressions, ranges, named arguments, `out var`, `try`, `lock`, `checked` and generics.
+- Spans work with items by number, `foreach`, ranges and list patterns. A lambda or an `async` block can't use one from outside it.
 - Await inside a block: `async { await Task.Delay( 1 ); 42; }` gives a `Task<int>`. Make a sequence with `enumerable { yield 1; }`.
 - Only in XS: `**` for powers, `x as? int`, `loop { ... }`, backtick strings with `{holes}`, and `package Some.Package;` (not in the `netstandard2.1` build).
 - Not in XS: class, struct and record declarations, LINQ query syntax (`from x in ...`), type parameters on local functions, and `$"""` strings.
@@ -32,7 +34,7 @@
 - [Comparison](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/comparison.md): XS compared with Roslyn C# scripting, DynamicExpresso and System.Linq.Dynamic.Core: which scripts each one runs, compile time, and when to choose each.
 - [Expression trees](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/expression-trees.md): Turn an XS script into a .NET expression tree, and a tree into XS or C# text with ToXS() and ToExpressionString().
 - [Extensions](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/extensions.md): Add your own keywords and expressions to XS with a parser extension, shown with a complete repeat loop.
-- [Debugging](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/debugging.md): Debug XS scripts from the host: breakpoints, stepping by statement, changing variables, and following function calls.
+- [Debugging](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/debugging.md): Debug XS scripts from the host: breakpoints and the places for them, stepping by statement, changing variables, and following function calls.
 - [Warnings](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/warnings.md): Warnings for XS code that runs but is probably a mistake, such as code that never runs, and how a host reads them.
 - [Command line tool](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/cli/cli.md): The xs command line tool: install it, then run a script, compile it to an assembly, or start a prompt.
 - [Notebooks](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/interactive.md): Run XS in Polyglot Notebooks (.NET Interactive): install, commands, sharing variables, packages and custom extensions.

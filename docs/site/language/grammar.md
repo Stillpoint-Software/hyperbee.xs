@@ -760,7 +760,8 @@ XS does not have this C# yet. Each is a syntax error today.
 ## 9. Known defects
 
 XS uses version 1.7.15 of the Hyperbee expression compiler. No defect of that version is known that a script
-can reach. A host that references an older version has the defects below. Update the compiler package there.
+can reach. The `Hyperbee.XS` package brings that version with it. A host that
+forces an older one has the defects below.
 
 Two limits remain:
 

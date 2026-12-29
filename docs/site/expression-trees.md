@@ -39,7 +39,7 @@ Loops, `async` blocks and other parts of the extensions are expressions of their
 | .NET's own | `lambda.Compile()`, or `parser.Compile<...>( ... )` |
 | [Hyperbee.Expressions.Compiler](https://github.com/Stillpoint-Software/hyperbee.expressions.compiler) | `HyperbeeCompiler.Compile( lambda )` |
 
-XS doesn't bring Hyperbee.Expressions.Compiler with it, so a host that uses it adds the package. Keep it up to date. See [the defects of older versions](language/grammar.md#9-known-defects).
+The `Hyperbee.XS` package brings Hyperbee.Expressions.Compiler with it, so you don't have to add it.
 
 ## From a tree to C#
 
