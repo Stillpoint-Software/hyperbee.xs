@@ -448,7 +448,7 @@ public partial class XsParser
 
         if ( !isMixed )
         {
-            var result = finish( returnLabel.Type == typeof( void ) || !HasFinalValue( body )
+            var result = finish( returnLabel.Type == typeof( void ) || returnLabel.Type != body.Type || !HasFinalValue( body )
                 ? Block( body, Label( returnLabel, Default( returnLabel.Type ) ) )
                 : Block( Label( returnLabel, body ) ) );
 

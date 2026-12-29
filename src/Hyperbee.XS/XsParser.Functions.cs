@@ -335,6 +335,9 @@ public partial class XsParser
                 if ( BodyParser.LastChar( cursor.Buffer, offset, cursor.Offset ) != ';' && !TryReadChar( context, ';' ) )
                     throw context.FindMistake( InvalidTerminationMessage );
 
+                if ( type != typeof( void ) && !context.AlwaysLeaves( body.Value ) && CanSkipReturn( body.Value, context ) )
+                    throw EndsWithoutValue();
+
                 return type == typeof( void )
                     ? WithoutValue( body.Value )
                     : IsThrow( body.Value ) ? GiveType( body.Value, type ) : ConvertResult( function, XsParsers.RequireValue( context, body.Value, offset ), context, offset );
@@ -364,9 +367,12 @@ public partial class XsParser
             }
 
             if ( body.Value.Type == typeof( void ) || CanSkipReturn( body.Value, context ) )
-                throw new SyntaxException( $"The function '{function.Name}' can end without a value. It has to give a '{type}'.", cursor, function.Offset );
+                throw EndsWithoutValue();
 
             return ConvertLast( body.Value );
+
+            SyntaxException EndsWithoutValue() =>
+                new( $"The function '{function.Name}' can end without a value. It has to give a '{type}'.", cursor, function.Offset );
 
             Expression ConvertLast( Expression value ) => value is BlockExpression inner
                 ? Block( type, inner.Variables, [.. inner.Expressions.SkipLast( 1 ), ConvertLast( inner.Expressions[^1] )] )

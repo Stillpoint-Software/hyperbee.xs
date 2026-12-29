@@ -106,8 +106,8 @@ public class ScriptEndTests
     [DataRow( "goto a; { return 1; a: Console.WriteLine(); }" )]
     public void Script_ShouldBeRefused_WhenItsEndHasNoValue( string script )
     {
-        Assert.Contains( "Mismatched return types", Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( script ) ).Message );
-        Assert.Contains( "Mismatched return types", Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( $"async {{ {script} }};" ) ).Message );
+        Assert.Contains( "This can end without a value", Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( script ) ).Message );
+        Assert.Contains( "This can end without a value", Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( $"async {{ {script} }};" ) ).Message );
     }
 
     private static T Compile<T>( Expression body, string compiler ) where T : Delegate

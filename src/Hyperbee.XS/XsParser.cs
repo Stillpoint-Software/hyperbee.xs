@@ -653,7 +653,7 @@ public partial class XsParser
         var isMixed = returns is { AreMixed: true };
 
         if ( !isMixed && returnLabel.Type != last.Type && !context.AlwaysLeaves( last ) )
-            throw new InvalidOperationException( $"Mismatched return types: Expected {returnLabel.Type}, found {last.Type}." );
+            throw new InvalidOperationException( last.Type == typeof( void ) ? EndsWithoutValue( returnLabel.Type ) : $"Mismatched return types: Expected {returnLabel.Type}, found {last.Type}." );
 
         var type = isMixed ? returns.FindType() ?? throw returns.FindMistake() : returnLabel.Type;
 
@@ -663,7 +663,7 @@ public partial class XsParser
         if ( isMixed )
             return returns.Convert( statements, type );
 
-        return HasFinalValue( last )
+        return last.Type == returnLabel.Type && HasFinalValue( last )
             ? [.. statements.SkipLast( 1 ), Label( returnLabel, last )]
             : [.. statements, Label( returnLabel, Default( returnLabel.Type ) )];
     }
