@@ -22,6 +22,9 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Hyperbee.XS.DebugAdapter\Hyperbee.XS.DebugAdapter.csproj" />
+    <!-- Applications whose services a script uses. The tests start them from their own folders. -->
+    <ProjectReference Include="..\Hyperbee.XS.DebugAdapter.SampleHost\Hyperbee.XS.DebugAdapter.SampleHost.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\Hyperbee.XS.DebugAdapter.SampleWebHost\Hyperbee.XS.DebugAdapter.SampleWebHost.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <ItemGroup>

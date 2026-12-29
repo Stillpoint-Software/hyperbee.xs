@@ -3,7 +3,6 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json.Nodes;
-using Hyperbee.Expressions.Compiler;
 using Hyperbee.Xs.Extensions;
 using Hyperbee.XS.Core;
 
@@ -20,6 +19,8 @@ internal sealed record LaunchSettings
     public bool NoDebug { get; init; }
     public IReadOnlyList<string> References { get; init; } = [];
     public IReadOnlyList<string> Packages { get; init; } = [];
+    public IReadOnlyList<string> Configuration { get; init; } = [];
+    public ServiceSettings Services { get; init; }
 }
 
 /// <summary>
@@ -59,6 +60,7 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
     private LaunchSettings _settings;
     private XsDebugger _debugger;
     private Delegate _run;
+    private ScriptServices _services;
 
     public ScriptEvaluator Evaluator { get; private set; }
     public string Program => _settings?.Program;
@@ -80,12 +82,14 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
         _settings = settings;
         Environment.CurrentDirectory = settings.Folder;
 
-        var config = CreateConfig( settings );
+        _services = new ScriptServices( settings );
+
+        var config = CreateConfig( settings, _services );
         var warnings = new List<XsWarning>();
 
         if ( !settings.NoDebug )
         {
-            Evaluator = new ScriptEvaluator( config );
+            Evaluator = new ScriptEvaluator( config, _services );
 
             _debugger = new XsDebugger
             {
@@ -102,13 +106,13 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
             var options = new XsCompileOptions { Debugger = _debugger, ScriptName = settings.Program, Warnings = warnings };
             var script = new XsParser( config ).Parse( File.ReadAllText( settings.Program ), null, options );
 
-            _run = HyperbeeCompiler.Compile( Expression.Lambda( script ) );
+            _run = _services.Compile( script );
         }
         catch ( SyntaxException exception )
         {
             throw new RequestException( $"{Place( exception.Line, exception.Column )}: {TextOf( exception )}" );
         }
-        catch ( Exception exception )
+        catch ( Exception exception ) when ( exception is not RequestException )
         {
             throw new RequestException( $"The script can't be compiled. {exception.Message}" );
         }
@@ -120,15 +124,18 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
             StopAtNext( "entry" );
     }
 
-    private static XsConfig CreateConfig( LaunchSettings settings )
+    private static XsConfig CreateConfig( LaunchSettings settings, ScriptServices services )
     {
-        var references = new ReferenceManager();
+        var references = new ReferenceManager().AddReference( services.Assemblies );
 
         foreach ( var reference in settings.References )
         {
             try
             {
-                references.AddReference( references.LoadFromAssemblyPath( Path.GetFullPath( reference, settings.Folder ) ) );
+                // A second copy of an assembly of the application would have other types
+
+                var file = Path.GetFullPath( reference, settings.Folder );
+                references.AddReference( services.Find( file ) ?? references.LoadFromAssemblyPath( file ) );
             }
             catch ( Exception exception ) when ( exception is IOException or BadImageFormatException )
             {
@@ -202,6 +209,15 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
         {
             Report( exception is TargetInvocationException { InnerException: { } inner } ? inner : exception );
             exitCode = 1;
+        }
+
+        try
+        {
+            _services.Dispose();
+        }
+        catch ( Exception exception )
+        {
+            Report( exception );
         }
 
         End( exitCode );

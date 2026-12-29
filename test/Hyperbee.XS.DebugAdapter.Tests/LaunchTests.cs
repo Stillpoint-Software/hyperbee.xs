@@ -76,18 +76,19 @@ public class LaunchTests
         Assert.Contains( expected, await client.RequestError( "launch", arguments ) );
     }
 
-    // The services of the application that a script belongs to are not here
-
     [TestMethod]
-    [DataRow( "config::name;" )]
-    [DataRow( "var x = string.Concat( config::name, \"a\" );\nx;" )]
-    [DataRow( "inject<IDisposable>;" )]
-    public async Task Launch_ShouldRefuse_WhenTheScriptNeedsAService( string script )
+    [DataRow( "config::name;", "\"configuration\"" )]
+    [DataRow( "var x = string.Concat( config::name, \"a\" );\nx;", "\"configuration\"" )]
+    [DataRow( "async { await Task.Delay( 1 ); config::name; };", "\"configuration\"" )]
+    [DataRow( "inject<IDisposable>;", "\"services\"" )]
+    [DataRow( "var f = () => inject<IDisposable>::key;\nf();", "\"services\"" )]
+    [DataRow( "async { await Task.Delay( 1 ); inject<IDisposable>; };", "\"services\"" )]
+    public async Task Launch_ShouldNameTheSetting_WhenTheScriptNeedsAService( string script, string expected )
     {
         await using var client = new DebugClient( script );
         await client.Request( "initialize" );
 
-        Assert.Contains( "The script can't be compiled.", await client.RequestError( "launch", new JsonObject { ["program"] = client.Program } ) );
+        Assert.Contains( expected, await client.RequestError( "launch", new JsonObject { ["program"] = client.Program } ) );
     }
 
     [TestMethod]

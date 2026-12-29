@@ -1,7 +1,6 @@
 ﻿using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
-using Hyperbee.Expressions.Compiler;
 using Hyperbee.XS.Core;
 
 namespace Hyperbee.XS.DebugAdapter;
@@ -9,7 +8,7 @@ namespace Hyperbee.XS.DebugAdapter;
 /// <summary>
 /// Runs code with the variables of a stop.
 /// </summary>
-internal sealed class ScriptEvaluator( XsConfig config )
+internal sealed class ScriptEvaluator( XsConfig config, ScriptServices services )
 {
     private const string Target = "__value";
 
@@ -60,7 +59,7 @@ internal sealed class ScriptEvaluator( XsConfig config )
         if ( source.Type.IsByRefLike )
             throw new RequestException( "The debugger can't show a span. Copy its items first, as in 'ToArray()'." );
 
-        var run = HyperbeeCompiler.Compile( Expression.Lambda( source ) );
+        var run = services.Compile( source );
 
         var result = Invoke( run );
 

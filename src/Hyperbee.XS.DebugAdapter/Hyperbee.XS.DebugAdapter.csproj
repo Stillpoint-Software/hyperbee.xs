@@ -21,6 +21,8 @@
 
   <ItemGroup>
     <PackageReference Include="Hyperbee.Expressions.Compiler" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Update="Microsoft.SourceLink.GitHub" />
   </ItemGroup>
 
