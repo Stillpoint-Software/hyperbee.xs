@@ -64,6 +64,8 @@ public sealed class DebuggableParser : Parser<Expression>, ISeekable
 
         if ( !isSameLine )
         {
+            xsContext.Debugger.Locations?.Add( new DebugLocation( xsContext.ScriptName, position.Line, position.Column ) );
+
             var rest = result.Value as RestOfBlockExpression;
             var debugBreak = XsParsersHelper.DebugBreak( xsContext, position, BreakMode.Statements, rest?.Variables ?? [] );
 

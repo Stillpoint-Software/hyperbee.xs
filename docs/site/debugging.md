@@ -46,6 +46,19 @@ debugger.Breakpoints = [new XsDebugger.Breakpoint( 3 )];
 
 The condition of `debug( condition )` runs only where the script would stop.
 
+## Find Where a Script Can Stop
+
+A breakpoint on a blank line, or on the second line of a statement, never stops the script. `Locations` gets each place where a parsed script can stop, so a host can move the breakpoint to the next one.
+
+```csharp
+var locations = new HashSet<DebugLocation>();
+var debugger = new XsDebugger { Locations = locations };
+
+parser.Parse( script, debugger );
+
+var line = locations.Where( location => location.Line >= 3 ).Min( location => location.Line );
+```
+
 ## Change a Variable
 
 `SetVariable` changes a variable while the script is stopped. The script goes on with the new value.

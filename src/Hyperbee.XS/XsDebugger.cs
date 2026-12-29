@@ -45,6 +45,14 @@ public struct DebugBreak
     }
 }
 
+/// <summary>
+/// A place where a script can stop.
+/// </summary>
+/// <param name="ScriptName">The name that the host gave the script, or null.</param>
+/// <param name="Line">The line in the script, from 1.</param>
+/// <param name="Column">The column in the line, from 1.</param>
+public readonly record struct DebugLocation( string ScriptName, int Line, int Column );
+
 public enum FunctionCallKind
 {
     Enter,
@@ -96,6 +104,11 @@ public class XsDebugger
     public Action<FunctionCall> FunctionHandler { private get; set; }
 
     public BreakMode BreakMode { get; set; } = BreakMode.Call;
+
+    /// <summary>
+    /// Gets each place where a script that is parsed with this debugger can stop. Null for none.
+    /// </summary>
+    public ISet<DebugLocation> Locations { get; init; }
 
     public bool TryBreak( int line, int column, Dictionary<string, object> variables, string sourceLine )
     {

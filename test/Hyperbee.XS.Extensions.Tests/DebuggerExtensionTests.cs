@@ -261,6 +261,16 @@ public class DebuggerExtensionTests
         Interpret
     }
 
+    [TestMethod]
+    public void Locations_ShouldHaveTheStatementsOfExtensions()
+    {
+        var locations = new HashSet<DebugLocation>();
+
+        Xs.Parse( "foreach ( var x in new int[] { 1 } ) {\n    x;\n}\nasync {\n    using var s = new MemoryStream();\n    debug();\n};\n1;", new XsDebugger { Locations = locations } );
+
+        Assert.AreEqual( "1 1,2 5,4 1,5 5,6 5,8 1", string.Join( ",", locations.OrderBy( location => location.Line ).Select( location => $"{location.Line} {location.Column}" ) ) );
+    }
+
     private static T Compile<T>( string script, XsDebugger debugger, CompilerType compiler ) where T : Delegate
     {
         var lambda = Expression.Lambda<T>( Xs.Parse( script, debugger ) );
