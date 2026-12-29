@@ -21,7 +21,24 @@ public class DebuggerExtensionTests
             """;
 
         var calls = new List<string>();
-        var debugger = new XsDebugger { FunctionHandler = call => { lock ( calls ) calls.Add( $"{call.Kind} {call.Name} {call.Depth}" ); } };
+        using var returned = new SemaphoreSlim( 0 );
+
+        var debugger = new XsDebugger
+        {
+            FunctionHandler = call =>
+            {
+                // The rest of f runs on another thread, which can get here before f has returned
+
+                if ( call is { Kind: FunctionCallKind.Enter, Name: "inner" } )
+                    returned.Wait( TimeSpan.FromSeconds( 10 ) );
+
+                lock ( calls )
+                    calls.Add( $"{call.Kind} {call.Name} {call.Depth}" );
+
+                if ( call is { Kind: FunctionCallKind.Exit, Name: "f" } )
+                    returned.Release();
+            }
+        };
 
         Assert.AreEqual( 10, await Compile<Func<Task<int>>>( script, debugger, compiler )() );
 
