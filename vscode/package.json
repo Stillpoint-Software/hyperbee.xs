@@ -169,7 +169,7 @@
     "server": "dotnet publish ../src/Hyperbee.XS.LanguageServer/Hyperbee.XS.LanguageServer.csproj -c Release -f net10.0 -o server",
     "adapter": "dotnet publish ../src/Hyperbee.XS.DebugAdapter/Hyperbee.XS.DebugAdapter.csproj -c Release -f net10.0 -o debugAdapter",
     "build": "npm run compile && npm run bundle && npm run server && npm run adapter",
-    "test": "npm run compile && node --test test/highlighting test/unit",
+    "test": "npm run compile && node --test test/highlighting/*.test.mjs test/unit/*.test.mjs",
     "test:vscode": "npm run build && node test/vscode/run.mjs",
     "package": "npm run build && vsce package --no-dependencies"
   },
@@ -177,7 +177,7 @@
     "@types/node": "^18.19.130",
     "@types/vscode": "1.90.0",
     "@vscode/vsce": "2.32",
-    "esbuild": "^0.24.2",
+    "esbuild": "^0.25.12",
     "typescript": "5.6",
     "vscode-oniguruma": "^2.0.1",
     "vscode-textmate": "^9.4.1"

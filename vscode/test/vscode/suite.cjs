@@ -42,8 +42,13 @@ const tests = {
 
     'snippets are there': async () => {
         const { document } = await open( '' );
-        const list = await vscode.commands.executeCommand( 'vscode.executeCompletionItemProvider', document.uri, new vscode.Position( 0, 0 ) );
-        assert.ok( list.items.some( item => item.kind === vscode.CompletionItemKind.Snippet ) );
+
+        // A window that has just started reads the snippets a moment later
+
+        await until( async () => {
+            const list = await vscode.commands.executeCommand( 'vscode.executeCompletionItemProvider', document.uri, new vscode.Position( 0, 0 ) );
+            return list.items.some( item => item.kind === vscode.CompletionItemKind.Snippet );
+        }, 'the snippets' );
     },
 
     ...( trusted ? {

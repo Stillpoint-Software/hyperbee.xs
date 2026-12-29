@@ -150,7 +150,7 @@ public class LaunchTests
 
     [TestMethod]
     [DataRow( "Humanizer.Core" )]
-    [DataRow( "Humanizer.Core:2.14.1" )]
+    [DataRow( "Humanizer.Core:3.0.1" )]
     public async Task Launch_ShouldLoadPackages( string package )
     {
         await using var client = await DebugClient.Start( "using Humanizer;\n\"some_text\".Humanize();", settings: new JsonObject { ["packages"] = new JsonArray( package ) } );
