@@ -28,6 +28,11 @@ const lineOf = ( point: vscode.SourceBreakpoint ) => point.location.range.start.
 const pointsIn = ( document: vscode.TextDocument ) => vscode.debug.breakpoints.filter( ( point ): point is vscode.SourceBreakpoint =>
     point instanceof vscode.SourceBreakpoint && point.location.uri.toString() === document.uri.toString() );
 
+// The list in the extension can be behind the window. A breakpoint that was added and removed here even comes back for a
+// moment, when the window reports it. The window answers in order, so after an answer the list has all that it did before.
+
+const catchUp = () => vscode.commands.executeCommand( 'setContext', 'xs.breakpoints', true );
+
 async function correct( added: vscode.SourceBreakpoint[], findLines: FindLines ): Promise<void> {
     if ( !vscode.workspace.isTrusted )
         return;
@@ -43,6 +48,7 @@ async function correct( added: vscode.SourceBreakpoint[], findLines: FindLines )
 
         const version = document.version;
         const found = await findLines( document, lines );
+        await catchUp();
 
         // After an edit the lines are other ones
 
@@ -50,8 +56,9 @@ async function correct( added: vscode.SourceBreakpoint[], findLines: FindLines )
             continue;
 
         const points = pointsIn( document );
-        const now = points.filter( isAsked );
-        const others = points.filter( point => !isAsked( point ) ).map( lineOf );
+        const isFound = ( point: vscode.SourceBreakpoint ) => isAsked( point ) && lines.includes( lineOf( point ) );
+        const now = points.filter( isFound );
+        const others = points.filter( point => !isFound( point ) ).map( lineOf );
         const changes = plan( now.map( lineOf ), now.map( point => found[ lines.indexOf( lineOf( point ) ) ] ), others );
 
         const removed = now.filter( ( _, i ) => changes[ i ] );

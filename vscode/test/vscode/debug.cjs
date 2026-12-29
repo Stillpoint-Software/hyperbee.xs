@@ -82,10 +82,24 @@ exports.create = ( { until, problems, complete } ) => {
         new vscode.SourceBreakpoint( new vscode.Location( document.uri, new vscode.Position( line - 1, 0 ) ) ) ) );
 
     const lines = () => vscode.debug.breakpoints.map( point => point.location.range.start.line + 1 ).sort( ( a, b ) => a - b ).join();
-    const settle = () => new Promise( resolve => setTimeout( resolve, 700 ) );
+
+    // The window can be busy for longer than any fixed time. It answers in order, so after an answer it has done what was
+    // asked before, and has reported it. A breakpoint that was added and removed is in the list again until then.
+
+    const catchUp = () => vscode.commands.executeCommand( 'setContext', 'xs.test', true );
+
+    async function settle() {
+        for ( let i = 0; i < 3; i++ ) {
+            await catchUp();
+            await new Promise( resolve => setTimeout( resolve, 250 ) );
+        }
+
+        await catchUp();
+    }
 
     async function clear() {
         vscode.debug.removeBreakpoints( vscode.debug.breakpoints );
+        await catchUp();
         await until( () => vscode.debug.breakpoints.length === 0, 'no breakpoints' );
     }
 
@@ -110,7 +124,7 @@ exports.create = ( { until, problems, complete } ) => {
     async function end() {
         await vscode.debug.stopDebugging();
         await until( () => !vscode.debug.activeDebugSession, 'the end' );
-        vscode.debug.removeBreakpoints( vscode.debug.breakpoints );
+        await clear();
         messages.length = 0;
     }
 
