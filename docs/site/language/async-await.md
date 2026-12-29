@@ -8,7 +8,7 @@ description: "Write asynchronous code in XS with async blocks and await, includi
 
 # Async/Await
 
-Async blocks are used to write asynchronous code. They allow you to await tasks without blocking the main thread.
+An `async { ... }` block runs asynchronous code and gives a `Task`. Inside it, `await` waits for a task without blocking the thread. C# marks a method or a lambda as `async` instead.
 
 This construct requires the `Hyperbee.XS.Extensions` package.
 
@@ -51,6 +51,12 @@ await Load( 4 ); // 40
 ```
 
 `async { }` gives a `Task` that is done.
+
+## Await outside an async block
+
+An `await` that is not in an `async` block blocks the thread until the task is done, and then gives its result. That is handy in a prompt or a test. In an application, put the whole script in an `async` block, so that the host gets a `Task` to await. [Running scripts](../running-scripts.html#scripts-that-wait) shows how.
+
+## What await applies to
 
 `await` applies to what comes directly after it, as `-` does. An operator after that works with the result. Use parentheses to wait for the whole expression:
 

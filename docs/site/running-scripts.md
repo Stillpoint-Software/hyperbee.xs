@@ -54,6 +54,24 @@ var amount = total( order, 1 );
 
 A script can assign to an input, but the caller does not see the change.
 
+## Scripts that wait
+
+To run a script without blocking a thread, put it in an `async` block, and compile it to a delegate that returns a `Task<T>`:
+
+```csharp
+var load = parser.Compile<Func<int, Task<int>>>(
+    """
+    async {
+        await Task.Delay( 10 );
+        id * 2;
+    }
+    """, "id" );
+
+var loaded = await load( 21 ); // 42
+```
+
+An `await` outside an `async` block blocks the thread until the task is done. See [Async and await](language/async-await.html).
+
 ## Mistakes in a script
 
 `Parse` and `Compile` throw a `SyntaxException` when a script has a mistake. Its message shows the line with a mark under the place, and `Line`, `Column` and `Offset` hold the place:
