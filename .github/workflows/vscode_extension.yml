@@ -1,0 +1,149 @@
+name: VS Code Extension
+
+# Builds the extension, tests the file that was built, and attaches it to a GitHub release.
+#
+# "Manage Package" calls this after the packages are on NuGet. Run it by hand to attach the
+# file to a release again, or without a tag to build and test only. It never publishes a package.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "Tag of the release (e.g., v1.2.3)"
+        required: true
+        type: string
+
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag of a published release (e.g., v1.2.3). Leave blank to build and test this branch only."
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  # This job runs the code of npm and NuGet packages, so its token can only read.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      # VS Code takes only major.minor.patch, so v1.2.3-alpha gives version 1.2.3 in a file
+      # named 1.2.3-alpha. The tag has the version of the packages: "Create Release" makes both.
+      - name: Take the version from the tag
+        id: version
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "$TAG" ]]; then
+            VERSION="0.0.0"; NAME="test"; FLAG=""
+          elif [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-[0-9A-Za-z.-]+)?$ ]]; then
+            VERSION="${BASH_REMATCH[1]}"; NAME="${TAG#v}"; FLAG="${BASH_REMATCH[2]:+--pre-release}"
+            gh release view "$TAG" --json tagName > /dev/null || { echo "::error::There is no published release for this tag."; exit 1; }
+          else
+            echo "::error::The tag has to be like v1.2.3 or v1.2.3-alpha."; exit 1
+          fi
+
+          {
+            echo "version=$VERSION"
+            echo "file=hyperbee-xs-$NAME.vsix"
+            echo "flag=$FLAG"
+          } >> "$GITHUB_OUTPUT"
+
+      # fetch-depth: 0 because nbgv needs history to compute the version of the programs.
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            11.0.x
+            10.0.x
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+
+      - name: Install
+        working-directory: vscode
+        run: npm ci
+
+      - name: Test the grammar and the client
+        working-directory: vscode
+        run: npm test
+
+      # The committed package.json keeps its own version, which only local builds have.
+      - name: Build the extension
+        working-directory: vscode
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          FILE: ${{ steps.version.outputs.file }}
+          FLAG: ${{ steps.version.outputs.flag }}
+        run: |
+          set -euo pipefail
+          npm run package -- "$VERSION" --no-update-package-json --out "$FILE" ${FLAG:+"$FLAG"}
+          unzip -q "$FILE" -d "$RUNNER_TEMP/vsix"
+          test "$(node -p 'require( process.argv[1] ).version' "$RUNNER_TEMP/vsix/extension/package.json")" = "$VERSION"
+          test -f "$RUNNER_TEMP/vsix/extension/server/Hyperbee.XS.LanguageServer.dll"
+          test -f "$RUNNER_TEMP/vsix/extension/debugAdapter/Hyperbee.XS.DebugAdapter.dll"
+
+      - name: Test the language server
+        run: dotnet test test/Hyperbee.XS.LanguageServer.Tests -c Release -f net10.0
+
+      - name: Test the debug adapter in the file
+        run: |
+          export XS_DEBUG_ADAPTER="$RUNNER_TEMP/vsix/extension/debugAdapter/Hyperbee.XS.DebugAdapter.dll"
+          dotnet test test/Hyperbee.XS.DebugAdapter.Tests -c Release -f net10.0
+
+      # One fixed VS Code, so that a new one can't stop a release. For another version, take the
+      # hash from https://update.code.visualstudio.com/api/versions/<version>/linux-x64/stable
+      - name: Test the file in VS Code
+        env:
+          CODE_VERSION: 1.151.1
+          CODE_SHA256: c1deb877948ed2fc6245ed022871e965c75111387ca7a379006008d5386e8255
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/code.tar.gz" "https://update.code.visualstudio.com/$CODE_VERSION/linux-x64/stable"
+          echo "$CODE_SHA256  $RUNNER_TEMP/code.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/code.tar.gz" -C "$RUNNER_TEMP"
+          export VSCODE_PATH="$RUNNER_TEMP/VSCode-linux-x64/code"
+          export XS_EXTENSION="$RUNNER_TEMP/vsix/extension"
+          xvfb-run --auto-servernum node vscode/test/vscode/run.mjs
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: vscode-extension
+          path: vscode/${{ steps.version.outputs.file }}
+          if-no-files-found: error
+
+  # Only this job can write, and it runs nothing but the GitHub CLI.
+  attach:
+    needs: build
+    if: inputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: vscode-extension-${{ inputs.tag }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: vscode-extension
+
+      # --clobber replaces the file of an earlier run.
+      - name: Attach the file to the release
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "$TAG" hyperbee-xs-*.vsix --clobber
