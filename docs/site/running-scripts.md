@@ -87,6 +87,8 @@ var lambda = parser.ParseLambda<Func<int, int>>( "x + 1;", ["x"] );
 var run = HyperbeeCompiler.Compile( lambda ); // Hyperbee.Expressions.Compiler
 ```
 
+The `Hyperbee.XS` package brings `Hyperbee.Expressions.Compiler` with it.
+
 ## Cancelling a parse
 
 `Parse` accepts a `CancellationToken`, and `XsCompileOptions.ParseCancellation` does the same for `Compile`. It also cancels a package download that the script asked for.
