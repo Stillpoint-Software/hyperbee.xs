@@ -84,7 +84,7 @@ Two values that would get the same name get none.
 
 Names never change what a script does. Values go by their place, and the names of the place they go
 to win. A name that is ignored in a declaration, an assignment, a cast, an argument or the result of a
-lambda gives a [warning](../warnings.md):
+lambda gives a [warning](../warnings.html):
 
 ```xs
 ( int x, int y ) p = ( y: 1, x: 2 );
@@ -104,7 +104,7 @@ compiler wrote about the members of a host type. Only `Item1` and `Item2` work a
 - **A cast to `object`**, until the script casts it back to a type with names.
 - **An input of `Compile<Func<( int id, int n ), int>>`.** A delegate type of the host's own keeps the names.
 - **A class that is a collection of tuples**, such as `class Rows : List<( int id, int n )>`.
-- **A value from an extension** that doesn't pass the names on. See [Extensions](../extensions.md#tuple-names).
+- **A value from an extension** that doesn't pass the names on. See [Extensions](../extensions.html#tuple-names).
 
 They are also not in the result that a host gets, in printed text such as `(1, 2)`, in the variables that
 the debugger shows, or in the C# that `ToExpressionString()` writes. `ToXS()` does write them.
@@ -153,7 +153,7 @@ var result = ( ok: true, value: 42 );
 result is ( true, var found ) ? found : 0; // 42
 ```
 
-See [Pattern Matching](pattern-matching.md#tuples).
+See [Pattern Matching](pattern-matching.html#tuples).
 
 ## Comparing
 

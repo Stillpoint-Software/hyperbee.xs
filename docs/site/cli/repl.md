@@ -10,7 +10,7 @@ description: "Start an interactive XS prompt with xs repl, with references, pack
 
 The `repl` (Read, Eval, Print, and Loop) command is used to start the interactive shell.
 
-The shell also shows the [warnings](../warnings.md) of each script that it runs.
+The shell also shows the [warnings](../warnings.html) of each script that it runs.
 
 ## Usage
 

@@ -18,7 +18,7 @@
     <None Include="$(MSBuildThisFileDirectory)examples.md" />
     <None Include="$(MSBuildThisFileDirectory)expression-trees.md" />
     <None Include="$(MSBuildThisFileDirectory)interactive.md" />
-    <None Include="$(MSBuildThisFileDirectory)llms.txt" />
+    <None Include="$(MSBuildThisFileDirectory)llms-intro.txt" />
     <None Include="$(MSBuildThisFileDirectory)running-scripts.md" />
     <None Include="$(MSBuildThisFileDirectory)vscode.md" />
     <None Include="$(MSBuildThisFileDirectory)warnings.md" />
@@ -61,7 +61,5 @@
     <None Include="$(MSBuildThisFileDirectory)language\pattern-matching.md" />
     <None Include="$(MSBuildThisFileDirectory)language\source-directive.md" />
     <None Include="$(MSBuildThisFileDirectory)language\type-operators.md" />
-    <None Include="$(MSBuildThisFileDirectory)sitemap.xml" />
-    <None Include="$(MSBuildThisFileDirectory)_config.yml" />
   </ItemGroup>
 </Project>

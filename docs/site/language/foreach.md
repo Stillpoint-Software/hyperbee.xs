@@ -23,7 +23,7 @@ foreach ( var item in list ) {
 sum; // 6
 ```
 
-The collection can be an array, a string, a [span](lists.md#spans), or anything that implements `IEnumerable`. The loop variable has the type of the items. It is `object` when the collection does not say what its items are, as with `ArrayList`, or implements more than one `IEnumerable<T>`.
+The collection can be an array, a string, a [span](lists.html#spans), or anything that implements `IEnumerable`. The loop variable has the type of the items. It is `object` when the collection does not say what its items are, as with `ArrayList`, or implements more than one `IEnumerable<T>`.
 
 A type of its own converts each item, as a cast does:
 
@@ -47,7 +47,7 @@ foreach ( var number in numbers ) {
 sum + numbers[0]; // 61
 ```
 
-A tuple, or an item of a dictionary, can be [taken apart](tuples.md) into variables of its own:
+A tuple, or an item of a dictionary, can be [taken apart](tuples.html) into variables of its own:
 
 ```xs
 var ages = new Dictionary<string, int> { { "Ada", 36 }, { "Alan", 41 } };
@@ -68,6 +68,6 @@ foreach ( var number in new[] { 1, 2, 3 } ) {
 actions[0]() * 100 + actions[1]() * 10 + actions[2](); // 123
 ```
 
-All passes of a [`for`](for.md#lambdas-in-the-loop) loop share one variable instead.
+All passes of a [`for`](for.html#lambdas-in-the-loop) loop share one variable instead.
 
-To change an array or a list, use its index in a [`for`](for.md) loop.
+To change an array or a list, use its index in a [`for`](for.html) loop.

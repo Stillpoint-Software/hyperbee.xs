@@ -21,7 +21,7 @@ async {
 }
 ```
 
-A `return` ends the async block, and its value is the result of the block's task. It does not end the script around it. Without a `return`, the result is the value of the last statement. When the values have different types, the block gives the one that all the others convert to, as a [lambda](lambdas.md) does.
+A `return` ends the async block, and its value is the result of the block's task. It does not end the script around it. Without a `return`, the result is the value of the last statement. When the values have different types, the block gives the one that all the others convert to, as a [lambda](lambdas.html) does.
 
 ```xs
 var task = async {
@@ -61,4 +61,4 @@ await add( 1, 2 ) + 10; // 13
 await ( true ? add( 1, 2 ) : add( 3, 4 ) ); // 3
 ```
 
-`await` can't be used in the `when` of a `catch` in an async block. See [Try-Catch-Finally](try-catch-finally.md#when) for the way around it.
+`await` can't be used in the `when` of a `catch` in an async block. See [Try-Catch-Finally](try-catch-finally.html#when) for the way around it.

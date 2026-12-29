@@ -81,7 +81,7 @@ addOne( ref count );
 count; // 42
 ```
 
-To give a function a name, and to call it above its declaration, use a [local function](local-functions.md).
+To give a function a name, and to call it above its declaration, use a [local function](local-functions.html).
 
 ## Lambdas that are read and not run
 

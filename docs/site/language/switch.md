@@ -81,4 +81,4 @@ var size = x switch {
 size; // "even"
 ```
 
-When no arm matches, it throws a `SwitchExpressionException`. See [Pattern Matching](pattern-matching.md) for every pattern.
+When no arm matches, it throws a `SwitchExpressionException`. See [Pattern Matching](pattern-matching.html) for every pattern.

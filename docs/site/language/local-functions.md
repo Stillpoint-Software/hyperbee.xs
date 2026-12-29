@@ -69,7 +69,7 @@ var start = 41;
 int Next() => start + 1;
 ```
 
-The same goes for the variable of a [`using` declaration](using-statement.md).
+The same goes for the variable of a [`using` declaration](using-statement.html).
 
 ## Functions as values
 
@@ -154,7 +154,7 @@ These are refused:
 - type parameters, as in `T First<T>( List<T> list )`
 - `params` parameters
 - two functions with the same name in one block
-- `async` before the function. Return an [`async` block](async-await.md) instead:
+- `async` before the function. Return an [`async` block](async-await.html) instead:
 
 ```xs
 Task<int> Load( int id ) => async {

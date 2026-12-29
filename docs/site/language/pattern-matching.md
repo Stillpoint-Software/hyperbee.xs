@@ -8,7 +8,7 @@ description: "Pattern matching in XS: type, relational, property, tuple and list
 
 # Pattern Matching
 
-A pattern tests a value, and can name what it finds. Patterns follow `is`, follow `case` in a [`switch`](switch.md), and start each arm of a `switch` expression.
+A pattern tests a value, and can name what it finds. Patterns follow `is`, follow `case` in a [`switch`](switch.html), and start each arm of a `switch` expression.
 
 ## Usage
 
@@ -27,8 +27,8 @@ length; // 11
 | Type | a value of that type, which it can name | `x is string text` |
 | Relational | a value on one side of a constant | `x is >= 10` |
 | Property | an object whose members match | `x is { Length: > 3 }` |
-| Positional | a [tuple](tuples.md), or a type with `Deconstruct`, whose values match | `x is ( 1, var y )` |
-| List | a [list](lists.md#testing-a-list) whose items match | `x is [1, .., var last]` |
+| Positional | a [tuple](tuples.html), or a type with `Deconstruct`, whose values match | `x is ( 1, var y )` |
+| List | a [list](lists.html#testing-a-list) whose items match | `x is [1, .., var last]` |
 | `var` | anything, and names it | `var n when n > 1 => n` |
 | `_` | anything, in a `switch` expression | `_ => "other"` |
 | `not` `and` `or` | combinations of these | `x is not null` |
@@ -79,7 +79,7 @@ var total = 120;
 
 A `case` or an arm that can never run is a syntax error. Either no value matches it, as in `> 5 and < 3`, or the ones before it take everything that it matches. Those count together, so `_` after `true` and `false` is one, and so is `{ Length: 7 }` after `{ Length: > 5 }`.
 
-A `default` that is never reached, and an `is` that always gives the same answer, are accepted. They give a [warning](../warnings.md).
+A `default` that is never reached, and an `is` that always gives the same answer, are accepted. They give a [warning](../warnings.html).
 
 `double.NaN` matches `NaN`, although `x == double.NaN` is never `true`.
 
@@ -99,4 +99,4 @@ value switch {
 
 In an `if` or a statement, a variable that a pattern declares stays in scope after it. In the condition of a loop, it belongs to the loop. Where the pattern did not match, the variable has the default of its type.
 
-See [Grammar](grammar.md#patterns) for the exact syntax.
+See [Grammar](grammar.html#patterns) for the exact syntax.

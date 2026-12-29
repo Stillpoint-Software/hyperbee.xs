@@ -39,7 +39,7 @@ Packages are installed in NuGet's global packages folder, which other .NET tools
 
 ## Sources
 
-Packages come from nuget.org unless the script or the host adds a source. A script adds one with the [`source`](source-directive.md) directive, where the host allows it. Added sources are searched first, newest first, and a package's dependencies can come from any of them. For an unversioned package, the newest version is taken from the first source that has the package, even if a later source has a higher one.
+Packages come from nuget.org unless the script or the host adds a source. A script adds one with the [`source`](source-directive.html) directive, where the host allows it. Added sources are searched first, newest first, and a package's dependencies can come from any of them. For an unversioned package, the newest version is taken from the first source that has the package, even if a later source has a higher one.
 
 A host adds sources through `ReferenceManager`, including ones that need a login:
 

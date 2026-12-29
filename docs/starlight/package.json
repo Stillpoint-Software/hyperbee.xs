@@ -1,0 +1,19 @@
+{
+  "name": "hyperbee-xs-docs",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "0.43.4",
+    "@fontsource-variable/jetbrains-mono": "6.0.1",
+    "@fontsource-variable/outfit": "6.0.0",
+    "astro": "7.5.4"
+  }
+}

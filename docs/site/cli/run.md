@@ -33,7 +33,7 @@ The `run` command is used to execute a file or script.
 
 The standard extensions are available, except `debug`, `inject` and `config`.
 
-`xs run` also shows the [warnings](../warnings.md) of a script, such as `Warning: (1 12) This statement does nothing, because its value isn't used.`
+`xs run` also shows the [warnings](../warnings.html) of a script, such as `Warning: (1 12) This statement does nothing, because its value isn't used.`
 
 ## Examples
 

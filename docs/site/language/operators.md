@@ -159,7 +159,7 @@ var last = numbers[^1];        // 4
 var part = numbers[1..3];      // 2, 3
 ```
 
-See [Members and Indexers](members-and-indexers.md).
+See [Members and Indexers](members-and-indexers.html).
 
 ## Not null
 
@@ -219,7 +219,7 @@ var y = if ( x > 1 ) { 10; } else { 20; } + 100;
 y; // 110
 ```
 
-See [Blocks and Scope](blocks-and-scope.md#where-a-statement-ends).
+See [Blocks and Scope](blocks-and-scope.html#where-a-statement-ends).
 
 ## Precedence
 

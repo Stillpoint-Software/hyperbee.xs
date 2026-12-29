@@ -1,0 +1,99 @@
+/* Colors come from the Hyperbee logo: #366AB4 (body) and #11B5DF (wings). */
+:root {
+  --sl-font-mono: 'JetBrains Mono Variable';
+  --hb-font-display: 'Outfit Variable', var(--__sl-font);
+  --sl-content-width: 50rem;
+
+  --sl-color-accent-low: #0c2b45;
+  --sl-color-accent: #1a86c4;
+  --sl-color-accent-high: #8fdcf3;
+  --sl-color-gray-1: #e6edf5;
+  --sl-color-gray-2: #bcc8d6;
+  --sl-color-gray-3: #8b9bb0;
+  --sl-color-gray-4: #52627a;
+  --sl-color-gray-5: #2b394d;
+  --sl-color-gray-6: #18222f;
+  --sl-color-black: #0e151e;
+  --hb-glow: rgb(17 181 223 / 0.16);
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent-low: #d9eef8;
+  --sl-color-accent: #2a62ad;
+  --sl-color-accent-high: #17406f;
+  --sl-color-white: #132033;
+  --sl-color-gray-1: #1d2c40;
+  --sl-color-gray-2: #33445a;
+  --sl-color-gray-3: #55667c;
+  --sl-color-gray-4: #8593a5;
+  --sl-color-gray-5: #c3ccd7;
+  --sl-color-gray-6: #eaf0f5;
+  --sl-color-gray-7: #f4f7fa;
+  --sl-color-black: #ffffff;
+  --hb-glow: rgb(17 181 223 / 0.14);
+}
+
+.site-title,
+.hero h1,
+.content-panel h1,
+.sl-markdown-content :is(h1, h2, h3) {
+  font-family: var(--hb-font-display);
+  letter-spacing: -0.015em;
+}
+
+/* Pages that carry their own "# Heading": collapse the empty title panel. */
+.content-panel:has([data-own-heading]) {
+  padding-block: 0;
+}
+.content-panel:has([data-own-heading]) + .content-panel {
+  border-top: 0;
+}
+
+/* Landing page */
+[data-has-hero] .page {
+  background: radial-gradient(60rem 32rem at 78% 4rem, var(--hb-glow), transparent 70%);
+}
+[data-has-hero] .hero h1 {
+  font-size: clamp(2.5rem, 1.6rem + 3.6vw, 4.25rem);
+  font-weight: 650;
+}
+
+.sl-markdown-content .hb-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem;
+}
+.sl-markdown-content .hb-cards > div {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 1.5rem;
+  border: 1px solid var(--sl-color-hairline);
+  border-radius: 0.75rem;
+  background: var(--sl-color-bg-nav);
+}
+.sl-markdown-content .hb-cards > div:hover {
+  border-color: var(--sl-color-accent);
+}
+.sl-markdown-content .hb-cards > div > :last-child {
+  margin-top: auto;
+  padding-top: 1rem;
+  font-weight: 600;
+}
+
+/* Keep numbers and their units on one line. */
+.sl-markdown-content td:is([align='right'], [style*='right']) {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* One bullet shape and one rhythm at every level, however the Markdown is spaced. */
+.sl-markdown-content ul {
+  list-style-type: disc;
+}
+.sl-markdown-content li::marker {
+  color: var(--sl-color-gray-4);
+}
+.sl-markdown-content li > p + :is(ul, ol) {
+  margin-top: 0.25rem;
+}

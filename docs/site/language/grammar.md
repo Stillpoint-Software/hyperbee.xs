@@ -6,8 +6,6 @@ nav_order: 36
 description: "The exact syntax of XS: tokens, statements, expressions, precedence, types, keywords, constraints and known limits."
 ---
 
-<!-- {% raw %} -->
-
 # Grammar
 
 This page is the normative syntax of XS. It describes what the parser in `src/Hyperbee.XS`
@@ -221,7 +219,7 @@ LabelStmt       = Identifier ':' ;
 - **There is no separate statement grammar.** `if`, `switch`, `loop`, `try` and blocks are
   expressions (section 5.5), so they appear wherever an expression can.
 - **A function** stands directly in a script, a block, a `case` or the body of a lambda. The whole
-  block or case can call it, also above its declaration. See [Local functions](local-functions.md).
+  block or case can call it, also above its declaration. See [Local functions](local-functions.html).
 - **A label** marks the statement after it. `goto` may jump forward or backward within the
   method.
 
@@ -264,7 +262,7 @@ Tightest first. Operators on one row share a level.
 | Choice | `? :` | right | |
 | Assignment | `=` `+=` `-=` `*=` `/=` `%=` `**=` `??=` `&=` `\|=` `^=` `<<=` `>>=` `>>>=` | right | `**=` is XS-only |
 
-- **Numbers of different types mix as in C#.** See [Type System](type-system.md).
+- **Numbers of different types mix as in C#.** See [Type System](type-system.html).
 - **`x ? a : b`** needs sides with one common type, as in C#. `if` is an expression too
   (section 5.5).
 - **`throw` can be a value** after `??`, on one side of `? :`, as the body of a lambda and as the
@@ -418,11 +416,11 @@ Target       = Expression ;                  (* a variable, a field or an array 
 - **A block is an expression.** Its value is its last statement's value, and its variables are
   scoped to it.
 - **A `,` between parentheses makes a tuple.** With a `=>` after them they are the parameters of a
-  lambda, and with a `=` they are what a tuple is taken apart into. See [Tuples](tuples.md).
+  lambda, and with a `=` they are what a tuple is taken apart into. See [Tuples](tuples.html).
 - **A method's type arguments are inferred** from its arguments, as in C#. When the arguments say
   nothing about one, name it: `list.OfType<string>()`.
 - **An argument with a name** goes to that parameter: `text.Substring( length: 2, startIndex: 1 )`. The
-  arguments run in the order in which they are written. See [Method calls](method-calls.md).
+  arguments run in the order in which they are written. See [Method calls](method-calls.html).
 - **`out var x` declares `x`** in the scope around the call, as in C#. `out _` ignores the value.
 
 ```xs
@@ -514,7 +512,7 @@ LockExpr    = 'lock' '(' Expression ')' Statement ;
 CheckedExpr = ( 'checked' | 'unchecked' ) ( '(' Expression ')' | Block ) ;
 ```
 
-- **`new { Id = 1 }` makes an [anonymous object](anonymous-objects.md)**, whose type has no name.
+- **`new { Id = 1 }` makes an [anonymous object](anonymous-objects.html)**, whose type has no name.
 - **`if` and `switch` produce values.** `var y = if ( c ) 1; else 2;` takes the value of the
   branch that ran.
 - **Switch cases do not fall through.** `break` ends one, as in C#, and is optional. Labels stack:
@@ -745,7 +743,7 @@ the extension.
   `double`. Without a common type the `if` still runs, and using its value is an error.
 - **`x is T` is `false` when it can never be true**, such as `5 is string`. C# refuses to compile it. XS gives a warning.
 - **Code that never runs and statements that do nothing are accepted**, as in `return 1; 2;` and `x == 2;`.
-  They give a [warning](../warnings.md).
+  They give a [warning](../warnings.html).
 - **Constants that always fail are an error**: `1 / 0`, `1 % 0`, `decimal.MaxValue + 1` and `new int[-1]`.
   `1.0 / 0` is infinity, and `x / 0` with a variable gives a warning.
 
@@ -843,5 +841,3 @@ The standard extensions add these:
 runs each fenced `xs` block with the standard extensions loaded. A block that stops working fails
 the test, so the examples cannot drift from the parser. The test does not check the `ebnf` blocks
 or the values that comments give.
-
-<!-- {% endraw %} -->

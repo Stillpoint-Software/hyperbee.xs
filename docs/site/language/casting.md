@@ -27,6 +27,6 @@ object value = 42L;
 if ( value is long n and > 10 ) { n; }
 ```
 
-See [Pattern Matching](pattern-matching.md) for every pattern.
+See [Pattern Matching](pattern-matching.html) for every pattern.
 
 `as` converts, and fails when it can't, the way `(int) value` does. `as?` gives `null` instead. Both take a tuple type too, as in `value as ( int id, string name )`.

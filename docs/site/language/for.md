@@ -60,4 +60,4 @@ for ( var i = 0; i < 3; i++ ) {
 shared[0]() * 10 + kept[0](); // 30
 ```
 
-Each pass of a [`foreach`](foreach.md) loop has a variable of its own.
+Each pass of a [`foreach`](foreach.html) loop has a variable of its own.

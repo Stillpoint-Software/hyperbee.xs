@@ -7,7 +7,7 @@ description: "Debug XS scripts from the host: breakpoints and the places for the
 
 # Debugging
 
-This page is about debugging from your own application. To debug an `.xs` file in an editor, see [VS Code](vscode.md).
+This page is about debugging from your own application. To debug an `.xs` file in an editor, see [VS Code](vscode.html).
 
 XS supports debug expressions (breakpoints), and statement debugging.
 

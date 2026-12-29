@@ -1,0 +1,8 @@
+---
+import Default from '@astrojs/starlight/components/PageTitle.astro';
+
+// Pages in docs/site open with their own "# Heading", so the generated title would repeat it.
+const hasOwnHeading = Astro.locals.starlightRoute.headings.some((heading) => heading.depth === 1);
+---
+
+{hasOwnHeading ? <span id="_top" data-own-heading /> : <Default />}

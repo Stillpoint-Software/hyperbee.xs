@@ -1,9 +1,0 @@
-title: Hyperbee.XS
-description: XS is a C#-like scripting language for .NET that compiles scripts to delegates and expression trees at runtime.
-remote_theme: pmarsceill/just-the-docs
-
-# Optional configuration
-search_enabled: true
-aux_links:
-  "GitHub Repository":
-    - "//github.com/Stillpoint-Software/hyperbee.xs"

@@ -34,7 +34,7 @@ To install `Hyperbee.XS.Interactive` for a notebook using the `#r`:
 | `#!xs`      | Switch to the XS kernel                       |
 | `#!xs-show` | Switch to the Show (Outputs Expression Trees) |
 
-A cell also shows the [warnings](warnings.md) of its script.
+A cell also shows the [warnings](warnings.html) of its script.
 
 ### Directives
 

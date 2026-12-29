@@ -68,7 +68,7 @@ last + middle.Length + tail.Length + word.Length; // 12
 ```
 
 - **It works on** arrays, text, lists and every type that C# takes: one with `Length` or `Count` and an indexer for an `int`, or with a `Slice` method for a part.
-- **A part of a [span](lists.md#spans) is a span**, so it copies nothing.
+- **A part of a [span](lists.html#spans) is a span**, so it copies nothing.
 - **A part of an array is a new array.** A part of a `List` is a new list.
 - **They are values too.** `var end = ^1;` is a `System.Index`, and `var part = 1..3;` a `System.Range`.
 - **`ref` and `out`** take an item from the end, as in `ref a[^1]`. What comes before the `[`, and the number after `^`, have to be a variable or a constant.

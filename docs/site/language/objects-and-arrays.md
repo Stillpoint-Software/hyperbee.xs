@@ -65,4 +65,4 @@ var jagged = new int[][] { new int[] { 1 }, new int[] { 2, 3 } };
 jagged[1][0]; // 2
 ```
 
-See [Members and Indexers](members-and-indexers.md) for how to read and change them.
+See [Members and Indexers](members-and-indexers.html) for how to read and change them.

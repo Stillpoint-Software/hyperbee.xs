@@ -9,7 +9,7 @@ description: "Write and debug XS scripts in Visual Studio Code: install the exte
 
 The Hyperbee XS extension edits and debugs `.xs` files in Visual Studio Code. It runs a script by itself, so you need no application around it.
 
-To debug scripts inside your own application, see [Debugging](debugging.md).
+To debug scripts inside your own application, see [Debugging](debugging.html).
 
 ## Install
 
@@ -44,10 +44,10 @@ An extension can't have a suffix such as `-alpha` in its version. So the one in 
 ## Edit
 
 - **Highlighting and snippets:** type `foreach`, `switch`, `tuple` or another keyword, and choose the snippet.
-- **Errors and [warnings](warnings.md):** they appear as you type, and come from the parser of XS. It stops at the first error, so you see one error at a time.
+- **Errors and [warnings](warnings.html):** they appear as you type, and come from the parser of XS. It stops at the first error, so you see one error at a time.
 - **Completion:** variables, functions, members, types and keywords. It also knows the names of tuple values and arguments, and the members in `new T { }`, `x with { }` and `x is { }`.
 
-Typing never downloads anything. When a [`package`](language/package-directive.md) line names a package that is not on your computer, the editor marks the line with a warning and doesn't check the rest. Run the script once to download the package.
+Typing never downloads anything. When a [`package`](language/package-directive.html) line names a package that is not on your computer, the editor marks the line with a warning and doesn't check the rest. Run the script once to download the package.
 
 If the editor stops answering, run **XS: Restart Language Server** from the command palette.
 
@@ -185,7 +185,7 @@ In a folder that you have not [trusted](https://code.visualstudio.com/docs/edito
 
 **Editing**
 
-- The editor knows the extensions of the `Hyperbee.XS.Extensions` package. The [`xs` tool](cli/cli.md) leaves some of them out, such as `inject` and `config`, so a script without errors here can have one there.
+- The editor knows the extensions of the `Hyperbee.XS.Extensions` package. The [`xs` tool](cli/cli.html) leaves some of them out, such as `inject` and `config`, so a script without errors here can have one there.
 - The editor doesn't know the types and extensions that your application adds to XS.
 - It doesn't read `launch.json` either. A type from its `references`, `packages` or `services` gets an error in the editor, and the script still runs.
 - There is no hover text, no going to a definition, no renaming and no formatting.

@@ -6,8 +6,6 @@ nav_order: 25
 description: "Put values in text in XS with interpolated strings and backtick strings, with widths and formats."
 ---
 
-<!-- {% raw %} -->
-
 # String Interpolation
 
 String interpolation is a way to construct strings by embedding expressions within string literals. XS has `$"..."` strings and backtick strings.
@@ -34,5 +32,3 @@ var next = `After "{value}" comes {value + 1,5:D3}.`;
 In both forms, write a brace in the text twice: `{{` and `}}`. In a backtick string, `` \` `` is a backtick.
 
 A format that the type of the value does not have, such as `$"{5:Q}"`, is a syntax error. Text, a `bool` and any type that is not `IFormattable`, such as a list, have no formats, so a format on one is a syntax error. This also finds JSON with single braces, as in `` `{ "k": 1 }` ``. Write `` `{{ "k": 1 }}` ``.
-
-<!-- {% endraw %} -->

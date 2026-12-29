@@ -62,7 +62,7 @@ public class RepeatExpression : Expression
 
 An expression that waits or yields in an `async` or `enumerable` block has to say so, because it changes where `goto` and `break` can go. Its parser returns it with `ctx.WithWait( expression, WaitKind.Await )`, or with `WaitKind.Yield`.
 
-An expression that always ends its block, as `break` does in an `enumerable` block, is returned with `ctx.WithExit( expression )`. A statement after it then gets a [warning](warnings.md), and a script with a `return` can end there. For a loop, `ctx.WithExit( loop, condition, body, breakLabel )` does this only when the condition is the constant `true` and the body has no `break`. `ctx.AlwaysLeaves( expression )` says whether an expression, such as the body of a statement, always leaves.
+An expression that always ends its block, as `break` does in an `enumerable` block, is returned with `ctx.WithExit( expression )`. A statement after it then gets a [warning](warnings.html), and a script with a `return` can end there. For a loop, `ctx.WithExit( loop, condition, body, breakLabel )` does this only when the condition is the constant `true` and the body has no `break`. `ctx.AlwaysLeaves( expression )` says whether an expression, such as the body of a statement, always leaves.
 
 An extension that is an operator, as `await` is, reads its operand with `binder.OperandParser`. `binder.ExpressionParser` also takes the operators after it. To write such an expression as XS text, use `writer.WriteOperand( expression )`, which adds the parentheses that it needs.
 
