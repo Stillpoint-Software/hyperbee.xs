@@ -27,6 +27,7 @@
     <Project Path="test/Hyperbee.XS.DebugAdapter.Tests/Hyperbee.XS.DebugAdapter.Tests.csproj" />
     <Project Path="test/Hyperbee.XS.Extensions.Tests/Hyperbee.XS.Extensions.Tests.csproj" />
     <Project Path="test/Hyperbee.XS.Interactive.Tests/Hyperbee.XS.Interactive.Tests.csproj" />
+    <Project Path="test/Hyperbee.XS.LanguageServer.Tests/Hyperbee.XS.LanguageServer.Tests.csproj" />
     <Project Path="test/Hyperbee.XS.Tests/Hyperbee.XS.Tests.csproj" />
   </Folder>
   <Project Path="src/Hyperbee.XS.Cli/Hyperbee.Xs.Cli.csproj" />
@@ -34,5 +35,6 @@
   <Project Path="src/Hyperbee.XS.Extensions/Hyperbee.Xs.Extensions.csproj" />
   <Project Path="src/Hyperbee.XS.Extensions.Lab/Hyperbee.Xs.Extensions.Lab.csproj" />
   <Project Path="src/Hyperbee.XS.Interactive/Hyperbee.Xs.Interactive.csproj" />
+  <Project Path="src/Hyperbee.XS.LanguageServer/Hyperbee.XS.LanguageServer.csproj" />
   <Project Path="src/Hyperbee.XS/Hyperbee.XS.csproj" />
 </Solution>
