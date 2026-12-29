@@ -2,6 +2,7 @@
 // behind the keys, and look at the messages between VS Code and the adapter.
 
 const assert = require( 'node:assert/strict' );
+const path = require( 'node:path' );
 const vscode = require( 'vscode' );
 
 const script = `var twice = ( int x ) => {
@@ -249,6 +250,37 @@ exports.create = ( { until, problems, complete } ) => {
             await vscode.commands.executeCommand( 'workbench.action.debug.run' );
             await until( () => events( 'terminated' ).length, 'the end of the script' );
             assert.equal( output( 'console' ), debugged );
+        } ),
+
+        'config and inject get what the launch settings name': test( async () => {
+            const { document } = await write( 'services.xs', 'var orders = inject<SampleHost.Core.IOrders>;\nvar name = config::Shop.Name;\nname + orders.Name + Environment.Version.Major;\n' );
+            await write( 'shop.json', '{ "name": "file", "Shop": { "Name": "shop " } }' );
+            await vscode.window.showTextDocument( document );
+
+            const start = settings => vscode.debug.startDebugging( vscode.workspace.workspaceFolders[ 0 ], { type: 'xs', request: 'launch', name: 'services', program: '${file}', ...settings } );
+
+            for ( const [ framework, version ] of [ [ 'net10.0', '10' ], [ 'net11.0', '11' ] ] ) {
+                messages.length = 0;
+                breakAt( document, 3 );
+
+                assert.ok( await start( {
+                    configuration: [ '${workspaceFolder}/shop.json' ],
+                    services: { assembly: path.join( process.env.XS_APPLICATION, framework, 'Hyperbee.XS.DebugAdapter.SampleHost.dll' ), method: 'SampleHost.XsServices.ConfigureFromSettings' }
+                } ) );
+
+                await until( () => events( 'stopped' ).length, 'the stop' );
+                await until( () => vscode.debug.activeStackItem?.frameId !== undefined, 'the frame' );
+
+                const watch = await vscode.debug.activeDebugSession.customRequest( 'evaluate', { expression: 'orders.Count( 2 )', frameId: vscode.debug.activeStackItem.frameId, context: 'watch' } );
+                assert.equal( watch.result, '42' );
+
+                await vscode.commands.executeCommand( 'workbench.action.debug.continue' );
+                await until( () => events( 'terminated' ).length, 'the end of the script' );
+                assert.equal( output( 'console' ), `Result: shop file${version}\n` );
+                assert.match( output( 'stdout' ), /Disposed file\./ );
+                await until( () => !vscode.debug.activeDebugSession, 'the end' );
+                vscode.debug.removeBreakpoints( vscode.debug.breakpoints );
+            }
         } ),
 
         'a breakpoint goes to a line that can stop, without a session': test( async () => {

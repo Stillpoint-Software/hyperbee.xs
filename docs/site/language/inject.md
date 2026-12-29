@@ -29,6 +29,8 @@ var service = inject<IService>::key;
 
 A key can have dots in it, so put parentheses around the service to use a member: `( inject<IService>::key ).Run();`.
 
+To debug a script that uses `inject` in VS Code, name your application in the [launch settings](../vscode.md#scripts-that-use-config-or-inject).
+
 ## Host setup
 
 The host gives the parser the assembly that has the service's type, and compiles the script with an `IServiceProvider`. `Compile( serviceProvider )` is an extension method in the `Hyperbee.Expressions` namespace.

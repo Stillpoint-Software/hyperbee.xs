@@ -34,6 +34,11 @@ A `launch.json` can set more:
 | `stopOnEntry` | Stop at the first statement. |
 | `references`  | Assembly files that the script uses. |
 | `packages`    | NuGet packages that the script uses, as `Name` or `Name:1.2.3`. |
+| `configuration` | JSON files that `config` reads, such as `appsettings.json`. A later file wins. |
+| `services`    | The application that `inject` gets its services from: its built `.dll` as `assembly`, and as `method` a public static method, such as `MyApp.XsServices.Configure`. |
+
+The method registers the services in an `IServiceCollection`, or returns an `IServiceProvider`. The debugger calls
+it, and runs nothing else of the application. [The documentation](https://stillpoint-software.github.io/hyperbee.xs/vscode.html) has an example.
 
 Not there yet: conditions on breakpoints, log points, stops at exceptions, and the variables of the
 functions that called the one where the script stopped. A function without a block, such as `x => x + 1`,
