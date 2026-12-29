@@ -759,7 +759,7 @@ XS does not have this C# yet. Each is a syntax error today.
 
 ## 9. Known defects
 
-XS uses version 1.7.18 of Hyperbee.Expressions and version 1.7.15 of the Hyperbee expression compiler. No defect of
+XS uses version 1.7.18 of Hyperbee.Expressions and version 1.7.16 of the Hyperbee expression compiler. No defect of
 those versions is known that a script can reach. The packages bring them, so only a host that forces an older
 version has the defects below.
 
@@ -774,7 +774,11 @@ Two limits remain:
 With version 1.7.17 of Hyperbee.Expressions or older, an item of a span can't be the value of a `yield` or an `await`,
 as in `yield s[0];`. The script is refused with a syntax error. Put the item in a variable first.
 
-The versions below are those of the compiler. With version 1.7.14 or older, more than about 1,000 calls in a
+The versions below are those of the compiler. With version 1.7.15 or older, a `try` inside the condition of a
+`catch`, as in `catch when ( try { Check(); } catch { false; } )`, fails when the script is compiled. Put the `try`
+in a function, and call that function in the condition.
+
+With version 1.7.14 or older, more than about 1,000 calls in a
 row, such as `s.Trim().Trim()...`, can end the process. How many fit depends on the stack of the thread. The
 .NET compiler has this limit too. Use a loop, or a variable for a part of the calls.
 

@@ -29,6 +29,11 @@ public class SpanTests
     [DataRow( "enumerable ^{ foreach ( var x in new[] { 1 }.AsSpan() ) { yield x; } };", "A 'foreach' over a 'Span<int>' can't hold a 'yield'" )]
     [DataRow( "var f = () => { var t = async ^{ Span<int> s = [1, 2]; await Task.Delay( 1 ); s.Length; }; t; };", "'s' is a 'Span<int>'" )]
     [DataRow( "async { var t = async ^{ Span<int> s = [1, 2]; await Task.Delay( 1 ); s.Length; }; await t; };", "'s' is a 'Span<int>'" )]
+    [DataRow( "enumerable ^{ Span<int> s = [1, 2]; yield s[0]; yield s[1]; };", "'s' is a 'Span<int>', so it can't be kept across a 'yield'" )]
+    [DataRow( "enumerable ^{ Span<int> s = [1, 2]; for ( var i = 0; i < 2; i++ ) { yield s[i]; } };", "'s' is a 'Span<int>', so it can't be kept across a 'yield'" )]
+    [DataRow( "async ^{ Span<int> s = [1, 2]; await Task.FromResult( s[0] ); s.Length; };", "'s' is a 'Span<int>', so it can't be kept across an 'await'" )]
+    [DataRow( "async ^{ Span<int> s = [1, 2]; await Task.FromResult( s[0] ) + s[1]; };", "'s' is a 'Span<int>', so it can't be kept across an 'await'" )]
+    [DataRow( "async ^{ Span<int> s = [1, 2]; s[await Task.FromResult( s[0] )]; };", "'s' is a 'Span<int>', so it can't be kept across an 'await'" )]
     public void Span_ShouldBeRefused_WhenABlockHasToKeepIt( string marked, string message ) => AssertRefused( marked, message );
 
     [TestMethod]
@@ -39,6 +44,17 @@ public class SpanTests
     [DataRow( "enumerable { yield 1; { Span<int> s = [1, 2]; var x = s[1]; yield x; } yield 3; }.Sum();", 6 )]
     [DataRow( "async { var t = async { Span<int> s = [1, 2]; s[1]; }; await t; }.Result;", 2 )]
     [DataRow( "Span<int> s = [1, 2]; await Task.Delay( 1 ); s[1];", 2 )]
+    [DataRow( "enumerable { Span<int> s = [1, 2]; yield s[0]; }.Sum();", 1 )]
+    [DataRow( "enumerable { Span<int> s = [1, 2]; yield s.Length; }.Sum();", 2 )]
+    [DataRow( "enumerable { Span<int> s = [1, 2]; yield s[0] + s[^1]; }.Sum();", 3 )]
+    [DataRow( "enumerable { for ( var i = 1; i < 4; i++ ) { Span<int> s = [i, 2]; yield s[0]; } }.Sum();", 6 )]
+    [DataRow( "enumerable { ReadOnlySpan<char> s = \"abc\"; yield (int) s[1]; yield 1; }.Sum();", 'b' + 1 )]
+    [DataRow( "async { Span<int> s = [1, 2]; await Task.FromResult( s[0] ); }.Result;", 1 )]
+    [DataRow( "async { Span<int> s = [1, 2]; var x = await Task.FromResult( s[1] ); x + 1; }.Result;", 3 )]
+    [DataRow( "async { Span<int> s = [1, 2]; await Task.FromResult( s[0] ) + 1; }.Result;", 2 )]
+    [DataRow( "async { Span<int> s = [1, 2]; s[0] + await Task.FromResult( 1 ); }.Result;", 2 )]
+    [DataRow( "async { var n = 0; for ( var i = 1; i < 4; i++ ) { Span<int> s = [i, 2]; n += await Task.FromResult( s[0] ); } n; }.Result;", 6 )]
+    [DataRow( "Span<int> s = [1, 2]; await Task.FromResult( s[1] );", 2 )]
     public void Span_ShouldWork_WhenNoBlockHasToKeepIt( string script, int expected )
     {
         var tree = Xs.Parse( script );
