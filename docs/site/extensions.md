@@ -1,7 +1,8 @@
-﻿---
+---
 layout: default
 title: Extensions
 nav_order: 6
+description: "Add your own keywords and expressions to XS with a parser extension, shown with a complete repeat loop."
 ---
 # Extensions
 

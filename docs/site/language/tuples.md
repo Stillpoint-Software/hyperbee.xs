@@ -3,6 +3,7 @@ layout: default
 title: Tuples
 parent: Language
 nav_order: 28
+description: "Group values in XS tuples, with names, take them apart, swap variables, and compare them."
 ---
 
 # Tuples
@@ -24,6 +25,11 @@ A value that is a function can be called through its name, as in `t.Item1( 2 )`.
 
 There is no limit to the number of values. .NET keeps the ones after the seventh in a tuple of their own,
 called `Rest`, but a script doesn't need to know: `Item8` is the eighth value, and it can have a name.
+
+```xs
+var row = ( 1, 2, 3, 4, 5, 6, 7, last: 8 );
+row.Item8 + row.last; // 16
+```
 
 A tuple can be changed where it is kept: in a variable, a field or an array. Anywhere else, such as
 an item of a list, a change would be made to a copy and lost, so it is refused:

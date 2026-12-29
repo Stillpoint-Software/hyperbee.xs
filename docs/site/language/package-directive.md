@@ -3,6 +3,7 @@ layout: default
 title: Package
 parent: Language
 nav_order: 22
+description: "Download and use a NuGet package from an XS script with the package directive, and restore a locked set."
 ---
 
 # Package

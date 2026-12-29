@@ -1,8 +1,9 @@
-﻿---
+---
 layout: default
 title: Variables
 parent: Language
 nav_order: 33
+description: "Declare variables and constants in XS with var, a type or const, and how null and conversions work."
 ---
 
 # Variables

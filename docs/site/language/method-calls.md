@@ -3,6 +3,7 @@ layout: default
 title: Method Calls
 parent: Language
 nav_order: 19
+description: "Call .NET methods from XS with named, out and ref arguments."
 ---
 
 # Method Calls
@@ -38,7 +39,7 @@ Area( height: 2, width: part.Length ); // 10
 - **The arguments run in the order in which you write them**, also when the parameters have another order.
 - **An argument without a name** can follow one with a name only while all of them stand in their own places, as in C#.
 - **A lambda's own parameter names** aren't part of its type. A `Func` calls them `arg1`, `arg2` and so on, or `arg` when there is one, so `f( arg2: 1, arg1: 2 )`.
-- **Your own functions** need a value for each parameter.
+- **Your own functions** can have [default values](local-functions.md#default-values-for-parameters) for their parameters, and a call can leave those out.
 
 ## Out and ref
 
@@ -49,5 +50,7 @@ var number = int.TryParse( "42", out var n ) ? n : -1;
 System.Threading.Interlocked.Increment( ref number );
 number; // 43
 ```
+
+Your own functions can have `ref`, `out` and `in` parameters too. See [Local functions](local-functions.md#parameters-that-give-a-value-back).
 
 The type arguments of a generic method are inferred from its arguments. See [Generics](generics.md).

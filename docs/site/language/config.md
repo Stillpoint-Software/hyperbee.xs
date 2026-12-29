@@ -3,6 +3,7 @@ layout: default
 title: Config
 parent: Language
 nav_order: 6
+description: "Read configuration values from IConfiguration in an XS script with config."
 ---
 
 # Config

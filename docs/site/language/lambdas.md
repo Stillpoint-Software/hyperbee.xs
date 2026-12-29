@@ -1,8 +1,9 @@
-﻿---
+---
 layout: default
 title: Lambdas
 parent: Language
 nav_order: 12
+description: "Write lambdas in XS: parameter types, return types, ref parameters, and lambdas that become expression trees for IQueryable."
 ---
 
 # Lambdas
@@ -71,6 +72,15 @@ half( 5 ); // 2.5
 
 `var f = x => x;` is refused, because nothing says what `x` is. Write `( int x ) => x`.
 
+A parameter can be `ref`, `out` or `in`. The call says so too, except for `in`:
+
+```xs
+var addOne = ( ref int x ) => { x++; };
+var count = 41;
+addOne( ref count );
+count; // 42
+```
+
 To give a function a name, and to call it above its declaration, use a [local function](local-functions.md).
 
 ## Lambdas that are read and not run
@@ -80,11 +90,16 @@ A lambda can go to an `Expression<Func<...>>`. The method that gets it can read 
 
 ```csharp
 var config = new XsConfig( TypeResolver.Create( typeof( Queryable ).Assembly ) );
+var parser = new XsParser( config );
+
+var find = parser.Compile<Func<IQueryable<string>, IQueryable<string>>>(
+    "names.Where( name => name.Length > 3 ).OrderBy( name => name );", "names" );
+
+var query = find( new[] { "Marvin", "Ada", "Ford" }.AsQueryable() );
+var names = query.ToList(); // "Ford", "Marvin"
 ```
 
-```
-orders.Where( o => o.Total > 100 ).OrderBy( o => o.Date ).ToList();
-```
+`query` is still an `IQueryable` here. Nothing runs until the host reads its items.
 
 - **An `IQueryable` stays one.** `Where` on it is the one of `Queryable`, so the source gets the whole query.
 - **The host has to reference `System.Linq.Queryable`.** Without it, a script only has the methods that read the items

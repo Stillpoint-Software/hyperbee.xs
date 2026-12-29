@@ -2,6 +2,7 @@
 layout: default
 title: Examples
 nav_order: 2
+description: "Longer XS scripts that combine tuples, lists, patterns, LINQ, local functions, async blocks and exceptions."
 ---
 
 # Examples
@@ -62,6 +63,56 @@ var calc = ( int a, int b ) => a * b;
 results.Add( calc( 6, 7 ) );
 
 results; // 42, 42, 42, 42, 42
+```
+
+This one uses tuples, lists, a local function and anonymous objects:
+
+```xs
+decimal Total( decimal price, int count = 1 ) => price * count;
+
+var lines = [
+    ( name: "pen", price: 2.5m, count: 4 ),
+    ( name: "book", price: 20m, count: 1 ),
+    ( name: "lamp", price: 35m, count: 2 )
+];
+
+var totals = lines
+    .Select( line => new { line.name, Total = Total( line.price, count: line.count ) } )
+    .OrderByDescending( x => x.Total )
+    .ToList();
+
+var ( top, rest ) = ( totals[0], totals[1..] );
+`{top.name} is {top.Total}, then {rest.Count} more`; // "lamp is 70, then 2 more"
+```
+
+This one waits for several tasks. Each pass of the `foreach` has its own `id`, so each lambda keeps the right one:
+
+```xs
+Task<int> Load( int id ) => async {
+    await Task.Delay( 1 );
+    id * 10;
+};
+
+var loads = new List<Func<Task<int>>>();
+foreach ( var id in [1, 2, 3] ) {
+    loads.Add( () => Load( id ) );
+}
+
+var results = await Task.WhenAll( loads.Select( load => load() ) );
+results.Sum(); // 60
+```
+
+This one takes a command apart with list patterns, and adds up what it finds:
+
+```xs
+int Run( string text ) => text.Split( ' ' ) switch {
+    ["add", .. var numbers] => numbers.Sum( n => int.Parse( n ) ),
+    ["double", var n] when int.TryParse( n, out var value ) => checked( value * 2 ),
+    [] or [_] => 0,
+    _ => throw new ArgumentException( "unknown command" )
+};
+
+Run( "add 1 2 3" ) + Run( "double 18" ); // 42
 ```
 
 This one uses patterns, `out var` and lambdas without types:

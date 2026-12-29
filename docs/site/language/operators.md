@@ -1,8 +1,9 @@
-﻿---
+---
 layout: default
 title: Operators
 parent: Language
 nav_order: 21
+description: "Every XS operator: arithmetic, checked and unchecked overflow, comparison, bitwise, null checks, assignment and precedence."
 ---
 
 # Operators
@@ -160,7 +161,14 @@ var part = numbers[1..3];      // 2, 3
 
 See [Members and Indexers](members-and-indexers.md).
 
+## Not null
+
 `s!` says that `s` is not `null`, as in C#. XS doesn't warn about `null`, so it changes nothing. It lets you paste C# that has it.
+
+```xs
+string s = "text";
+s!.Length; // 4
+```
 
 ## Choices
 
@@ -192,6 +200,26 @@ x <<= 1;        // Left shift assignment
 x >>= 1;        // Right shift assignment
 x >>>= 1;       // Right shift assignment that fills up with zeros
 ```
+
+## After a block
+
+A statement that ends with its own `}` is complete, so an operator after it starts the next statement. Here `-x` is a statement of its own:
+
+```xs
+var x = 5;
+if ( x > 1 ) { x = 3; }
+-x; // -3
+```
+
+As part of a value, an operator takes all of an `if`, `switch` or `try`:
+
+```xs
+var x = 5;
+var y = if ( x > 1 ) { 10; } else { 20; } + 100;
+y; // 110
+```
+
+See [Blocks and Scope](blocks-and-scope.md#where-a-statement-ends).
 
 ## Precedence
 

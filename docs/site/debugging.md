@@ -1,7 +1,8 @@
-﻿---
+---
 layout: default
 title: Debugging
 nav_order: 3
+description: "Debug XS scripts from the host: breakpoints, stepping by statement, changing variables, and following function calls."
 ---
 
 # Debugging

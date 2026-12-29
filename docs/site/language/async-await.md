@@ -1,8 +1,9 @@
-﻿---
+---
 layout: default
 title: Async-Await
 parent: Language
 nav_order: 2
+description: "Write asynchronous code in XS with async blocks and await, including Task<T> and ValueTask results."
 ---
 
 # Async/Await

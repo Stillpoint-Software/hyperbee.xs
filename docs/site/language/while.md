@@ -3,6 +3,7 @@ layout: default
 title: While
 parent: Language
 nav_order: 34
+description: "Repeat a block in XS while a condition is true."
 ---
 
 # While Loop

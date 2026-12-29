@@ -3,6 +3,7 @@ layout: default
 title: Inject
 parent: Language
 nav_order: 11
+description: "Get a service from an IServiceProvider in an XS script with inject."
 ---
 
 # Inject (dependency injection)

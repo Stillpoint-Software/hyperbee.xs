@@ -3,6 +3,7 @@ layout: default
 title: Typeof, Nameof, Sizeof and Default
 parent: Language
 nav_order: 30
+description: "Use typeof, nameof, sizeof and default in XS."
 ---
 
 # Typeof, Nameof, Sizeof and Default
@@ -23,6 +24,12 @@ type.IsGenericType; // true
 ```xs
 var answer = 42;
 nameof( answer ) + " " + nameof( Math.PI ); // "answer PI"
+```
+
+A generic type gives its name without the type arguments:
+
+```xs
+nameof( List<int> ); // "List"
 ```
 
 ## Sizeof

@@ -13,9 +13,12 @@
     <None Include="$(MSBuildThisFileDirectory)cli\repl.md" />
     <None Include="$(MSBuildThisFileDirectory)cli\compile.md" />
     <None Include="$(MSBuildThisFileDirectory)cli\run.md" />
+    <None Include="$(MSBuildThisFileDirectory)comparison.md" />
     <None Include="$(MSBuildThisFileDirectory)debugging.md" />
     <None Include="$(MSBuildThisFileDirectory)examples.md" />
+    <None Include="$(MSBuildThisFileDirectory)expression-trees.md" />
     <None Include="$(MSBuildThisFileDirectory)interactive.md" />
+    <None Include="$(MSBuildThisFileDirectory)llms.txt" />
     <None Include="$(MSBuildThisFileDirectory)running-scripts.md" />
     <None Include="$(MSBuildThisFileDirectory)warnings.md" />
     <None Include="$(MSBuildThisFileDirectory)language\anonymous-objects.md" />
@@ -57,6 +60,7 @@
     <None Include="$(MSBuildThisFileDirectory)language\pattern-matching.md" />
     <None Include="$(MSBuildThisFileDirectory)language\source-directive.md" />
     <None Include="$(MSBuildThisFileDirectory)language\type-operators.md" />
+    <None Include="$(MSBuildThisFileDirectory)sitemap.xml" />
     <None Include="$(MSBuildThisFileDirectory)_config.yml" />
   </ItemGroup>
 </Project>

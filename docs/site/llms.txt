@@ -1,0 +1,82 @@
+# Hyperbee.XS
+
+> XS is a C#-like scripting language for .NET. It compiles scripts to delegates at runtime, and each script becomes a standard expression tree (System.Linq.Expressions). MIT licensed. Targets net11.0, net10.0 and netstandard2.1.
+
+- Install: `dotnet add package Hyperbee.XS` and `dotnet add package Hyperbee.XS.Extensions`
+- Namespaces: `Hyperbee.XS`, `Hyperbee.XS.Core` and `Hyperbee.Xs.Extensions` (the last one has a lowercase s)
+- Set up: `var parser = new XsParser( new XsConfig( TypeResolver.Create( typeof( MyType ).Assembly ) ) { Extensions = [.. XsExtensions.Extensions()] } );`
+- Run: `var f = parser.Compile<Func<int, int>>( "x * 2 + 1;", "x" );` then `f( 20 )`. Compile once and call often.
+- Use it when an application runs logic that it gets at runtime and one expression is not enough: rules, formulas, user-defined logic, domain-specific languages.
+- Use it to write expression trees as code: `parser.Parse( script )` gives an Expression, and `expression.ToXS()` writes one as a script.
+- Prefer Roslyn scripting (Microsoft.CodeAnalysis.CSharp.Scripting) when scripts need all of C#, such as class declarations.
+- Prefer DynamicExpresso for single expressions, and System.Linq.Dynamic.Core for LINQ queries from text.
+- XS is not a sandbox. A script can use every type in the assemblies that the host references.
+
+## Writing XS
+
+- Write statements as in C#, without a class or a method around them. The value of the last statement is the result. `return` works too.
+- Every statement ends with `;`, except one that ends with its own `}`.
+- `if`, `switch`, `try` and blocks have a value: `var x = if ( a ) { 1; } else { 2; };`
+- These work as in C#: `var` and typed variables, lambdas, LINQ methods, local functions, tuples, list expressions with `..`, anonymous objects, patterns, `switch` expressions, ranges, named arguments, `out var`, `try`, `lock`, `checked` and generics.
+- Await inside a block: `async { await Task.Delay( 1 ); 42; }` gives a `Task<int>`. Make a sequence with `enumerable { yield 1; }`.
+- Only in XS: `**` for powers, `x as? int`, `loop { ... }`, backtick strings with `{holes}`, and `package Some.Package;`.
+- Not in XS: class, struct and record declarations, LINQ query syntax (`from x in ...`), type parameters on local functions, and `$"""` strings.
+- `var f = x => x;` is refused. Write `( int x ) => x`, or give the variable a delegate type.
+
+## Docs
+
+- [Language reference](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/language.md): The XS language: every feature, with the page that explains it and what it looks like.
+- [Grammar](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/grammar.md): The exact syntax of XS: tokens, statements, expressions, precedence, types, keywords, constraints and known limits.
+- [Running scripts](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/running-scripts.md): Compile an XS script to a .NET delegate: inputs, your own types, LINQ, syntax errors, interrupting a script, and choosing a compiler.
+- [Examples](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/examples.md): Longer XS scripts that combine tuples, lists, patterns, LINQ, local functions, async blocks and exceptions.
+- [Comparison](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/comparison.md): XS compared with Roslyn C# scripting, DynamicExpresso and System.Linq.Dynamic.Core: which scripts each one runs, compile time, and when to choose each.
+- [Expression trees](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/expression-trees.md): Turn an XS script into a .NET expression tree, and a tree into XS or C# text with ToXS() and ToExpressionString().
+- [Extensions](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/extensions.md): Add your own keywords and expressions to XS with a parser extension, shown with a complete repeat loop.
+- [Debugging](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/debugging.md): Debug XS scripts from the host: breakpoints, stepping by statement, changing variables, and following function calls.
+- [Warnings](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/warnings.md): Warnings for XS code that runs but is probably a mistake, such as code that never runs, and how a host reads them.
+- [Command line tool](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/cli/cli.md): The xs command line tool: install it, then run a script, compile it to an assembly, or start a prompt.
+- [Notebooks](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/interactive.md): Run XS in Polyglot Notebooks (.NET Interactive): install, commands, sharing variables, packages and custom extensions.
+
+## Language pages
+
+- [Variables](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/variables.md): Declare variables and constants in XS with var, a type or const, and how null and conversions work.
+- [Type system](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/type-system.md): The built-in types of XS, their literal suffixes, nullable types, and implicit conversions.
+- [Literals and comments](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/literals.md): Number, character, string and other literals in XS, and comments.
+- [String interpolation](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/string-interpolation.md): Put values in text in XS with interpolated strings and backtick strings, with widths and formats.
+- [Tuples](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/tuples.md): Group values in XS tuples, with names, take them apart, swap variables, and compare them.
+- [Lists](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/lists.md): Write lists in XS as [1, 2, 3], spread collections with .., convert to arrays, sets and spans, and match list patterns.
+- [Anonymous objects](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/anonymous-objects.md): Make objects with named values and no declared type in XS with new { ... }, and copy them with other values using with.
+- [Objects and arrays](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/objects-and-arrays.md): Create objects and arrays in XS with new, object and collection initializers, and nested initializers.
+- [Generics](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/generics.md): Use generic .NET types and methods in XS, with inferred or named type arguments.
+- [Operators](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/operators.md): Every XS operator: arithmetic, checked and unchecked overflow, comparison, bitwise, null checks, assignment and precedence.
+- [Members and indexers](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/members-and-indexers.md): Read and set members and items in XS, with null checks, a[^1] from the end, and ranges such as a[1..3].
+- [Casting](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/casting.md): Convert and test types in XS with casts, as, as? and is.
+- [Typeof, nameof, sizeof and default](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/type-operators.md): Use typeof, nameof, sizeof and default in XS.
+- [Blocks and scope](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/blocks-and-scope.md): How XS statements end, how blocks give a value, how variables are scoped, and what a script returns.
+- [Conditionals](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/conditionals.md): Use if and else in XS, as a statement and as an expression with a value.
+- [Switch](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/switch.md): Choose between cases in XS with switch statements and switch expressions, with patterns and when.
+- [Pattern matching](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/pattern-matching.md): Pattern matching in XS: type, relational, property, tuple and list patterns, with is, case and switch expressions.
+- [For](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/for.md): Loop with for in XS, with several variables, break and continue, and lambdas that use the loop variable.
+- [Foreach](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/foreach.md): Loop over collections with foreach in XS, take tuples apart, and keep the item of each pass in a lambda.
+- [While](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/while.md): Repeat a block in XS while a condition is true.
+- [Loop and do](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/loop.md): Repeat with loop until break, or with do and while, in XS.
+- [Goto](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/goto.md): Jump to a label with goto in XS, and where a jump can go.
+- [Try, catch and finally](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/try-catch-finally.md): Handle exceptions in XS with try, catch, when and finally, and throw.
+- [Using](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/using-statement.md): Dispose of a resource at the end of a block in XS with using.
+- [Lock](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/lock.md): Let one thread at a time run a statement or block in XS with lock.
+- [Lambdas](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/lambdas.md): Write lambdas in XS: parameter types, return types, ref parameters, and lambdas that become expression trees for IQueryable.
+- [Local functions](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/local-functions.md): Declare named functions in XS, with ref, out and in parameters, default values, and recursion.
+- [Method calls](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/method-calls.md): Call .NET methods from XS with named, out and ref arguments.
+- [Async and await](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/async-await.md): Write asynchronous code in XS with async blocks and await, including Task<T> and ValueTask results.
+- [Yield](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/yield.md): Make a sequence in XS with an enumerable block and yield.
+- [Using directive](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/using-directive.md): Use the types of a namespace in an XS script without their full names.
+- [Package](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/package-directive.md): Download and use a NuGet package from an XS script with the package directive, and restore a locked set.
+- [Source](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/source-directive.md): Add a NuGet feed or a local folder for the package directive in an XS script.
+- [Inject](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/inject.md): Get a service from an IServiceProvider in an XS script with inject.
+- [Config](https://raw.githubusercontent.com/Stillpoint-Software/hyperbee.xs/main/docs/site/language/config.md): Read configuration values from IConfiguration in an XS script with config.
+
+## Links
+
+- [Source](https://github.com/Stillpoint-Software/hyperbee.xs)
+- [NuGet](https://www.nuget.org/packages/Hyperbee.XS)
+- [Documentation site](https://stillpoint-software.github.io/hyperbee.xs/)

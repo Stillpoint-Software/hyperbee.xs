@@ -3,6 +3,7 @@ layout: default
 title: Lock
 parent: Language
 nav_order: 16
+description: "Let one thread at a time run a statement or block in XS with lock."
 ---
 
 # Lock

@@ -3,6 +3,7 @@ layout: default
 title: Type System
 parent: Language
 nav_order: 29
+description: "The built-in types of XS, their literal suffixes, nullable types, and implicit conversions."
 ---
 
 # Type System

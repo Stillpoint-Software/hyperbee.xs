@@ -3,6 +3,7 @@ layout: default
 title: Compile
 parent: Cli
 nav_order: 2
+description: "Compile an XS script file to a .NET assembly with xs compile."
 ---
 
 # Compile

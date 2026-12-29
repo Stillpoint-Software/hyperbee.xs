@@ -3,6 +3,7 @@ layout: default
 title: Local functions
 parent: Language
 nav_order: 15
+description: "Declare named functions in XS, with ref, out and in parameters, default values, and recursion."
 ---
 
 # Local functions
@@ -131,6 +132,20 @@ A lambda can't have default values.
 ## Functions in a case
 
 A function can stand directly in a `case` of a `switch` statement. It belongs to that case, so the others don't see it.
+
+```xs
+var x = 20;
+var result = 0;
+switch ( x ) {
+    case > 10:
+        int Half( int n ) => n / 2;
+        result = Half( x );
+        break;
+    default:
+        break;
+}
+result; // 10
+```
 
 ## Limits
 

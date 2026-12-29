@@ -3,6 +3,7 @@ layout: default
 title: Lists
 parent: Language
 nav_order: 13
+description: "Write lists in XS as [1, 2, 3], spread collections with .., convert to arrays, sets and spans, and match list patterns."
 ---
 
 # Lists
@@ -71,6 +72,12 @@ total + numbers[1]; // 44
   and an `async` or `enumerable` block can't keep one across an `await` or a `yield`. An array, a list or an
   `object` can't hold one. Copy the items with `ToArray()` for that.
 - **.NET's interpreter can't run a script with a span.** Both compilers can.
+
+```xs
+Span<int> numbers = [1, 2, 3];
+var tail = numbers[1..].ToArray();
+tail[0]; // 2
+```
 
 ## Adding the items of another collection
 

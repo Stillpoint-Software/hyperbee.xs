@@ -1,9 +1,12 @@
-﻿---
+---
 layout: default
 title: Grammar
 parent: Language
 nav_order: 36
+description: "The exact syntax of XS: tokens, statements, expressions, precedence, types, keywords, constraints and known limits."
 ---
+
+<!-- {% raw %} -->
 
 # Grammar
 
@@ -828,3 +831,5 @@ The standard extensions add these:
 runs each fenced `xs` block with the standard extensions loaded. A block that stops working fails
 the test, so the examples cannot drift from the parser. The test does not check the `ebnf` blocks
 or the values that comments give.
+
+<!-- {% endraw %} -->

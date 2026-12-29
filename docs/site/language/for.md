@@ -3,6 +3,7 @@ layout: default
 title: For
 parent: Language
 nav_order: 7
+description: "Loop with for in XS, with several variables, break and continue, and lambdas that use the loop variable."
 ---
 
 # For Loop

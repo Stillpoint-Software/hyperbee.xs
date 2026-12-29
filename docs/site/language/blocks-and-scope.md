@@ -1,8 +1,9 @@
-﻿---
+---
 layout: default
 title: Blocks and Scope
 parent: Language
 nav_order: 3
+description: "How XS statements end, how blocks give a value, how variables are scoped, and what a script returns."
 ---
 
 # Blocks and Scope
@@ -11,7 +12,28 @@ nav_order: 3
 
 A statement ends with `;`. Only one that is a block, or that ends with its own body, needs none, such as `if ( x ) { ... }` or `while ( x ) { ... }`. A newline never ends a statement. A `;` too many does nothing, as in `a = 1;;` or `{ ; }`. The body of an `if` or a loop can't be a `;` alone: write `{ }`.
 
-An operator right after a statement that ends with a `}` is an error, because it could go on with the statement or start a new one. `{ 5; } - 2;` is refused. Write `( { 5; } - 2 );` for one statement, which gives 3, or `{ 5; }; -2;` for two. As part of a value there is only one way to read it, so `var x = { 5; } - 2;` is 3.
+### Where a statement ends
+
+**If a statement ends with a `}`, an operator right after it is an error.** It could go on with the statement or start a new one, so `{ 5; } - 2;` is refused. Write which one you mean:
+
+```xs
+var x = 0;
+if ( x == 0 ) { x = 5; }; // the ; ends the statement
+-x;                       // -5, a statement of its own
+```
+
+```xs
+( { 5; } - 2 ); // 3, one statement in parentheses
+```
+
+As part of a value there is only one way to read it, so it needs no parentheses:
+
+```xs
+var x = { 5; } - 2;
+x; // 3
+```
+
+A `(` or a `[` after the `}` starts a new statement, without an error. A `.` goes on with the block, as in `{ "a"; }.Length;`.
 
 ## Blocks
 

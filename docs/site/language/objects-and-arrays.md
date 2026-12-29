@@ -1,8 +1,9 @@
-﻿---
+---
 layout: default
 title: Objects and Arrays
 parent: Language
 nav_order: 20
+description: "Create objects and arrays in XS with new, object and collection initializers, and nested initializers."
 ---
 
 # Objects and Arrays

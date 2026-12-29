@@ -3,6 +3,7 @@ layout: default
 title: Generics
 parent: Language
 nav_order: 9
+description: "Use generic .NET types and methods in XS, with inferred or named type arguments."
 ---
 
 # Generics

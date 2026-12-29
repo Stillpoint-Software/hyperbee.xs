@@ -3,6 +3,7 @@ layout: default
 title: Using Statement
 parent: Language
 nav_order: 32
+description: "Dispose of a resource at the end of a block in XS with using."
 ---
 
 # Using Statement

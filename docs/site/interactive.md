@@ -1,7 +1,8 @@
-﻿---
+---
 layout: default
 title: Interactive
 nav_order: 7
+description: "Run XS in Polyglot Notebooks (.NET Interactive): install, commands, sharing variables, packages and custom extensions."
 ---
 
 # Interactive (Polyglot Notebooks)
