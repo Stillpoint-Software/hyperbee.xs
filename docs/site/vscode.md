@@ -160,5 +160,6 @@ In a folder that you have not [trusted](https://code.visualstudio.com/docs/edito
 **Running**
 
 - The debugger runs the script itself. It can't attach to an application that uses XS.
+- A script that uses `config` or `inject` can't be debugged, because it needs the services of your application.
 - `Console.ReadLine()` gives `null`, because the script has no input.
 - A script that calls itself without end stops the debugger, and the debug console doesn't say why.

@@ -27,6 +27,10 @@ public class NewerSyntaxTests
     [DataRow( "1 3 4 5 6 6 8 9 10", "async\n{\n    var a = new[] { 1, 2 };\n    var n = 0;\n    foreach ( var x in a.AsSpan() )\n        n += x;\n    // waits after the span\n    await Task.Delay( 1 );\n    ReadOnlySpan<char> s = \"ab\";\n    n + s.Length;\n}.Result;", DisplayName = "a span in an async block" )]
     [DataRow( "1 2 3 4 5 5 4 5 4 5 5 7", "var n = 0;\nReadOnlySpan<char> s = \"a b\";\nforeach ( var c in s )\n{\n    if ( c != ' ' ) n++;\n}\nn;", DisplayName = "text as a span" )]
     [DataRow( "6 7 Set:3 Set:4 8", "void Set( ref int v, out int w )\n{\n    v++;\n    w = v * 2;\n}\nvar a = 1;\nSet( ref a, out var b );\na + b;", DisplayName = "ref and out" )]
+    [DataRow( "1 2 3 4", "var c = false;\nvar y = 1;\nif ( c ) return 5;\n-y;", DisplayName = "an operator after an if that returns" )]
+    [DataRow( "1 2 3 3", "var c = true;\nvar y = 1;\nif ( c ) return 5;\n-y;", DisplayName = "an if that returns before an operator" )]
+    [DataRow( "1 2", "var c = false;\nc ? null : (object) 3;", DisplayName = "null or an object" )]
+    [DataRow( "7 F:3 F:4 F:5", "int F( int x )\n{\n    if ( x > 1 ) return 1;\n    x++;\n    return x;\n}\nF( 1 );", DisplayName = "code after a return" )]
     public async Task StepIn_ShouldStopAtEachStatement( string expected, string script )
     {
         await using var plain = await DebugClient.Start( script, settings: new JsonObject { ["noDebug"] = true } );

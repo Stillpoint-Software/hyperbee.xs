@@ -76,6 +76,20 @@ public class LaunchTests
         Assert.Contains( expected, await client.RequestError( "launch", arguments ) );
     }
 
+    // The services of the application that a script belongs to are not here
+
+    [TestMethod]
+    [DataRow( "config::name;" )]
+    [DataRow( "var x = string.Concat( config::name, \"a\" );\nx;" )]
+    [DataRow( "inject<IDisposable>;" )]
+    public async Task Launch_ShouldRefuse_WhenTheScriptNeedsAService( string script )
+    {
+        await using var client = new DebugClient( script );
+        await client.Request( "initialize" );
+
+        Assert.Contains( "The script can't be compiled.", await client.RequestError( "launch", new JsonObject { ["program"] = client.Program } ) );
+    }
+
     [TestMethod]
     public async Task Launch_ShouldShowTheWarnings()
     {

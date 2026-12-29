@@ -55,6 +55,10 @@ public class NewSyntaxTests
     [DataRow( "var t = ( ok: true, value: \"a\" ); t switch { ( true, var found ) => found.|", "Length" )]
     [DataRow( "var t = ( ok: true, value: \"a\" ); t switch { var ( ok, found ) => fo|", "found" )]
     [DataRow( "var s = \"a\"; ( s, 1 ).|", "Item1" )]
+    [DataRow( "var word = \"a\"; string.Concat( config::first, w|", "word" )]
+    [DataRow( "var t = ( config::first, port: config<int>::port ); t.|", "port" )]
+    [DataRow( "var t = ( config::first, 1 ); t.Item1.|", "Length" )]
+    [DataRow( "var word = \"a\"; if ( true ) return 1; wo|", "word" )]
     [DataRow( "var s = \"a\"; ( s: s, n: 1 ).|", "n" )]
     [DataRow( "var x = 1; if ( true ) { x = 2; } ( s: \"a\", n: 1 ).|", "n" )]
     // Spans
@@ -453,6 +457,12 @@ public class NewSyntaxTests
     [DataRow( "string s = \"a\";\ns!.Length + sizeof( int );" )]
     [DataRow( "var o = new { Id = 1 };\nvar p = o with { Id = 2 };\np.Id;" )]
     [DataRow( "nameof( List<int> );" )]
+    [DataRow( "string F( string a, string b ) => a + b;\nF( config::first, b: config::a.b );" )]
+    [DataRow( "var t = ( config::first, a: config<int>::port );\nt.a;" )]
+    [DataRow( "new[] { 1 }.Select( x => x > 0 ? config::first : \"\" ).First();" )]
+    [DataRow( "var c = true;\nc ? null : (object) 3;" )]
+    [DataRow( "var c = true;\nvar y = 1;\nif ( c ) return 5;\n-y;" )]
+    [DataRow( "var f = ( int x ) =>\n{\n    if ( x > 1 ) return 1;\n    x++;\n    return x;\n};\nf( 1 );" )]
     public void Analyze_ShouldAcceptTheNewSyntax( string text )
     {
         Assert.AreEqual( "", string.Join( "\n", Script.Analyze( text ).Select( problem => problem.Message ) ) );

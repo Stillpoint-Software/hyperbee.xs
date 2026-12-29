@@ -52,6 +52,7 @@ A script has the extensions of `XsExtensions.Extensions()`, which include `debug
 - *Pause* works at the next statement, so not during a call into other .NET code or in a loop without statements.
 - Async blocks in the same function count as the same call. A step in one can end in the other.
 - After a step over an `await`, the script can stop in the function that called, when that goes on first.
+- A script that uses `config` or `inject` is refused, because the services of its application are not there.
 - `Console.ReadLine()` gives `null`, because the script has no input.
 - A script that calls itself without end stops the process. The editor's log for the adapter has the message, and the debug console does not.
 - There are no conditions on breakpoints, no log points and no stops at exceptions.
