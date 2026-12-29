@@ -271,6 +271,28 @@ public class DebuggerExtensionTests
         Assert.AreEqual( "1 1,2 5,4 1,5 5,6 5,8 1", string.Join( ",", locations.OrderBy( location => location.Line ).Select( location => $"{location.Line} {location.Column}" ) ) );
     }
 
+    // Every line of these scripts runs, so the script stops at each place that is listed
+
+    [TestMethod]
+    [DataRow( "var t = 0;\nvar s = new[] { 1, 2 }.AsSpan();\n\nforeach ( var x in s )\n{\n    t += x;\n    s[0]\n        = 5;\n}\nt;", 3, "1,2,4,5,6,7,10" )]
+    [DataRow( "var t = 0;\nvar s = new[] { 1, 2 };\n\nforeach ( var x in s )\n{\n    t += x;\n    s[0]\n        = 5;\n}\nt;", 3, "1,2,4,5,6,7,10" )]
+    [DataRow( "Span<int> s = [1, 2];\ns[^1]++;\nif ( s is [1, .. var rest] )\n{\n    s[0] = rest[0];\n}\ns[0];", 3, "1,2,3,4,5,7" )]
+    [DataRow( "async\n{\n    ReadOnlySpan<char> s = \"abc\";\n    var n = 0;\n    foreach ( var c in s )\n    {\n        var add = () => {\n            n++;\n        };\n        add();\n    }\n    await Task.Delay( 1 );\n    n;\n}.Result;", 3, "1,3,4,5,6,7,8,10,12,13" )]
+    [DataRow( "enumerable {\n    yield 1;\n    {\n        Span<int> s = [1, 2];\n        var x = s[1];\n        yield x;\n    }\n}.Sum();", 3, "1,2,3,4,5,6" )]
+    public void Locations_ShouldBeWhereAScriptWithSpansStops( string script, int expected, string lines )
+    {
+        foreach ( var compiler in new[] { CompilerType.Hyperbee, CompilerType.System } )
+        {
+            var stops = new HashSet<int>();
+            var locations = new HashSet<DebugLocation>();
+            var debugger = new XsDebugger { BreakMode = BreakMode.Statements, Locations = locations, Handler = stop => stops.Add( stop.Line ) };
+
+            Assert.AreEqual( expected, Run( script, debugger, compiler ) );
+            Assert.AreEqual( lines, string.Join( ",", stops.Order() ) );
+            Assert.AreEqual( lines, string.Join( ",", locations.Select( location => location.Line ).Distinct().Order() ) );
+        }
+    }
+
     private static T Compile<T>( string script, XsDebugger debugger, CompilerType compiler ) where T : Delegate
     {
         var lambda = Expression.Lambda<T>( Xs.Parse( script, debugger ) );
