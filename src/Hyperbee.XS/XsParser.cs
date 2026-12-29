@@ -284,8 +284,8 @@ public partial class XsParser
 
         var primaryExpression = accessorExpression.LeftOperators( // casting
             OneOf( TupleTypeConstant(), accessorExpression ),
-            (Terms.Text( "as?" ), ( left, right ) => TupleNames.SetCast( TypeAs( left, CastToType( right, nullable: true ) ), right )),
-            (Terms.Text( "as" ), ( left, right ) => TupleNames.SetCast( ConvertAs( left, CastToType( right ), right ), right ))
+            (Terms.Text( "as?" ), ( left, right ) => TupleNames.SetCast( AsOrNull( left, CastToType( right, nullable: true ) ), right )),
+            (Terms.Text( "as" ), ( left, right ) => TupleNames.SetCast( ConvertAs( ThrowIfBoxed( left, CastToType( right ) ), CastToType( right ), right ), right ))
         )
         .Named( "primary" );
 
@@ -684,6 +684,9 @@ public partial class XsParser
 
     // The values of a tuple convert one by one, as they do in a cast
 
+    private static Expression AsOrNull( Expression value, Type type ) =>
+        value.Type.IsByRefLike ? throw new SyntaxException( ScriptError.OfConversion( value, type ) ) : TypeAs( value, type );
+
     private static Expression ConvertAs( Expression value, Type type, Expression named )
     {
         if ( !TupleValue.IsTuple( Nullable.GetUnderlyingType( type ) ?? type ) )
@@ -715,6 +718,8 @@ public partial class XsParser
     {
         if ( !IsConcat( left, right ) )
             return OperateIfPossible( ExpressionType.Add, left, right );
+
+        (left, right) = (SpanItems.ToText( left ), SpanItems.ToText( right ));
 
         return ShortenText( left.Type == typeof( string ) && right.Type == typeof( string )
             ? Add( left, right, ConcatStrings )
@@ -768,6 +773,8 @@ public partial class XsParser
         // The target has to be able to hold the text
         if ( !IsConcat( left, right ) || !left.Type.IsAssignableFrom( typeof( string ) ) )
             return CompoundAssign( ExpressionType.Add, AddAssign )( left, right );
+
+        right = SpanItems.ToText( right );
 
         // AddAssign needs a target of the type that joining gives
         if ( left.Type != typeof( string ) || IsInStruct( left ) )
@@ -930,7 +937,7 @@ public partial class XsParser
                 return member.Update( HoldObject( member.Expression ) );
 
             case IndexExpression index:
-                var instance = index.Object == null ? null : HoldObject( index.Object );
+                var instance = index.Object == null || SpanItems.SpanOf( index ) != null ? index.Object : HoldObject( index.Object );
                 return index.Update( instance!, index.Arguments.Select( Hold ).ToArray() );
 
             case BlockExpression when ElementPlace.Find( target ) is { } place:

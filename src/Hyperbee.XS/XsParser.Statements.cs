@@ -1023,6 +1023,8 @@ public partial class XsParser
                 if ( !isArray )
                     return TupleNames.Set( NewObject( resolver, type, shape, arguments, initial ), shape );
 
+                SpanItems.ThrowIfHeld( type, "An array" );
+
                 // The first brackets are the array itself, and the rest are what it holds
                 for ( var i = 0; i < ranks; i++ )
                     (type, shape) = (type.MakeArrayType(), TupleShape.Create( null, [shape] ));

@@ -342,6 +342,9 @@ public static class TupleNames
             case MemberExpression member:
                 return OfMember( member.Member, member.Expression?.Type, Of( member.Expression ) );
 
+            case IndexExpression element when SpanItems.SpanOf( element ) is { } span:
+                return Of( span )?.Parts[0];
+
             case IndexExpression { Indexer: null } element:
                 return Of( element.Object )?.Parts[0];
 

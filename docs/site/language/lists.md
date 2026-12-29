@@ -44,9 +44,33 @@ A list that is empty, or that has values with no common type, needs a type: `Lis
 Two places don't give a list a type: `return []` in a lambda that is declared with `var`, and the end of a
 script that gives its host an array. Use a cast there, such as `return (int[]) []`.
 
-A script can hold a span, take a part of it and give it to a method. It can't read one item of it or loop
-over it, and a lambda, a function or an `async` block can't use a span from around it. Copy the items with
-`ToArray()` for that.
+## Spans
+
+A span is a view of items that something else holds, such as an array or text. Taking a part of it copies
+nothing, and a change to an item of a `Span<T>` changes the array:
+
+```xs
+var numbers = new[] { 1, 2, 3, 4 };
+Span<int> middle = numbers.AsSpan()[1..3];
+middle[0] = 20;
+middle[^1]++;
+
+var total = 0;
+
+foreach ( var number in middle ) {
+    total += number;
+}
+
+total + numbers[1]; // 44
+```
+
+- **An array goes to a span, and text to a `ReadOnlySpan<char>`**: `ReadOnlySpan<char> name = "abc";`. An
+  argument does so when no other method takes it as it is.
+- **List patterns** work on a span too, as in `name is ['a', .. var rest]`.
+- **A span can't leave the place it is in.** A lambda, a function or an `async` block can't use one from around it,
+  and an `async` or `enumerable` block can't keep one across an `await` or a `yield`. An array, a list or an
+  `object` can't hold one. Copy the items with `ToArray()` for that.
+- **.NET's interpreter can't run a script with a span.** Both compilers can.
 
 ## Adding the items of another collection
 

@@ -281,6 +281,9 @@ internal class TypeRuntimeParser : Parser<NamedType>, ISeekable
         while ( TryReadRank( out var rank ) )
             ranks.Push( rank );
 
+        if ( ranks.Count > 0 )
+            SpanItems.ThrowIfHeld( type, "An array" );
+
         foreach ( var rank in ranks )
             (type, shape) = (rank == 1 ? type.MakeArrayType() : type.MakeArrayType( rank ), Inside( shape ));
 

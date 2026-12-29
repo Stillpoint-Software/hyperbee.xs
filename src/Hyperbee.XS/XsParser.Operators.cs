@@ -405,7 +405,7 @@ public partial class XsParser
         {
             ParameterExpression => true,
             MemberExpression { Member: System.Reflection.FieldInfo } member => member.Expression is not { Type.IsValueType: true } owner || IsPlace( owner ),
-            IndexExpression index => index.Indexer == null,
+            IndexExpression index => index.Indexer == null || SpanItems.SpanOf( index ) != null,
             BlockExpression when ElementPlace.Find( value ) is { } place => IsPlace( place.Element ),
             _ => value.NodeType == ExpressionType.ArrayIndex
         };
@@ -543,10 +543,18 @@ public partial class XsParser
         return result;
     }
 
+    // .NET calls a span an object, but it can't be one
+
+    private static Expression ThrowIfBoxed( Expression value, Type type ) => value.Type.IsByRefLike && value.Type != type && type.IsAssignableFrom( value.Type )
+        ? throw new SyntaxException( $"{ScriptError.OfConversion( value, type )} Copy its items first, as in 'ToArray()'." )
+        : value;
+
     // ( long ) 5
 
     internal static Expression CastValue( Type type, Expression value )
     {
+        ThrowIfBoxed( value, type );
+
         if ( IsNull( value ) && TryConvert( value, type, out var none ) )
             return none;
 

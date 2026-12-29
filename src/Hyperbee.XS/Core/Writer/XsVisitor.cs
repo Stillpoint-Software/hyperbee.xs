@@ -521,12 +521,14 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
     {
         using var writer = context.GetWriter();
 
-        WriteOperand( node.Object, XsPrecedence.Primary );
+        var span = SpanItems.SpanOf( node );
+
+        WriteOperand( span ?? node.Object, XsPrecedence.Primary );
         writer.Write( "[" );
 
         var count = node.Arguments.Count;
 
-        for ( var i = 0; i < count; i++ )
+        for ( var i = span == null ? 0 : 1; i < count; i++ )
         {
             var argument = node.Arguments[i];
 

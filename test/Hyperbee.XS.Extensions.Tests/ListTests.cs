@@ -117,14 +117,6 @@ public class ListTests
     }
 
     [TestMethod]
-    [DataRow( "Span<int> s = [1, 2]; s^[0];" )]
-    [DataRow( "Span<int> s = [1, 2]; s^[^1];" )]
-    [DataRow( "Span<int> s = [1, 2]; s^[0] = 5;" )]
-    [DataRow( "var s = \"abc\".AsSpan(); s^[1];" )]
-    public void Item_ShouldBeRefused_WhenItIsInASpan( string script ) =>
-        AssertRefused( script, "Copy the items first, as in 'ToArray()'" );
-
-    [TestMethod]
     [DataRow( "Span<int> s = [1, 2]; var f = () => ^s.Length;" )]
     [DataRow( "var s = \"abc\".AsSpan(); int F() => ^s.Length; F();" )]
     [DataRow( "var s = \"abc\".AsSpan(); if ( true ) { var f = ( int x ) => ^s.Length + x; }" )]

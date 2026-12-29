@@ -19,7 +19,7 @@ public class EnumerableParseExtension : IParseExtension, IExpressionWriter, IXsW
     {
         var (_, statement) = binder;
 
-        return XsParsers.Bounded(
+        return XsParsers.WithoutKeptSpans( XsParsers.Bounded(
             LoopFrame.EnterEnumerable,
             Between(
                 // This is basically a block, but we need the parts
@@ -55,7 +55,7 @@ public class EnumerableParseExtension : IParseExtension, IExpressionWriter, IXsW
             {
                 ctx.ExitScope();
             }
-        ).Named( "enumerable" );
+        ), "a 'yield'", BlockCopier.Copy ).Named( "enumerable" );
     }
 
     public bool CanWrite( Expression node )

@@ -71,6 +71,11 @@ internal static class ImplicitConversion
             return true;
         }
 
+        // .NET calls a span an object, but it can't be one
+
+        if ( from.IsByRefLike && !type.IsByRefLike )
+            return false;
+
         if ( type.IsAssignableFrom( from ) )
         {
             result = from.IsValueType ? Convert( value, type ) : value;
@@ -149,12 +154,29 @@ internal static class ImplicitConversion
         if ( TryConvert( value, type, out result ) )
             return true;
 
+        if ( TryConvertToSpan( value, type, out result ) )
+            return true;
+
         // Only a calculation, because any other constant has been tried
 
         if ( value is not (BinaryExpression or UnaryExpression) || value.Type != typeof( int ) && value.Type != typeof( long ) || !IsNumber( Nullable.GetUnderlyingType( type ) ?? type ) )
             return false;
 
         return XsParser.ResultOfConstant( value ) is { } constant && TryConvert( Constant( constant ), type, out result );
+    }
+
+    /// <summary>
+    /// An array goes to a span, and text to a span of characters. An argument does so only when nothing else takes it.
+    /// </summary>
+    internal static bool TryConvertToSpan( Expression value, Type type, out Expression result )
+    {
+        result = value;
+
+        if ( SpanItems.TypeOf( type ) == null || value is TargetTypedExpression || value.Type == typeof( void ) || FindImplicitOperator( value.Type, type ) is not { } method )
+            return false;
+
+        result = Call( method, value );
+        return true;
     }
 
     /// <summary>

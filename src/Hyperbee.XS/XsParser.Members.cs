@@ -2,6 +2,7 @@
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
 using Parlot.Fluent;
+using static System.Linq.Expressions.Expression;
 using static Hyperbee.XS.Core.Parsers.XsParsers;
 using static Parlot.Fluent.Parsers;
 
@@ -94,6 +95,9 @@ public partial class XsParser
                     if ( args is OrderedArguments && result is MethodCallExpression { Object: null } made && targetExpression is not ConstantExpression { Value: Type } )
                         ExtensionCalls.AddOrUpdate( made, null );
 
+                    if ( result is MethodCallExpression onStruct && CallWhereKept( onStruct, targetExpression ) is { } kept )
+                        return TupleNames.Set( kept, TupleNames.OfCall( onStruct, shapes ) );
+
                     switch ( result )
                     {
                         case MethodCallExpression call when shapes != null:
@@ -109,6 +113,47 @@ public partial class XsParser
                     }
                 }
             } );
+    }
+
+    // span[0].Move() and Load()[^1].Move() change the struct where it is kept, as array[0].Move() does. The item of a
+    // span is a copy in a tree, so this puts it back. Null when the call is right as it is.
+
+    private static Expression CallWhereKept( MethodCallExpression call, Expression target )
+    {
+        if ( call.Object != target || !target.Type.IsValueType || call.Method.DeclaringType != target.Type || IsReadOnly( target.Type ) || IsReadOnly( call.Method ) )
+            return null;
+
+        var root = target;
+
+        while ( root is MemberExpression { Member: System.Reflection.FieldInfo, Expression: { Type.IsValueType: true } owner } )
+            root = owner;
+
+        var place = ElementPlace.Find( root );
+        var item = (place?.Element ?? root) as IndexExpression;
+        var isInSpan = item != null && SpanItems.SpanOf( item ) != null;
+
+        if ( isInSpan ? !item.Indexer.CanWrite : place == null || item is not { Indexer: null } )
+            return null;
+
+        var variables = new List<ParameterExpression>();
+        var body = new List<Expression>();
+        var held = HoldTarget( target, variables, body );
+
+        if ( !isInSpan )
+            return Block( variables, [.. body, call.Update( held, call.Arguments )] );
+
+        var copy = Variable( target.Type, "item" );
+        var changed = call.Update( copy, call.Arguments );
+
+        if ( call.Type == typeof( void ) )
+            return Block( [.. variables, copy], [.. body, Assign( copy, held ), changed, AssignValue( held, copy ), Empty()] );
+
+        var result = Variable( call.Type, "result" );
+        return Block( [.. variables, copy, result], [.. body, Assign( copy, held ), Assign( result, changed ), AssignValue( held, copy ), result] );
+
+        static bool IsReadOnly( System.Reflection.MemberInfo member ) =>
+            member is Type { IsPrimitive: true } or Type { IsEnum: true } ||
+            member.GetCustomAttributesData().Any( data => data.AttributeType.FullName == "System.Runtime.CompilerServices.IsReadOnlyAttribute" );
     }
 
     private static Expression FindFunction( TypeResolver resolver, Expression target, string name )

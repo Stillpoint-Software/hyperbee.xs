@@ -47,7 +47,7 @@ internal static class ScriptError
         var isAssignment = text[^1] == '=' && text is not ("==" or "!=" or "<=" or ">=");
 
         if ( isAssignment && !CanAssign( left ) )
-            return "Only a variable, an element of an array, or a property or field that can be written takes a new value.";
+            return NoTarget;
 
         return text == "="
             ? right is ConstantExpression { Value: not null } constant && ImplicitConversion.IsNumber( left.Type ) && ImplicitConversion.IsNumber( right.Type ) && IsWhole( left.Type ) && IsWhole( right.Type )
@@ -56,7 +56,9 @@ internal static class ScriptError
             : $"The operator '{text}' can't be used with {Name( left )} and {Name( right )}.";
     }
 
-    public static string OfOperator( string text, Expression value ) => $"The operator '{text}' can't be used with {Name( value )}.";
+    private const string NoTarget = "Only a variable, an element of an array, or a property or field that can be written takes a new value.";
+
+    public static string OfOperator( string text, Expression value ) => text is "++" or "--" && value is IndexExpression or MemberExpression && !CanAssign( value ) ? NoTarget : $"The operator '{text}' can't be used with {Name( value )}.";
 
     public static string OfConversion( Expression value, Type type ) => $"{Upper( Name( value ) )} can't be converted to '{type}'.";
 

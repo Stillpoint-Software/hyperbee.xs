@@ -209,7 +209,19 @@ public class CSharpSyntaxTests
     [TestMethod]
     public void TupleParts_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpTupleCases.Parts );
 
-    private static void ShouldMatchCSharp( (string Setup, string Result)[] cases )
+    [TestMethod]
+    public void SpanItems_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpSpanCases.Items, interprets: false );
+
+    [TestMethod]
+    public void SpanLoops_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpSpanCases.Loops, interprets: false );
+
+    [TestMethod]
+    public void SpanConversions_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpSpanCases.Conversions, interprets: false );
+
+    [TestMethod]
+    public void SpanPatterns_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpSpanCases.Patterns, interprets: false );
+
+    private static void ShouldMatchCSharp( (string Setup, string Result)[] cases, bool interprets = true )
     {
         var expected = CSharpOracle.Run( cases );
         var differences = new List<string>();
@@ -226,7 +238,7 @@ public class CSharpSyntaxTests
 
             Assert.AreNotEqual( "refused", expected[i], $"This is not C#: {script}" );
 
-            foreach ( var (name, compile) in Compilers )
+            foreach ( var (name, compile) in interprets ? Compilers : Compilers[..2] )
                 Check( name, () => Run( Xs.Parse( script ), compile ) );
 
             Check( "ToXS", () =>

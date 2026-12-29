@@ -25,6 +25,8 @@ internal static class ListValue
         if ( Array.Exists( values, value => value == null ) || ImplicitConversion.FindCommonType( values ) is not { } type )
             return new UntypedListExpression( items );
 
+        SpanItems.ThrowIfHeld( type, "A list" );
+
         var list = Bind( items, typeof( List<> ).MakeGenericType( type ) );
 
         if ( list == null )

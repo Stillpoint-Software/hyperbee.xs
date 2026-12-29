@@ -1,5 +1,6 @@
 ﻿using System.Linq.Expressions;
 using Hyperbee.Expressions;
+using Hyperbee.Xs.Extensions.Internal;
 using Hyperbee.XS;
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
@@ -18,7 +19,7 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
     {
         var (_, statement) = binder;
 
-        return XsParsers.Bounded(
+        return XsParsers.WithoutKeptSpans( XsParsers.Bounded(
             static ctx =>
             {
                 // The block runs on its own, so a return ends it and not what is around it.
@@ -49,7 +50,11 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
 
                 return ctx.WithReturns(
                     parts,
-                    code => ExpressionExtensions.BlockAsync( vars, new System.Collections.ObjectModel.ReadOnlyCollection<Expression>( [.. code] ) ).WithTupleNames( code[^1] ),
+                    code =>
+                    {
+                        SpanItems.ThrowIfHeld( code[^1].Type, "A task" );
+                        return ExpressionExtensions.BlockAsync( vars, new System.Collections.ObjectModel.ReadOnlyCollection<Expression>( [.. code] ) ).WithTupleNames( code[^1] );
+                    },
                     static type => type.IsGenericType && type.GetGenericTypeDefinition() == typeof( Task<> ) ? type.GetGenericArguments()[0] : null
                 );
             } ),
@@ -57,7 +62,7 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
             {
                 ctx.ExitScope();
             }
-        )
+        ), "an 'await'", BlockCopier.Copy )
         .Then<Expression>( static ( ctx, block ) => ctx.WithWait( block, WaitKind.AsyncBlock ) )
         .Named( "async" );
     }

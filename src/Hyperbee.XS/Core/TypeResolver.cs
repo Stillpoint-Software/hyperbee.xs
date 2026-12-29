@@ -144,6 +144,9 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                 (method, ambiguous) = (other, stillAmbiguous);
         }
 
+        if ( method == null && args.Any( MayBecomeSpan ) )
+            method = ResolveMethod( type, methodName, typeArgs, args, extended: true, out ambiguous, toSpans: true );
+
         return ambiguous
             ? throw new AmbiguousMatchException( $"Ambiguous match for method '{methodName}'." )
             : method;
@@ -169,11 +172,19 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             arg is BinaryExpression or UnaryExpression && (arg.Type == typeof( int ) || arg.Type == typeof( long )) && XsParser.ResultOfConstant( arg ) != null;
     }
 
+    // An array, text or a span can go to a span
+
+    private static bool MayBecomeSpan( Expression arg ) => arg != null && (arg.Type.IsSZArray || arg.Type == typeof( string ) || SpanItems.TypeOf( arg.Type ) != null);
+
+    // .NET calls a span an object, but it can't be one
+
+    private static bool IsBoxedSpan( Type type, Type target ) => type.IsByRefLike && !target.IsByRefLike;
+
     private static bool HoldsTaskResult( Type type ) =>
         type.IsArray ? HoldsTaskResult( type.GetElementType()! )
         : type.IsGenericType && (type.GetGenericTypeDefinition() == typeof( Task<> ) || type.GetGenericArguments().Any( HoldsTaskResult ));
 
-    private MethodInfo ResolveMethod( Type type, string methodName, IReadOnlyList<Type> typeArgs, IReadOnlyList<Expression> args, bool extended, out bool ambiguousMatch )
+    private MethodInfo ResolveMethod( Type type, string methodName, IReadOnlyList<Type> typeArgs, IReadOnlyList<Expression> args, bool extended, out bool ambiguousMatch, bool toSpans = false )
     {
         var candidateMethods = GetCandidateMethods( methodName, type );
         var callerTypes = GetCallerTypes( type, args );
@@ -210,7 +221,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             }
 
             var isApplicable = extended
-                ? IsApplicableExtended( parameters, argumentTypes, isExtension ? [null, .. args] : args )
+                ? IsApplicableExtended( parameters, argumentTypes, isExtension ? [null, .. args] : args, toSpans )
                 : IsApplicable( parameters, argumentTypes );
 
             if ( !isApplicable )
@@ -294,7 +305,10 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             throw new InvalidOperationException( $"The indexer of '{targetExpression.Type}' can't be used with {Describe( indexes.Select( index => index.Type ) )}." );
         }
 
-        // An expression tree can't hold a reference to an item, which is what a span gives
+        if ( SpanItems.TypeOf( targetExpression.Type ) != null )
+            return SpanItems.Item( targetExpression, ImplicitConversion.ConvertOrKeep( indexes[0], typeof( int ) ) );
+
+        // An expression tree can't hold a reference to an item
 
         if ( indexer.PropertyType.IsByRef )
             throw new InvalidOperationException( $"The items of a '{targetExpression.Type}' can't be used one by one in a script. Copy the items first, as in 'ToArray()'." );
@@ -327,7 +341,9 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             if ( method == null && args.Select( FindResult ).FirstOrDefault( result => result != null ) is { } untyped )
                 throw untyped.NoTarget();
 
-            if ( method == null )
+            // A span has no methods of an object: it can't be one
+
+            if ( method == null || type.IsByRefLike && method.DeclaringType!.IsAssignableFrom( type ) && method.DeclaringType != type )
                 throw NoMethod( type, name, args );
 
             var arguments = ConvertArguments( method, IsExtensionCall( method, type ) ? [targetExpression, .. args] : args );
@@ -481,7 +497,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
     /// <summary>
     /// Finds the constructor that C# would call. Returns null when there is none.
     /// </summary>
-    internal static ConstructorInfo ResolveConstructor( Type type, IReadOnlyList<Expression> args )
+    internal static ConstructorInfo ResolveConstructor( Type type, IReadOnlyList<Expression> args, bool toSpans = false )
     {
         var types = GetCallerTypes( type, args )[1..].ToArray();
         var constructors = type.GetConstructors();
@@ -501,7 +517,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             if ( args is OrderedArguments ordered && !ordered.Fits( constructor.GetParameters() ) )
                 continue;
 
-            if ( !IsApplicableExtended( constructor.GetParameters(), types, args ) )
+            if ( !IsApplicableExtended( constructor.GetParameters(), types, args, toSpans ) )
                 continue;
 
             var compare = best == null ? 1 : CompareExtended( best, constructor, args, type );
@@ -511,6 +527,11 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
             ambiguous = compare == 0 || ambiguous && compare < 0;
         }
+
+        // As for a method, an argument goes to a span only when nothing else takes it
+
+        if ( best == null && !toSpans && args.Any( MayBecomeSpan ) )
+            return ResolveConstructor( type, args, toSpans: true );
 
         return ambiguous ? throw new AmbiguousMatchException( $"Ambiguous match for a constructor of type '{type.Name}'." ) : best;
     }
@@ -611,7 +632,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
     private static bool IsNormalForm( ParameterInfo[] parameters, IReadOnlyList<Expression> args ) =>
         args.Count == parameters.Length && ImplicitConversion.TryConvert( args[^1], parameters[^1].ParameterType, out _ );
 
-    private static bool IsApplicableExtended( ParameterInfo[] parameters, ReadOnlySpan<Type> argumentTypes, IReadOnlyList<Expression> args )
+    private static bool IsApplicableExtended( ParameterInfo[] parameters, ReadOnlySpan<Type> argumentTypes, IReadOnlyList<Expression> args, bool toSpans = false )
     {
         var isExpanded = IsParams( parameters ) && !IsNormalForm( parameters, args );
         var single = isExpanded ? parameters.Length - 1 : parameters.Length;
@@ -639,7 +660,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
             var type = i < single ? TargetType( parameters[i], args[i] ) : parameters[^1].ParameterType.GetElementType()!;
 
-            if ( !Accepts( type, argumentTypes[i], args[i] ) )
+            if ( !Accepts( type, argumentTypes[i], args[i], toSpans ) )
                 return false;
         }
 
@@ -651,9 +672,9 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
         return true;
 
-        static bool Accepts( Type type, Type argumentType, Expression arg ) =>
-            TargetTypedExpression.Find( arg ) == null && argumentType != null && (type.IsAssignableFrom( argumentType ) || IsWideningConversion( argumentType, type )) ||
-            arg != null && ImplicitConversion.TryConvertTo( arg, type, out _ );
+        static bool Accepts( Type type, Type argumentType, Expression arg, bool toSpans ) =>
+            TargetTypedExpression.Find( arg ) == null && argumentType != null && !IsBoxedSpan( argumentType, type ) && (type.IsAssignableFrom( argumentType ) || IsWideningConversion( argumentType, type )) ||
+            arg != null && (toSpans || !ImplicitConversion.TryConvertToSpan( arg, type, out _ )) && ImplicitConversion.TryConvertTo( arg, type, out _ );
     }
 
     /// <summary>
@@ -718,6 +739,10 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
             if ( t2.IsAssignableFrom( t1 ) || IsWideningConversion( t1, t2 ) )
                 return -1;
+
+            // An array goes to a ReadOnlySpan sooner than to a Span, as in C#
+            if ( SpanItems.TypeOf( t1 ) is { } item1 && SpanItems.TypeOf( t2 ) is { } item2 && item1 == item2 )
+                return t1.GetGenericTypeDefinition() == typeof( ReadOnlySpan<> ) ? -1 : 1;
 
             // A lambda runs, unless only a method that reads it fits
             if ( args[i] is LambdaExpression or UntypedLambdaExpression && ExpressionTree.IsTree( t1 ) != ExpressionTree.IsTree( t2 ) && !HasOtherReceiver() )
@@ -959,7 +984,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                 if ( !paramType.IsClass && !__nullableTypeCache.GetOrAdd( paramType, x => Nullable.GetUnderlyingType( x ) != null ) )
                     return false;
             }
-            else if ( !paramType.IsAssignableFrom( argType ) && !IsWideningConversion( argType, paramType ) )
+            else if ( IsBoxedSpan( argType, paramType ) || !paramType.IsAssignableFrom( argType ) && !IsWideningConversion( argType, paramType ) )
             {
                 return false;
             }
@@ -1244,6 +1269,15 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
                 parameterType = genericArg;
                 argumentType = elementType;
+                continue;
+            }
+
+            // An array, text or a span that goes to a span
+
+            if ( SpanItems.TypeOf( parameterType ) is { ContainsGenericParameters: true } spanItem && argumentType != null &&
+                 (argumentType.IsSZArray ? argumentType.GetElementType() : argumentType == typeof( string ) ? typeof( char ) : SpanItems.TypeOf( argumentType )) is { } given )
+            {
+                (parameterType, argumentType) = (spanItem, given);
                 continue;
             }
 

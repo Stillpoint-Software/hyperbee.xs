@@ -168,6 +168,9 @@ public partial class XsParser
             if ( keyword != "in" )
                 ThrowIfConstant( target );
 
+            if ( keyword != "in" && target is IndexExpression { Indexer.CanWrite: false } )
+                throw new SyntaxException( $"'{keyword}' can't take this element, because it can't be written.", cursor );
+
             return new ByRefArgumentExpression( keyword, target.Type, ( _, _ ) => target );
         }
     }

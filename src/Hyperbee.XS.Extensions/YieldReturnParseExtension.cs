@@ -33,6 +33,8 @@ public class YieldReturnParseExtension : IParseExtension, IExpressionWriter, IXs
                 frame.YieldValue ??= value;
                 var type = frame.YieldType ??= XsParsers.RequireType( value ).Type;
 
+                SpanItems.ThrowIfHeld( type, "An enumerable" );
+
                 return XsParsers.TryConvert( value, type, out var item )
                     ? ctx.WithWait( ExpressionExtensions.YieldReturn( item ), WaitKind.Yield )
                     : throw new SyntaxException( $"The items of this enumerable are of type '{type}', but this one is a '{XsParsers.RequireType( value ).Type}'." );

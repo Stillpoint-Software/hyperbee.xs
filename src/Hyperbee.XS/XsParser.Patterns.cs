@@ -163,14 +163,14 @@ public partial class XsParser
         {
             var type = TypeOf( input.Type );
 
-            if ( !IsPlain && !CanBe( input.Type, type ) )
+            if ( input.Type.IsByRefLike ? input.Type != type : !IsPlain && !CanBe( input.Type, type ) )
                 throw new SyntaxException( $"A value of type '{input.Type}' can't be a '{type}'.", context.Scanner.Cursor );
 
             // A plain "x is int" is also the test for a type that x can never have
 
             var test = ReadsAnyTuple( input.Type ) ? TypeIs( input, typeof( ITuple ) ) : Type == null
                 ? !input.Type.IsValueType || IsNullable( input.Type ) ? IsNotNull( input ) : True
-                : TypeIs( input, type );
+                : input.Type.IsByRefLike ? True : TypeIs( input, type );
 
             var value = input.Type == type || !CanBe( input.Type, type ) ? TupleNames.Named( input, Shape ) : TupleNames.Set( Convert( input, type ), Shape );
 
@@ -732,7 +732,7 @@ public partial class XsParser
                 var pattern = patterns.Read( context );
                 var end = context.Scanner.Cursor.Offset;
 
-                var test = pattern is TypePattern { IsPlain: true } type
+                var test = pattern is TypePattern { IsPlain: true } type && !left.Type.IsByRefLike
                     ? TypeIs( left, type.Type )
                     : Hold( left, held => pattern.Build( context, held ).Test );
 

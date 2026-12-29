@@ -433,10 +433,14 @@ public partial class XsParser
         return TupleNames.Set( NewArray( elementType, elements ), TupleShape.Create( null, [shape] ) );
     }
 
-    private static Expression NewArray( Type elementType, IReadOnlyList<Expression> elements ) =>
-        NewArrayInit( elementType, elements.Select( element => ImplicitConversion.TryConvertTo( element, elementType, out var converted )
+    private static Expression NewArray( Type elementType, IReadOnlyList<Expression> elements )
+    {
+        SpanItems.ThrowIfHeld( elementType, "An array" );
+
+        return NewArrayInit( elementType, elements.Select( element => ImplicitConversion.TryConvertTo( element, elementType, out var converted )
             ? converted
             : throw new SyntaxException( $"An array of '{elementType}' can't hold a '{XsParsers.RequireType( element ).Type}'." ) ) );
+    }
 
     // new[] { 1, 2.5 } has the one type that every element converts to
 
