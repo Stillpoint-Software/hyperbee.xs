@@ -12,10 +12,9 @@ dotnet add package Hyperbee.XS.Extensions
 
 ```csharp
 using Hyperbee.XS;
-using Hyperbee.XS.Core;
 using Hyperbee.Xs.Extensions;
 
-var config = new XsConfig( TypeResolver.Create() ) { Extensions = [.. XsExtensions.Extensions()] };
+var config = new XsConfig { Extensions = [.. XsExtensions.Extensions()] };
 var parser = new XsParser( config );
 
 var getTotal = parser.Compile<Func<List<decimal>, decimal>>(
@@ -127,6 +126,8 @@ The [language reference](https://stillpoint-software.github.io/hyperbee.xs/langu
 Pass the assemblies that scripts can use to `TypeResolver.Create`. The core library, LINQ and `Console` are always there:
 
 ```csharp
+using Hyperbee.XS.Core; // TypeResolver
+
 var ownTypes = new XsConfig( TypeResolver.Create( typeof( System.Net.Http.HttpClient ).Assembly ) )
 {
     Extensions = [.. XsExtensions.Extensions()]
@@ -140,6 +141,8 @@ See [Running scripts](https://stillpoint-software.github.io/hyperbee.xs/running-
 `Parse` gives the expression tree of a script. `ToXS()` and `ToExpressionString()` turn a tree back into text:
 
 ```csharp
+using Hyperbee.XS.Core.Writer;
+
 var expression = parser.Parse( "1 + 2 * 3;" );
 
 var script = expression.ToXS();             // 1 + 2 * 3;
@@ -150,6 +153,8 @@ var code = expression.ToExpressionString(); // C# that builds the tree with Expr
 [Hyperbee.Expressions.Compiler](https://github.com/Stillpoint-Software/hyperbee.expressions.compiler) instead, add that package and compile the lambda:
 
 ```csharp
+using Hyperbee.Expressions.Compiler;
+
 var lambda = parser.ParseLambda<Func<int, int>>( "x + 1;", ["x"] );
 var next = HyperbeeCompiler.Compile( lambda );
 ```

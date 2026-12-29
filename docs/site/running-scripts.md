@@ -10,7 +10,7 @@ description: "Compile an XS script to a .NET delegate: inputs, your own types, L
 `Compile` turns a script into a delegate. The last expression in the script is the result.
 
 ```csharp
-var config = new XsConfig( TypeResolver.Create() ) { Extensions = [.. XsExtensions.Extensions()] };
+var config = new XsConfig { Extensions = [.. XsExtensions.Extensions()] };
 var parser = new XsParser( config );
 
 var run = parser.Compile<Func<int>>( "1 + 2;" );
@@ -21,14 +21,20 @@ A compiled script can be run many times. Its variables start fresh on each run.
 
 ## Types that a script can use
 
-A script can use the types in the assemblies that the parser references. The core library, LINQ and `Console` are always there. Pass any others to `TypeResolver.Create`:
+A script can use the types in the assemblies that the parser references. The core library, LINQ and `Console` are always there:
+
+```csharp
+var countBig = parser.Compile<Func<List<int>, int>>( "numbers.Where( n => n > 1 ).Count();", "numbers" );
+var big = countBig( [1, 2, 3] ); // 2
+```
+
+Pass any others to `TypeResolver.Create`, which is in the `Hyperbee.XS.Core` namespace:
 
 ```csharp
 var resolver = TypeResolver.Create( typeof( Order ).Assembly, typeof( Queryable ).Assembly );
 var ownTypes = new XsParser( new XsConfig( resolver ) { Extensions = [.. XsExtensions.Extensions()] } );
 ```
 
-- **Extension methods need `TypeResolver.Create`**, also without arguments. This includes LINQ methods such as `Where` and `Select`. With `new XsConfig()`, a script has the types but not the extension methods.
 - **An input needs no reference.** A script can use the members of the values that it gets. It needs the reference to name their type, as in `new Order()`.
 - **A script can load a NuGet package** with the [`package`](language/package-directive.md) directive.
 - **XS is not a sandbox.** A script can use every type in these assemblies, so don't run scripts from people you don't trust.

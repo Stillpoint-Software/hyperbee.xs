@@ -17,10 +17,9 @@ dotnet add package Hyperbee.XS.Extensions.Lab
 
 ```csharp
 using Hyperbee.XS;
-using Hyperbee.XS.Core;
 using Hyperbee.Xs.Extensions.Lab;
 
-var config = new XsConfig( TypeResolver.Create() ) { Extensions = [new JsonParseExtension(), new RegexParseExtension()] };
+var config = new XsConfig { Extensions = [new JsonParseExtension(), new RegexParseExtension()] };
 var parser = new XsParser( config );
 ```
 

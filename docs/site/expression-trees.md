@@ -14,7 +14,7 @@ Every XS script becomes a standard .NET expression tree. You can compile the tre
 `Parse` gives the tree of a script. `ParseLambda` gives a lambda with inputs, which you can compile yourself:
 
 ```csharp
-var parser = new XsParser( new XsConfig( TypeResolver.Create() ) { Extensions = [.. XsExtensions.Extensions()] } );
+var parser = new XsParser( new XsConfig { Extensions = [.. XsExtensions.Extensions()] } );
 
 var body = parser.Parse( "1 + 2 * 3;" );                                 // Expression
 var lambda = parser.ParseLambda<Func<int, int>>( "x + 1;", ["x"] );      // Expression<Func<int, int>>
@@ -43,9 +43,11 @@ XS doesn't bring Hyperbee.Expressions.Compiler with it, so a host that uses it a
 
 ## From a tree to C#
 
-`ToExpressionString()` writes the C# that builds a tree:
+`ToExpressionString()` writes the C# that builds a tree. It and `ToXS()` are extension methods in `Hyperbee.XS.Core.Writer`:
 
 ```csharp
+using Hyperbee.XS.Core.Writer;
+
 var expression = parser.Parse( "1 + 2 * 3;" );
 var code = expression.ToExpressionString();
 ```

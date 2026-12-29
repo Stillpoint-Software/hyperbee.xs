@@ -72,7 +72,7 @@ using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis.CSharp.Scripting;
 
 // XS: the inputs are parameters of a delegate
-var parser = new XsParser( new XsConfig( TypeResolver.Create() ) { Extensions = [.. XsExtensions.Extensions()] } );
+var parser = new XsParser( new XsConfig { Extensions = [.. XsExtensions.Extensions()] } );
 var xs = parser.Compile<Func<int, int>>( "var y = x * 2; return y + 1;", "x" );
 var a = xs( 20 ); // 41
 

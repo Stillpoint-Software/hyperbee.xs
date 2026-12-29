@@ -21,10 +21,9 @@ dotnet add package Hyperbee.XS.Extensions
 
 ```csharp
 using Hyperbee.XS;
-using Hyperbee.XS.Core;
 using Hyperbee.Xs.Extensions;
 
-var config = new XsConfig( TypeResolver.Create() ) { Extensions = [.. XsExtensions.Extensions()] };
+var config = new XsConfig { Extensions = [.. XsExtensions.Extensions()] };
 var parser = new XsParser( config );
 
 var getTotal = parser.Compile<Func<List<decimal>, decimal>>(
