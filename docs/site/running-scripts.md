@@ -73,7 +73,7 @@ catch ( SyntaxException ex )
 }
 ```
 
-The message has types as a script writes them, such as `int?` or `Dictionary<string, int>`. When a name comes close to one that exists, the message suggests it: `"abc".Lenght` gives "Did you mean 'Length'?".
+The message has types as a script writes them, such as `int?` or `Dictionary<string, int>`. When a name comes close to one that exists, the message suggests it: `"abc".Lenght` gives "Did you mean 'Length'?". The words can change between versions, so read the place from the properties and not from the text.
 
 When .NET refuses an expression, such as `"a" - 1`, `InnerException` holds its error.
 
