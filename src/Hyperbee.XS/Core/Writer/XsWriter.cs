@@ -263,14 +263,43 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
         var output = context.ExpressionOutput.GetStringBuilder();
         var start = output.Length;
 
+        var bodyEnd = context.BodyEnd;
+
         context.Statement = Unwrap( node );
         WriteExpression( node );
+
+        // "{ 5; } -x" can be one statement or two, so a ';' has to say that it is two
+
+        if ( bodyEnd > 0 && IsSignAfter( output, bodyEnd, start ) )
+            output.Insert( bodyEnd, ';' );
 
         // A '}' ends the statement only when it closes the body of the whole statement
         if ( !IsStatementForm( node, output, start ) )
             context.SkipTerminated = false;
 
         WriteTerminated();
+        context.BodyEnd = FindBodyEnd( output );
+
+        static bool IsSignAfter( StringBuilder output, int bodyEnd, int start )
+        {
+            for ( var i = bodyEnd; i < output.Length; i++ )
+            {
+                if ( !char.IsWhiteSpace( output[i] ) )
+                    return i >= start && output[i] is '-' or '+';
+            }
+
+            return false;
+        }
+
+        static int FindBodyEnd( StringBuilder output )
+        {
+            var end = output.Length;
+
+            while ( end > 0 && char.IsWhiteSpace( output[end - 1] ) )
+                end--;
+
+            return end > 0 && output[end - 1] == '}' ? end : 0;
+        }
 
         static Expression Unwrap( Expression node ) => node switch
         {

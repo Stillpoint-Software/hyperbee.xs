@@ -15,6 +15,9 @@ public class XsWriterContext
     // The expression that stands as a statement, where an "if" isn't written as "a ? b : c"
     internal Expression Statement;
 
+    // Where the last statement ends in the text, when that is with a '}', or 0
+    internal int BodyEnd;
+
     internal string Indention => Config.Indentation;
 
     internal IXsWriter[] ExtensionWriters => Config.Writers;

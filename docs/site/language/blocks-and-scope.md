@@ -11,6 +11,8 @@ nav_order: 3
 
 A statement ends with `;`. Only one that is a block, or that ends with its own body, needs none, such as `if ( x ) { ... }` or `while ( x ) { ... }`. A newline never ends a statement. A `;` too many does nothing, as in `a = 1;;` or `{ ; }`. The body of an `if` or a loop can't be a `;` alone: write `{ }`.
 
+An operator right after a statement that ends with a `}` is an error, because it could go on with the statement or start a new one. `{ 5; } - 2;` is refused. Write `( { 5; } - 2 );` for one statement, which gives 3, or `{ 5; }; -2;` for two. As part of a value there is only one way to read it, so `var x = { 5; } - 2;` is 3.
+
 ## Blocks
 
 `{ }` groups statements. A block is an expression too, and its value is that of its last statement:

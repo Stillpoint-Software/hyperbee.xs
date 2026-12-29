@@ -197,7 +197,8 @@ public static partial class XsParsers
     }
 
     /// <summary>
-    /// Refuses an operator that needs a value before it, right after a statement that has ended with a '}'.
+    /// Refuses an operator right after a statement that ends with a '}'. "{ 5; } - 2;" can be one statement or two,
+    /// and nothing in the script says which one is meant.
     /// </summary>
     internal static void ThrowIfOperatorAfterBody( this ParseContext context )
     {
@@ -211,7 +212,12 @@ public static partial class XsParsers
         SourceText.SkipSpace( text, ref start );
 
         if ( FindOperator( context, text.AsSpan( start ) ) is { } found )
-            throw new SyntaxException( $"The '}}' has ended the statement, so '{found}' has no value before it. Put the statement in parentheses to use its value.", cursor, start );
+            throw new SyntaxException( $"Ambiguous statement: the '}}' can end it, but '{found}' needs a value before it. Put the whole statement in parentheses to use the value.", cursor, start );
+
+        // "--x" and "++x" can only start a statement
+
+        if ( start < text.Length && text[start] is '-' or '+' && (start + 1 == text.Length || text[start + 1] != text[start]) )
+            throw new SyntaxException( $"Ambiguous statement: the '{text[start]}' can go on after the '}}', or start a new statement. Put the whole statement in parentheses for the first, or a ';' after the '}}' for the second.", cursor, start );
     }
 
     // The longest one first. A "-", "+", "!", "~", "++" or "--" can start a statement.

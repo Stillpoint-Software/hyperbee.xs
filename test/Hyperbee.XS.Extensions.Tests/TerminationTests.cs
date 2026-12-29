@@ -1,4 +1,6 @@
-﻿using Hyperbee.Expressions.Compiler;
+﻿using System.Linq.Expressions;
+using Hyperbee.Expressions.Compiler;
+using Hyperbee.XS.Core.Writer;
 using static System.Linq.Expressions.Expression;
 
 namespace Hyperbee.XS.Extensions.Tests;
@@ -9,6 +11,8 @@ namespace Hyperbee.XS.Extensions.Tests;
 public class TerminationTests
 {
     public static XsParser Xs { get; set; } = new( TestInitializer.XsConfig );
+
+    private static readonly XsVisitorConfig WriterConfig = new( "  ", [.. TestInitializer.XsConfig.Extensions.OfType<IXsWriter>()] );
 
     [TestMethod]
     [DataRow( "var x = 1 var y = 2;" )]
@@ -118,6 +122,7 @@ public class TerminationTests
     [DataRow( "var f = ( int a ) => { if ( a > 5 ) { a; } ( 2 ); }; f( 9 );" )]
     [DataRow( "Func<int, int> f = a => { if ( a > 5 ) { a; } ( 2 ); }; f( 9 );" )]
     [DataRow( "Func<int, int> f = a => a; f( 1 ); { f; } ( 2 );" )]
+    [DataRow( "Func<int, int> f = a => a; ( { f; } ( 2 ) );" )]
     [DataRow( "while ( false ) { 1; } ( 2 );" )]
     [DataRow( "for ( var i = 0; i < 3; i++ ) { i; } ( 2 );" )]
     [DataRow( "foreach ( var c in \"ab\" ) { c; } ( 2 );" )]
@@ -142,37 +147,99 @@ public class TerminationTests
         Assert.AreEqual( 2, HyperbeeCompiler.Compile( Lambda<Func<int>>( Xs.Parse( script ) ) )() );
     }
 
-    // So does an operator, as in JavaScript and Rust
+    // One statement or two? Both can be meant, so an operator after the "}" is refused
 
     [TestMethod]
-    [DataRow( "var x = 5; if ( x > 1 ) { x = 3; } -x;", -3 )]
-    [DataRow( "var x = 5; if ( x > 1 ) { x = 3; }\n-x;", -3 )]
-    [DataRow( "var x = 5; if ( x > 1 ) { x = 3; } // a\n-x;", -3 )]
-    [DataRow( "var x = 5; if ( x > 1 ) { x = 3; } +x;", 3 )]
-    [DataRow( "var x = 5; if ( x > 1 ) { x = 3; } - x;", -3 )]
-    [DataRow( "var x = 5; if ( x > 1 ) { x = 3; } -x + 10;", 7 )]
-    [DataRow( "var x = 5; if ( x > 1 ) { x = 3; } else { x = 4; } -x;", -3 )]
-    [DataRow( "var x = 1; if ( x > 1 ) { x = 3; } else { x = 4; } -x;", -4 )]
-    [DataRow( "var x = 1; if ( x > 1 ) { x = 3; } else if ( x > 0 ) { x = 7; } else { x = 4; } -x;", -7 )]
-    [DataRow( "var x = 5; while ( x > 1 ) { x--; } -x;", -1 )]
-    [DataRow( "var x = 5; for ( var i = 0; i < 2; i++ ) { x--; } -x;", -3 )]
-    [DataRow( "var x = 5; foreach ( var i in new[] { 1, 2 } ) { x--; } -x;", -3 )]
-    [DataRow( "var x = 5; loop { break; } -x;", -5 )]
-    [DataRow( "var x = 5; switch ( x ) { case 5: x = 3; break; } -x;", -3 )]
-    [DataRow( "var x = 5; try { x = 3; } catch { x = 4; } -x;", -3 )]
-    [DataRow( "var x = 5; try { x = 3; } finally { x = 4; } -x;", -4 )]
-    [DataRow( "var x = 5; using ( var m = new MemoryStream() ) { x = 3; } -x;", -3 )]
-    [DataRow( "var x = 5; async { x; } -x;", -5 )]
-    [DataRow( "var x = 5; enumerable { yield 1; } -x;", -5 )]
-    [DataRow( "{ 5; } - 1;", -1 )]
-    [DataRow( "{ 5; } + 1;", 1 )]
-    [DataRow( "goto a; { a: 5; } + 1;", 1 )]
-    [DataRow( "var x = 5; { if ( x > 1 ) { x = 3; } -x; }", -3 )]
-    [DataRow( "var x = 5; if ( x > 1 ) { if ( x > 2 ) { x = 3; } -x; } else { 0; }", -3 )]
-    [DataRow( "var x = 5; var f = () => { if ( x > 9 ) { return 3; } -x; }; f();", -5 )]
-    [DataRow( "int F( int a ) { return a; } -F( 2 );", -2 )]
-    public void Statement_ShouldEndAtItsOwnBody_BeforeAnOperator( string script, int expected ) =>
+    [DataRow( "var x = 5; if ( x > 1 ) { x = 3; } ^-x;", "-" )]
+    [DataRow( "var x = 5; if ( x > 1 ) { x = 3; }\n^-x;", "-" )]
+    [DataRow( "var x = 5; if ( x > 1 ) { x = 3; } // a\n^-x;", "-" )]
+    [DataRow( "var x = 5; if ( x > 1 ) { x = 3; } ^+x;", "+" )]
+    [DataRow( "var x = 5; if ( x > 1 ) { x = 3; } ^- x;", "-" )]
+    [DataRow( "var x = 5; if ( x > 1 ) { x = 3; } ^-x + 10;", "-" )]
+    [DataRow( "var x = 5; if ( x > 1 ) { x = 3; } else { x = 4; } ^-x;", "-" )]
+    [DataRow( "var x = 1; if ( x > 1 ) { x = 3; } else { x = 4; } ^-x;", "-" )]
+    [DataRow( "var x = 1; if ( x > 1 ) { x = 3; } else if ( x > 0 ) { x = 7; } else { x = 4; } ^-x;", "-" )]
+    [DataRow( "var x = 5; while ( x > 1 ) { x--; } ^-x;", "-" )]
+    [DataRow( "var x = 5; for ( var i = 0; i < 2; i++ ) { x--; } ^-x;", "-" )]
+    [DataRow( "var x = 5; foreach ( var i in new[] { 1, 2 } ) { x--; } ^-x;", "-" )]
+    [DataRow( "var x = 5; loop { break; } ^-x;", "-" )]
+    [DataRow( "var x = 5; switch ( x ) { case 5: x = 3; break; } ^-x;", "-" )]
+    [DataRow( "var x = 5; try { x = 3; } catch { x = 4; } ^-x;", "-" )]
+    [DataRow( "var x = 5; try { x = 3; } finally { x = 4; } ^-x;", "-" )]
+    [DataRow( "var x = 5; using ( var m = new MemoryStream() ) { x = 3; } ^-x;", "-" )]
+    [DataRow( "var x = 5; async { x; } ^-x;", "-" )]
+    [DataRow( "var x = 5; enumerable { yield 1; } ^-x;", "-" )]
+    [DataRow( "var x = 5; { if ( x > 1 ) { x = 3; } ^-x; }", "-" )]
+    [DataRow( "var x = 5; if ( x > 1 ) { if ( x > 2 ) { x = 3; } ^-x; } else { 0; }", "-" )]
+    [DataRow( "var x = 5; var f = () => { if ( x > 9 ) { return 3; } ^-x; }; f();", "-" )]
+    [DataRow( "int F( int a ) { return a; } ^-F( 2 );", "-" )]
+    [DataRow( "{ 5; } ^- 2;", "-" )]
+    [DataRow( "{ 5; }^-2;", "-" )]
+    [DataRow( "{ 5; }\n^+ 2;", "+" )]
+    [DataRow( "{ \"a\"; } ^+ 1;", "+" )]
+    [DataRow( "{ } ^- 2;", "-" )]
+    [DataRow( "{ int x; } ^- 2;", "-" )]
+    [DataRow( "{ return 5; } ^- 2;", "-" )]
+    [DataRow( "{ { 5; } } ^- 2;", "-" )]
+    [DataRow( "goto a; { a: 5; } ^+ 1;", "+" )]
+    [DataRow( "async { { 5; } ^- 2; };", "-" )]
+    [DataRow( "enumerable { { 5; } ^- 2; yield 1; };", "-" )]
+    [DataRow( "var x = 5; switch ( x ) { case 5: { x = 3; } ^- 2; default: 0; }", "-" )]
+    [DataRow( "checked { 5; } ^- 2;", "-" )]
+    [DataRow( "var o = new object(); lock ( o ) { 5; } ^- 2;", "-" )]
+    [DataRow( "var x = 5; x switch { 5 => 1, _ => 2 }; if ( x > 1 ) { 1; } ^-1;", "-" )]
+    public void Statement_ShouldBeAmbiguous_BeforeASign( string marked, string text )
+    {
+        var message = $"Ambiguous statement: the '{text}' can go on after the '}}', or start a new statement. Put the whole statement in parentheses for the first, or a ';' after the '}}' for the second.";
+        var error = AssertAmbiguous( marked, message );
+
+        Assert.AreEqual( error.Message, Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( marked.Remove( marked.IndexOf( '^' ), 1 ), new XsDebugger() ) ).Message );
+    }
+
+    [TestMethod]
+    [DataRow( "var x = 5; if ( x > 1 ) { x = 3; }; -x;", -3 )]
+    [DataRow( "var x = 5; if ( x > 1 ) { x = 3; };\n-x;", -3 )]
+    [DataRow( "var x = 5; if ( x > 1 ) { x = 3; }; // a\n-x;", -3 )]
+    [DataRow( "var x = 5; if ( x > 1 ) { x = 3; }; +x;", 3 )]
+    [DataRow( "var x = 5; if ( x > 1 ) { x = 3; }; - x;", -3 )]
+    [DataRow( "var x = 5; if ( x > 1 ) { x = 3; }; -x + 10;", 7 )]
+    [DataRow( "var x = 5; if ( x > 1 ) { x = 3; } else { x = 4; }; -x;", -3 )]
+    [DataRow( "var x = 1; if ( x > 1 ) { x = 3; } else { x = 4; }; -x;", -4 )]
+    [DataRow( "var x = 1; if ( x > 1 ) { x = 3; } else if ( x > 0 ) { x = 7; } else { x = 4; }; -x;", -7 )]
+    [DataRow( "var x = 5; while ( x > 1 ) { x--; }; -x;", -1 )]
+    [DataRow( "var x = 5; for ( var i = 0; i < 2; i++ ) { x--; }; -x;", -3 )]
+    [DataRow( "var x = 5; foreach ( var i in new[] { 1, 2 } ) { x--; }; -x;", -3 )]
+    [DataRow( "var x = 5; loop { break; }; -x;", -5 )]
+    [DataRow( "var x = 5; switch ( x ) { case 5: x = 3; break; }; -x;", -3 )]
+    [DataRow( "var x = 5; try { x = 3; } catch { x = 4; }; -x;", -3 )]
+    [DataRow( "var x = 5; try { x = 3; } finally { x = 4; }; -x;", -4 )]
+    [DataRow( "var x = 5; using ( var m = new MemoryStream() ) { x = 3; }; -x;", -3 )]
+    [DataRow( "var x = 5; async { x; }; -x;", -5 )]
+    [DataRow( "var x = 5; enumerable { yield 1; }; -x;", -5 )]
+    [DataRow( "var x = 5; { if ( x > 1 ) { x = 3; }; -x; }", -3 )]
+    [DataRow( "var x = 5; if ( x > 1 ) { if ( x > 2 ) { x = 3; }; -x; } else { 0; }", -3 )]
+    [DataRow( "var x = 5; var f = () => { if ( x > 9 ) { return 3; }; -x; }; f();", -5 )]
+    [DataRow( "int F( int a ) { return a; }; -F( 2 );", -2 )]
+    [DataRow( "var x = 5; if ( x > 1 ) { x = 3; } return -x;", -3 )]
+    [DataRow( "var x = 5; if ( x > 1 ) x = 3; -x;", -3 )]
+    [DataRow( "var x = 5; if ( x > 1 ) { x = 3; } --x;", 2 )]
+    [DataRow( "var x = 5; if ( x > 1 ) { x = 3; } ++x;", 4 )]
+    [DataRow( "var x = 5; while ( x > 1 ) { x--; } --x;", 0 )]
+    [DataRow( "var x = 5; if ( x > 1 ) { x = 3; } ~x;", -4 )]
+    [DataRow( "var x = 5; if ( x > 1 ) { x = 3; } !( x > 1 ) ? 1 : 2;", 2 )]
+    [DataRow( "{ 5; };\n-2;", -2 )]
+    [DataRow( "( { 5; } - 2 );", 3 )]
+    [DataRow( "( { 5; } * 2 );", 10 )]
+    [DataRow( "( if ( true ) { 5; } else { 6; } - 2 );", 3 )]
+    [DataRow( "return { 5; } - 2;", 3 )]
+    [DataRow( "var a = 1; var b = 2; { a = 5; } ( a, b ) = ( b, a ); a;", 2 )]
+    [DataRow( "{ 5; } [ 1, 2 ].Count;", 2 )]
+    [DataRow( "{ 5; } 2;", 2 )]
+    public void Statement_ShouldEnd_WhereTheScriptSaysSo( string script, int expected )
+    {
         AssertValue( script, expected );
+        AssertValue( Xs.Parse( script ).ToXS( WriterConfig ), expected );
+    }
 
     // As part of a value, the operator takes all of it, and not only the last block
 
@@ -215,28 +282,65 @@ public class TerminationTests
     [DataRow( "var x = 5; if ( x > 1 ) { 10; } >> 1;", ">>" )]
     [DataRow( "var x = 5; if ( x > 1 ) { 10; } / 2;", "/" )]
     [DataRow( "var x = 5; if ( x > 1 ) { 10; } % 2;", "%" )]
-    [DataRow( "{ true; } && false;", "&&" )]
-    [DataRow( "{ true; } || false;", "||" )]
-    [DataRow( "{ 5; } | 2;", "|" )]
-    [DataRow( "{ \"a\"; } ?? \"b\";", "??" )]
-    [DataRow( "{ \"a\"; } + \"b\";", "+" )]
     [DataRow( "if ( true ) { \"a\"; } else { \"b\"; } + $\"{1}\";", "+" )]
-    [DataRow( "{ \"a\"; } + `{1}`;", "+" )]
-    [DataRow( "{ 5; } ^ 2;", "^" )]
-    [DataRow( "{ 1; } .. 5;", ".." )]
-    [DataRow( "var x = 5; switch ( x ) { case 5: { x = 3; } * 2; default: 0; }", "*" )]
     [DataRow( "if ( true ) { if ( true ) { 1; } * 2; }", "*" )]
-    [DataRow( "{ true; } ? 1 : 2;", "?" )]
-    [DataRow( "{ 5; } = 2;", "=" )]
-    [DataRow( "{ 5; } += 2;", "+=" )]
-    [DataRow( "{ 5; } is int;", "is" )]
-    [DataRow( "{ 5; } as object;", "as" )]
-    [DataRow( "{ 5; } switch { 5 => 1, _ => 2 };", "switch" )]
-    [DataRow( "{ new { A = 1 }; } with { A = 2 };", "with" )]
     public void Operator_ShouldBeRefused_AfterAStatementThatHasEnded( string script, string text )
     {
         var error = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( script ) );
-        Assert.StartsWith( $"The '}}' has ended the statement, so '{text}' has no value before it. Put the statement in parentheses to use its value.", error.Message );
+        Assert.StartsWith( $"Ambiguous statement: the '}}' can end it, but '{text}' needs a value before it. Put the whole statement in parentheses to use the value.", error.Message );
+    }
+
+    [TestMethod]
+    [DataRow( "{ true; } ^&& false;", "&&" )]
+    [DataRow( "{ true; } ^|| false;", "||" )]
+    [DataRow( "{ 5; } ^* 2;", "*" )]
+    [DataRow( "{ 5; } ^| 2;", "|" )]
+    [DataRow( "{ \"a\"; } ^?? \"b\";", "??" )]
+    [DataRow( "{ \"a\"; } ^+ \"b\";", "+" )]
+    [DataRow( "{ \"a\"; } ^+ `{1}`;", "+" )]
+    [DataRow( "{ 5; } ^^ 2;", "^" )]
+    [DataRow( "{ 1; } ^.. 5;", ".." )]
+    [DataRow( "var x = 5; switch ( x ) { case 5: { x = 3; } ^* 2; default: 0; }", "*" )]
+    [DataRow( "if ( true ) { { 5; } ^* 2; }", "*" )]
+    [DataRow( "{ true; } ^? 1 : 2;", "?" )]
+    [DataRow( "{ 5; } ^= 2;", "=" )]
+    [DataRow( "{ 5; } ^+= 2;", "+=" )]
+    [DataRow( "{ 5; } ^is int;", "is" )]
+    [DataRow( "{ 5; } ^as object;", "as" )]
+    [DataRow( "{ 5; } ^switch { 5 => 1, _ => 2 };", "switch" )]
+    [DataRow( "{ new { A = 1 }; } ^with { A = 2 };", "with" )]
+    public void Operator_ShouldBeAmbiguous_AfterABlock( string marked, string text ) =>
+        AssertAmbiguous( marked, $"Ambiguous statement: the '}}' can end it, but '{text}' needs a value before it. Put the whole statement in parentheses to use the value." );
+
+    // The tree says which one it is, so its text has to say it too
+
+    [TestMethod]
+    public void ToXS_ShouldEndABlock_BeforeWhatCanGoOnWithIt()
+    {
+        var x = Variable( typeof( int ), "x" );
+        var block = Block( [Variable( typeof( int ), "y" )], Constant( 5 ) );
+        var choice = IfThen( GreaterThan( x, Constant( 1 ) ), Assign( x, Constant( 4 ) ) );
+
+        var end = Label( "end" );
+
+        foreach ( var before in new Expression[] { block, choice, Loop( Break( end ), end ) } )
+        {
+            foreach ( var next in new Expression[] { Negate( x ), UnaryPlus( x ), Subtract( Negate( x ), Constant( 1 ) ), Constant( -7 ) } )
+            {
+                var tree = Block( [x], Assign( x, Constant( 3 ) ), before, next );
+                AssertValue( tree.ToXS(), Lambda<Func<int>>( tree ).Compile()() );
+            }
+        }
+    }
+
+    private static SyntaxException AssertAmbiguous( string marked, string message )
+    {
+        var offset = marked.IndexOf( '^' );
+        var error = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( marked.Remove( offset, 1 ) ) );
+
+        Assert.StartsWith( message, error.Message );
+        Assert.AreEqual( offset, error.Offset );
+        return error;
     }
 
     private static void AssertValue( string script, int expected )

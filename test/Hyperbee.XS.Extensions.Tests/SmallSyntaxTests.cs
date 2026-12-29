@@ -30,7 +30,7 @@ public class SmallSyntaxTests
     [TestMethod]
     [DataRow( "var sizeof = 1; sizeof + 1;", 2 )]
     [DataRow( "var x = 0; var c = true; if ( c ) { x = 5; } !c; x;", 5 )]
-    [DataRow( "var x = 0; if ( true ) { x = 5; } +x; x;", 5 )]
+    [DataRow( "var x = 0; if ( true ) { x = 5; }; +x; x;", 5 )]
     [DataRow( "sizeof( DateTime );", 8 )]
     [DataRow( "sizeof( ( int, int ) );", 8 )]
     public void AScript_ShouldRun( string script, int expected )

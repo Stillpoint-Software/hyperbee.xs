@@ -146,9 +146,15 @@ own body, needs none: `if`, `switch`, `try`, `loop`, `while`, `for`, `foreach`, 
 When one of these is only part of a statement, the statement still needs its `;`. So do a
 lambda with a block body, an initializer, a `switch` expression and `do ... while ( ... )`.
 
-A `(`, a `[` or an operator after such a statement starts the next one. `if ( a ) { f; } ( 2 );` is
-two statements, not a call, and so is `if ( a ) { b = 1; } -b;`. An operator that needs a value
-before it is an error there, as in `if ( a ) { 1; } * 2;`. A `.` goes on with the block:
+**An operator right after a statement that ends with a `}` is an error**, because it can go on with
+the statement or start the next one. `if ( a ) { b = 1; } -b;` is refused, and so is `{ 5; } * 2;`.
+Write what you mean:
+
+- One statement: `( { 5; } - 2 );` is 3.
+- Two statements: `{ 5; }; -2;` is -2. `return -2;` is clear too.
+
+What can only start a statement does so, as in `if ( a ) { b = 1; } ++b;`. A `(` or a `[` starts the
+next statement too: `if ( a ) { f; } ( 2 );` is not a call. A `.` goes on with the block:
 `{ "a"; }.Length;`.
 
 As part of a value the form goes on, and an operator takes all of it, not only its last block:

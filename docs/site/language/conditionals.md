@@ -32,7 +32,7 @@ var result = if ( x == 42 ) {
 result;
 ```
 
-When a statement starts with `if`, it ends at its last `}`. To go on with its value, put the `if` in parentheses:
+When a statement starts with `if`, an operator after its last `}` is an error, because it could also start a new statement. To go on with the value of the `if`, put it in parentheses:
 
 ```xs
 var x = 42;
