@@ -165,6 +165,7 @@ See [Expression trees](https://stillpoint-software.github.io/hyperbee.xs/express
 ## Debugging and warnings
 
 - **[Debugger](https://stillpoint-software.github.io/hyperbee.xs/debugging.html):** stop at `debug();`, at a line or at every statement, read and change variables, and follow calls.
+- **[VS Code extension](https://stillpoint-software.github.io/hyperbee.xs/vscode.html):** write and debug `.xs` files, with errors as you type, completion, breakpoints and watches.
 - **[Warnings](https://stillpoint-software.github.io/hyperbee.xs/warnings.html):** find code that runs but is probably a mistake.
 - **Syntax errors** show the line, mark the place, and suggest a name that comes close.
 

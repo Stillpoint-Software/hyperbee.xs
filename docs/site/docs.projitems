@@ -20,6 +20,7 @@
     <None Include="$(MSBuildThisFileDirectory)interactive.md" />
     <None Include="$(MSBuildThisFileDirectory)llms.txt" />
     <None Include="$(MSBuildThisFileDirectory)running-scripts.md" />
+    <None Include="$(MSBuildThisFileDirectory)vscode.md" />
     <None Include="$(MSBuildThisFileDirectory)warnings.md" />
     <None Include="$(MSBuildThisFileDirectory)language\anonymous-objects.md" />
     <None Include="$(MSBuildThisFileDirectory)language\async-await.md" />
