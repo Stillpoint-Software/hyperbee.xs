@@ -1,7 +1,7 @@
 ---
 layout: default
-title: Compile
-parent: Cli
+title: xs compile
+parent: Command line tool
 nav_order: 2
 description: "Compile an XS script file to a .NET assembly with xs compile."
 ---

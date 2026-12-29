@@ -2,7 +2,7 @@
 layout: default
 title: Foreach
 parent: Language
-nav_order: 8
+nav_order: 19
 description: "Loop over collections with foreach in XS, take tuples apart, and keep the item of each pass in a lambda."
 ---
 

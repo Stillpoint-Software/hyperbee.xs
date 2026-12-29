@@ -2,7 +2,7 @@
 layout: default
 title: Operators
 parent: Language
-nav_order: 21
+nav_order: 10
 description: "Every XS operator: arithmetic, checked and unchecked overflow, comparison, bitwise, null checks, assignment and precedence."
 ---
 

@@ -1,8 +1,8 @@
 ---
 layout: default
-title: Blocks and Scope
+title: Blocks and scope
 parent: Language
-nav_order: 3
+nav_order: 14
 description: "How XS statements end, how blocks give a value, how variables are scoped, and what a script returns."
 ---
 

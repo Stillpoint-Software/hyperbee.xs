@@ -2,7 +2,7 @@
 layout: default
 title: Lambdas
 parent: Language
-nav_order: 12
+nav_order: 26
 description: "Write lambdas in XS: parameter types, return types, ref parameters, and lambdas that become expression trees for IQueryable."
 ---
 

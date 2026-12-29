@@ -1,8 +1,8 @@
 ---
 layout: default
-title: Members and Indexers
+title: Members and indexers
 parent: Language
-nav_order: 18
+nav_order: 11
 description: "Read and set members and items in XS, with null checks, a[^1] from the end, and ranges such as a[1..3]."
 ---
 

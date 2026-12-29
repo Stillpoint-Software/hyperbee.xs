@@ -1,6 +1,6 @@
 ---
 layout: default
-title: Using Directive
+title: Using directive
 parent: Language
 nav_order: 31
 description: "Use the types of a namespace in an XS script without their full names."

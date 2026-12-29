@@ -2,7 +2,7 @@
 layout: default
 title: While
 parent: Language
-nav_order: 34
+nav_order: 20
 description: "Repeat a block in XS while a condition is true."
 ---
 

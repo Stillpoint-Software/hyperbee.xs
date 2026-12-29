@@ -1,8 +1,8 @@
 ---
 layout: default
-title: Pattern Matching
+title: Pattern matching
 parent: Language
-nav_order: 23
+nav_order: 17
 description: "Pattern matching in XS: type, relational, property, tuple and list patterns, with is, case and switch expressions."
 ---
 

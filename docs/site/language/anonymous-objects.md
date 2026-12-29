@@ -2,7 +2,7 @@
 layout: default
 title: Anonymous objects
 parent: Language
-nav_order: 1
+nav_order: 7
 description: "Make objects with named values and no declared type in XS with new { ... }, and copy them with other values using with."
 ---
 

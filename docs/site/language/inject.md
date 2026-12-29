@@ -2,7 +2,7 @@
 layout: default
 title: Inject
 parent: Language
-nav_order: 11
+nav_order: 34
 description: "Get a service from an IServiceProvider in an XS script with inject."
 ---
 

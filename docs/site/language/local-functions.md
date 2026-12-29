@@ -2,7 +2,7 @@
 layout: default
 title: Local functions
 parent: Language
-nav_order: 15
+nav_order: 27
 description: "Declare named functions in XS, with ref, out and in parameters, default values, and recursion."
 ---
 

@@ -1,7 +1,7 @@
 ---
 layout: default
 title: Running Scripts
-nav_order: 4
+nav_order: 2
 description: "Compile an XS script to a .NET delegate: inputs, your own types, LINQ, syntax errors, interrupting a script, and choosing a compiler."
 ---
 

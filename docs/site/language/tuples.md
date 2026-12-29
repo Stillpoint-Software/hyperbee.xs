@@ -2,7 +2,7 @@
 layout: default
 title: Tuples
 parent: Language
-nav_order: 28
+nav_order: 5
 description: "Group values in XS tuples, with names, take them apart, swap variables, and compare them."
 ---
 

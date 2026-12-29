@@ -1,7 +1,7 @@
 ---
 layout: default
-title: Repl
-parent: Cli
+title: xs repl
+parent: Command line tool
 nav_order: 3
 description: "Start an interactive XS prompt with xs repl, with references, packages and extensions."
 ---

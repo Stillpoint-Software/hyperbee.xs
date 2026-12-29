@@ -2,7 +2,7 @@
 layout: default
 title: Source
 parent: Language
-nav_order: 24
+nav_order: 33
 description: "Add a NuGet feed or a local folder for the package directive in an XS script."
 ---
 

@@ -2,7 +2,7 @@
 layout: default
 title: Casting
 parent: Language
-nav_order: 4
+nav_order: 12
 description: "Convert and test types in XS with casts, as, as? and is."
 ---
 

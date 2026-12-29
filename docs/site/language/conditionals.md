@@ -2,7 +2,7 @@
 layout: default
 title: Conditionals
 parent: Language
-nav_order: 5
+nav_order: 15
 description: "Use if and else in XS, as a statement and as an expression with a value."
 ---
 

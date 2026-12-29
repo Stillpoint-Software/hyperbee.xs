@@ -1,7 +1,7 @@
 ---
 layout: default
 title: Comparison
-nav_order: 1.5
+nav_order: 4
 description: "XS compared with Roslyn C# scripting, DynamicExpresso and System.Linq.Dynamic.Core: which scripts each one runs, compile time, and when to choose each."
 ---
 

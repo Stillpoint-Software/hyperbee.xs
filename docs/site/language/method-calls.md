@@ -1,8 +1,8 @@
 ---
 layout: default
-title: Method Calls
+title: Method calls
 parent: Language
-nav_order: 19
+nav_order: 28
 description: "Call .NET methods from XS with named, out and ref arguments."
 ---
 

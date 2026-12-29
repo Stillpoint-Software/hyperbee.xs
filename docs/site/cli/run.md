@@ -1,7 +1,7 @@
 ---
 layout: default
-title: Run
-parent: Cli
+title: xs run
+parent: Command line tool
 nav_order: 4
 description: "Run an XS file or script from the command line with xs run, or show its expression tree."
 ---

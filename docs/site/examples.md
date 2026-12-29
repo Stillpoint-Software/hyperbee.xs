@@ -1,7 +1,7 @@
 ---
 layout: default
 title: Examples
-nav_order: 2
+nav_order: 3
 description: "Longer XS scripts that combine tuples, lists, patterns, LINQ, local functions, async blocks and exceptions."
 ---
 

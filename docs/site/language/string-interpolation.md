@@ -1,8 +1,8 @@
 ---
 layout: default
-title: String Interpolation
+title: String interpolation
 parent: Language
-nav_order: 25
+nav_order: 4
 description: "Put values in text in XS with interpolated strings and backtick strings, with widths and formats."
 ---
 

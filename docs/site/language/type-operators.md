@@ -1,8 +1,8 @@
 ---
 layout: default
-title: Typeof, Nameof, Sizeof and Default
+title: Typeof, nameof, sizeof and default
 parent: Language
-nav_order: 30
+nav_order: 13
 description: "Use typeof, nameof, sizeof and default in XS."
 ---
 

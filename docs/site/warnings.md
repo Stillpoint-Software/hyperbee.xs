@@ -1,7 +1,7 @@
 ---
 layout: default
 title: Warnings
-nav_order: 5
+nav_order: 9
 description: "Warnings for XS code that runs but is probably a mistake, such as code that never runs, and how a host reads them."
 ---
 

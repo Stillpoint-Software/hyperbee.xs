@@ -1,8 +1,8 @@
 ---
 layout: default
-title: Try-Catch-Finally
+title: Try, catch and finally
 parent: Language
-nav_order: 27
+nav_order: 23
 description: "Handle exceptions in XS with try, catch, when and finally, and throw."
 ---
 

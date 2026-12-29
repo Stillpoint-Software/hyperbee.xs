@@ -2,7 +2,7 @@
 layout: default
 title: Lists
 parent: Language
-nav_order: 13
+nav_order: 6
 description: "Write lists in XS as [1, 2, 3], spread collections with .., convert to arrays, sets and spans, and match list patterns."
 ---
 

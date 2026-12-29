@@ -2,7 +2,7 @@
 layout: default
 title: Switch
 parent: Language
-nav_order: 26
+nav_order: 16
 description: "Choose between cases in XS with switch statements and switch expressions, with patterns and when."
 ---
 

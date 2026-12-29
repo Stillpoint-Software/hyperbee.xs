@@ -1,7 +1,7 @@
 ﻿---
 layout: default
 title: VS Code
-nav_order: 3.5
+nav_order: 8
 description: "Write and debug XS scripts in Visual Studio Code: install the extension, errors as you type, completion, breakpoints, stepping, watches and launch settings."
 ---
 
