@@ -31,6 +31,7 @@ export default defineConfig({
         '@fontsource-variable/jetbrains-mono',
         './src/styles/hyperbee.css',
       ],
+      routeMiddleware: './src/route-data.ts',
       components: {
         PageTitle: './src/components/PageTitle.astro',
         Footer: './src/components/Footer.astro',

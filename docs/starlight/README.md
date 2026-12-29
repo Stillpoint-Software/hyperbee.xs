@@ -41,6 +41,10 @@ The build fails if `title` or `description` is missing.
 ## AI and search discovery
 
 `llms.txt` is generated on every build from `docs/site/llms-intro.txt` and each page's title and description.
+The order and titles of the pages in it come from `llms-order.mjs`.
+A new page is listed at the end of its section until you add it there. Remove a page there when you delete it.
 Edit `llms-intro.txt` when the install steps, main API, or guidance on when to use the library changes.
+
+`src/route-data.ts` sets the home page address and the JSON-LD block that search engines read.
 
 Pushing to `main` publishes the site through `.github/workflows/deploy-gh-pages.yml`.
