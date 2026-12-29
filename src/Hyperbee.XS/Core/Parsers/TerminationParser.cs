@@ -47,8 +47,15 @@ internal sealed class BodyParser : Parser<Expression>, ISeekable
         // A body is a block, or a statement that has its own ';'. "do" ends with its test, and
         // "typeof" with its type.
 
-        if ( context is XsContext { RequireTermination: false } xsContext && LastChar( cursor.Buffer, start, xsContext.ExpressionEnd.Offset ) is '}' or ';' )
+        if ( context is XsContext { RequireTermination: false } xsContext && LastChar( cursor.Buffer, start, xsContext.ExpressionEnd.Offset ) is var last and ('}' or ';') )
+        {
             xsContext.Body = (start, SkippedOffset( context ));
+
+            // "return", "throw", "break" and others read their ';' themselves
+
+            if ( last == ';' )
+                xsContext.Terminator = (xsContext.ExpressionEnd.Offset, xsContext.Body.End);
+        }
 
         context.ExitParser( this );
         return true;
