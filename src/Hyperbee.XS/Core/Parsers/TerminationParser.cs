@@ -290,6 +290,9 @@ public static partial class XsParsers
                 case ')' or ']' or '}' when --depth < 0:
                 case ';' when depth == 0:
                     return false;
+                case ':' when at < text.Length && text[at] == ':':
+                    at++;
+                    break;
                 case ':' when depth == 0:
                     return true;
             }

@@ -552,7 +552,7 @@ public partial class XsParser
             var start = cursor.Position;
             offset = start.Offset;
 
-            if ( TryPeekWord( context, out var name ) && TryReadWord( context, name ) && TryReadChar( context, ':' ) )
+            if ( TryPeekWord( context, out var name ) && TryReadWord( context, name ) && TryReadChar( context, ':' ) && cursor.Current != ':' )
                 return name;
 
             cursor.ResetPosition( start );

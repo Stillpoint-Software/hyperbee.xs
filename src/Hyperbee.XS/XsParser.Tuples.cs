@@ -134,7 +134,7 @@ public partial class XsParser
             var at = end;
             SourceText.SkipSpace( text, ref at );
 
-            if ( at >= text.Length || text[at] != ':' )
+            if ( !SourceText.IsColon( text, at ) )
                 return null;
 
             var name = text[..end].ToString();

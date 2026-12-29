@@ -62,6 +62,11 @@ internal static class SourceText
     }
 
     /// <summary>
+    /// True for a ':' that is not part of the "::" in <c>config::name</c>.
+    /// </summary>
+    public static bool IsColon( ReadOnlySpan<char> text, int at ) => at < text.Length && text[at..] is [':', not ':', ..] or [':'];
+
+    /// <summary>
     /// Skips an expression, up to the ',', ';', ':' or closing bracket that ends it. With
     /// <paramref name="toArrow"/>, a "=>" outside any brackets ends it too.
     /// </summary>
@@ -85,8 +90,12 @@ internal static class SourceText
 
                 case ')' or ']' or '}' when depth == 0:
                 case ',' or ';' when depth == 0:
-                case ':' when depth == 0 && choices == 0:
+                case ':' when depth == 0 && choices == 0 && IsColon( text, at ):
                     return at;
+
+                case ':' when !IsColon( text, at ):
+                    at++;
+                    break;
 
                 case '?' when depth == 0 && text[at..] is ['?', '?', ..]:
                     at++;
@@ -366,6 +375,9 @@ internal static class SourceText
             return true;
         }
 
+        if ( rest.StartsWith( "::" ) )
+            return SkipPattern( text, ref at );
+
         var prefix = rest[0] == '"' ? 1
             : rest.StartsWith( "$\"" ) || rest.StartsWith( "@\"" ) ? 2
             : rest.StartsWith( "$@\"" ) || rest.StartsWith( "@$\"" ) ? 3
@@ -376,6 +388,22 @@ internal static class SourceText
 
         var opening = rest[..prefix];
         at = SkipQuoted( text, at + prefix, '"', opening.IndexOf( '@' ) >= 0, opening.IndexOf( '$' ) >= 0 );
+        return true;
+    }
+
+    // The ::/a:b/ of a regex or a json path
+
+    private static bool SkipPattern( ReadOnlySpan<char> text, ref int at )
+    {
+        var start = at + 2;
+
+        while ( start < text.Length && char.IsWhiteSpace( text[start] ) )
+            start++;
+
+        if ( start == text.Length || text[start] != '/' || start + 1 < text.Length && text[start + 1] is '/' or '*' )
+            return false;
+
+        at = SkipQuoted( text, start + 1, '/', isVerbatim: false, hasHoles: false );
         return true;
     }
 
