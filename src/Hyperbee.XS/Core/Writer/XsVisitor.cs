@@ -8,6 +8,7 @@ namespace Hyperbee.XS.Core.Writer;
 internal class XsVisitor( XsWriterContext context ) : DeepVisitor
 {
     private bool _isChecked;
+    private Expression _typedLambda; // one that goes to a place with its type
 
     // Writes "checked( ... )" around arithmetic that is an error when it doesn't fit, and "unchecked( ... )"
     // around any other arithmetic inside that.
@@ -169,6 +170,9 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
                 break;
         }
 
+        if ( node.NodeType == ExpressionType.Assign )
+            _typedLambda = left.Type == right.Type ? right : null;
+
         if ( node.NodeType == ExpressionType.Assign && !isTyped && IsNullWithoutName( right ) )
             writer.Write( "null" );
         else
@@ -281,7 +285,7 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
         var count = node.Expressions.Count;
         if ( count == 1 && node.Variables.Count == 0 && !context.ForceBlock )
         {
-            writer.WriteExpression( node.Expressions[0] );
+            writer.WriteExpression( node.Expressions[0], context.IsUsed );
             return node;
         }
 
@@ -291,10 +295,7 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
         writer.Indent();
         writer.WriteDeclarations( node.Variables, node.Expressions );
 
-        for ( var i = 0; i < count; i++ )
-        {
-            writer.WriteStatement( node.Expressions[i] );
-        }
+        writer.WriteStatements( node.Expressions, context.IsUsed );
 
         writer.Outdent();
         writer.Write( "}\n", indent: true );
@@ -426,7 +427,10 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
         }
         else
         {
-            writer.Write( "null" );
+            // Not "null", which has a value
+
+            writer.Write( "{ }\n" );
+            context.SkipTerminated = true;
         }
 
         return node;
@@ -481,6 +485,14 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
     {
         var writer = context.GetWriter();
 
+        // var x = { return 5; };
+
+        if ( context.IsUsed && context.Statement != node )
+        {
+            writer.WriteBody( node );
+            return node;
+        }
+
         switch ( node.Kind )
         {
             case GotoExpressionKind.Break:
@@ -506,6 +518,16 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
                     writer.WriteExpression( node.Value );
                 }
                 writer.Write( ";\n" );
+
+                // var x = if ( a ) return 5; is an int. Beside "return 2.5;" the text has "return 5D;", so it says "int" after it.
+
+                if ( context.IsUsed && node.Value != null && node.Type != typeof( void ) && node.Type != node.Value.Type )
+                {
+                    writer.Write( "", indent: true );
+                    writer.WriteExpression( Expression.Default( node.Type ) );
+                    writer.Write( ";\n" );
+                }
+
                 context.SkipTerminated = true;
                 break;
 
@@ -557,6 +579,7 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
         for ( var i = 0; i < count; i++ )
         {
             var argument = node.Arguments[i];
+            _typedLambda = argument.Type == parameters[i].ParameterType ? argument : null;
 
             if ( XsParser.IsTarget( argument ) && XsParser.ModifierOf( parameters[i] ) is { } word and not "in" )
                 writer.Write( $"{word} " );
@@ -572,9 +595,29 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
         return node;
     }
 
+    // Whether a lambda has its type without anything that says it
+
+    private static bool HasOwnType( LambdaExpression node ) =>
+        AnonymousTypes.HasNoName( node.Type ) ||
+        Expression.GetDelegateType( [.. node.Parameters.Select( parameter => parameter.IsByRef ? parameter.Type.MakeByRefType() : parameter.Type ), node.ReturnType] ) == node.Type;
+
     protected override Expression VisitLambda<T>( Expression<T> node )
     {
         using var writer = context.GetWriter();
+
+        // new Predicate<int>( x => x > 1 ), unless the place it goes to says that it isn't a Func
+
+        if ( node != _typedLambda && !HasOwnType( node ) )
+        {
+            _typedLambda = node;
+
+            writer.Write( "new " );
+            writer.WriteType( node.Type );
+            writer.Write( "(" );
+            writer.WriteExpression( node );
+            writer.Write( ")" );
+            return node;
+        }
 
         writer.Write( "(" );
         var count = node.Parameters.Count;
@@ -610,7 +653,7 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
         if ( node.ReturnType == typeof( void ) && AnonymousTypes.IsFunction( node.Type ) && XsWriter.GivesValue( node.Body ) )
             writer.WriteBody( node.Body, hasValue: false );
         else
-            writer.WriteExpression( node.Body );
+            writer.WriteExpression( node.Body, isUsed: false );
 
         return node;
     }
@@ -766,13 +809,18 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
 
         writer.Write( "(" );
 
+        var parameters = node.Method.GetParameters();
         var count = node.Arguments.Count;
+
+        while ( count > startArgument && IsLeftOut( node.Arguments[count - 1], parameters[count - 1] ) )
+            count--;
 
         for ( var i = startArgument; i < count; i++ )
         {
             var argument = node.Arguments[i];
+            _typedLambda = argument.Type == parameters[i].ParameterType ? argument : null;
 
-            WriteKeyword( node.Method.GetParameters()[i] );
+            WriteKeyword( parameters[i] );
 
             if ( argument is ConstantExpression constValue && constValue.Value == null )
             {
@@ -792,6 +840,12 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
         writer.Write( ")" );
 
         return node;
+
+        // The default of an object parameter is one object for every call, and "5 as object" is a new one each time
+
+        static bool IsLeftOut( Expression argument, ParameterInfo parameter ) =>
+            parameter.IsOptional && argument is ConstantExpression { Value: ValueType value } && value.GetType() != argument.Type &&
+            Nullable.GetUnderlyingType( argument.Type ) == null && Equals( value, parameter.DefaultValue );
 
         // Enumerable.Reverse( list ), because list.Reverse() is the method of the list itself
 
@@ -866,6 +920,7 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
         for ( var i = 0; i < count; i++ )
         {
             var argument = node.Arguments[i];
+            _typedLambda = argument.Type == node.Constructor!.GetParameters()[i].ParameterType ? argument : null;
 
             WriteKeyword( node.Constructor!.GetParameters()[i] );
             writer.WriteExpression( argument );
@@ -1000,7 +1055,7 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
         // A return label holds the final statement of its script, lambda or async block.
         else if ( node.DefaultValue is not (null or DefaultExpression) )
         {
-            writer.WriteExpression( node.DefaultValue );
+            writer.WriteExpression( node.DefaultValue, isUsed: false );
             return node;
         }
 

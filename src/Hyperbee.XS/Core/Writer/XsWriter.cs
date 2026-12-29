@@ -8,10 +8,17 @@ namespace Hyperbee.XS.Core.Writer;
 
 public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose ) : IDisposable
 {
-    [MethodImpl( MethodImplOptions.AggressiveInlining )]
-    public Expression WriteExpression( Expression node )
+    public Expression WriteExpression( Expression node ) => WriteExpression( node, isUsed: true );
+
+    internal Expression WriteExpression( Expression node, bool isUsed )
     {
-        return context.Visitor.Visit( node );
+        var before = context.IsUsed;
+        context.IsUsed = isUsed;
+
+        var result = context.Visitor.Visit( node );
+
+        context.IsUsed = before;
+        return result;
     }
 
     /// <summary>
@@ -258,7 +265,17 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
     /// <summary>
     /// Writes an expression as a statement, with the ';' it needs.
     /// </summary>
-    public void WriteStatement( Expression node )
+    public void WriteStatement( Expression node ) => WriteStatement( node, isUsed: false );
+
+    // The last statement of a block gives its value
+
+    internal void WriteStatements( IReadOnlyList<Expression> statements, bool isUsed )
+    {
+        for ( var i = 0; i < statements.Count; i++ )
+            WriteStatement( statements[i], isUsed && i == statements.Count - 1 );
+    }
+
+    private void WriteStatement( Expression node, bool isUsed )
     {
         var output = context.ExpressionOutput.GetStringBuilder();
         var start = output.Length;
@@ -266,7 +283,7 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
         var bodyEnd = context.BodyEnd;
 
         context.Statement = Unwrap( node );
-        WriteExpression( node );
+        WriteExpression( node, isUsed );
 
         // "{ 5; } -x" can be one statement or two, so a ';' has to say that it is two
 
@@ -314,6 +331,7 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
             BlockExpression { Variables.Count: 0, Expressions: [var only] } => IsStatementForm( only, output, start ),
             LabelExpression { DefaultValue: { } value and not DefaultExpression } => IsStatementForm( value, output, start ),
             ConditionalExpression => StartsWith( output, start, "if" ), // and not "a ? b : c"
+            DefaultExpression => node.Type == typeof( void ),
             _ when node.NodeType == ExpressionType.Extension => !StartsWith( output, start, "await" ),
             _ => node is BlockExpression or GotoExpression or LabelExpression or LoopExpression or SwitchExpression or TryExpression
         };
@@ -342,12 +360,11 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
         {
             WriteDeclarations( block.Variables, block.Expressions );
 
-            foreach ( var expression in block.Expressions )
-                WriteStatement( expression );
+            WriteStatements( block.Expressions, context.IsUsed && hasValue );
         }
-        else
+        else if ( node is not DefaultExpression || node.Type != typeof( void ) )
         {
-            WriteStatement( node );
+            WriteStatement( node, context.IsUsed && hasValue );
         }
 
         if ( !hasValue )

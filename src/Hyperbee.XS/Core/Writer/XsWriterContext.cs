@@ -15,6 +15,9 @@ public class XsWriterContext
     // The expression that stands as a statement, where an "if" isn't written as "a ? b : c"
     internal Expression Statement;
 
+    // Whether something uses the value of what is written now, as "x = " does with that of an "if"
+    internal bool IsUsed;
+
     // Where the last statement ends in the text, when that is with a '}', or 0
     internal int BodyEnd;
 
