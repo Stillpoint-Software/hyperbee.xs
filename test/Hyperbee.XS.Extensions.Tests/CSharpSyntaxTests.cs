@@ -180,6 +180,9 @@ public class CSharpSyntaxTests
     public void Constants_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpConstantCases.Constants );
 
     [TestMethod]
+    public void UnsignedConstants_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpConstantCases.UnsignedConstants );
+
+    [TestMethod]
     public void Locks_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpLockCases.Locks );
 
     [TestMethod]

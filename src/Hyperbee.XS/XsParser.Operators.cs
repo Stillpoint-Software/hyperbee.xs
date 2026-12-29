@@ -207,7 +207,7 @@ public partial class XsParser
         if ( Either( typeof( ulong ) ) )
         {
             var other = leftType == typeof( ulong ) ? right : left;
-            return !IsSigned( Underlying( other.Type ) ) || TryConvert( other, typeof( ulong ), out _ ) ? typeof( ulong ) : null;
+            return !IsSigned( Underlying( other.Type ) ) || TryConvertTo( other, typeof( ulong ), out _ ) ? typeof( ulong ) : null;
         }
 
         if ( Either( typeof( long ) ) )
@@ -216,7 +216,7 @@ public partial class XsParser
         if ( Either( typeof( uint ) ) )
         {
             var other = leftType == typeof( uint ) ? right : left;
-            return !IsSigned( Underlying( other.Type ) ) || TryConvert( other, typeof( uint ), out _ ) ? typeof( uint ) : typeof( long );
+            return !IsSigned( Underlying( other.Type ) ) || TryConvertTo( other, typeof( uint ), out _ ) ? typeof( uint ) : typeof( long );
         }
 
         return typeof( int );
@@ -761,7 +761,7 @@ public partial class XsParser
             return Coalesce( left, GiveType( right, type ) );
 
         // int? ?? 5 gives an int
-        if ( IsNullable( left.Type ) && TryConvert( right, type, out var converted ) || TryConvert( right, left.Type, out converted ) )
+        if ( IsNullable( left.Type ) && TryConvertTo( right, type, out var converted ) || TryConvertTo( right, left.Type, out converted ) )
             return Coalesce( left, converted );
 
         // int? ?? 5L gives a long

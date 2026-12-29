@@ -212,11 +212,12 @@ internal static class ImplicitConversion
 
         return false;
 
-        // A calculation keeps its own type here, because neither side has a declared one
+        // A calculation keeps its own type here, because neither side has a declared one. Beside an unsigned
+        // value it has none that fits both, so it counts as its result does: x ? someUint : 1 + 2
 
         static bool TryMatch( Expression value, Type type, out Expression result )
         {
-            if ( !TryConvert( value, type, out result ) )
+            if ( !(IsLargeUnsigned( type ) ? TryConvertTo( value, type, out result ) : TryConvert( value, type, out result )) )
                 return false;
 
             if ( result.Type != type )
@@ -238,6 +239,9 @@ internal static class ImplicitConversion
             return true;
         }
     }
+
+    private static bool IsLargeUnsigned( Type type ) =>
+        (Nullable.GetUnderlyingType( type ) ?? type) is var number && (number == typeof( uint ) || number == typeof( ulong ));
 
     /// <summary>
     /// True for "throw x" where a value goes. It takes the type of the value that it stands in for.

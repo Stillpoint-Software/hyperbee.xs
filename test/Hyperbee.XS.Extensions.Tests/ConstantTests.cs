@@ -21,11 +21,11 @@ public class ConstantTests
         Assert.Contains( "can't be set to a value of type", error.Message );
     }
 
-    // Without a declared type, a calculation keeps the type that it has
+    // Without a declared type, a calculation keeps the type that it has, unless the value beside it is unsigned
 
     [TestMethod]
-    [DataRow( "uint u = 5; ( u + ( 1 + 2 ) ).GetType().Name;", "Int64" )]
-    [DataRow( "byte? n = null; ( n ?? 3 + 4 ).GetType().Name;", "Int32" )]
+    [DataRow( "uint u = 5; ( u + ( 1 - 2 ) ).GetType().Name;", "Int64" )]
+    [DataRow( "uint u = 5; var x = 2; ( u + ( 1 + x ) ).GetType().Name;", "Int64" )]
     [DataRow( "var c = true; byte b = 5; ( c ? b : 1 + 2 ).GetType().Name;", "Int32" )]
     public void ACalculation_ShouldKeepItsType( string script, string expected )
     {

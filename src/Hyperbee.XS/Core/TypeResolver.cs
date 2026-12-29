@@ -158,12 +158,15 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
             for ( var i = 0; i < args.Count && i < parameters.Length; i++ )
             {
-                if ( ImplicitConversion.TryGetInteger( args[i], out _ ) && IsWideningConversion( args[i].Type, parameters[i].ParameterType ) )
+                if ( IsWholeConstant( args[i] ) && IsWideningConversion( args[i].Type, parameters[i].ParameterType ) )
                     return true;
             }
 
             return false;
         }
+
+        static bool IsWholeConstant( Expression arg ) => ImplicitConversion.TryGetInteger( arg, out _ ) ||
+            arg is BinaryExpression or UnaryExpression && (arg.Type == typeof( int ) || arg.Type == typeof( long )) && XsParser.ResultOfConstant( arg ) != null;
     }
 
     private static bool HoldsTaskResult( Type type ) =>

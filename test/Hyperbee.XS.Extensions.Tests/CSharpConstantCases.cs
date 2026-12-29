@@ -39,4 +39,40 @@ public static class CSharpConstantCases
         ("", "Math.Abs( 1 - 2 )"),
         ("", "Convert.ToString( 1 + 2 )"),
     ];
+
+    // Beside an unsigned value, a calculation counts as its result does
+
+    private const string Unsigned = "uint u = 1; ulong g = 5; var c = true; uint? m = 4; byte? n = null; const int k = 2;";
+
+    public static readonly (string Setup, string Result)[] UnsignedConstants =
+    [
+        (Unsigned, "( u + ( 1 + 2 ) ).ToString() + ( u + ( 1 + 2 ) ).GetType().Name"),
+        (Unsigned, "( u - ( 1 + 2 ) ).ToString() + ( u - ( 1 + 2 ) ).GetType().Name"),
+        (Unsigned, "( ( 1 + 2 ) - u ).ToString() + ( ( 1 + 2 ) - u ).GetType().Name"),
+        (Unsigned, "( u * ( 1 + 2 ) ).ToString() + ( u * ( 1 + 2 ) ).GetType().Name"),
+        (Unsigned, "( u & ( 1 | 2 ) ).ToString() + ( u & ( 1 | 2 ) ).GetType().Name"),
+        (Unsigned, "( u + ( k + 1 ) ).ToString() + ( u + ( k + 1 ) ).GetType().Name"),
+        (Unsigned, "( u + ( 1 - 2 ) ).ToString() + ( u + ( 1 - 2 ) ).GetType().Name"),
+        (Unsigned, "( u + ( 1 - 1 ) ).ToString() + ( u + ( 1 - 1 ) ).GetType().Name"),
+        (Unsigned, "( u + ( 1L + 2 ) ).ToString() + ( u + ( 1L + 2 ) ).GetType().Name"),
+        (Unsigned, "( g + ( 1 + 2 ) ).ToString() + ( g + ( 1 + 2 ) ).GetType().Name"),
+        (Unsigned, "( g & ( 1 | 2 ) ).ToString() + ( g & ( 1 | 2 ) ).GetType().Name"),
+        (Unsigned, "( g + ( 1L + 2L ) ).ToString() + ( g + ( 1L + 2L ) ).GetType().Name"),
+        (Unsigned, "( m + ( 1 + 2 ) ).ToString() + ( m + ( 1 + 2 ) ).Value.GetType().Name"),
+        (Unsigned, "( m ?? 1 + 2 ).ToString() + ( m ?? 1 + 2 ).GetType().Name"),
+        (Unsigned, "( n ?? 1 + 2 ).ToString() + ( n ?? 1 + 2 ).GetType().Name"),
+        (Unsigned, "( c ? u : 1 + 2 ).ToString() + ( c ? u : 1 + 2 ).GetType().Name"),
+        (Unsigned, "( c ? 1 + 2 : u ).ToString() + ( c ? 1 + 2 : u ).GetType().Name"),
+        (Unsigned, "( c ? g : 1 + 2 ).ToString() + ( c ? g : 1 + 2 ).GetType().Name"),
+        (Unsigned, "( c ? m : 1 + 2 ).ToString() + ( c ? m : 1 + 2 ).Value.GetType().Name"),
+        (Unsigned, "( Math.Max( u, 1 + 2 ) ).ToString() + ( Math.Max( u, 1 + 2 ) ).GetType().Name"),
+        (Unsigned, "( Math.Max( 1 + 2, u ) ).ToString() + ( Math.Max( 1 + 2, u ) ).GetType().Name"),
+        (Unsigned, "( Math.Max( g, 1 + 2 ) ).ToString() + ( Math.Max( g, 1 + 2 ) ).GetType().Name"),
+        (Unsigned, "( Math.Max( u, 1 - 2 ) ).ToString() + ( Math.Max( u, 1 - 2 ) ).GetType().Name"),
+        (Unsigned, "g > 1 + 2"),
+        (Unsigned, "1 + 2 <= g"),
+        (Unsigned, "g == 1 + 4"),
+        (Unsigned, "u == 1 - 2"),
+        (Unsigned, "c ? u + ( 1 + 2 ) : 1 + 2"),
+    ];
 }
