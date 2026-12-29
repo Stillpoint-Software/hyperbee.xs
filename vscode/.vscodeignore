@@ -1,0 +1,12 @@
+**
+!package.json
+!README.md
+!CHANGELOG.md
+!LICENSE
+!icon.png
+!language-configuration.json
+!snippets/**
+!syntaxes/**
+!dist/extension.js
+!server/**/!(*.pdb)
+!debugAdapter/**/!(*.pdb)
