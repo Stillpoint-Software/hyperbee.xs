@@ -27,7 +27,7 @@ With a type. A `.` in the key reads a nested key, so this is `port:number`:
 config<int>::port.number;
 ```
 
-To debug a script that uses `config` in VS Code, name its JSON files in the [launch settings](../vscode.md#scripts-that-use-config-or-inject).
+To debug a script that uses `config` in VS Code, name its JSON files in the [launch settings](../vscode.html#scripts-that-use-config-or-inject).
 
 ## Host setup
 

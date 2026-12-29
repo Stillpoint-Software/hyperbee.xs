@@ -125,8 +125,8 @@ A `launch.json` can set more. The **Run and Debug** view has a link to create on
 | `stopOnEntry` | `false`                  | Stop at the first statement. |
 | `references`  | `[]`                     | Assembly files that the script uses. A relative path starts at the folder to run in. |
 | `packages`    | `[]`                     | NuGet packages that the script uses, as `Name` or `Name:1.2.3`. |
-| `configuration` | `[]`                   | JSON files that [`config`](language/config.md) reads, such as `appsettings.json`. A later file wins. A relative path starts at the folder to run in. |
-| `services`    | None                     | The application that [`inject`](language/inject.md) gets its services from: its `assembly` and a `method`. |
+| `configuration` | `[]`                   | JSON files that [`config`](language/config.html) reads, such as `appsettings.json`. A later file wins. A relative path starts at the folder to run in. |
+| `services`    | None                     | The application that [`inject`](language/inject.html) gets its services from: its `assembly` and a `method`. |
 
 ### Scripts that use config or inject
 
@@ -148,11 +148,9 @@ For `config`, name the JSON files. For `inject`, name the built `.dll` of your a
 }
 ```
 
-The method is public and static. Call it from your `Program.cs` too, so that the script gets the same services there:
+The method is public and static. Call it from your `Program.cs` too, so that the script gets the same services there. This class is in the namespace `MyApp`:
 
 ```csharp
-namespace MyApp;
-
 public static class XsServices
 {
     public static void Configure( IServiceCollection services, IConfiguration configuration )
@@ -212,6 +210,7 @@ In a folder that you have not [trusted](https://code.visualstudio.com/docs/edito
 - `configuration` reads JSON files, and not environment variables or user secrets. Your own method can add those.
 - In your method, `AppContext.BaseDirectory` and `Assembly.GetEntryAssembly()` are those of the debugger, and not of your application.
 - An application that uses a newer version of XS or of a `Microsoft.Extensions` package than the debugger is refused, with both versions in the message.
-- The services aren't disposed when you stop the script before its end.
+- When you stop the script before its end, the services get 1.5 seconds to be disposed. They aren't disposed when the debugger's process is ended from outside, or when the script calls `Environment.Exit`.
+- A package in `packages` that your application uses too comes from your application. When your application has an older version than the script gets, the script has a copy of its own, and the types of the two differ.
 - `Console.ReadLine()` gives `null`, because the script has no input.
 - A script that calls itself without end stops the debugger, and the debug console doesn't say why.
