@@ -620,6 +620,8 @@ public partial class XsParser
 
         string Message() => (TargetTypedExpression.Find( left ) ?? TargetTypedExpression.Find( right ))?.NoTarget() is SyntaxException mistake
             ? mistake.Text
+            : Array.TrueForAll( sides, side => IsNull( side ) || IsThrow( side ) )
+            ? "Nothing says which type this 'null' has. Write it, as in 'default( string )'."
             : $"The two sides of '?:' have no common type: {left.Type} and {right.Type}.";
     }
 

@@ -347,6 +347,7 @@ internal static class ImplicitConversion
     public static Type FindCommonType( IReadOnlyList<Expression> values )
     {
         Expression common = null;
+        var hasType = false; // null has the type object here, and says nothing about the others
 
         foreach ( var value in values )
         {
@@ -359,9 +360,10 @@ internal static class ImplicitConversion
                 return null;
 
             common ??= next;
+            hasType |= !IsNull( value );
         }
 
-        return common != null && !IsNull( common ) ? common.Type : null;
+        return hasType ? common.Type : null;
     }
 
     /// <summary>
