@@ -759,7 +759,7 @@ XS does not have this C# yet. Each is a syntax error today.
 
 ## 9. Known defects
 
-XS uses version 1.7.18 of Hyperbee.Expressions and version 1.7.16 of the Hyperbee expression compiler. No defect of
+XS uses version 1.7.19 of Hyperbee.Expressions and version 1.7.16 of the Hyperbee expression compiler. No defect of
 those versions is known that a script can reach. The packages bring them, so only a host that forces an older
 version has the defects below.
 
@@ -770,6 +770,10 @@ Two limits remain:
 - With .NET's interpreter, which a host gets with `Compile( preferInterpretation: true )`, a function can't
   change a field of a struct that is itself in an array or another struct, as in `F( ref a[0].Item2 )`. The
   change is lost. `xs run`, the prompt and notebooks don't use the interpreter, and do it right.
+
+With version 1.7.18 of Hyperbee.Expressions or older, `inject` and `fetch` in an `async` or `enumerable` block fail
+with a `TypeAccessException` when the script runs. That happens when the host uses the Hyperbee compiler and a service
+provider of a scope, such as the one of a web request. The .NET compiler runs them.
 
 With version 1.7.17 of Hyperbee.Expressions or older, an item of a span can't be the value of a `yield` or an `await`,
 as in `yield s[0];`. The script is refused with a syntax error. Put the item in a variable first.
