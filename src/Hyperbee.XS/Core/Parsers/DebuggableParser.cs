@@ -64,6 +64,8 @@ public sealed class DebuggableParser : Parser<Expression>, ISeekable
 
         if ( !isSameLine )
         {
+            xsContext.Debugger.Locations?.Add( new DebugLocation( xsContext.ScriptName, position.Line, position.Column ) );
+
             var rest = result.Value as RestOfBlockExpression;
             var debugBreak = XsParsersHelper.DebugBreak( xsContext, position, BreakMode.Statements, rest?.Variables ?? [] );
 
@@ -136,6 +138,16 @@ public static class XsParsersHelper
         return IfThen( condition == null ? stops : AndAlso( stops, condition ), stop );
     }
 
+    // Whether this is a stop, and the condition that debug( condition ) gives it, or null
+
+    internal static bool IsStop( ConditionalExpression node, out Expression condition )
+    {
+        var (stops, own) = node.Test is BinaryExpression { NodeType: ExpressionType.AndAlso } both ? (both.Left, both.Right) : (node.Test, null);
+
+        condition = own;
+        return stops is MethodCallExpression { Method: var method } && method == StopsMethod;
+    }
+
     // The statement that a stop was put before
 
     internal static Expression WithoutStop( Expression statement ) =>
@@ -143,12 +155,17 @@ public static class XsParsersHelper
             ? inner
             : statement;
 
+    // The stop that was put before a statement, or null
+
+    internal static Expression StopOf( Expression statement ) =>
+        statement is BlockExpression { Expressions: [ConditionalExpression stop, _] } && IsStop( stop, out _ ) ? stop : null;
+
     public static Expression CaptureVariables( LinkedDictionary<string, ParameterExpression> variables ) => Capture( Nearest( variables, [] ) );
 
-    // Only the nearest variable of each name
+    // Only the nearest variable of each name, and none that can't be an object, such as a span
 
     private static Dictionary<string, ParameterExpression> Nearest( LinkedDictionary<string, ParameterExpression> variables, IReadOnlyCollection<ParameterExpression> except ) =>
-        variables.EnumerateItems( LinkedNode.Single, item => !except.Contains( item.Value ) ).ToDictionary( item => item.Key, item => item.Value );
+        variables.EnumerateItems( LinkedNode.Single, item => !item.Value.Type.IsByRefLike && !except.Contains( item.Value ) ).ToDictionary( item => item.Key, item => item.Value );
 
     private static Expression Capture( Dictionary<string, ParameterExpression> variables )
     {

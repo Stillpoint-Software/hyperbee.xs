@@ -1,7 +1,11 @@
 ﻿
+using System.Buffers.Binary;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Reflection.Emit;  // For PersistedAssemblyBuilder
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
@@ -37,7 +41,7 @@ internal static class Script
             {
                 ctx.Status( "Parsing..." );
 
-                var expression = Parse( script, config );
+                var expression = Parse( script, config, outputAssemblyName );
 
                 ctx.Status( "Building Types..." );
 
@@ -84,11 +88,13 @@ internal static class Script
 
                 // Create the type
                 typeBuilder.CreateType();
+                AnonymousTypes.Save( moduleBuilder, outputAssemblyName );
 
                 ctx.Status( "Saving..." );
 
                 using var assembly = new MemoryStream();
                 assemblyBuilder.Save( assembly );
+                TakeOlderFramework( assembly, frameworkPath );
 
                 ctx.Status( "Checking..." );
                 var needs = Verify( assembly, frameworkPath );
@@ -102,6 +108,37 @@ internal static class Script
         return "Success";
     }
 
+    // The file names the assemblies of .NET with the version that this runs on, and an older .NET would
+    // refuse those. The oldest version that XS runs on will do, because a newer .NET takes that too.
+
+    private static void TakeOlderFramework( MemoryStream assembly, string frameworkPath )
+    {
+        const int OldestVersion = 10;
+
+        assembly.Position = 0;
+
+        using var file = new PEReader( assembly, PEStreamOptions.LeaveOpen );
+        var metadata = file.GetMetadataReader();
+
+        var table = file.PEHeaders.MetadataStartOffset + metadata.GetTableMetadataOffset( TableIndex.AssemblyRef );
+        var rowSize = metadata.GetTableRowSize( TableIndex.AssemblyRef );
+        var row = 0;
+
+        foreach ( var handle in metadata.AssemblyReferences )
+        {
+            var reference = metadata.GetAssemblyReference( handle );
+            var start = table + rowSize * row++;
+
+            if ( reference.Version.Major != Environment.Version.Major || reference.Version.Major <= OldestVersion ||
+                 !File.Exists( Path.Combine( frameworkPath, $"{metadata.GetString( reference.Name )}.dll" ) ) )
+                continue;
+
+            // A row starts with the four parts of the version
+
+            BinaryPrimitives.WriteUInt64LittleEndian( assembly.GetBuffer().AsSpan( start ), OldestVersion );
+        }
+    }
+
     // Compiles every method in the file without running the script, so a file that would fail
     // is never written. Returns the assemblies that the file needs beyond .NET itself.
 
@@ -111,20 +148,23 @@ internal static class Script
 
         var context = new AssemblyLoadContext( "xs compile", isCollectible: true );
 
-        // A reference or package that the script loaded is already in memory
-        context.Resolving += ( _, name ) => AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault( loaded => loaded.GetName().Name == name.Name );
+        Assembly saved = null;
+
+        // The file refers to itself by name for its anonymous types. A reference or package that the
+        // script loaded is already in memory.
+        context.Resolving += ( _, name ) => saved?.GetName().Name == name.Name ? saved : AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault( loaded => loaded.GetName().Name == name.Name );
 
         try
         {
             assembly.Position = 0;
 
-            var saved = context.LoadFromStream( assembly );
+            saved = context.LoadFromStream( assembly );
 
             foreach ( var type in saved.GetTypes() )
             {
                 foreach ( var method in type.GetMethods( Declared ).Cast<MethodBase>().Concat( type.GetConstructors( Declared ) ) )
                 {
-                    if ( !method.IsAbstract )
+                    if ( !method.IsAbstract && !type.ContainsGenericParameters )
                         RuntimeHelpers.PrepareMethod( method.MethodHandle );
                 }
             }
@@ -133,7 +173,7 @@ internal static class Script
             [
                 .. saved.GetReferencedAssemblies()
                     .Select( reference => reference.Name )
-                    .Where( name => !File.Exists( Path.Combine( frameworkPath, $"{name}.dll" ) ) )
+                    .Where( name => name != saved.GetName().Name && !File.Exists( Path.Combine( frameworkPath, $"{name}.dll" ) ) )
                     .Order()
             ];
         }
@@ -164,10 +204,10 @@ internal static class Script
 
     internal static string ErrorMessage( Exception ex ) => (ex as TargetInvocationException)?.InnerException?.Message ?? ex.Message;
 
-    private static Expression Parse( string script, XsConfig config )
+    private static Expression Parse( string script, XsConfig config, string assemblyName = null )
     {
         var warnings = new List<XsWarning>();
-        var expression = new XsParser( config ).Parse( script, null, new XsCompileOptions { Warnings = warnings } );
+        var expression = new XsParser( config ).Parse( script, null, new XsCompileOptions { Warnings = warnings, AssemblyName = assemblyName } );
 
         Show( warnings );
         return expression;

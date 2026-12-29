@@ -96,6 +96,17 @@ public class ForParseExtension : IParseExtension, IExpressionWriter, IXsWriter
 
         using var writer = context.GetWriter();
 
+        // var ( i, j ) = ( 0, 10 ) is several assignments here, in a block that would keep its variables
+
+        var isApart = forExpression.Initialization is BlockExpression initial && !IsTypedDeclaration( initial ) && forExpression.Variables.Any();
+
+        if ( isApart )
+        {
+            writer.Write( "{\n", indent: true );
+            writer.Indent();
+            writer.WriteDeclarations( forExpression.Variables.ToArray(), [forExpression.Initialization] );
+        }
+
         writer.Write( "for( ", indent: true );
         WriteInitialization();
         writer.Write( "; " );
@@ -104,6 +115,14 @@ public class ForParseExtension : IParseExtension, IExpressionWriter, IXsWriter
         WriteIteration();
         writer.Write( ")\n" );
         writer.WriteBody( forExpression.Body );
+
+        if ( isApart )
+        {
+            writer.Outdent();
+            writer.Write( "}\n", indent: true );
+            context.SkipTerminated = true;
+        }
+
         return;
 
         void WriteTest()
@@ -141,8 +160,7 @@ public class ForParseExtension : IParseExtension, IExpressionWriter, IXsWriter
             if ( IsEmpty( forExpression.Initialization ) )
                 return;
 
-            if ( forExpression.Initialization is not BlockExpression { Variables.Count: 0 } block ||
-                 !block.Expressions.All( item => item is BinaryExpression { NodeType: ExpressionType.Assign, Left: ParameterExpression } && item.Type == block.Type ) )
+            if ( forExpression.Initialization is not BlockExpression block || !IsTypedDeclaration( block ) )
             {
                 writer.WriteExpression( forExpression.Initialization );
                 return;
@@ -160,6 +178,9 @@ public class ForParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                 writer.WriteExpression( assign.Right );
             }
         }
+
+        static bool IsTypedDeclaration( BlockExpression block ) => block.Variables.Count == 0 &&
+            block.Expressions.All( item => item is BinaryExpression { NodeType: ExpressionType.Assign, Left: ParameterExpression } && item.Type == block.Type );
 
         static bool IsEmpty( Expression expression ) => expression is DefaultExpression && expression.Type == typeof( void );
     }

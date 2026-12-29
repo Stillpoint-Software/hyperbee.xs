@@ -78,6 +78,6 @@ public static partial class XsParsers
 
         return ImplicitConversion.TryConvert( value, typeof( bool ), out var condition )
             ? condition
-            : throw context.FindMissing() ?? new SyntaxException( $"A condition needs a 'bool', but this is a '{value.Type}'.", context.Scanner.Cursor, offset );
+            : throw context.FindMissing() ?? new SyntaxException( $"A condition needs a 'bool', but this is a '{value.Type}'.{(value.NodeType == ExpressionType.Assign ? " Did you mean '=='?" : "")}", context.Scanner.Cursor, offset );
     }
 }

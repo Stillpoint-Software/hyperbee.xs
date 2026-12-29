@@ -58,6 +58,8 @@ internal class ReplCommand : Command<ReplCommand.Settings>
 
                     if ( line == "print" )
                     {
+                        scope.RefreshState( values );
+
                         var table = new Table()
                             .AddColumn( "Name" )
                             .AddColumn( "Value" );

@@ -52,6 +52,8 @@ public class LeftAssociativeParser<T> : Parser<T>, ISeekable
 
     public override bool Parse( ParseContext context, ref ParseResult<T> result )
     {
+        StackGuard.ThrowIfDeep(); // a value inside a value or a block comes by here
+
         context.EnterParser( this );
 
         if ( !_leftParser.Parse( context, ref result ) )

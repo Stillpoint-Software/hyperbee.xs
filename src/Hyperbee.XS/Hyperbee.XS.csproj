@@ -7,14 +7,14 @@
     <Authors>Stillpoint Software, Inc.</Authors>
     <PackageId>Hyperbee.XS</PackageId>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageTags>expressions;script</PackageTags>
+    <PackageTags>scripting;script;scripting-language;csharp-script;expression-tree;expressions;linq;lambda;parser;compiler;dsl;rule-engine;rules;formula;eval;runtime</PackageTags>
 
     <PackageIcon>icon.png</PackageIcon>
     <PackageProjectUrl>https://stillpoint-software.github.io/hyperbee.xs/</PackageProjectUrl>
-    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <Copyright>Stillpoint Software, Inc.</Copyright>
     <Title>Hyperbee Expression Script [XS]</Title>
-    <Description>XS: A Lightweight, Extensible Scripting Language for Expression Trees.</Description>
+    <Description>XS is a C#-like scripting language for .NET. It compiles scripts to delegates at runtime, and each script becomes a standard expression tree (System.Linq.Expressions). Variables, loops, functions, LINQ, tuples, lists, pattern matching and exceptions, with your own syntax as extensions. For rules, formulas, user-defined logic and domain-specific languages. Add Hyperbee.XS.Extensions for foreach, for, while, using and async.</Description>
     <RepositoryUrl>https://github.com/Stillpoint-Software/Hyperbee.XS</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReleaseNotes>https://github.com/Stillpoint-Software/Hyperbee.XS/releases/latest</PackageReleaseNotes>
@@ -40,6 +40,8 @@
     <None Include="..\..\LICENSE" Pack="true" Visible="false" PackagePath="/" />
     <None Include="..\..\NOTICES" Pack="true" Visible="false" PackagePath="/" />
     <PackageReference Include="Hyperbee.Collections" />
+    <!-- XS doesn't call the compiler. This gives every host a version that its scripts are tested with. -->
+    <PackageReference Include="Hyperbee.Expressions.Compiler" />
     <PackageReference Include="Parlot" />
     <PackageReference Include="PolySharp" PrivateAssets="all" />
     <PackageReference Update="Microsoft.SourceLink.GitHub" />

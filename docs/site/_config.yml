@@ -1,5 +1,5 @@
 title: Hyperbee.XS
-description: Documentation for Hyperbee XS (Expression Script).
+description: XS is a C#-like scripting language for .NET that compiles scripts to delegates and expression trees at runtime.
 remote_theme: pmarsceill/just-the-docs
 
 # Optional configuration

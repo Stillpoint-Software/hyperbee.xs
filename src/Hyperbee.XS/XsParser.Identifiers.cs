@@ -21,7 +21,7 @@ public partial class XsParser
     internal static Parser<char> CloseBrace = Terms.Char( '}' ).ElseError( "Invalid syntax: expected '}'." );
     internal static Parser<char> OpenBracket = Terms.Char( '[' ).ElseError( "Invalid syntax: expected '['." );
     internal static Parser<char> CloseBracket = Terms.Char( ']' ).ElseError( "Invalid syntax: expected ']'." );
-    internal static Parser<char> Assignment = Terms.Char( '=' ).ElseError( "Invalid syntax: expected '='." );
+    internal static Parser<char> Assignment = Terms.Char( '=' ).ElseError( "A variable declared with 'var' needs a value, as in 'var x = 1;'." );
     internal static Parser<char> Delimiter = Terms.Char( ',' ).ElseError( "Invalid syntax: expected ','." );
     internal static Parser<char> Terminator = Terms.Char( ';' ).ElseError( InvalidTerminationMessage );
     internal static Parser<char> Colon = Terms.Char( ':' ).ElseError( "Invalid syntax: expected ':'." );

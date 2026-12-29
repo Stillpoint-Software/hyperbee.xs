@@ -1,5 +1,6 @@
 ﻿using System.Linq.Expressions;
 using System.Text.Json;
+using Hyperbee.Expressions;
 using Hyperbee.Expressions.Lab;
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
@@ -63,8 +64,17 @@ public class JsonParseExtension : IParseExtension, IExpressionWriter, IXsWriter
 
     public bool CanWrite( Expression node )
     {
-        return node is JsonExpression or JsonPathExpression { JsonExpression: JsonExpression };
+        return node is JsonExpression or JsonPathExpression { JsonExpression: JsonExpression } ||
+            node is JsonPathExpression path && ResponseOf( path.JsonExpression ) != null;
     }
+
+    // json response::/$.id/ reads the text of an HTTP response
+
+    private static Expression ResponseOf( Expression json ) =>
+        json.Type == typeof( JsonElement ) && json is AwaitExpression { Target: MethodCallExpression { Method.Name: "ReadFromJsonAsync", Arguments: [MemberExpression { Member.Name: nameof( HttpResponseMessage.Content ), Expression: { } response }, ..] } } &&
+        response.Type == typeof( HttpResponseMessage )
+            ? response
+            : null;
 
     public void WriteExpression( Expression node, ExpressionWriterContext context )
     {
@@ -94,7 +104,16 @@ public class JsonParseExtension : IParseExtension, IExpressionWriter, IXsWriter
 
         if ( node is JsonPathExpression jsonPath )
         {
-            writer.WriteExpression( jsonPath.JsonExpression );
+            if ( ResponseOf( jsonPath.JsonExpression ) is { } response )
+            {
+                writer.Write( "json " );
+                writer.WriteExpression( response );
+            }
+            else
+            {
+                writer.WriteExpression( jsonPath.JsonExpression );
+            }
+
             writer.Write( SlashLiteral.ToText( jsonPath.Path ) );
             return;
         }

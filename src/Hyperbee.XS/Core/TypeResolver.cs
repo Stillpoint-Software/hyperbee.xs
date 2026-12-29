@@ -86,7 +86,10 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             return types.FirstOrDefault( found => found.FullName == typeName )
                 ?? types.FirstOrDefault( found => found.IsVisible && !found.IsNested )
                 ?? types.FirstOrDefault( found => found.IsVisible )
-                ?? types.FirstOrDefault();
+                ?? types.FirstOrDefault()
+
+                // A lambda can always go to a method that reads it, also when the host doesn't reference the type
+                ?? (typeName == typeof( Expression<> ).Name || typeName == typeof( Expression<> ).FullName ? typeof( Expression<> ) : null);
         } );
 
         static Type GetTypeFromKeyword( string typeName )
@@ -126,8 +129,10 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
         var ambiguous = false;
 
-        // An argument that takes its type from the parameter has none to look at yet
-        var method = args.Any( arg => arg is TargetTypedExpression )
+        // An argument that takes its type from the parameter has none to look at yet, and neither has the
+        // result of () => x ? 1 : "a". A Task<int> is a Task too, and only comparing the arguments finds the
+        // method that keeps its result. A list is an object[] sooner than one object.
+        var method = args.Any( arg => arg is MissingArgumentExpression || TargetTypedExpression.Find( arg ) != null || arg != null && (HoldsTaskResult( arg.Type ) || ListValue.IsList( arg )) )
             ? null
             : ResolveMethod( type, methodName, typeArgs, args, extended: false, out ambiguous );
 
@@ -138,6 +143,9 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             if ( other != null && (method == null || ambiguous || !stillAmbiguous) )
                 (method, ambiguous) = (other, stillAmbiguous);
         }
+
+        if ( method == null && args.Any( MayBecomeSpan ) )
+            method = ResolveMethod( type, methodName, typeArgs, args, extended: true, out ambiguous, toSpans: true );
 
         return ambiguous
             ? throw new AmbiguousMatchException( $"Ambiguous match for method '{methodName}'." )
@@ -153,15 +161,30 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
             for ( var i = 0; i < args.Count && i < parameters.Length; i++ )
             {
-                if ( ImplicitConversion.TryGetInteger( args[i], out _ ) && IsWideningConversion( args[i].Type, parameters[i].ParameterType ) )
+                if ( IsWholeConstant( args[i] ) && IsWideningConversion( args[i].Type, parameters[i].ParameterType ) )
                     return true;
             }
 
             return false;
         }
+
+        static bool IsWholeConstant( Expression arg ) => ImplicitConversion.TryGetInteger( arg, out _ ) ||
+            arg is BinaryExpression or UnaryExpression && (arg.Type == typeof( int ) || arg.Type == typeof( long )) && XsParser.ResultOfConstant( arg ) != null;
     }
 
-    private MethodInfo ResolveMethod( Type type, string methodName, IReadOnlyList<Type> typeArgs, IReadOnlyList<Expression> args, bool extended, out bool ambiguousMatch )
+    // An array, text or a span can go to a span
+
+    private static bool MayBecomeSpan( Expression arg ) => arg != null && (arg.Type.IsSZArray || arg.Type == typeof( string ) || SpanItems.TypeOf( arg.Type ) != null);
+
+    // .NET calls a span an object, but it can't be one
+
+    private static bool IsBoxedSpan( Type type, Type target ) => type.IsByRefLike && !target.IsByRefLike;
+
+    private static bool HoldsTaskResult( Type type ) =>
+        type.IsArray ? HoldsTaskResult( type.GetElementType()! )
+        : type.IsGenericType && (type.GetGenericTypeDefinition() == typeof( Task<> ) || type.GetGenericArguments().Any( HoldsTaskResult ));
+
+    private MethodInfo ResolveMethod( Type type, string methodName, IReadOnlyList<Type> typeArgs, IReadOnlyList<Expression> args, bool extended, out bool ambiguousMatch, bool toSpans = false )
     {
         var candidateMethods = GetCandidateMethods( methodName, type );
         var callerTypes = GetCallerTypes( type, args );
@@ -176,6 +199,13 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             var argumentTypes = isExtension ? callerTypes : callerTypes[1..]; // extension methods have the first argument as the caller
             MethodInfo method = candidate;
 
+            if ( args is OrderedArguments ordered && !ordered.Fits( candidate.GetParameters().Skip( isExtension ? 1 : 0 ) ) )
+                continue;
+
+            // list.Reverse<int>() is not the Reverse of List<T>, which has no type arguments
+            if ( typeArgs.Count > 0 && !candidate.IsGenericMethodDefinition )
+                continue;
+
             if ( candidate.IsGenericMethodDefinition &&
                  !TryResolveGenericDefinition( candidate, typeArgs, argumentTypes, isExtension ? [null, .. args] : args, out method ) )
             {
@@ -184,8 +214,14 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
             var parameters = method.GetParameters();
 
+            for ( var i = 0; i < args.Count; i++ )
+            {
+                if ( args[i] is UntypedLambdaExpression lambda )
+                    lambda.ExpectNames( TupleNames.OfLambdaParameters( method, isExtension ? i + 1 : i, lambda ) );
+            }
+
             var isApplicable = extended
-                ? IsApplicableExtended( parameters, argumentTypes, isExtension ? [null, .. args] : args )
+                ? IsApplicableExtended( parameters, argumentTypes, isExtension ? [null, .. args] : args, toSpans )
                 : IsApplicable( parameters, argumentTypes );
 
             if ( !isApplicable )
@@ -269,6 +305,14 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             throw new InvalidOperationException( $"The indexer of '{targetExpression.Type}' can't be used with {Describe( indexes.Select( index => index.Type ) )}." );
         }
 
+        if ( SpanItems.TypeOf( targetExpression.Type ) != null )
+            return SpanItems.Item( targetExpression, ImplicitConversion.ConvertOrKeep( indexes[0], typeof( int ) ) );
+
+        // An expression tree can't hold a reference to an item
+
+        if ( indexer.PropertyType.IsByRef )
+            throw new InvalidOperationException( $"The items of a '{targetExpression.Type}' can't be used one by one in a script. Copy the items first, as in 'ToArray()'." );
+
         return Expression.Property( targetExpression, indexer, indexer.GetIndexParameters()
             .Zip( indexes, ( param, index ) => ImplicitConversion.ConvertOrKeep( index, param.ParameterType ) ) );
 
@@ -297,7 +341,9 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             if ( method == null && args.Select( FindResult ).FirstOrDefault( result => result != null ) is { } untyped )
                 throw untyped.NoTarget();
 
-            if ( method == null )
+            // A span has no methods of an object: it can't be one
+
+            if ( method == null || type.IsByRefLike && method.DeclaringType!.IsAssignableFrom( type ) && method.DeclaringType != type )
                 throw NoMethod( type, name, args );
 
             var arguments = ConvertArguments( method, IsExtensionCall( method, type ) ? [targetExpression, .. args] : args );
@@ -312,7 +358,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
         var member = ResolveMember( type, name );
 
         if ( member == null )
-            throw new InvalidOperationException( $"Member '{name}' not found on type '{type}'." );
+            throw NoMember( type, name );
 
         // a static member takes no instance: the target names its type
 
@@ -326,16 +372,40 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
     private InvalidOperationException NoMethod( Type type, string name, IReadOnlyList<Expression> args )
     {
-        return GetCandidateMethods( name, type ).Any( method => !IsExtensionCall( method, type ) || TakesInstance( method.GetParameters()[0].ParameterType ) )
-            ? new InvalidOperationException( $"The method '{name}' of '{type}' can't be called with {Describe( args.Select( arg => arg is TargetTypedExpression ? null : arg.Type ) )}." )
-            : new InvalidOperationException( $"Method '{name}' not found on type '{type}'." );
+        return GetCandidateMethods( name, type ).Any( method => !IsExtensionCall( method, type ) || TakesInstance( method.GetParameters()[0].ParameterType, type ) )
+            ? new InvalidOperationException( $"The method '{name}' of '{type}' can't be called with {DescribeArguments( args )}.{WhyNotLambda()}" )
+            : new InvalidOperationException( $"Method '{name}' not found on type '{type}'.{SuggestMember( type, name )}" );
 
-        // Whether an extension method is one of this type: Select is one of a list, and not of an int
+        // What a lambda gives, when that is the only thing wrong with it
 
-        bool TakesInstance( Type parameter ) => parameter.IsGenericParameter || parameter.IsArray && type.IsArray || (parameter.ContainsGenericParameters
-            ? parameter.IsGenericType && type.GetInterfaces().Append( type ).Any( candidate => candidate.IsGenericType && candidate.GetGenericTypeDefinition() == parameter.GetGenericTypeDefinition() )
-            : parameter.IsAssignableFrom( type ));
+        string WhyNotLambda()
+        {
+            for ( var i = 0; i < args.Count; i++ )
+            {
+                if ( args[i] is not UntypedLambdaExpression { Last.ReturnType: var given } lambda )
+                    continue;
+
+                var expected = GetCandidateMethods( name, type )
+                    .Select( method => method.GetParameters().Skip( IsExtensionCall( method, type ) ? 1 : 0 ).Skip( i ).FirstOrDefault()?.ParameterType )
+                    .Select( parameter => parameter == null ? null : ExpressionTree.DelegateOf( parameter )?.GetMethod( "Invoke" ) )
+                    .Where( invoke => invoke != null && invoke.GetParameters().Length == lambda.ParameterCount )
+                    .Select( invoke => invoke.ReturnType )
+                    .Distinct()
+                    .ToArray();
+
+                if ( expected is [{ ContainsGenericParameters: false } only] && only != given )
+                    return $" '{lambda}' gives a '{given}', but it has to give a '{only}'.";
+            }
+
+            return "";
+        }
     }
+
+    // Whether an extension method is one of this type: Select is one of a list, and not of an int
+
+    private static bool TakesInstance( Type parameter, Type type ) => parameter.IsGenericParameter || parameter.IsArray && type.IsArray || (parameter.ContainsGenericParameters
+        ? parameter.IsGenericType && type.GetInterfaces().Append( type ).Any( candidate => candidate.IsGenericType && candidate.GetGenericTypeDefinition() == parameter.GetGenericTypeDefinition() )
+        : parameter.IsAssignableFrom( type ));
 
     /// <summary>
     /// The types of arguments, as an error shows them. A null is one that is not known.
@@ -346,6 +416,73 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
         LambdaExpression => TargetTypedExpression.Find( arg ),
         _ => null
     };
+
+    internal static string DescribeArguments( IEnumerable<Expression> arguments )
+    {
+        var texts = arguments
+            .Where( argument => argument is not MissingArgumentExpression )
+            .Select( argument => argument switch
+            {
+                UntypedLambdaExpression => $"'{argument}'",
+                ByRefArgumentExpression { Keyword: var keyword, DeclaredType: var declared } => declared == null ? $"'{keyword}'" : $"'{keyword} {declared}'",
+                UntypedListExpression { Items.Count: 0 } => "'[]'",
+                UntypedListExpression => "'[...]'",
+                TargetTypedExpression => "a value without a type",
+                _ => $"'{argument.Type}'"
+            } )
+            .ToArray();
+
+        return texts.Length == 0 ? "no arguments" : string.Join( ", ", texts );
+    }
+
+    internal InvalidOperationException NoMember( Type type, string name ) => new( $"Member '{name}' not found on type '{type}'.{SuggestMember( type, name )}" );
+
+    private string SuggestMember( Type type, string name )
+    {
+        if ( AnonymousTypes.IsFunction( type ) || type.IsPointer )
+            return "";
+
+        // The number of items has two names
+
+        var members = WithInterfaces( type )
+            .SelectMany( owner => owner.GetMembers( BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static ) )
+            .Where( member => member is PropertyInfo { Name: not "Item" } or FieldInfo or MethodInfo { IsSpecialName: false } )
+            .Select( member => member.Name )
+            .Concat( _extensionMethodCache
+                .Where( methods => methods.Value.Any( method => TakesInstance( method.GetParameters()[0].ParameterType, type ) ) )
+                .Select( methods => methods.Key )
+                .OrderBy( method => method, StringComparer.Ordinal ) )
+            .Distinct()
+            .ToArray();
+
+        var other = name is "Length" or "Size" && Array.IndexOf( members, "Count" ) >= 0 ? "Count"
+            : name is "Count" or "Size" && Array.IndexOf( members, "Length" ) >= 0 ? "Length"
+            : null;
+
+        return other != null ? $" Did you mean '{other}'?" : Suggestion.For( name, members );
+    }
+
+    internal static readonly string[] Keywords =
+    [
+        "bool", "byte", "char", "decimal", "double", "float", "int", "long", "object", "sbyte", "short", "string", "uint", "ulong", "ushort", "void"
+    ];
+
+    private string[] _typeNames;
+
+    /// <summary>
+    /// The names of the types that a script can use, without their type arguments.
+    /// </summary>
+    internal string[] GetTypeNames() => _typeNames ??=
+    [
+        .. ReferenceManager.Assemblies
+            .SelectMany( GetLoadableTypes )
+            .Where( type => type.IsPublic )
+            .Select( type => type.Name.Split( '`' )[0] )
+            .Distinct()
+            .OrderBy( name => name, StringComparer.Ordinal )
+    ];
+
+    internal bool HasType( string name ) => ResolveType( name ) != null || Array.BinarySearch( GetTypeNames(), name, StringComparer.Ordinal ) >= 0;
 
     internal static string Describe( IEnumerable<Type> types )
     {
@@ -360,13 +497,13 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
     /// <summary>
     /// Finds the constructor that C# would call. Returns null when there is none.
     /// </summary>
-    internal static ConstructorInfo ResolveConstructor( Type type, IReadOnlyList<Expression> args )
+    internal static ConstructorInfo ResolveConstructor( Type type, IReadOnlyList<Expression> args, bool toSpans = false )
     {
         var types = GetCallerTypes( type, args )[1..].ToArray();
         var constructors = type.GetConstructors();
 
         // GetConstructor would widen the arguments too, and calls some of the choices ambiguous
-        var exact = constructors.FirstOrDefault( constructor =>
+        var exact = args is OrderedArguments ? null : constructors.FirstOrDefault( constructor =>
             constructor.GetParameters().Select( parameter => parameter.ParameterType ).SequenceEqual( args.Select( arg => arg.Type ) ) );
 
         if ( exact != null )
@@ -377,7 +514,10 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
         foreach ( var constructor in constructors )
         {
-            if ( !IsApplicableExtended( constructor.GetParameters(), types, args ) )
+            if ( args is OrderedArguments ordered && !ordered.Fits( constructor.GetParameters() ) )
+                continue;
+
+            if ( !IsApplicableExtended( constructor.GetParameters(), types, args, toSpans ) )
                 continue;
 
             var compare = best == null ? 1 : CompareExtended( best, constructor, args, type );
@@ -387,6 +527,11 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
             ambiguous = compare == 0 || ambiguous && compare < 0;
         }
+
+        // As for a method, an argument goes to a span only when nothing else takes it
+
+        if ( best == null && !toSpans && args.Any( MayBecomeSpan ) )
+            return ResolveConstructor( type, args, toSpans: true );
 
         return ambiguous ? throw new AmbiguousMatchException( $"Ambiguous match for a constructor of type '{type.Name}'." ) : best;
     }
@@ -411,8 +556,23 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
         for ( var i = 0; i < single; i++ )
         {
+            if ( i < args.Count && args[i] is MissingArgumentExpression )
+            {
+                result[i] = DefaultArgument( parameters[i] );
+                continue;
+            }
+
+            if ( i < args.Count && args[i] is UntypedLambdaExpression lambda )
+                lambda.ExpectNames( TupleNames.OfLambdaParameters( method, i, lambda ) );
+            else if ( i < args.Count && args[i] is ByRefArgumentExpression byRef )
+                byRef.ExpectNames( TupleNames.OfByRef( method, i, byRef ) );
+
             if ( i < args.Count )
-                result[i] = ConvertArgument( args[i], TargetType( parameters[i], args[i] ) );
+            {
+                var type = TargetType( parameters[i], args[i] );
+                TupleNames.ExpectArgument( method, i, args[i], type, isElement: false );
+                result[i] = ConvertArgument( args[i], type );
+            }
             else if ( parameters[i].HasDefaultValue )
                 result[i] = DefaultArgument( parameters[i] );
             else
@@ -422,6 +582,10 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
         if ( isExpanded )
         {
             var elementType = parameters[^1].ParameterType.GetElementType()!;
+
+            for ( var i = single; i < args.Count; i++ )
+                TupleNames.ExpectArgument( method, i, args[i], elementType, isElement: true );
+
             result[^1] = Expression.NewArrayInit( elementType, args.Skip( single ).Select( arg => ConvertArgument( arg, elementType ) ) );
         }
 
@@ -429,10 +593,10 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
         static Expression ConvertArgument( Expression arg, Type type )
         {
-            if ( arg is ByRefArgumentExpression byRef )
-                return byRef.Bind( type.GetElementType()! );
+            if ( arg is ByRefArgumentExpression argument )
+                return argument.Bind( type.GetElementType()! );
 
-            if ( ImplicitConversion.TryConvert( arg, type, out var converted ) )
+            if ( ImplicitConversion.TryConvertTo( arg, type, out var converted ) )
                 return converted;
 
             TargetTypedExpression.ThrowIfNoTarget( arg );
@@ -468,7 +632,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
     private static bool IsNormalForm( ParameterInfo[] parameters, IReadOnlyList<Expression> args ) =>
         args.Count == parameters.Length && ImplicitConversion.TryConvert( args[^1], parameters[^1].ParameterType, out _ );
 
-    private static bool IsApplicableExtended( ParameterInfo[] parameters, ReadOnlySpan<Type> argumentTypes, IReadOnlyList<Expression> args )
+    private static bool IsApplicableExtended( ParameterInfo[] parameters, ReadOnlySpan<Type> argumentTypes, IReadOnlyList<Expression> args, bool toSpans = false )
     {
         var isExpanded = IsParams( parameters ) && !IsNormalForm( parameters, args );
         var single = isExpanded ? parameters.Length - 1 : parameters.Length;
@@ -478,6 +642,14 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
         for ( var i = 0; i < argumentTypes.Length; i++ )
         {
+            if ( args[i] is MissingArgumentExpression )
+            {
+                if ( i >= single || !parameters[i].IsOptional )
+                    return false;
+
+                continue;
+            }
+
             if ( args[i] is ByRefArgumentExpression byRef )
             {
                 if ( i >= single || !byRef.Fits( parameters[i] ) )
@@ -488,7 +660,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
             var type = i < single ? TargetType( parameters[i], args[i] ) : parameters[^1].ParameterType.GetElementType()!;
 
-            if ( !Accepts( type, argumentTypes[i], args[i] ) )
+            if ( !Accepts( type, argumentTypes[i], args[i], toSpans ) )
                 return false;
         }
 
@@ -500,9 +672,29 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
         return true;
 
-        static bool Accepts( Type type, Type argumentType, Expression arg ) =>
-            arg is not TargetTypedExpression && argumentType != null && (type.IsAssignableFrom( argumentType ) || IsWideningConversion( argumentType, type )) ||
-            arg != null && ImplicitConversion.TryConvert( arg, type, out _ );
+        static bool Accepts( Type type, Type argumentType, Expression arg, bool toSpans ) =>
+            TargetTypedExpression.Find( arg ) == null && argumentType != null && !IsBoxedSpan( argumentType, type ) && (type.IsAssignableFrom( argumentType ) || IsWideningConversion( argumentType, type )) ||
+            arg != null && (toSpans || !ImplicitConversion.TryConvertToSpan( arg, type, out _ )) && ImplicitConversion.TryConvertTo( arg, type, out _ );
+    }
+
+    /// <summary>
+    /// Negative when the first type is the better one for an argument, and 0 when neither is.
+    /// </summary>
+    internal static int CompareTargets( Expression arg, Type first, Type second )
+    {
+        if ( first == second )
+            return 0;
+
+        if ( !ImplicitConversion.IsNull( arg ) && (first == arg.Type || second == arg.Type) )
+            return first == arg.Type ? -1 : 1;
+
+        if ( ListValue.IsList( arg ) && ListValue.Compare( arg, first, second ) is var order and not 0 )
+            return order;
+
+        if ( first.IsAssignableFrom( second ) || IsWideningConversion( second, first ) )
+            return 1;
+
+        return second.IsAssignableFrom( first ) || IsWideningConversion( first, second ) ? -1 : 0;
     }
 
     // Negative when m1 is the better one for these arguments
@@ -517,7 +709,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             var t1 = ParameterType( p1, i );
             var t2 = ParameterType( p2, i );
 
-            if ( t1 == t2 )
+            if ( t1 == t2 || args[i] is MissingArgumentExpression )
                 continue;
 
             var argType = args[i].Type;
@@ -525,11 +717,18 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             if ( t1 == argType || t2 == argType )
                 return t1 == argType ? -1 : 1;
 
+            if ( ListValue.IsList( args[i] ) && ListValue.Compare( args[i], t1, t2 ) is var order and not 0 )
+                return order;
+
             // A lambda goes to the delegate that returns what it does, or what comes closest
             if ( ReturnType( t1 ) is { } r1 && ReturnType( t2 ) is { } r2 && r1 != r2 && LambdaReturnType( args[i], t1 ) is { } returned )
             {
                 if ( r1 == returned || r2 == returned )
                     return r1 == returned ? -1 : 1;
+
+                // An async block that gives an int is closer to a Task<double> than to a Task<object>
+                if ( ResultType( r1 ) is { } result1 && ResultType( r2 ) is { } result2 && ResultType( returned ) != null )
+                    (r1, r2) = (result1, result2);
 
                 if ( IsCloser( r1, r2 ) != IsCloser( r2, r1 ) )
                     return IsCloser( r1, r2 ) ? -1 : 1;
@@ -541,10 +740,23 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             if ( t2.IsAssignableFrom( t1 ) || IsWideningConversion( t1, t2 ) )
                 return -1;
 
+            // An array goes to a ReadOnlySpan sooner than to a Span, as in C#
+            if ( SpanItems.TypeOf( t1 ) is { } item1 && SpanItems.TypeOf( t2 ) is { } item2 && item1 == item2 )
+                return t1.GetGenericTypeDefinition() == typeof( ReadOnlySpan<> ) ? -1 : 1;
+
+            // A lambda runs, unless only a method that reads it fits
+            if ( args[i] is LambdaExpression or UntypedLambdaExpression && ExpressionTree.IsTree( t1 ) != ExpressionTree.IsTree( t2 ) && !HasOtherReceiver() )
+                return ExpressionTree.IsTree( t1 ) ? 1 : -1;
+
             // C# prefers the signed type of two that take the same constant
             if ( IsUnsigned( t1 ) != IsUnsigned( t2 ) )
                 return IsUnsigned( t1 ) ? 1 : -1;
         }
+
+        // An IQueryable goes to Queryable.Where sooner than to Enumerable.Where
+
+        if ( HasOtherReceiver() )
+            return m1.GetParameters()[0].ParameterType.IsAssignableFrom( m2.GetParameters()[0].ParameterType ) ? 1 : -1;
 
         var isExpanded1 = IsExpanded( p1 );
 
@@ -559,7 +771,15 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             return Generality( m1 ).CompareTo( Generality( m2 ) );
 
         // More parameters of their own means fewer in "params"
-        return isExpanded1 ? p2.Length.CompareTo( p1.Length ) : p1.Length.CompareTo( p2.Length );
+        return p1.Length == p2.Length ? Depth( m2 ).CompareTo( Depth( m1 ) )
+            : isExpanded1 ? p2.Length.CompareTo( p1.Length ) : p1.Length.CompareTo( p2.Length );
+
+        // Whether both are extension methods, and one of them is for a type that the other one takes too
+
+        bool HasOtherReceiver() =>
+            m1 is MethodInfo info1 && m2 is MethodInfo info2 && IsExtensionCall( info1, type ) && IsExtensionCall( info2, type ) &&
+            info1.GetParameters()[0].ParameterType is var r1 && info2.GetParameters()[0].ParameterType is var r2 &&
+            r1.IsAssignableFrom( r2 ) != r2.IsAssignableFrom( r1 );
 
         static int Generality( MethodBase method )
         {
@@ -584,19 +804,34 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                 : parameters[i].ParameterType;
 
         static Type ReturnType( Type delegateType ) =>
-            typeof( Delegate ).IsAssignableFrom( delegateType ) ? delegateType.GetMethod( "Invoke" )?.ReturnType : null;
+            ExpressionTree.DelegateOf( delegateType )?.GetMethod( "Invoke" )?.ReturnType;
 
         static Type LambdaReturnType( Expression arg, Type delegateType ) => arg switch
         {
             LambdaExpression lambda => lambda.ReturnType,
-            UntypedLambdaExpression lambda when lambda.GetParameterTypes( delegateType ) is { } types => lambda.Parse( types )?.ReturnType,
+            UntypedLambdaExpression lambda when lambda.GetParameterTypes( delegateType ) is { } types => lambda.GetReturnType( types ),
             _ => null
         };
+
+        static Type ResultType( Type task ) =>
+            task.IsGenericType && task.GetGenericTypeDefinition() == typeof( Task<> ) ? task.GetGenericArguments()[0] : null;
 
         // Anything beats no value, and int beats int? and long
         static bool IsCloser( Type one, Type other ) =>
             one != typeof( void ) && (other == typeof( void ) || other.IsAssignableFrom( one ) || IsWideningConversion( one, other ) ||
                 Nullable.GetUnderlyingType( other ) is { } inner && (inner == one || IsWideningConversion( Nullable.GetUnderlyingType( one ) ?? one, inner )));
+
+        // Run( Func<Task<T>> ) says more about its parameter than Run( Func<T> )
+        static int Depth( MethodBase method )
+        {
+            return method is MethodInfo { IsGenericMethod: true } info
+                ? info.GetGenericMethodDefinition().GetParameters().Sum( parameter => Count( parameter.ParameterType ) )
+                : 0;
+
+            static int Count( Type candidate ) =>
+                candidate.HasElementType ? 1 + Count( candidate.GetElementType()! )
+                : candidate.IsGenericType ? 1 + candidate.GetGenericArguments().Sum( Count ) : 0;
+        }
 
         static bool IsUnsigned( Type candidate ) =>
             candidate == typeof( byte ) || candidate == typeof( ushort ) || candidate == typeof( uint ) || candidate == typeof( ulong );
@@ -668,6 +903,12 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
         return types;
     }
+
+    /// <summary>
+    /// The names of the parameters of each method with a name, without what stands before the "." of a call.
+    /// </summary>
+    internal IReadOnlyList<string[]> GetParameterNames( Type type, string methodName ) =>
+        [.. GetCandidateMethods( methodName, type ).Select( method => method.GetParameters().Skip( IsExtensionCall( method, type ) ? 1 : 0 ).Select( parameter => parameter.Name ).ToArray() )];
 
     private IEnumerable<MethodInfo> GetCandidateMethods( string methodName, Type type )
     {
@@ -743,7 +984,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                 if ( !paramType.IsClass && !__nullableTypeCache.GetOrAdd( paramType, x => Nullable.GetUnderlyingType( x ) != null ) )
                     return false;
             }
-            else if ( !paramType.IsAssignableFrom( argType ) && !IsWideningConversion( argType, paramType ) )
+            else if ( IsBoxedSpan( argType, paramType ) || !paramType.IsAssignableFrom( argType ) && !IsWideningConversion( argType, paramType ) )
             {
                 return false;
             }
@@ -851,12 +1092,27 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
         for ( var i = 0; i < parameters.Length; i++ )
         {
-            if ( i >= argumentTypes.Length )
+            if ( i >= argumentTypes.Length || args[i] is MissingArgumentExpression )
             {
                 if ( !parameters[i].HasDefaultValue )
                     return null; // Missing argument for non-default parameter
 
                 continue; // Skip inference for default parameters
+            }
+
+            // Each value that "params" gathers says what its element type is
+
+            if ( i == parameters.Length - 1 && IsParams( parameters ) && !IsWholeArray( argumentTypes ) )
+            {
+                var element = parameters[i].ParameterType.GetElementType()!;
+
+                for ( var j = i; j < argumentTypes.Length; j++ )
+                {
+                    if ( args[j] is not TargetTypedExpression && !ImplicitConversion.IsNull( args[j] ) && !TryInferTypes( element, argumentTypes[j], genericParameters, inferredTypes ) )
+                        return null;
+                }
+
+                continue;
             }
 
             var parameterType = TargetType( parameters[i], args[i] );
@@ -876,7 +1132,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
                 // Converter<int, string> takes ( int x ) => x.ToString() as well as a Func does
 
-                case LambdaExpression typed when typeof( Delegate ).IsAssignableFrom( parameterType ) && parameterType.GetMethod( "Invoke" ) is { } signature:
+                case LambdaExpression typed when ExpressionTree.DelegateOf( parameterType )?.GetMethod( "Invoke" ) is { } signature:
                     var declared = signature.GetParameters();
 
                     if ( declared.Length != typed.Parameters.Count )
@@ -917,6 +1173,8 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                 if ( types.Length != lambda.ParameterCount || types.Any( type => type == null || type.IsByRef ) )
                     continue;
 
+                lambda.ExpectNames( TupleNames.OfLambdaParameters( method, i, lambda ) );
+
                 if ( lambda.Parse( types ) is not { } parsed || parsed.ReturnType == typeof( void ) || ImplicitConversion.IsNull( ScriptLambda.BodyOf( parsed ) ) || ScriptLambda.BodyOf( parsed ) is TargetTypedExpression )
                     return null;
 
@@ -931,10 +1189,15 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
         return Array.IndexOf( inferredTypes, null ) < 0 ? inferredTypes : null;
 
+        // True when the last argument is the array of "params" itself
+        bool IsWholeArray( ReadOnlySpan<Type> types ) =>
+            types.Length == parameters.Length && types[^1] is { IsArray: true } array &&
+            TryInferTypes( parameters[^1].ParameterType, array, genericParameters, [.. inferredTypes] );
+
         // True for a delegate that returns a type which is not known yet
         bool IsUnsettled( Type type, out MethodInfo invoke )
         {
-            invoke = typeof( Delegate ).IsAssignableFrom( type ) ? type.GetMethod( "Invoke" ) : null;
+            invoke = ExpressionTree.DelegateOf( type )?.GetMethod( "Invoke" );
             return invoke != null && Close( invoke.ReturnType ) == null;
         }
 
@@ -1009,6 +1272,15 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                 continue;
             }
 
+            // An array, text or a span that goes to a span
+
+            if ( SpanItems.TypeOf( parameterType ) is { ContainsGenericParameters: true } spanItem && argumentType != null &&
+                 (argumentType.IsSZArray ? argumentType.GetElementType() : argumentType == typeof( string ) ? typeof( char ) : SpanItems.TypeOf( argumentType )) is { } given )
+            {
+                (parameterType, argumentType) = (spanItem, given);
+                continue;
+            }
+
             // Handle nested generic types
 
             if ( !parameterType.ContainsGenericParameters )
@@ -1070,15 +1342,6 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
     private static int CompareMethods( MethodInfo m1, MethodInfo m2 )
     {
-        switch ( m1.IsGenericMethod )
-        {
-            case false when m2.IsGenericMethod:
-                return -1;
-
-            case true when !m2.IsGenericMethod:
-                return 1;
-        }
-
         var p1 = m1.GetParameters();
         var p2 = m2.GetParameters();
 
@@ -1100,11 +1363,16 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                 return -1;
         }
 
+        // With the same parameters, the method without type parameters is the more specific one
+
+        if ( m1.IsGenericMethod != m2.IsGenericMethod )
+            return m1.IsGenericMethod ? 1 : -1;
+
         return p1.Length.CompareTo( p2.Length );
     }
 
     [MethodImpl( MethodImplOptions.AggressiveInlining )]
-    private static Type TypeOf( Expression expression )
+    internal static Type TypeOf( Expression expression )
     {
         ThrowIf.Null( expression );
 

@@ -103,7 +103,7 @@ public class CSharpSyntaxTests
     ];
 
     private static readonly XsParser Xs = new( new XsConfig( TypeResolver.Create(
-        typeof( object ).Assembly, typeof( Enumerable ).Assembly, typeof( HashSet<> ).Assembly, typeof( CSharpSyntaxTests ).Assembly ) )
+        typeof( object ).Assembly, typeof( Enumerable ).Assembly, typeof( HashSet<> ).Assembly, typeof( System.Collections.Immutable.ImmutableArray ).Assembly, typeof( Queryable ).Assembly, typeof( Expression ).Assembly, typeof( CSharpSyntaxTests ).Assembly ) )
     {
         Extensions = [.. XsExtensions.Extensions()]
     } );
@@ -137,7 +137,91 @@ public class CSharpSyntaxTests
     [TestMethod]
     public void ThrowAndUsing_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpNewerCases.ThrowAndUsing );
 
-    private static void ShouldMatchCSharp( (string Setup, string Result)[] cases )
+    [TestMethod]
+    public void TupleValues_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpTupleCases.Values );
+
+    [TestMethod]
+    public void TupleTypes_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpTupleCases.Types );
+
+    [TestMethod]
+    public void TupleComparisons_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpTupleCases.Comparisons );
+
+    [TestMethod]
+    public void AnonymousObjects_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpAnonymousCases.Objects );
+
+    [TestMethod]
+    public void Functions_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpFunctionCases.Functions );
+
+    [TestMethod]
+    public void FunctionPlaces_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpFunctionCases.Places );
+
+    [TestMethod]
+    public void Lists_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpListCases.Lists );
+
+    [TestMethod]
+    public void Spreads_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpListCases.Spreads );
+
+    [TestMethod]
+    public void Trees_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpTreeCases.Trees );
+
+    [TestMethod]
+    public void Ranges_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpRangeCases.Ranges );
+
+    [TestMethod]
+    public void NamedArguments_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpNamedCases.Named );
+
+    [TestMethod]
+    public void NestedInitializers_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpInitializerCases.Nested );
+
+    [TestMethod]
+    public void Checked_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpCheckedCases.Checked );
+
+    [TestMethod]
+    public void Constants_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpConstantCases.Constants );
+
+    [TestMethod]
+    public void UnsignedConstants_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpConstantCases.UnsignedConstants );
+
+    [TestMethod]
+    public void Locks_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpLockCases.Locks );
+
+    [TestMethod]
+    public void SmallSyntax_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpSmallCases.Small );
+
+    [TestMethod]
+    public void InOperators_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpInCases.Operators );
+
+    [TestMethod]
+    public void ListRests_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpListCases.Rests );
+
+    [TestMethod]
+    public void ListPatterns_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpListCases.Patterns );
+
+    [TestMethod]
+    public void TuplePatterns_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpTupleCases.Patterns );
+
+    [TestMethod]
+    public void TupleNames_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpTupleCases.Names );
+
+    [TestMethod]
+    public void LongTuples_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpTupleCases.Long );
+
+    [TestMethod]
+    public void TupleParts_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpTupleCases.Parts );
+
+    [TestMethod]
+    public void SpanItems_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpSpanCases.Items, interprets: false );
+
+    [TestMethod]
+    public void SpanLoops_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpSpanCases.Loops, interprets: false );
+
+    [TestMethod]
+    public void SpanConversions_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpSpanCases.Conversions, interprets: false );
+
+    [TestMethod]
+    public void SpanPatterns_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpSpanCases.Patterns, interprets: false );
+
+    private static void ShouldMatchCSharp( (string Setup, string Result)[] cases, bool interprets = true )
     {
         var expected = CSharpOracle.Run( cases );
         var differences = new List<string>();
@@ -146,9 +230,15 @@ public class CSharpSyntaxTests
         {
             var script = $"{cases[i].Setup} {cases[i].Result};";
 
+            if ( script.Contains( "Immutable" ) )
+                script = $"using System.Collections.Immutable; {script}";
+
+            if ( script.Contains( "Expression" ) )
+                script = $"using System.Linq.Expressions; {script}";
+
             Assert.AreNotEqual( "refused", expected[i], $"This is not C#: {script}" );
 
-            foreach ( var (name, compile) in Compilers )
+            foreach ( var (name, compile) in interprets ? Compilers : Compilers[..2] )
                 Check( name, () => Run( Xs.Parse( script ), compile ) );
 
             Check( "ToXS", () =>

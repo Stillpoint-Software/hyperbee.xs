@@ -9,14 +9,14 @@ internal class TypeConstantParser : Parser<Expression>, ISeekable
 {
     // Parse does nothing but run TypeRuntime, so it starts where that does.
     public bool CanSeek => true;
-    public char[] ExpectedChars => SeekHints.IdentifierStart;
+    public char[] ExpectedChars => SeekHints.Of( _type ).ExpectedChars;
     public bool SkipWhitespace => true;
 
-    private readonly Parser<Type> _type;
+    private readonly Parser<NamedType> _type;
 
     public TypeConstantParser( bool backtrack, TypeSuffix suffix )
     {
-        _type = XsParsers.TypeRuntime( suffix, backtrack );
+        _type = XsParsers.NamedType( suffix, backtrack );
         Name = "TypeConstant";
     }
 
@@ -24,12 +24,12 @@ internal class TypeConstantParser : Parser<Expression>, ISeekable
     {
         context.EnterParser( this );
 
-        var typeResult = new ParseResult<Type>();
+        var typeResult = new ParseResult<NamedType>();
 
         if ( _type.Parse( context, ref typeResult ) )
         {
-            var resolvedType = typeResult.Value;
-            result.Set( typeResult.Start, typeResult.End, Expression.Constant( resolvedType ) );
+            var (resolvedType, shape) = typeResult.Value;
+            result.Set( typeResult.Start, typeResult.End, TupleNames.Set( Expression.Constant( resolvedType ), shape ) );
             context.ExitParser( this );
             return true;
         }
@@ -44,6 +44,11 @@ public static partial class XsParsers
     public static Parser<Expression> TypeConstant( bool backtrack = true )
     {
         return new TypeConstantParser( backtrack, TypeSuffix.Operand );
+    }
+
+    internal static Parser<Expression> TupleTypeConstant()
+    {
+        return Parlot.Fluent.Parsers.If( static ctx => ctx.StartsWith( "(" ), TypeConstant( backtrack: false ) );
     }
 
     internal static Parser<Expression> DeclaredTypeConstant()

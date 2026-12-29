@@ -35,6 +35,8 @@ internal class VariableParser : Parser<Expression>, ISeekable
 
             if ( variables.TryGetValue( identifier.ToString(), out var variable ) )
             {
+                XsParser.AddUse( scope, variable, cursor.Offset - identifier.Length );
+                XsParser.ThrowIfKept( context, variable, cursor.Offset - identifier.Length );
                 result.Set( start.Offset, cursor.Position.Offset, variable );
                 context.ExitParser( this );
                 return true;
@@ -53,5 +55,10 @@ public static partial class XsParsers
     {
         return new VariableParser();
     }
+
+    /// <summary>
+    /// Converts a value as <c>( T ) value</c> does in a script.
+    /// </summary>
+    public static Expression Cast( Expression value, Type type ) => XsParser.CastValue( type, value );
 }
 

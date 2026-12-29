@@ -62,6 +62,7 @@ internal static class XsPrecedence
             case ExpressionType.Coalesce:
                 return Coalesce;
 
+            case ExpressionType.UnaryPlus:
             case ExpressionType.Negate:
             case ExpressionType.NegateChecked:
             case ExpressionType.Not:
@@ -96,6 +97,15 @@ internal static class XsPrecedence
             case ExpressionType.NewArrayInit:
             case ExpressionType.Parameter:
                 return Primary;
+
+            case ExpressionType.Conditional when XsVisitor.IsChoice( (ConditionalExpression) node ):
+                return Assignment;
+
+            case ExpressionType.Block when ListValue.FindFilled( node ) != null:
+                return Primary;
+
+            case ExpressionType.Block when ObjectCopy.FindWritten( node ) != null:
+                return Power;
 
             case ExpressionType.Block when node is BlockExpression { Expressions.Count: 1, Variables.Count: 0 } block:
                 return Of( block.Expressions[0] ); // written without its braces

@@ -47,16 +47,22 @@ internal static class ScriptError
         var isAssignment = text[^1] == '=' && text is not ("==" or "!=" or "<=" or ">=");
 
         if ( isAssignment && !CanAssign( left ) )
-            return "Only a variable, an element of an array, or a property or field that can be written takes a new value.";
+            return NoTarget;
 
         return text == "="
-            ? $"A variable of type '{left.Type}' can't be set to {Name( right )}."
+            ? right is ConstantExpression { Value: not null } constant && ImplicitConversion.IsNumber( left.Type ) && ImplicitConversion.IsNumber( right.Type ) && IsWhole( left.Type ) && IsWhole( right.Type )
+                ? $"{constant.Value} doesn't fit in a '{left.Type}'."
+                : $"A variable of type '{left.Type}' can't be set to {Name( right )}."
             : $"The operator '{text}' can't be used with {Name( left )} and {Name( right )}.";
     }
 
-    public static string OfOperator( string text, Expression value ) => $"The operator '{text}' can't be used with {Name( value )}.";
+    private const string NoTarget = "Only a variable, an element of an array, or a property or field that can be written takes a new value.";
+
+    public static string OfOperator( string text, Expression value ) => text is "++" or "--" && value is IndexExpression or MemberExpression && !CanAssign( value ) ? NoTarget : $"The operator '{text}' can't be used with {Name( value )}.";
 
     public static string OfConversion( Expression value, Type type ) => $"{Upper( Name( value ) )} can't be converted to '{type}'.";
+
+    private static bool IsWhole( Type type ) => type != typeof( float ) && type != typeof( double ) && type != typeof( decimal ) && type != typeof( char );
 
     private static string Name( Expression value ) =>
         ImplicitConversion.IsNull( value ) ? "null"

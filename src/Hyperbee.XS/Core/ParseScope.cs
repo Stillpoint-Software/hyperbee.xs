@@ -69,6 +69,11 @@ public class ParseScope
 
     internal static bool IsReadOnly( ParameterExpression variable ) => ReadOnly.TryGetValue( variable, out _ );
 
+    // The variables that the current block has declared, without the ones that it started with
+
+    internal HashSet<ParameterExpression> GetDeclared() =>
+        [.. Variables.EnumerateValues( LinkedNode.Current ).Union( Frame.Undeclared ).Except( Frame.VariablesAtStart )];
+
     /// <summary>
     /// The variables that a block for the current scope has to declare.
     /// </summary>
@@ -96,6 +101,7 @@ public class Frame
     internal int BreakCount { get; set; } // how many jump to the break label
     internal bool IsCatch { get; set; } // where "throw;" works
     internal bool IsCatchCondition { get; set; }
+    internal bool IsLock { get; set; } // where nothing can wait, because another thread could go on
     internal int DefaultOffset { get; set; } // of a switch
     internal int LastStatement { get; set; } // where the last one starts
 
@@ -114,16 +120,28 @@ public class Frame
     /// </summary>
     public Type YieldType { get; set; }
 
+    /// <summary>
+    /// The first item of an enumerable block, which says what its items are.
+    /// </summary>
+    public Expression YieldValue { get; set; }
+
     internal Dictionary<string, (int Offset, JumpRegion Region)> DeclaredLabels { get; } = [];
     internal List<Jump> Jumps { get; } = [];
     private JumpRegion Region { get; set; } // of a method: what is being read
     private JumpRegion LastRegion { get; set; } // of a method: what was read before that
     private readonly JumpRegion _outerRegion;
     internal Expression SwitchValue { get; set; } // what the patterns of a switch are tested on
+    internal FunctionGroup Functions { get; set; } // the ones that this scope has declared
+    internal Dictionary<int, LocalFunction> DeclaredFunctions { get; } = [];
+    internal ParameterExpression[] VariablesAtStart { get; set; } = []; // of a block with functions
+    internal LocalFunction Function { get; set; } // whose body this is
     internal List<ParameterExpression> Undeclared { get; } = [];
     internal List<ParameterExpression> Declared { get; } = [];
     public LabelTarget ContinueLabel { get; }
     public LabelTarget ReturnLabel { get; private set; }
+
+    // How many functions, lambdas and async blocks are around the code being read
+    internal int FunctionDepth { get; }
 
     public Dictionary<string, LabelTarget> Labels { get; } = new();
 
@@ -133,6 +151,7 @@ public class Frame
         Parent = parent;
         BreakLabel = breakLabel;
         ContinueLabel = continueLabel;
+        FunctionDepth = (parent?.FunctionDepth ?? 0) + (frameType == FrameType.Method ? 1 : 0);
         _outerRegion = frameType == FrameType.Method ? null : FindMethod()?.Region;
     }
 
@@ -205,7 +224,38 @@ public class Frame
 
     internal void AddBreak( int offset ) => Method.Jumps.Add( new( offset, Method.Region, FindStatementFrame()?._outerRegion ) );
 
-    internal void AddReturn( int offset ) => Method.Jumps.Add( new( offset, Method.Region, null ) );
+    // The same place can be read more than once, so each return is known by where it is
+
+    internal Dictionary<int, (LabelTarget Label, Expression Value)> Returns { get; } = [];
+
+    /// <summary>
+    /// Adds a return, and gives the jump for it. Its label has the type of the value, and
+    /// <see cref="ReturnValues"/> puts one label in the place of them all when their types differ.
+    /// </summary>
+    internal Expression AddReturn( int offset, Expression value )
+    {
+        var method = Method;
+        var type = value?.Type ?? typeof( void );
+
+        method.Jumps.Add( new( offset, method.Region, null ) );
+
+        if ( method.ReturnLabel == null || method.ReturnLabel.Type == typeof( void ) || type == typeof( void ) )
+        {
+            var label = GetOrCreateReturnLabel( type );
+            method.Returns[offset] = (label, value);
+
+            return value == null ? Return( label ) : Return( label, value, ExpressionType() );
+        }
+
+        var known = method.ReturnLabel.Type == type ? method.ReturnLabel : Label( type, method.ReturnLabel.Name );
+        method.Returns[offset] = (known, value);
+
+        return Return( known, value, ExpressionType() );
+
+        // What is around the returns sees one type
+
+        Type ExpressionType() => method.ReturnLabel.Type == typeof( TargetTypedExpression ) ? typeof( object ) : method.ReturnLabel.Type;
+    }
 
     /// <summary>
     /// Adds a label, or returns false when it stands somewhere else already. The same place can be
@@ -226,6 +276,7 @@ public class Frame
     internal void StartScript()
     {
         ReturnLabel = null;
+        Returns.Clear();
         Labels.Clear();
         DeclaredLabels.Clear();
         Jumps.Clear();

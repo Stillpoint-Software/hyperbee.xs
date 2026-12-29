@@ -30,17 +30,17 @@ public class AlwaysFailsTests
     }
 
     [TestMethod]
-    [DataRow( "int.MinValue / -1;", "System.Int32" )]
-    [DataRow( "long.MinValue / -1;", "System.Int64" )]
-    [DataRow( "decimal.MaxValue + 1;", "System.Decimal" )]
-    [DataRow( "decimal.MaxValue * 2;", "System.Decimal" )]
-    [DataRow( "decimal.MinValue - 1;", "System.Decimal" )]
-    [DataRow( "decimal.MaxValue / 0.1M;", "System.Decimal" )]
+    [DataRow( "int.MinValue / -1;", "int" )]
+    [DataRow( "long.MinValue / -1;", "long" )]
+    [DataRow( "decimal.MaxValue + 1;", "decimal" )]
+    [DataRow( "decimal.MaxValue * 2;", "decimal" )]
+    [DataRow( "decimal.MinValue - 1;", "decimal" )]
+    [DataRow( "decimal.MaxValue / 0.1M;", "decimal" )]
     public void Parse_ShouldRefuse_AResultThatNeverFits( string script, string type )
     {
         var error = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( script ) );
 
-        Assert.AreEqual( $"The result is always too large for a '{type}'.", error.Text );
+        Assert.AreEqual( $"The result is always too large for {(type == "int" ? "an" : "a")} '{type}'.", error.Text );
     }
 
     [TestMethod]

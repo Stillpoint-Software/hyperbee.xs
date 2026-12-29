@@ -1,4 +1,5 @@
 ﻿using System.Linq.Expressions;
+using Hyperbee.XS.Core;
 
 namespace Hyperbee.XS.Tests;
 
@@ -8,6 +9,8 @@ public class DebuggerTests
     private const CompilerType Hyperbee = CompilerType.Hyperbee;
     private const CompilerType System = CompilerType.System;
     private const CompilerType Interpret = CompilerType.Interpret;
+
+    public TestContext TestContext { get; set; }
 
     public static XsParser Xs { get; } = new( TestInitializer.XsConfig );
 
@@ -179,9 +182,9 @@ public class DebuggerTests
     }
 
     [TestMethod]
-    [DataRow( "x", "a", "The variable 'x' is a 'System.Int32' and can't be set to a 'System.String'." )]
-    [DataRow( "x", 5L, "The variable 'x' is a 'System.Int32' and can't be set to a 'System.Int64'." )]
-    [DataRow( "x", null, "The variable 'x' is a 'System.Int32' and can't be set to null." )]
+    [DataRow( "x", "a", "The variable 'x' is an 'int' and can't be set to a 'string'." )]
+    [DataRow( "x", 5L, "The variable 'x' is an 'int' and can't be set to a 'long'." )]
+    [DataRow( "x", null, "The variable 'x' is an 'int' and can't be set to null." )]
     [DataRow( "y", 5, "There is no variable 'y' where the script stopped." )]
     [DataRow( null, 5, "There is no variable '' where the script stopped." )]
     [DataRow( "k", 5, "The variable 'k' can't be changed." )]
@@ -233,6 +236,66 @@ public class DebuggerTests
         Assert.IsTrue( new PointFinder().Has( Xs.Parse( "var f = ( int x ) => x; f( 1 );", new XsDebugger() ) ) );
     }
 
+    [TestMethod]
+    [Timeout( 60_000, CooperativeCancellation = true )]
+    public async Task Breakpoints_ShouldChange_WhileAnotherThreadRunsTheScript()
+    {
+        using var stop = new CancellationTokenSource();
+
+        var debugger = new XsDebugger { BreakMode = BreakMode.Statements, Breakpoints = [new( 99 )], Handler = _ => { } };
+        var run = Expression.Lambda<Func<int>>( Xs.Parse( "var t = 0;\nt += 1;\nt += 1;\nt;", debugger ) ).Compile();
+
+        var change = Task.Run( () =>
+        {
+            while ( !stop.IsCancellationRequested )
+            {
+                debugger.Breakpoints = null;
+                debugger.Breakpoints = [new( 99 )];
+            }
+        }, TestContext.CancellationToken );
+
+        try
+        {
+            for ( var i = 0; i < 300_000; i++ )
+                Assert.AreEqual( 2, run() );
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await change;
+        }
+    }
+
+    [TestMethod]
+    [Timeout( 60_000, CooperativeCancellation = true )]
+    public async Task FunctionHandler_ShouldChange_WhileAnotherThreadRunsTheScript()
+    {
+        using var stop = new CancellationTokenSource();
+
+        var debugger = new XsDebugger();
+        var run = Expression.Lambda<Func<int>>( Xs.Parse( "var f = () => 1;\nf() + f();", debugger ) ).Compile();
+
+        var change = Task.Run( () =>
+        {
+            while ( !stop.IsCancellationRequested )
+            {
+                debugger.FunctionHandler = _ => { };
+                debugger.FunctionHandler = null;
+            }
+        }, TestContext.CancellationToken );
+
+        try
+        {
+            for ( var i = 0; i < 300_000; i++ )
+                Assert.AreEqual( 2, run() );
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await change;
+        }
+    }
+
     // Which script
 
     [TestMethod]
@@ -273,6 +336,39 @@ public class DebuggerTests
         Handler = stop => handler( stop )
     };
 
+    // Where a script can stop
+
+    [TestMethod]
+    public void Locations_ShouldHaveThePlacesWhereTheScriptStops()
+    {
+        const string script = "var x = 1; // one\n\nx =\n    x +\n    1;\nif ( x > 5 ) {\n    x = 7;\n} else { x = 8; }\nvar f = ( int y ) => {\n    return y;\n};\nx;";
+
+        var locations = new HashSet<DebugLocation>();
+        var debugger = new XsDebugger { Locations = locations };
+
+        Xs.Compile<Func<int>>( script, [], new XsCompileOptions { Debugger = debugger, ScriptName = "a.xs" } );
+
+        Assert.AreEqual( "1 1,3 1,6 1,7 5,8 8,8 10,9 1,10 5,12 1", Describe( locations ) );
+        Assert.IsTrue( locations.All( location => location.ScriptName == "a.xs" ) );
+    }
+
+    [TestMethod]
+    [DataRow( "var x = 0;\ntry\n{\n    throw new ArgumentException();\n}\ncatch ( ArgumentException )\n{\n    x = 42;\n}\nx;" )]
+    [DataRow( "var x = 0;\nloop\n{\n    x++;\n    if ( x < 2 )\n    {\n        continue;\n    }\n    break;\n}\ngoto end;\nend:\nx;" )]
+    [DataRow( "var n = new int[] { 1, 2 }.Select( x => { var y = x; return y; } ).Sum();\nn;" )] // read once for each overload
+    [DataRow( "Func<int, long> f = x => {\n    return x;\n};\nf( 1 );\n1;" )]
+    [DataRow( "{ { 1; } }\n2;" )]
+    public void Locations_ShouldBeWhereTheTreeHasStops( string script )
+    {
+        var locations = new HashSet<DebugLocation>();
+        var tree = Xs.Parse( script, new XsDebugger { Locations = locations } );
+
+        Assert.AreEqual( Describe( new PointFinder().FindStops( tree ) ), Describe( locations ) );
+    }
+
+    private static string Describe( IEnumerable<DebugLocation> locations ) =>
+        string.Join( ",", locations.OrderBy( location => location.Line ).ThenBy( location => location.Column ).Select( location => $"{location.Line} {location.Column}" ) );
+
     private static int Run( CompilerType compiler, string script, XsDebugger debugger ) =>
         Expression.Lambda<Func<int>>( Xs.Parse( script, debugger ) ).Compile( compiler )();
 
@@ -288,6 +384,13 @@ public class DebuggerTests
     private sealed class PointFinder : ExpressionVisitor
     {
         private bool _found;
+        private readonly HashSet<DebugLocation> _stops = [];
+
+        public HashSet<DebugLocation> FindStops( Expression expression )
+        {
+            Visit( expression );
+            return _stops;
+        }
 
         public bool Has( Expression expression )
         {
@@ -298,6 +401,10 @@ public class DebuggerTests
         protected override Expression VisitConstant( ConstantExpression node )
         {
             _found |= node.Type.Name is "StopPoint" or "FunctionPoint";
+
+            if ( node.Value is StopPoint point )
+                _stops.Add( new DebugLocation( point.ScriptName, point.Line, point.Column ) );
+
             return node;
         }
     }

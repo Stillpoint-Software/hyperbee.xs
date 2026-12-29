@@ -9,7 +9,7 @@ namespace Hyperbee.XS.Core;
 //
 // An async or enumerable block takes a value that waits out of its expression, so a jump can enter it.
 
-internal sealed class ValueJumps : ExpressionVisitor
+internal sealed class ValueJumps : DeepVisitor
 {
     private static readonly ConditionalWeakTable<Expression, object> Kinds = new();
 
@@ -23,6 +23,12 @@ internal sealed class ValueJumps : ExpressionVisitor
     private ValueJumps( bool isAsync, bool isEnumerable ) => _waits = new Waits( isAsync, isEnumerable );
 
     public static void SetKind( Expression expression, WaitKind kind ) => Kinds.GetValue( expression, _ => kind );
+
+    public static void CopyKind( Expression from, Expression to )
+    {
+        if ( KindOf( from ) is { } kind )
+            SetKind( to, kind );
+    }
 
     /// <summary>
     /// The first of the jumps that enters a value, or null.
@@ -88,6 +94,11 @@ internal sealed class ValueJumps : ExpressionVisitor
         node is BlockExpression or ConditionalExpression or LoopExpression or SwitchExpression or LabelExpression or GotoExpression or TryExpression ||
         node.NodeType == ExpressionType.Convert && node.Type == typeof( void );
 
+    /// <summary>
+    /// Whether the code of a block can go on after the script around it.
+    /// </summary>
+    public static bool RunsOnItsOwn( Expression node ) => KindOf( node ) is WaitKind.AsyncBlock or WaitKind.EnumerableBlock;
+
     private static WaitKind? KindOf( Expression node ) => Kinds.TryGetValue( node, out var kind ) ? (WaitKind) kind : null;
 
     private sealed class Value( Value outer )
@@ -108,7 +119,7 @@ internal sealed class ValueJumps : ExpressionVisitor
 
     // Whether an expression has a wait in it
 
-    private sealed class Waits( bool isAsync, bool isEnumerable ) : ExpressionVisitor
+    private sealed class Waits( bool isAsync, bool isEnumerable ) : DeepVisitor
     {
         private readonly Dictionary<Expression, bool> _known = [];
         private int _count;

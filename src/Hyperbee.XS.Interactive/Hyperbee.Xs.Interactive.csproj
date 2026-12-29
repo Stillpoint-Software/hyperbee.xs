@@ -14,14 +14,14 @@
     <Authors>Stillpoint Software, Inc.</Authors>
     <PackageId>Hyperbee.XS.Interactive</PackageId>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageTags>expressions;script;dotnet;interactive;notebook;polygot;</PackageTags>
+    <PackageTags>scripting;script;expression-tree;expressions;dotnet-interactive;interactive;notebook;polyglot;jupyter;xs</PackageTags>
 
     <PackageIcon>icon.png</PackageIcon>
     <PackageProjectUrl>https://stillpoint-software.github.io/hyperbee.xs/</PackageProjectUrl>
-    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <Copyright>Stillpoint Software, Inc.</Copyright>
     <Title>Hyperbee Expression Script [XS] .NET Interactive Kernels</Title>
-    <Description>.NET Interactive tools for Expression Script [XS].</Description>
+    <Description>XS cells for Polyglot Notebooks and .NET Interactive. XS is a C#-like scripting language for .NET that compiles to expression trees.</Description>
     <RepositoryUrl>https://github.com/Stillpoint-Software/Hyperbee.XS</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReleaseNotes>https://github.com/Stillpoint-Software/Hyperbee.XS/releases/latest</PackageReleaseNotes>

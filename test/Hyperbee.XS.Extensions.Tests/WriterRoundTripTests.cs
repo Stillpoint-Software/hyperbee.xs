@@ -91,6 +91,11 @@ public class WriterRoundTripTests
     [DataRow( "async { var x = 0; for ( var i = 0; i < 5; i++ ) { if ( i == 3 ) { break; } x += await Task.FromResult( i ); } x; };" )]
     [DataRow( "enumerable { yield 1; yield 2; };" )]
 
+    // Spans
+    [DataRow( "var s = new[] { 1, 2, 3 }.AsSpan(); s[0] = 5; s[^1] += 2; s[0] * 10 + s[2];" )]
+    [DataRow( "var t = 0; foreach ( var x in new[] { 1, 2, 3 }.AsSpan() ) { if ( x == 2 ) { continue; } t += x; } t;" )]
+    [DataRow( "ReadOnlySpan<char> s = \"abc\"; s is ['a', .. var rest] ? rest.Length : 0;" )]
+
     // Json and regex
     [DataRow( "json<int> \"5\";" )]
     [DataRow( "json<List<int>> \"[1,2]\";" )]

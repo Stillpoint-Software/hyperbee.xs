@@ -21,7 +21,24 @@ public class DebuggerExtensionTests
             """;
 
         var calls = new List<string>();
-        var debugger = new XsDebugger { FunctionHandler = call => { lock ( calls ) calls.Add( $"{call.Kind} {call.Name} {call.Depth}" ); } };
+        using var returned = new SemaphoreSlim( 0 );
+
+        var debugger = new XsDebugger
+        {
+            FunctionHandler = call =>
+            {
+                // The rest of f runs on another thread, which can get here before f has returned
+
+                if ( call is { Kind: FunctionCallKind.Enter, Name: "inner" } )
+                    returned.Wait( TimeSpan.FromSeconds( 10 ) );
+
+                lock ( calls )
+                    calls.Add( $"{call.Kind} {call.Name} {call.Depth}" );
+
+                if ( call is { Kind: FunctionCallKind.Exit, Name: "f" } )
+                    returned.Release();
+            }
+        };
 
         Assert.AreEqual( 10, await Compile<Func<Task<int>>>( script, debugger, compiler )() );
 
@@ -183,6 +200,50 @@ public class DebuggerExtensionTests
         object Compile( XsCompileOptions options ) => Xs.Compile<Func<CancellationToken, object>>( script, ["cancellation"], options )( CancellationToken.None );
     }
 
+    // A span can't be stored in an object, so the debugger can't show it
+
+    [TestMethod]
+    [DataRow( "var x = 5;\nvar s = \"abc\".AsSpan();\nx += s.Length;\nx;", 8, "x|x|x|x" )]
+    [DataRow( "Span<int> s = [40, 0, 2];\ns.Length + 39;", 42, "|" )]
+    [DataRow( "int F( string t )\n{\n    var s = t.AsSpan( 1 );\n    return s.Length;\n}\nF( \"abc\" );", 2, "F|F,t|F,t" )]
+    [DataRow( "var f = () => {\n    var s = \"abc\".AsSpan();\n    return s.Length;\n};\nf();", 3, "f|f||" )]
+    [DataRow( "async {\n    var s = \"abc\".AsSpan();\n    var n = s.Length;\n    await Task.Delay( 1 );\n    n;\n}.Result;", 3, "||n|n|n" )]
+    public void Stop_ShouldLeaveOutASpan( string script, int expected, string shown )
+    {
+        foreach ( var compiler in new[] { CompilerType.Hyperbee, CompilerType.System } )
+        {
+            var names = new List<string>();
+            var debugger = new XsDebugger { BreakMode = BreakMode.Statements, Handler = stop => names.Add( string.Join( ",", stop.Variables.Keys.Order() ) ) };
+
+            Assert.AreEqual( expected, Run( script, debugger, compiler ) );
+            Assert.AreEqual( shown, string.Join( "|", names ) );
+        }
+    }
+
+    [TestMethod]
+    [DataRow( "var x = 1; using var m = new MemoryStream(); if ( x > 5 ) { return 1; }" )]
+    [DataRow( "var x = 1; { using var m = new MemoryStream(); if ( x > 5 ) { return 1; } }" )]
+    [DataRow( "var f = ( int x ) => { using var m = new MemoryStream(); if ( x > 5 ) { return 1; } }; f( 1 );" )]
+    [DataRow( "async { var x = 1; using var m = new MemoryStream(); if ( x > 5 ) { return 1; } };" )]
+    public void Script_ShouldBeRefused_AlsoWithADebugger( string script )
+    {
+        var expected = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( script ) );
+        var actual = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( script, new XsDebugger() ) );
+
+        Assert.Contains( "can end without a value", expected.Message );
+        Assert.AreEqual( expected.Message, actual.Message );
+    }
+
+    [TestMethod]
+    public void Break_ShouldStop_AtTheEndOfACase()
+    {
+        var lines = new List<string>();
+        var debugger = new XsDebugger { BreakMode = BreakMode.Statements, Handler = stop => lines.Add( $"{stop.Line} {string.Join( ",", stop.Variables.Select( item => $"{item.Key}={item.Value}" ).Order() )}" ) };
+
+        Assert.AreEqual( 7, Run( "var y = 0;\nswitch ( 2 )\n{\n    case 1:\n        break;\n    case 2:\n        var z = 7;\n        y = z;\n        break;\n}\ny;", debugger ) );
+        Assert.AreEqual( "1 y=0|2 y=0|7 y=0,z=0|8 y=0,z=7|9 y=7,z=7|11 y=7", string.Join( "|", lines ) );
+    }
+
     private static XsDebugger Stops( Action<DebugBreak> handler, int line ) => new()
     {
         BreakMode = BreakMode.Statements,
@@ -198,6 +259,38 @@ public class DebuggerExtensionTests
         Hyperbee,
         System,
         Interpret
+    }
+
+    [TestMethod]
+    public void Locations_ShouldHaveTheStatementsOfExtensions()
+    {
+        var locations = new HashSet<DebugLocation>();
+
+        Xs.Parse( "foreach ( var x in new int[] { 1 } ) {\n    x;\n}\nasync {\n    using var s = new MemoryStream();\n    debug();\n};\n1;", new XsDebugger { Locations = locations } );
+
+        Assert.AreEqual( "1 1,2 5,4 1,5 5,6 5,8 1", string.Join( ",", locations.OrderBy( location => location.Line ).Select( location => $"{location.Line} {location.Column}" ) ) );
+    }
+
+    // Every line of these scripts runs, so the script stops at each place that is listed
+
+    [TestMethod]
+    [DataRow( "var t = 0;\nvar s = new[] { 1, 2 }.AsSpan();\n\nforeach ( var x in s )\n{\n    t += x;\n    s[0]\n        = 5;\n}\nt;", 3, "1,2,4,5,6,7,10" )]
+    [DataRow( "var t = 0;\nvar s = new[] { 1, 2 };\n\nforeach ( var x in s )\n{\n    t += x;\n    s[0]\n        = 5;\n}\nt;", 3, "1,2,4,5,6,7,10" )]
+    [DataRow( "Span<int> s = [1, 2];\ns[^1]++;\nif ( s is [1, .. var rest] )\n{\n    s[0] = rest[0];\n}\ns[0];", 3, "1,2,3,4,5,7" )]
+    [DataRow( "async\n{\n    ReadOnlySpan<char> s = \"abc\";\n    var n = 0;\n    foreach ( var c in s )\n    {\n        var add = () => {\n            n++;\n        };\n        add();\n    }\n    await Task.Delay( 1 );\n    n;\n}.Result;", 3, "1,3,4,5,6,7,8,10,12,13" )]
+    [DataRow( "enumerable {\n    yield 1;\n    {\n        Span<int> s = [1, 2];\n        var x = s[1];\n        yield x;\n    }\n}.Sum();", 3, "1,2,3,4,5,6" )]
+    public void Locations_ShouldBeWhereAScriptWithSpansStops( string script, int expected, string lines )
+    {
+        foreach ( var compiler in new[] { CompilerType.Hyperbee, CompilerType.System } )
+        {
+            var stops = new HashSet<int>();
+            var locations = new HashSet<DebugLocation>();
+            var debugger = new XsDebugger { BreakMode = BreakMode.Statements, Locations = locations, Handler = stop => stops.Add( stop.Line ) };
+
+            Assert.AreEqual( expected, Run( script, debugger, compiler ) );
+            Assert.AreEqual( lines, string.Join( ",", stops.Order() ) );
+            Assert.AreEqual( lines, string.Join( ",", locations.Select( location => location.Line ).Distinct().Order() ) );
+        }
     }
 
     private static T Compile<T>( string script, XsDebugger debugger, CompilerType compiler ) where T : Delegate

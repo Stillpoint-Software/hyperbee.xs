@@ -43,7 +43,7 @@ public partial class XsParser
             if ( IsUnused( statement ) )
                 warnings.Add( offsets[i - first], "This statement does nothing, because its value isn't used." );
 
-            if ( isLast || !AlwaysLeaves( statement, xsContext ) || HasLabel( statements[i + 1], xsContext.Labels ) )
+            if ( isLast || !context.AlwaysLeaves( statements[i] ) || HasLabel( statements[i + 1], xsContext.Labels ) )
                 continue;
 
             canRun = false;
@@ -98,7 +98,7 @@ public partial class XsParser
     private static bool HasLabel( Expression node, HashSet<LabelTarget> labels ) =>
         labels.Count > 0 && JumpFinder.Has( node, labels.Contains, ofLabels: true );
 
-    private sealed class JumpFinder( Func<LabelTarget, bool> isTarget, bool ofLabels ) : ExpressionVisitor
+    private sealed class JumpFinder( Func<LabelTarget, bool> isTarget, bool ofLabels ) : DeepVisitor
     {
         private bool _found;
 
@@ -128,7 +128,7 @@ public partial class XsParser
 
     private static bool IsUnused( Expression node ) => node.Type != typeof( void ) && node is not DirectiveExpression && EffectFinder.HasNone( node );
 
-    private sealed class EffectFinder : ExpressionVisitor
+    private sealed class EffectFinder : DeepVisitor
     {
         private bool _found;
 
@@ -144,6 +144,7 @@ public partial class XsParser
             switch ( node )
             {
                 case null or LambdaExpression:
+                case ConditionalExpression stop when XsParsersHelper.IsStop( stop, out _ ):
                     return node;
 
                 case BinaryExpression { NodeType: ExpressionType.Assign or (>= ExpressionType.AddAssign and <= ExpressionType.SubtractAssignChecked) }:
@@ -171,7 +172,7 @@ public partial class XsParser
     {
         // "x is var y" gives a value a name
 
-        if ( context is not XsContext { Warnings: { } warnings } || pattern is not (OrPattern or AndPattern or NotPattern or NullPattern or ConstantPattern or RelationalPattern or TypePattern) )
+        if ( context is not XsContext { Warnings: { } warnings } || pattern is not (OrPattern or AndPattern or NotPattern or NullPattern or ConstantPattern or RelationalPattern or TypePattern or ListPattern) )
             return;
 
         var (_, resolver) = context;

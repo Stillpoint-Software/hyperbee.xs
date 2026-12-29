@@ -47,7 +47,7 @@ internal sealed class InterpolatedStringParser : Parser<Expression>, ISeekable
         // Without a hole there is nothing to format
         Expression value = values.Count == 0
             ? Constant( string.Format( format ) )
-            : Call( FormatMethod, Constant( format ), NewArrayInit( typeof( object ), values.Select( BoxValue ) ) );
+            : Call( FormatMethod, Constant( format ), NewArrayInit( typeof( object ), values.Select( value => BoxValue( SpanItems.ToText( value ) ) ) ) );
 
         result.Set( start.Offset, cursor.Offset, value );
         context.ExitParser( this );

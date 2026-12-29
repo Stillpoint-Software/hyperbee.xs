@@ -1,7 +1,8 @@
-﻿---
+---
 layout: default
 title: Running Scripts
 nav_order: 4
+description: "Compile an XS script to a .NET delegate: inputs, your own types, LINQ, syntax errors, interrupting a script, and choosing a compiler."
 ---
 
 # Running Scripts
@@ -17,6 +18,28 @@ var result = run(); // 3
 ```
 
 A compiled script can be run many times. Its variables start fresh on each run.
+
+## Types that a script can use
+
+A script can use the types in the assemblies that the parser references. The core library, LINQ and `Console` are always there:
+
+```csharp
+var countBig = parser.Compile<Func<List<int>, int>>( "numbers.Where( n => n > 1 ).Count();", "numbers" );
+var big = countBig( [1, 2, 3] ); // 2
+```
+
+Pass any others to `TypeResolver.Create`, which is in the `Hyperbee.XS.Core` namespace:
+
+```csharp
+var resolver = TypeResolver.Create( typeof( Order ).Assembly, typeof( Queryable ).Assembly );
+var ownTypes = new XsParser( new XsConfig( resolver ) { Extensions = [.. XsExtensions.Extensions()] } );
+```
+
+- **An input needs no reference.** A script can use the members of the values that it gets. It needs the reference to name their type, as in `new Order()`.
+- **A script can load a NuGet package** with the [`package`](language/package-directive.md) directive.
+- **XS is not a sandbox.** A script can use every type in these assemblies, so don't run scripts from people you don't trust.
+
+`XsExtensions.Extensions()` adds `for`, `foreach`, `while`, `using`, `async`, `await`, `enumerable`, `yield`, backtick strings, `package`, `inject`, `config` and `debug`. Without the extensions, a script has the core language only.
 
 ## Inputs
 
@@ -43,12 +66,14 @@ try
 catch ( SyntaxException ex )
 {
     Console.WriteLine( ex.Message );
-    // 'System.Int32' is not an exception, so a catch can't take it.
+    // 'int' is not an exception, so a catch can't take it.
     // (1 20)
     // try { 1; } catch ( int x ) { 2; }
     //                    ^
 }
 ```
+
+The message has types as a script writes them, such as `int?` or `Dictionary<string, int>`. When a name comes close to one that exists, the message suggests it: `"abc".Lenght` gives "Did you mean 'Length'?". The words can change between versions, so read the place from the properties and not from the text.
 
 When .NET refuses an expression, such as `"a" - 1`, `InnerException` holds its error.
 
@@ -84,6 +109,8 @@ An extension that repeats code of its own calls `context.WithInterruptCheck( bod
 var lambda = parser.ParseLambda<Func<int, int>>( "x + 1;", ["x"] );
 var run = HyperbeeCompiler.Compile( lambda ); // Hyperbee.Expressions.Compiler
 ```
+
+The `Hyperbee.XS` package brings `Hyperbee.Expressions.Compiler` with it.
 
 ## Cancelling a parse
 

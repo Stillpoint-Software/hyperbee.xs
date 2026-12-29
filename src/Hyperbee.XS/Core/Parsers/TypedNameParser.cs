@@ -1,4 +1,5 @@
-﻿using Parlot;
+﻿using System.Linq.Expressions;
+using Parlot;
 using Parlot.Fluent;
 using Parlot.Rewriting;
 
@@ -7,11 +8,11 @@ namespace Hyperbee.XS.Core.Parsers;
 // Reads a type and the name declared with it: the "int x" of "int x = 5". What may follow the name
 // is part of the match, because "a < b" and "x y" can start the same way.
 
-internal sealed class TypedNameParser : Parser<(Type Type, string Name)>, ISeekable
+internal sealed class TypedNameParser : Parser<(NamedType Type, string Name)>, ISeekable
 {
-    // Parse skips white space, then reads a type, which starts with an identifier.
+    // Parse skips white space, then reads a type, which starts with an identifier or a "(".
     public bool CanSeek => true;
-    public char[] ExpectedChars => SeekHints.IdentifierStart;
+    public char[] ExpectedChars => SeekHints.TypeStart;
     public bool SkipWhitespace => true;
 
     private readonly string[] _followedBy;
@@ -22,7 +23,7 @@ internal sealed class TypedNameParser : Parser<(Type Type, string Name)>, ISeeka
         Name = "TypedName";
     }
 
-    public override bool Parse( ParseContext context, ref ParseResult<(Type Type, string Name)> result )
+    public override bool Parse( ParseContext context, ref ParseResult<(NamedType Type, string Name)> result )
     {
         context.EnterParser( this );
 
@@ -34,9 +35,9 @@ internal sealed class TypedNameParser : Parser<(Type Type, string Name)>, ISeeka
         // Looking at the text first costs less than resolving a type for every identifier
         if ( IsDeclaration( cursor.Span ) )
         {
-            var type = new ParseResult<Type>();
+            var type = new ParseResult<NamedType>();
 
-            if ( XsParsers.TypeRuntime( TypeSuffix.Declared ).Parse( context, ref type ) )
+            if ( XsParsers.NamedType( TypeSuffix.Declared ).Parse( context, ref type ) )
             {
                 context.SkipWhiteSpace();
 
@@ -57,10 +58,11 @@ internal sealed class TypedNameParser : Parser<(Type Type, string Name)>, ISeeka
     private bool IsDeclaration( ReadOnlySpan<char> text )
     {
         var at = 0;
+        var isTuple = SourceText.SkipTupleType( text, ref at ); // ( int, string )
 
         // a.b.C
 
-        while ( true )
+        while ( !isTuple )
         {
             if ( !SourceText.SkipIdentifier( text, ref at ) )
                 return false;
@@ -71,16 +73,19 @@ internal sealed class TypedNameParser : Parser<(Type Type, string Name)>, ISeeka
             at++;
         }
 
-        var hasSpace = SourceText.SkipSpace( text, ref at );
+        var hasSpace = SourceText.SkipSpace( text, ref at ) || isTuple;
 
         // <int, string>
 
-        if ( at < text.Length && text[at] == '<' )
+        if ( !isTuple && at < text.Length && text[at] == '<' )
         {
             var depth = 0;
 
             do
             {
+                if ( depth > 0 && SourceText.SkipTupleType( text, ref at ) )
+                    continue;
+
                 if ( text[at] == '<' )
                     depth++;
                 else if ( text[at] == '>' )
@@ -132,6 +137,20 @@ public static partial class XsParsers
     /// Reads a type and a name, such as "int x", when one of the given tokens comes next.
     /// </summary>
     public static Parser<(Type Type, string Name)> TypedName( params string[] followedBy )
+    {
+        return NamedTypeAndName( followedBy ).Then( static typed => (typed.Type.Type, typed.Name) );
+    }
+
+    /// <summary>
+    /// Reads a type and a name, and makes a variable of them that knows the names in the type, as in
+    /// "( int id, string name ) row". The caller adds it to the scope.
+    /// </summary>
+    public static Parser<ParameterExpression> DeclaredVariable( params string[] followedBy )
+    {
+        return NamedTypeAndName( followedBy ).Then( static typed => TupleNames.Set( Expression.Variable( typed.Type.Type, typed.Name ), typed.Type.Shape ) );
+    }
+
+    internal static Parser<(NamedType Type, string Name)> NamedTypeAndName( params string[] followedBy )
     {
         return new TypedNameParser( followedBy );
     }

@@ -2,7 +2,8 @@
 layout: default
 title: Literals
 parent: Language
-nav_order: 12
+nav_order: 14
+description: "Number, character, string and other literals in XS, and comments."
 ---
 
 # Literals and Comments

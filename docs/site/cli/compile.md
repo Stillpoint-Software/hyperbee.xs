@@ -3,6 +3,7 @@ layout: default
 title: Compile
 parent: Cli
 nav_order: 2
+description: "Compile an XS script file to a .NET assembly with xs compile."
 ---
 
 # Compile
@@ -38,6 +39,8 @@ The `compile` command is used to compile a file to an assembly.
 The saved assembly has one public static method that takes no parameters and returns the script's result. Loops, lambdas, and `async` and `enumerable` blocks are all supported.
 
 Some scripts need other assemblies when they run. An `async` or `enumerable` block needs `Hyperbee.Expressions`, and a script that uses a reference or a package needs that too. `xs compile` lists them, so you can deploy them with the file.
+
+The file runs on .NET 10 and later, also when `xs` ran on a newer version. A script that uses something that only the newer .NET has fails when that code runs on the older one.
 
 `xs compile` checks the assembly before it writes it. If a script can't be saved, the command says why and writes no file.
 

@@ -45,6 +45,14 @@ public struct DebugBreak
     }
 }
 
+/// <summary>
+/// A place where a script can stop.
+/// </summary>
+/// <param name="ScriptName">The name that the host gave the script, or null.</param>
+/// <param name="Line">The line in the script, from 1.</param>
+/// <param name="Column">The column in the line, from 1.</param>
+public readonly record struct DebugLocation( string ScriptName, int Line, int Column );
+
 public enum FunctionCallKind
 {
     Enter,
@@ -97,6 +105,11 @@ public class XsDebugger
 
     public BreakMode BreakMode { get; set; } = BreakMode.Call;
 
+    /// <summary>
+    /// Gets each place where a script that is parsed with this debugger can stop. Null for none.
+    /// </summary>
+    public ISet<DebugLocation> Locations { get; init; }
+
     public bool TryBreak( int line, int column, Dictionary<string, object> variables, string sourceLine )
     {
         if ( BreakMode == BreakMode.None || !StopsAt( null, line, column ) )
@@ -119,12 +132,16 @@ public class XsDebugger
         if ( Handler == null )
             return false;
 
-        if ( Breakpoints == null )
+        // Read once, because the host can set it to null at any time
+
+        var breakpoints = Breakpoints;
+
+        if ( breakpoints == null )
             return true;
 
         // A loop, because this runs for every statement and a query allocates
 
-        foreach ( var breakpoint in Breakpoints )
+        foreach ( var breakpoint in breakpoints )
         {
             if ( breakpoint.Line == line &&
                  (breakpoint.Columns == null || breakpoint.Columns.Contain( column )) &&
@@ -148,15 +165,20 @@ public class XsDebugger
         Stop = stop
     } );
 
-    internal bool HasFunctionHandler => FunctionHandler != null;
-
     // The depth follows the flow of the script, so that functions that run side by side do not mix
 
-    internal int EnterFunction( Func<int, FunctionCall> create )
+    internal int EnterFunction( FunctionPoint point )
     {
+        // Read once, because the host can set it to null at any time
+
+        var handler = FunctionHandler;
+
+        if ( handler == null )
+            return 0;
+
         var depth = _depth.Value + 1;
 
-        FunctionHandler( create( depth ) );
+        handler( point.CreateCall( FunctionCallKind.Enter, depth ) );
         _depth.Value = depth;
 
         return depth;

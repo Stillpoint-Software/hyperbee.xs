@@ -1,7 +1,8 @@
-﻿---
+---
 layout: default
 title: Extensions
 nav_order: 6
+description: "Add your own keywords and expressions to XS with a parser extension, shown with a complete repeat loop."
 ---
 # Extensions
 
@@ -65,7 +66,16 @@ An expression that always ends its block, as `break` does in an `enumerable` blo
 
 An extension that is an operator, as `await` is, reads its operand with `binder.OperandParser`. `binder.ExpressionParser` also takes the operators after it. To write such an expression as XS text, use `writer.WriteOperand( expression )`, which adds the parentheses that it needs.
 
-An extension that needs a value wraps its parser in `XsParsers.Value( expression )`. A call that returns nothing then gives a clear error with its place. An extension that uses the type of a value calls `XsParsers.RequireType( value )` first. A lambda such as `x => x` then gives a clear error, because nothing gives `x` a type. An extension that reads the statements of a block itself passes them to `RestOfBlockExpression.Compose( ctx, statements )`, which gives the warnings and handles `using var`.
+An extension that needs a value wraps its parser in `XsParsers.Value( expression )`. A call that returns nothing then gives a clear error with its place. An extension that uses the type of a value calls `XsParsers.RequireType( value )` first. A lambda such as `x => x` then gives a clear error, because nothing gives `x` a type. An extension that reads the statements of a block itself passes them to `RestOfBlockExpression.Compose( ctx, statements )`, which gives the warnings and handles `using var`. When the block is a function of its own, as `async` is, `ctx.WithReturns( statements, create, valueType )` creates it. Each `return` in it then gets somewhere to go, and all of them one type.
+
+#### Tuple Names
+
+A script can give the values of a tuple names, as in `( id: 1, name: "a" )`. .NET doesn't keep them in the type, so an extension passes them on:
+
+- `result.WithTupleNames( source )` gives an expression the names of the one it comes from. One of them can also be a collection or a task of the other, as with `await` and `foreach`.
+- `XsParsers.DeclaredVariable( "in" )` reads a declaration such as `( int id, string name ) row` when `in` follows, and gives the variable. `XsParsers.TypedName` reads the same, but gives only the type and the name.
+- `writer.WriteTypeOf( expression )` writes the type of an expression with its names, where `writer.WriteType( type )` leaves them out.
+- `variable.HasTupleNamesOf( source )` says whether `var` would give a variable its names, so that a writer knows when to write the type.
 
 ### **2. Create a Parser Extension**
 

@@ -1,15 +1,39 @@
-﻿---
+---
 layout: default
 title: Blocks and Scope
 parent: Language
-nav_order: 2
+nav_order: 3
+description: "How XS statements end, how blocks give a value, how variables are scoped, and what a script returns."
 ---
 
 # Blocks and Scope
 
 ## Statements
 
-A statement ends with `;`. Only one that is a block, or that ends with its own body, needs none, such as `if ( x ) { ... }` or `while ( x ) { ... }`. A newline never ends a statement.
+A statement ends with `;`. Only one that is a block, or that ends with its own body, needs none, such as `if ( x ) { ... }` or `while ( x ) { ... }`. A newline never ends a statement. A `;` too many does nothing, as in `a = 1;;` or `{ ; }`. The body of an `if` or a loop can't be a `;` alone: write `{ }`.
+
+### Where a statement ends
+
+**If a statement ends with a `}`, an operator right after it is an error.** It could go on with the statement or start a new one, so `{ 5; } - 2;` is refused. Write which one you mean:
+
+```xs
+var x = 0;
+if ( x == 0 ) { x = 5; }; // the ; ends the statement
+-x;                       // -5, a statement of its own
+```
+
+```xs
+( { 5; } - 2 ); // 3, one statement in parentheses
+```
+
+As part of a value there is only one way to read it, so it needs no parentheses:
+
+```xs
+var x = { 5; } - 2;
+x; // 3
+```
+
+A `(` or a `[` after the `}` starts a new statement, without an error. A `.` goes on with the block, as in `{ "a"; }.Length;`.
 
 ## Blocks
 
@@ -46,7 +70,7 @@ if ( x > 10 ) return "big";
 "small";
 ```
 
-Every `return` has to give the same type as the last statement. The last statement needs no value when nothing gets past it, as with a `throw`, a `goto`, or a loop that only a `return` ends:
+When the values have different types, the script gives the one type among them that all the others convert to: `1` and `2.5` give a `double`. `1` and `"a"` are refused, because neither converts to the other. The last statement needs no value when nothing gets past it, as with a `throw`, a `goto`, or a loop that only a `return` ends:
 
 ```xs
 var n = 1;
@@ -57,5 +81,7 @@ while ( true )
     if ( n > 100 ) return n;
 }
 ```
+
+A script that can end without a value is refused when a `return` gives one. `if ( x > 10 ) return "big";` can't be the last statement, because nothing says what the script gives when `x` is 10.
 
 In a [lambda](lambdas.md) or an [`async` block](async-await.md), `return` ends only that.

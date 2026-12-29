@@ -1,310 +1,106 @@
-﻿---
+---
 layout: default
 title: Overview
 nav_order: 1
+description: "XS is a C#-like scripting language for .NET that compiles scripts to delegates and expression trees at runtime. Install, quick start, and when to use it."
 ---
-# XS: A Lightweight, Extensible Scripting Language for Expression Trees :rocket:
+# XS: a C#-like scripting language for .NET
 
-### **What is XS?**
+XS compiles scripts to .NET delegates at runtime. The syntax follows C#, and each script becomes a standard expression tree (`System.Linq.Expressions`), so your application can run it, inspect it, transform it or save it as an assembly.
 
-XS is a lightweight scripting language designed to simplify and enhance the use of C# expression trees.
-It provides a familiar C#-like syntax while offering advanced extensibility, making it a compelling choice for developers
-who want to use dynamic code in their applications.
-
-XS lowers the barrier for developers who want to leverage expression trees, eliminating the complexity of manually constructing, 
-extending, and navigating expression tree syntax.
+Use it for rules, formulas, user-defined logic and domain-specific languages, without the size and compile time of a full C# compiler.
 
 ---
 
-### **Why Does XS Matter?**
-
-#### **Expression Trees Are Complex**:
-
-Microsoft highlights that "the more complicated the expression tree that you want to build, the more difficult the code
-is to manage and to read." ([Microsoft Documentation](https://learn.microsoft.com/en-us/dotnet/csharp/advanced-topics/expression-trees/expression-trees-building))
-
-C# expression trees are a powerful feature that represent code as data structures, enabling dynamic runtime evaluation
-and transformations. However, creating and maintaining them manually can be complex and error-prone, especially for 
-larger or nested constructs like `if-else`, `switch`, `loops`, or `exception handling`.
-
-Developers typically avoid using expression trees for anything beyond trivial cases due to this complexity.
-
-#### **XS's Contribution**:
-
-XS abstracts this complexity, allowing developers to write scripts that directly translate to and from expression trees. 
-
----
-
-### **Extensibility Beyond Native Expression Trees**:
-
-XS is easy to extend to support new language features.
-
-This is important because native C# expression trees lack support for modern language features such as `async/await`, 
-`string interpolation`, `for/foreach` loops, and `using statements`. XS provides full support for these features through
-extensions.
-
-Consider this example of a `foreach` loop in XS. `foreach` is not natively supported in C# expression trees, but XS 
-supports it through a custom `Expression` extension, that reduces to native `Expression`s.
-
-```csharp
-var config = new XsConfig { Extensions = [.. XsExtensions.Extensions()] };
-var parser = new XsParser( config );
-
-var expression = parser.Parse(
-    """
-    var array = new int[] { 1, 2, 3 };
-    var x = 0;
-
-    foreach ( var item in array ) {
-        x = x + item;
-    }
-
-    async {
-        await Task.Delay( 100 );
-    }
-
-    x;
-    """ );
-
-var lambda = Lambda<Func<int>>( expression );
-
-var compiled = lambda.Compile();
-var result = compiled();
-
-Assert.AreEqual( 6, result );
-```
-
-XS allows developers to create and execute high-level logic like this without requiring manual tree construction.
-
-Extending XS is straightforward and modular. Developers can focus on the high-level behavior of their custom 
-expressions without needing to handle low-level parsing or tree construction manually. 
-  
----
-
-### **Unified Syntax and Model**:
-
-In XS, **everything is an expression**, including language extensions. This design makes the language highly 
-composable and directly aligns with expression tree concepts, enabling features not always directly possible in C#
-(like implicit returns).
-
-Example: An `if`, `switch`, and `block` statements can return values directly, allowing constructs like
-`c = if ( true ) { 42; } else { 0; };`. This composability eliminates artificial boundaries between statements and 
-expressions, resulting in a cleaner and more intuitive scripting model.
-
----
-
-### **Performance and Flexibility**:
-
-- Generates Expression Trees: XS generates standard expression trees, ensuring runtime performance is as good as-or 
-better than-handwritten expression trees.
-
-- Compiler Agnosticism: XS supports both 
-[Expression.Compile()](https://learn.microsoft.com/en-us/dotnet/api/system.linq.expressions.expression-1.compile) and
-[Hyperbee.Expressions.Compiler](https://github.com/Stillpoint-Software/hyperbee.expressions.compiler), giving developers full control over 
-how to execute scripts.
-
-- Lightweight Parsing: XS is built on [Parlot](https://github.com/sebastienros/parlot), a high-performance parser 
-combinator that outperforms alternatives like Sprache and Superpower in both speed and memory usage. XS avoids the 
-bloat of Roslyn while still offering advanced language features, ensuring a lightweight and efficient runtime.
-
-- No Overhead After Compilation: While parsing adds some overhead initially, once XS compiles a script into an 
-expression tree, the compiled tree can be reused repeatedly without additional parsing or runtime costs.
-
-- Saved Assemblies: `xs compile` uses Hyperbee.Expressions.Compiler to save a script as a .NET assembly that your
-application can load and reload without a restart.
-
----
-
-### **How Does XS Compare to Roslyn?**  
-
-**Different tools for different needs:** Roslyn is a full compiler designed for analyzing, transforming, and compiling 
-complete C# programs. XS is a lightweight parsing engine optimized for expression tree generation and execution.  
-
-#### **Why Use XS Instead of Roslyn for Runtime Execution?** 
-- Enhances Expressions - XS simplifies expression tree creation and management, enabling developers to focus on code, not AST syntax. 
-- Lower Overhead - XS generates and executes expression trees directly, avoiding Roslyn's full compilation pipeline and reducing startup costs.  
-- Optimized for Dynamic Execution - Ideal for rule engines, embedded scripting, and DSLs, where Roslyn's full compilation step is unnecessary.  
-- Expression Tree Native - XS treats code as data, enabling runtime introspection, transformation, and optimization before execution.  
-- Extensible by Design - XS allows custom language constructs, control flow features, and operators, making it an ideal fit for domain-specific scripting.  
-
-XS is **not a Roslyn replacement**--it serves a different purpose: **fast, lightweight, and embeddable runtime execution 
-without full compiler overhead**. If you need to compile and analyze full C# programs, Roslyn is the right tool. If 
-you need a small, efficient, and customizable scripting language for runtime execution, or you want to easily generate expression 
-trees, XS is a solid choice.
-
----
-
-### **Key Features of XS**
-
-#### **Language Features**:
-
-XS provides one-to-one support for all expression tree types, ensuring full alignment with the underlying runtime capabilities.
-
-It supports:
-
-- Control Flow: Try-catch, conditionals (`if`, `switch`), and looping constructs (`for`, `while`, `foreach`, `loop`).
-- Async/Await: `async` and `await` constructs.
-- Enumeration: `yield` and `break` constructs.
-- Exception Handling: `try-catch` blocks and exception handling.
-- Variables and Scoping: Local variables, block scoping, and variable assignment.
-- Expressions and Methods: Lambdas, inline functions, and method calls.
-- Generics: Fully supports generic types and methods.
-- LINQ: The LINQ methods over collections, with lambdas such as `x => x > 1`.
-- Pattern Matching: `is` patterns, `case` patterns, and `x switch { ... }`.
-- Debugging: Debug statements and detailed syntax error reporting.
-
-#### **Extensibility**:
-
-XS allows developers to add custom expressions, keywords, operators, and statements through its `IParseExtension` interface.
-
-XS's extensibility makes it future-proof. By allowing developers to easily add constructs tailored to their domain, XS 
-ensures that the language can evolve with changing requirements. Unlike other tools that lock developers into fixed 
-capabilities, XS encourages customization and innovation.
-
-Example Extensions:
-
-- `async` `await` support.
-- `enumerable` and `yield` support.
-- `for`, `foreach`, and `while`.
-- `using` blocks.
-- String interpolation.
-
-#### **Debugging**:
-
-XS supports `debug();` statements and line level debugging, allowing users to create debug callbacks and set breakpoints. 
-A stop can change a variable, and the debugger can follow the calls between functions. See [Debugging](debugging.md).
-
-XS can also warn about code that runs but is probably a mistake. See [Warnings](warnings.md).
-This feature automates a process that is laborious when using manual expression trees.
-
-```csharp
-var debugger = new XsDebugger()
-{
-    Handler = d =>
-    {
-        Console.WriteLine( $"Line: {d.Line}, Column: {d.Column}, Variables: {d.Variables}, Text: {d.SourceLine}" );
-    }
-};
-
-var expression = parser.Parse( script, debugger );
-
-var lambda = Expression.Lambda<Func<List<int>>>( expression );
-var compiled = lambda.Compile();
-var result = compiled();
-```
-
----
-
-## **Getting Started with XS**
-
-To get started with XS, you need to set up a .NET project. The packages target `net11.0`,
-`net10.0` and `netstandard2.1`, so any project on .NET 8 or later can consume them. Building
-this repository requires the .NET 11 SDK.
-
-Add the necessary packages:
+## Quick start
 
 ```
 dotnet add package Hyperbee.XS
 dotnet add package Hyperbee.XS.Extensions
 ```
 
-Create an XS script:
-
 ```csharp
+using Hyperbee.XS;
+using Hyperbee.Xs.Extensions;
+
 var config = new XsConfig { Extensions = [.. XsExtensions.Extensions()] };
 var parser = new XsParser( config );
 
-var expression = parser.Parse(
+var getTotal = parser.Compile<Func<List<decimal>, decimal>>(
     """
-    var array = new int[] { 1, 2, 3 };
-    var x = 0;
+    var total = 0m;
 
-    foreach ( var item in array ) {
-        x += item;
+    foreach ( var price in prices ) {
+        total += price switch {
+            > 100m => price * 0.9m,
+            _ => price
+        };
     }
 
-    x + 36; // return the last expression
-    """ );
+    total; // the last expression is the result
+    """, "prices" );
 
-var lambda = Lambda<Func<int>>( expression );
-
-var compiled = lambda.Compile();
-var result = compiled();
-
-Assert.AreEqual( 42, result );
+var total = getTotal( [20m, 200m] ); // 200
 ```
+
+A compiled script is an ordinary delegate. Compile it once, and call it as often as you like. [Running Scripts](running-scripts.md) explains inputs, your own types, and errors.
+
+The packages target `net11.0`, `net10.0` and `netstandard2.1`. A project on .NET 8 or 9 uses the `netstandard2.1` build.
 
 ---
 
-## **Additional Features**
+## The language
 
-### **ToExpressionString()**
-
-XS provides a `ToExpressionString()` method that converts an expression tree into a string representing C# expression syntax.  For example:
-
-```csharp
-var parser = new XsParser();
-var expression = parser.Parse( "1 + 2 * 3;" );
-var expressionString = expression.ToExpressionString();
-```
-
-would output:
-
-```csharp
-var expression = Expression.Add(
-    Expression.Constant( 1 ),
-    Expression.Multiply(
-        Expression.Constant( 2 ),
-        Expression.Constant( 3 )
-    )
-);
-```
-
-The output compiles, and builds an expression that gives the same result. A constant that is an object with no C# 
-literal, such as an open stream, has no text form, and neither has a dynamic expression.
-
-### **ToXS()**
-
-XS also provides a `ToXS()` method that converts an expression tree into an XS script. For example:
-
-
-```csharp
-var expression = Expression.Add(
-    Expression.Constant( 1 ),
-    Expression.Multiply(
-        Expression.Constant( 2 ),
-        Expression.Constant( 3 )
-    )
-);
-var xs = expression.ToXS();
-```
-
-would output:
+Most C# statements and expressions work as they are. `if`, `switch`, `try` and blocks also have a value:
 
 ```xs
-1 + 2 * 3;
+int Total( int price, int count = 1 ) => price * count;
+
+var items = [( name: "pen", price: 3 ), ( name: "book", price: 20 )];
+var total = items.Sum( item => Total( item.price, count: 2 ) );
+var size = if ( total > 40 ) { "big"; } else { "small"; };
+
+`{items[^1].name}, {total}, {size}`; // "book, 46, big"
 ```
 
-> Note: it is not guaranteed that the output will be the same as the original script, but it will be semantically 
-equivalent. For example whitespace, variable names and block closure may differ.
+The [language reference](language/language.md) has a page for each feature.
 
 ---
 
-### **Conclusion**
+## When to use it
 
-XS addresses a gap in the .NET ecosystem by simplifying the creation and management of expression trees. With its 
-lightweight design, and advanced extensibility, XS helps developers build robust, dynamic systems with minimal overhead.
+- **Your application runs logic that it gets at runtime**, and one expression is not enough. XS has variables, loops, functions, `try`, `async` and pattern matching.
+- **You compile many scripts.** XS compiles a small script in about a millisecond, and loads no assembly for it.
+- **You build expression trees by hand**, and would rather write them as code.
+- **You want your own keywords.** An [extension](extensions.md) adds syntax to the parser.
+
+XS is not a sandbox, and a script can't declare a class. [Comparison](comparison.md) says when Roslyn scripting, DynamicExpresso or Dynamic LINQ fits better.
+
+---
+
+## Documentation
+
+| Topic | Description |
+|-------|-------------|
+| [Comparison](comparison.md) | XS, Roslyn scripting, DynamicExpresso and Dynamic LINQ |
+| [Language](language/language.md) | Every feature of the language, with samples |
+| [Grammar](language/grammar.md) | The exact syntax, precedence, keywords and limits |
+| [Examples](examples.md) | Longer scripts |
+| [Running Scripts](running-scripts.md) | Inputs, your own types, errors, interrupts and compilers |
+| [Expression Trees](expression-trees.md) | `Parse`, `ToExpressionString()` and `ToXS()` |
+| [Debugging](debugging.md) | Breakpoints, stepping, changing variables and following calls |
+| [Warnings](warnings.md) | Code that runs but is probably a mistake |
+| [Extensions](extensions.md) | Adding your own syntax |
+| [Interactive](interactive.md) | XS in Polyglot Notebooks |
+| [Cli](cli/cli.md) | The `xs` tool: `run`, `compile` and `repl` |
 
 ---
 
 ## Credits
-
-Special thanks to:
 
 - [Parlot](https://github.com/sebastienros/parlot) for the fast .NET parser combinator.
 - [Just The Docs](https://github.com/just-the-docs/just-the-docs) for the documentation theme.
 
 ## Contributing
 
-We welcome contributions! Please see our [Contributing Guide](https://github.com/Stillpoint-Software/.github/blob/main/.github/CONTRIBUTING.md) 
-for more details.
+We welcome contributions! Please see our [Contributing Guide](https://github.com/Stillpoint-Software/.github/blob/main/.github/CONTRIBUTING.md) for more details.

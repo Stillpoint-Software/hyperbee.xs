@@ -103,7 +103,7 @@ public class AwaitOperandTests
         var before = "async { " + Start;
         var error = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( before + script + " };" ) );
 
-        Assert.Contains( "'await' needs something that can be waited for, such as a Task, but this is a 'System.Int32'.", error.Message );
+        Assert.Contains( "'await' needs something that can be waited for, such as a Task, but this is an 'int'.", error.Message );
         Assert.AreEqual( before.Length, error.Offset );
     }
 

@@ -1,5 +1,6 @@
 ﻿using System.Linq.Expressions;
 using Hyperbee.Expressions;
+using Hyperbee.Xs.Extensions.Internal;
 using Hyperbee.XS;
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
@@ -18,7 +19,7 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
     {
         var (_, statement) = binder;
 
-        return XsParsers.Bounded(
+        return XsParsers.WithoutKeptSpans( XsParsers.Bounded(
             static ctx =>
             {
                 // The block runs on its own, so a return ends it and not what is around it.
@@ -28,47 +29,42 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
             Between(
                 // This is basically a block, but we need the parts
                 Terms.Char( '{' ),
-                ZeroOrMany( statement ),
+                XsParsers.Statements( statement ),
                 Terms.Char( '}' )
             ).Named( "async block" )
             .Then<Expression>( static ( ctx, parts ) =>
             {
                 ctx.ThrowIfJumpFails();
                 parts = RestOfBlockExpression.Compose( ctx, parts );
+
+                if ( parts.Count == 0 )
+                    parts = [Expression.Empty()]; // async { } is a task that is done
+
                 ctx.ThrowIfJumpEntersValue( [.. parts] );
 
                 var vars = new System.Collections.ObjectModel.ReadOnlyCollection<ParameterExpression>(
                     [.. ctx.Scope().TakeVariables()]
                 );
-                var exprs = new System.Collections.ObjectModel.ReadOnlyCollection<Expression>(
-                    AddReturnLabel( ctx, parts, ctx.Scope().Frame.ReturnLabel )
+
+                // Func<Task<double>> f = () => async { return 1; }
+
+                return ctx.WithReturns(
+                    parts,
+                    code =>
+                    {
+                        SpanItems.ThrowIfHeld( code[^1].Type, "A task" );
+                        return ExpressionExtensions.BlockAsync( vars, new System.Collections.ObjectModel.ReadOnlyCollection<Expression>( [.. code] ) ).WithTupleNames( code[^1] );
+                    },
+                    static type => type.IsGenericType && type.GetGenericTypeDefinition() == typeof( Task<> ) ? type.GetGenericArguments()[0] : null
                 );
-                return ExpressionExtensions.BlockAsync( vars, exprs );
             } ),
             static ctx =>
             {
                 ctx.ExitScope();
             }
-        )
+        ), "an 'await'", BlockCopier.Copy )
         .Then<Expression>( static ( ctx, block ) => ctx.WithWait( block, WaitKind.AsyncBlock ) )
         .Named( "async" );
-    }
-
-    // Gives a return somewhere to go. A block that ends without one has the value of its last
-    // statement.
-    private static Expression[] AddReturnLabel( ParseContext context, IReadOnlyList<Expression> statements, LabelTarget returnLabel )
-    {
-        if ( returnLabel == null )
-            return [.. statements];
-
-        var last = statements[^1];
-
-        if ( last.Type != returnLabel.Type && !context.AlwaysLeaves( last ) )
-            throw new InvalidOperationException( $"Mismatched return types: Expected {returnLabel.Type}, found {last.Type}." );
-
-        return last is GotoExpression || last.Type == typeof( void )
-            ? [.. statements, Expression.Label( returnLabel, Expression.Default( returnLabel.Type ) )]
-            : [.. statements.Take( statements.Count - 1 ), Expression.Label( returnLabel, last )];
     }
 
     public bool CanWrite( Expression node )
@@ -128,6 +124,9 @@ public class AsyncParseExtension : IParseExtension, IExpressionWriter, IXsWriter
         {
             writer.WriteStatement( asyncBlock.Expressions[i] );
         }
+
+        if ( !asyncBlock.Type.IsGenericType )
+            writer.WriteNoValue( asyncBlock.Expressions[^1] );
 
         writer.Outdent();
         writer.Write( "}\n" );

@@ -52,6 +52,12 @@ internal static class ImplicitConversion
         {
             var fromNullable = Nullable.GetUnderlyingType( from );
 
+            if ( fromNullable != null && TupleValue.ConvertTuple( value, type, TryConvertExactly ) is { } lifted )
+            {
+                result = lifted;
+                return true;
+            }
+
             if ( fromNullable != null )
             {
                 result = Convert( value, type );
@@ -64,6 +70,11 @@ internal static class ImplicitConversion
             result = Convert( inner, type );
             return true;
         }
+
+        // .NET calls a span an object, but it can't be one
+
+        if ( from.IsByRefLike && !type.IsByRefLike )
+            return false;
 
         if ( type.IsAssignableFrom( from ) )
         {
@@ -92,10 +103,16 @@ internal static class ImplicitConversion
             return true;
         }
 
+        if ( TupleValue.ConvertTuple( value, type, TryConvertExactly ) is { } tuple )
+        {
+            result = tuple;
+            return true;
+        }
+
         if ( type.IsByRefLike || from.IsByRefLike || FindImplicitOperator( from, type ) is not { } method )
             return false;
 
-        result = Convert( value, type, method );
+        result = InOperator.TakesIn( method ) ? Call( method, value ) : Convert( value, type, method );
         return true;
     }
 
@@ -105,20 +122,60 @@ internal static class ImplicitConversion
     {
         result = lambda;
 
-        if ( !typeof( Delegate ).IsAssignableFrom( type ) || type.ContainsGenericParameters || type.GetMethod( "Invoke" ) is not { } invoke )
+        if ( ExpressionTree.DelegateOf( type ) is not { ContainsGenericParameters: false } delegateType || delegateType.GetMethod( "Invoke" ) is not { } invoke )
             return false;
 
-        if ( !invoke.GetParameters().Select( parameter => parameter.ParameterType ).SequenceEqual( lambda.Parameters.Select( parameter => parameter.Type ) ) )
+        if ( !invoke.GetParameters().Select( parameter => parameter.ParameterType ).SequenceEqual( lambda.Parameters.Select( parameter => parameter.IsByRef ? parameter.Type.MakeByRefType() : parameter.Type ) ) )
             return false;
 
         var body = ScriptLambda.BodyOf( lambda );
 
         if ( AlwaysThrows( body ) )
             body = GiveType( body, invoke.ReturnType );
+        else if ( TargetTypedExpression.PrefersTarget( body ) && invoke.ReturnType != typeof( void ) && body.Type != invoke.ReturnType )
+        {
+            if ( !TargetTypedExpression.TryBind( body, invoke.ReturnType, out body ) )
+                return false;
+        }
         else if ( invoke.ReturnType == typeof( void ) ? body is TargetTypedExpression : !TryConvertExactly( body, invoke.ReturnType, out body ) )
             return false;
 
-        result = ScriptLambda.Convert( lambda, type, body );
+        var converted = ScriptLambda.Convert( lambda, delegateType, body );
+        result = delegateType == type ? converted : ExpressionTree.Quote( converted );
+        return true;
+    }
+
+    /// <summary>
+    /// Converts a value that goes to a declared type. A constant calculation goes to a smaller type when
+    /// its result fits: byte b = 1 + 2.
+    /// </summary>
+    public static bool TryConvertTo( Expression value, Type type, out Expression result )
+    {
+        if ( TryConvert( value, type, out result ) )
+            return true;
+
+        if ( TryConvertToSpan( value, type, out result ) )
+            return true;
+
+        // Only a calculation, because any other constant has been tried
+
+        if ( value is not (BinaryExpression or UnaryExpression) || value.Type != typeof( int ) && value.Type != typeof( long ) || !IsNumber( Nullable.GetUnderlyingType( type ) ?? type ) )
+            return false;
+
+        return XsParser.ResultOfConstant( value ) is { } constant && TryConvert( Constant( constant ), type, out result );
+    }
+
+    /// <summary>
+    /// An array goes to a span, and text to a span of characters. An argument does so only when nothing else takes it.
+    /// </summary>
+    internal static bool TryConvertToSpan( Expression value, Type type, out Expression result )
+    {
+        result = value;
+
+        if ( SpanItems.TypeOf( type ) == null || value is TargetTypedExpression || value.Type == typeof( void ) || FindImplicitOperator( value.Type, type ) is not { } method )
+            return false;
+
+        result = Call( method, value );
         return true;
     }
 
@@ -127,7 +184,7 @@ internal static class ImplicitConversion
     /// </summary>
     public static bool TryConvertExactly( Expression value, Type type, out Expression result )
     {
-        if ( !TryConvert( value, type, out result ) )
+        if ( !TryConvertTo( value, type, out result ) )
             return false;
 
         if ( result.Type != type )
@@ -138,7 +195,7 @@ internal static class ImplicitConversion
 
     public static Expression ConvertOrKeep( Expression value, Type type )
     {
-        if ( TryConvert( value, type, out var result ) )
+        if ( TryConvertTo( value, type, out var result ) )
             return result;
 
         if ( value is TargetTypedExpression target )
@@ -163,19 +220,33 @@ internal static class ImplicitConversion
             return Unify( ref left, ref right );
 
         // A constant takes the type of the other side when it can: x ? 1 : someByte
-        if ( TryConvertExactly( right, left.Type, out var converted ) )
+        if ( TryMatch( right, left.Type, out var converted ) )
         {
             right = converted;
             return true;
         }
 
-        if ( TryConvertExactly( left, right.Type, out converted ) )
+        if ( TryMatch( left, right.Type, out converted ) )
         {
             left = converted;
             return true;
         }
 
         return false;
+
+        // A calculation keeps its own type here, because neither side has a declared one. Beside an unsigned
+        // value it has none that fits both, so it counts as its result does: x ? someUint : 1 + 2
+
+        static bool TryMatch( Expression value, Type type, out Expression result )
+        {
+            if ( !(IsLargeUnsigned( type ) ? TryConvertTo( value, type, out result ) : TryConvert( value, type, out result )) )
+                return false;
+
+            if ( result.Type != type )
+                result = Convert( result, type );
+
+            return true;
+        }
 
         // Beside null, an int becomes an int?
         static bool Unify( ref Expression value, ref Expression none )
@@ -190,6 +261,9 @@ internal static class ImplicitConversion
             return true;
         }
     }
+
+    private static bool IsLargeUnsigned( Type type ) =>
+        (Nullable.GetUnderlyingType( type ) ?? type) is var number && (number == typeof( uint ) || number == typeof( ulong ));
 
     /// <summary>
     /// True for "throw x" where a value goes. It takes the type of the value that it stands in for.
@@ -230,7 +304,29 @@ internal static class ImplicitConversion
     }
 
     /// <summary>
-    /// Gives a type to code that ends with a throw.
+    /// Gives the parts of a statement that end with a return the type of the first one that has a value of its own.
+    /// </summary>
+    public static void GiveReturnsAType( Expression[] parts )
+    {
+        if ( Array.Find( parts, part => !AlwaysReturns( part ) && !AlwaysThrows( part ) ) is not { } value || value.Type == typeof( void ) )
+            return;
+
+        for ( var i = 0; i < parts.Length; i++ )
+        {
+            if ( parts[i].Type != value.Type && AlwaysReturns( parts[i] ) )
+                parts[i] = GiveType( parts[i], value.Type );
+        }
+    }
+
+    private static bool AlwaysReturns( Expression value ) => value.Type != typeof( void ) && value switch
+    {
+        BlockExpression block => AlwaysReturns( block.Expressions[^1] ),
+        ConditionalExpression choice => AlwaysReturns( choice.IfTrue ) && AlwaysReturns( choice.IfFalse ),
+        _ => value is GotoExpression { Kind: GotoExpressionKind.Return }
+    };
+
+    /// <summary>
+    /// Gives a type to code that ends with a throw or a return.
     /// </summary>
     public static Expression GiveType( Expression thrown, Type type ) => thrown switch
     {
@@ -240,6 +336,7 @@ internal static class ImplicitConversion
             choice.Cases.Select( item => SwitchCase( GiveType( item.Body, type ), item.TestValues ) ) ),
         TryExpression region => MakeTry( type, GiveType( region.Body, type ), region.Finally, region.Fault,
             region.Handlers.Select( handler => handler.Update( handler.Variable, handler.Filter, GiveType( handler.Body, type ) ) ) ),
+        GotoExpression jump => Return( jump.Target, jump.Value, type ),
         _ => Throw( ((UnaryExpression) thrown).Operand, type )
     };
 
@@ -250,21 +347,23 @@ internal static class ImplicitConversion
     public static Type FindCommonType( IReadOnlyList<Expression> values )
     {
         Expression common = null;
+        var hasType = false; // null has the type object here, and says nothing about the others
 
         foreach ( var value in values )
         {
             var next = value;
 
-            if ( IsThrow( value ) )
+            if ( IsThrow( value ) || value is UntypedDefaultExpression )
                 continue;
 
             if ( value is TargetTypedExpression || value.Type == typeof( void ) || common != null && !TryUnify( ref common, ref next ) )
                 return null;
 
             common ??= next;
+            hasType |= !IsNull( value );
         }
 
-        return common != null && !IsNull( common ) ? common.Type : null;
+        return hasType ? common.Type : null;
     }
 
     /// <summary>
@@ -314,6 +413,8 @@ internal static class ImplicitConversion
     // C# converts an int constant to a narrower type when its value fits
     private static bool IsConstantInRange( Expression value, Type type )
     {
+        value = XsParser.ValueOfConstant( value );
+
         if ( type.IsEnum || !TryGetInteger( value, out var number ) || value.Type != typeof( int ) && value.Type != typeof( long ) )
             return false;
 
@@ -362,8 +463,8 @@ internal static class ImplicitConversion
             return declaring
                 .GetMethods( BindingFlags.Public | BindingFlags.Static )
                 .FirstOrDefault( method => method.Name == "op_Implicit" && method.ReturnType == to &&
-                    method.GetParameters() is [{ } parameter] && parameter.ParameterType.IsAssignableFrom( from ) &&
-                    (parameter.ParameterType == from || !from.IsValueType) );
+                    method.GetParameters() is [{ } parameter] && InOperator.TypeOf( parameter ) is var taken && taken.IsAssignableFrom( from ) &&
+                    (taken == from || !from.IsValueType) );
         }
     }
 }

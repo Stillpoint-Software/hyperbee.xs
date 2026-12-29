@@ -1,7 +1,8 @@
-﻿---
+---
 layout: default
 title: Warnings
 nav_order: 5
+description: "Warnings for XS code that runs but is probably a mistake, such as code that never runs, and how a host reads them."
 ---
 
 # Warnings
@@ -53,9 +54,9 @@ The last expression of a script, block or lambda is its result, so it gets no wa
 
 ```xs
 var x = 5;
-var isText = x is string; // This check is always false, because no value of type 'System.Int32' matches it.
-var isSmall = x is < 9 or >= 9; // This check is always true, because every value of type 'System.Int32' matches it.
-var isMissing = x == null; // This check is always false, because a value of type 'System.Int32' is never null.
+var isText = x is string; // This check is always false, because no value of type 'int' matches it.
+var isSmall = x is < 9 or >= 9; // This check is always true, because every value of type 'int' matches it.
+var isMissing = x == null; // This check is always false, because a value of type 'int' is never null.
 ```
 
 ### A `default` that is never reached
@@ -70,6 +71,24 @@ switch ( ready ) {
 ```
 
 A `case` that never runs is a syntax error, and not a warning. See [Pattern Matching](language/pattern-matching.md).
+
+### A name in a tuple that is ignored
+
+Values go by their place, so a name that differs from the one in that place has no effect:
+
+```xs
+( int x, int y ) p = ( y: 1, x: 2 ); // The name 'y' is ignored, because this value is 'x' where the tuple goes. The values go by their place.
+p.x; // 1
+```
+
+A name is also ignored where the value has none, as in `( int, int ) p = ( x: 1, y: 2 );`. The same goes for an argument of a call and for what a lambda returns:
+
+```xs
+int Area( ( int width, int height ) size ) => size.width * size.height;
+Area( ( height: 2, width: 3 ) ); // The name 'height' is ignored, because this value is 'width' where the tuple goes. The values go by their place.
+```
+
+Only the first such name in a tuple gets a warning. See [Tuples](language/tuples.md#names).
 
 ### Dividing a variable by zero
 

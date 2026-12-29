@@ -5,7 +5,7 @@
 [TestClass]
 public class UntypedResultTests
 {
-    private const string NoCommonType = "The two sides of '?:' have no common type: System.Int32 and System.String.";
+    private const string NoCommonType = "The two sides of '?:' have no common type: int and string.";
     private const string NoCommonArm = "The arms of the switch have no common type.";
 
     private static XsParser Xs { get; } = new( TestInitializer.XsConfig );
@@ -19,6 +19,7 @@ public class UntypedResultTests
     [DataRow( "Func<int, object> f = x => x switch { 1 => 1, _ => \"a\" }; f( 2 );", "a" )]
     [DataRow( "Func<int, Func<int, object>> f = x => y => x > y ? 1 : \"a\"; f( 1 )( 2 );", "a" )]
     [DataRow( "new List<int> { 1 }.Select<int, object>( x => x > 0 ? 1 : \"a\" ).First();", 1 )]
+    [DataRow( "Func<object> f = () => { return true ? 1 : \"a\"; }; f();", 1 )]
     public void Lambda_ShouldGiveItsResultTheTypeOfTheDelegate( string script, object expected )
     {
         Assert.AreEqual( expected, Xs.Compile<Func<object>>( script )() );
@@ -28,7 +29,7 @@ public class UntypedResultTests
     [TestMethod]
     [DataRow( "var f = () => true ? 1 : \"a\"; f();", NoCommonType, 1 )]
     [DataRow( "return true ? 1 : \"a\";", NoCommonType, 1 )]
-    [DataRow( "Func<object> f = () => { return true ? 1 : \"a\"; }; f();", NoCommonType, 26 )]
+    [DataRow( "var f = () => { return true ? 1 : \"a\"; }; f();", NoCommonType, 17 )]
     [DataRow( "Func<object> f = () => { true ? 1 : \"a\"; }; f();", NoCommonType, 26 )]
     [DataRow( "Action f = () => true ? 1 : \"a\"; f();", NoCommonType, 1 )]
     [DataRow( "Func<int, int> f = x => x > 0 ? 1 : \"a\"; f( 1 );", NoCommonType, 1 )]

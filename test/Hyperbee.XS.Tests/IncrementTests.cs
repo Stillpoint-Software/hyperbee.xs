@@ -61,6 +61,7 @@ public class IncrementTests
     [TestMethod]
     [DataRow( "var x = 1; if ( true ) { 1; } ++x; \"\" + x;", "2" )] // a new statement, not a postfix of the last one
     [DataRow( "var x = 1; var a = new int[] { 5 }; if ( true ) { 1; } ++a[0]; \"\" + a[0];", "6" )]
+    [DataRow( "var x = 1; var a = new int[] { 5 }; if ( true ) { 1; } --a[0]; \"\" + a[0];", "4" )]
     [DataRow( "var x = 1; x++.ToString();", "1" )]
     [DataRow( "var x = 1; ( x++ + 1 ) + \"\" + x;", "22" )]
     [DataRow( "var x = 1; var y = 2; ( x+++y ) + \"\" + x;", "32" )]

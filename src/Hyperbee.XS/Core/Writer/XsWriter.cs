@@ -8,10 +8,17 @@ namespace Hyperbee.XS.Core.Writer;
 
 public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose ) : IDisposable
 {
-    [MethodImpl( MethodImplOptions.AggressiveInlining )]
-    public Expression WriteExpression( Expression node )
+    public Expression WriteExpression( Expression node ) => WriteExpression( node, isUsed: true );
+
+    internal Expression WriteExpression( Expression node, bool isUsed )
     {
-        return context.Visitor.Visit( node );
+        var before = context.IsUsed;
+        context.IsUsed = isUsed;
+
+        var result = context.Visitor.Visit( node );
+
+        context.IsUsed = before;
+        return result;
     }
 
     /// <summary>
@@ -25,7 +32,9 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
         Write( memberInfo.Name );
     }
 
-    public void WriteMethodInfo( MethodInfo methodInfo )
+    public void WriteMethodInfo( MethodInfo methodInfo ) => WriteMethodInfo( methodInfo, null );
+
+    internal void WriteMethodInfo( MethodInfo methodInfo, TupleShape[] shapes )
     {
         Write( methodInfo.Name );
 
@@ -37,10 +46,13 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
         var definition = methodInfo.GetGenericMethodDefinition();
         var parameters = definition.GetParameters();
 
-        if ( Array.TrueForAll( definition.GetGenericArguments(), argument => parameters.Any( parameter => Mentions( parameter.ParameterType, argument ) ) ) )
+        if ( Array.Exists( methodInfo.GetGenericArguments(), AnonymousTypes.HasNoName ) )
             return;
 
-        Write( $"<{string.Join( ", ", methodInfo.GetGenericArguments().Select( GetTypeString ) )}>" );
+        if ( shapes == null && Array.TrueForAll( definition.GetGenericArguments(), argument => parameters.Any( parameter => Mentions( parameter.ParameterType, argument ) ) ) )
+            return;
+
+        Write( $"<{string.Join( ", ", methodInfo.GetGenericArguments().Select( ( type, i ) => GetTypeString( type, shapes?[i] ) ) )}>" );
 
         static bool Mentions( Type type, Type argument ) =>
             type == argument ||
@@ -56,8 +68,14 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
     /// </summary>
     public bool NeedsType( ParameterExpression variable, Expression value )
     {
+        // var f = ( int x ) => new { Id = x }, because the type can't be written
+
+        if ( AnonymousTypes.HasNoName( variable.Type ) && value.Type == variable.Type &&
+             value is LambdaExpression lambda && !lambda.Parameters.Any( parameter => AnonymousTypes.HasNoName( parameter.Type ) ) )
+            return false;
+
         return !context.Parameters.ContainsKey( variable ) &&
-            (value.Type != variable.Type || value is LambdaExpression or ConstantExpression { Value: null });
+            (value.Type != variable.Type || !TupleShape.AreEqual( TupleNames.Of( variable ), TupleNames.Of( value ) ) || value is LambdaExpression or ConstantExpression { Value: null });
     }
 
     /// <summary>
@@ -76,12 +94,137 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
             if ( first == null || first is BinaryExpression { NodeType: ExpressionType.Assign } assign && assign.Left == variable && !Finder.Mentions( assign.Right, variable ) )
                 continue;
 
-            WriteType( variable.Type );
+            if ( XsParser.TupleTarget.FindWritten( first ) is { } taken && taken.Declares( variable ) )
+                continue;
+
+            // A type without a name comes from a value that has it
+
+            if ( AnonymousTypes.HasNoName( variable.Type ) && GetEmpty( variable.Type, TupleNames.Of( variable ) ) is { } empty )
+            {
+                Write( $"var {GetParameterName( variable )} = {empty};\n" );
+                continue;
+            }
+
+            WriteDeclaredType( variable );
             Write( $" {GetParameterName( variable )};\n" );
         }
     }
 
-    private sealed class Finder( ParameterExpression variable ) : System.Linq.Expressions.ExpressionVisitor
+    // The default of a type, without its name when it has none. Null when there is no way to write that.
+
+    internal string GetEmpty( Type type, TupleShape shape )
+    {
+        if ( !AnonymousTypes.HasNoName( type ) )
+            return $"default( {GetTypeString( type, shape )} )";
+
+        if ( TupleValue.IsTuple( type ) )
+        {
+            var values = TupleValue.TypesOf( type ).Select( ( item, i ) => GetEmpty( item, shape?.Parts[i] ) ).ToArray();
+
+            return Array.IndexOf( values, null ) < 0
+                ? $"( {string.Join( ", ", values.Select( ( value, i ) => shape?.Names?[i] is { } name ? $"{name}: {value}" : value ) )} )"
+                : null;
+        }
+
+        if ( IsPair( type ) )
+            return GetPairs( type.GetGenericArguments() ) is { } pairs ? $"{pairs}.FirstOrDefault( item => false )" : null;
+
+        // A function that is used before it is set
+
+        if ( AnonymousTypes.IsFunction( type ) )
+        {
+            var invoke = type.GetMethod( "Invoke" )!;
+            Type[] types = [.. invoke.GetParameters().Select( parameter => parameter.ParameterType ), invoke.ReturnType];
+
+            if ( Array.Exists( types, AnonymousTypes.HasNoName ) )
+                return null;
+
+            return GetFunction( invoke );
+        }
+
+        return GetSample( type, shape ) is { } sample ? $"(false ? {sample} : null)" : null;
+    }
+
+    // ( int p0 ) => default( int )
+
+    private string GetFunction( MethodInfo invoke )
+    {
+        var types = invoke.GetParameters().Select( parameter => parameter.ParameterType ).ToArray();
+
+        if ( Array.Exists( types, AnonymousTypes.HasNoName ) )
+            return null;
+
+        var result = invoke.ReturnType == typeof( void ) ? "{ }" : GetEmpty( invoke.ReturnType, null );
+
+        if ( result == null )
+            return null;
+
+        var parameters = invoke.GetParameters().Select( ( item, i ) => XsParser.ModifierOf( item ) is { } word
+            ? $"{word} {GetTypeString( item.ParameterType.GetElementType()! )} p{i}"
+            : $"{GetTypeString( item.ParameterType )} p{i}" );
+
+        return $"( {string.Join( ", ", parameters )} ) => {result}";
+    }
+
+    // An empty List of something without a name
+
+    internal string GetEmptyList( Type type, TupleShape shape ) =>
+        type.IsGenericType && type.GetGenericTypeDefinition() == typeof( List<> ) && GetEmpty( type.GetGenericArguments()[0], shape?.Parts[0] ) is { } item
+            ? $"[{item}].FindAll( item => false )"
+            : null;
+
+    private static bool IsPair( Type type ) => type.IsGenericType && type.GetGenericTypeDefinition() == typeof( KeyValuePair<,> );
+
+    private string GetPairs( Type[] types ) => GetEmpty( types[0], null ) is { } key && GetEmpty( types[1], null ) is { } value
+        ? $"new[] {{ 1 }}.ToDictionary( item => {key}, item => {value} )"
+        : null;
+
+    private string GetSample( Type type, TupleShape shape )
+    {
+        if ( AnonymousTypes.IsAnonymous( type ) )
+        {
+            var values = type.GetProperties().Select( property => (property.Name, Value: GetEmpty( property.PropertyType, null )) ).ToArray();
+
+            return values.Length == 0 ? "new { }"
+                : Array.Exists( values, item => item.Value == null ) ? null
+                : $"new {{ {string.Join( ", ", values.Select( item => $"{item.Name} = {item.Value}" ) )} }}";
+        }
+
+        if ( type.IsArray && type.GetArrayRank() == 1 )
+            return GetEmpty( type.GetElementType()!, shape?.Parts[0] ) is { } element ? $"new[] {{ {element} }}" : null;
+
+        if ( typeof( Delegate ).IsAssignableFrom( type ) && type.Name.StartsWith( "Func`", StringComparison.Ordinal ) )
+            return GetFunction( type.GetMethod( "Invoke" )! ) is { } function ? $"({function})" : null;
+
+        if ( type.IsGenericType && type.GetGenericArguments() is [var key, var element2] )
+        {
+            var pair = type.GetGenericTypeDefinition();
+
+            if ( pair == typeof( Dictionary<,> ) )
+                return GetPairs( [key, element2] );
+
+            var method = pair == typeof( ILookup<,> ) ? "ToLookup" : pair == typeof( IGrouping<,> ) ? "GroupBy" : null;
+
+            return method != null && GetEmpty( key, null ) is { } keyText && GetEmpty( element2, null ) is { } valueText
+                ? $"new[] {{ 1 }}.{method}( item => {keyText}, item => {valueText} ){(method == "GroupBy" ? ".First()" : "")}"
+                : null;
+        }
+
+        if ( !type.IsGenericType || type.GetGenericArguments() is not [var held] || GetEmpty( held, shape?.Parts[0] ) is not { } item )
+            return null;
+
+        var definition = type.GetGenericTypeDefinition();
+
+        return definition == typeof( List<> ) ? $"[{item}]"
+            : definition == typeof( HashSet<> ) ? $"new[] {{ {item} }}.ToHashSet()"
+            : definition == typeof( IEnumerable<> ) ? $"new[] {{ {item} }}.Select( item => item )"
+            : definition == typeof( IOrderedEnumerable<> ) ? $"new[] {{ {item} }}.OrderBy( item => 1 )"
+            : definition == typeof( IQueryable<> ) ? $"new[] {{ {item} }}.AsQueryable()"
+            : definition == typeof( Task<> ) ? $"Task.FromResult( {item} )"
+            : null;
+    }
+
+    private sealed class Finder( ParameterExpression variable ) : DeepVisitor
     {
         private bool _found;
 
@@ -122,32 +265,73 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
     /// <summary>
     /// Writes an expression as a statement, with the ';' it needs.
     /// </summary>
-    public void WriteStatement( Expression node )
+    public void WriteStatement( Expression node ) => WriteStatement( node, isUsed: false );
+
+    // The last statement of a block gives its value
+
+    internal void WriteStatements( IReadOnlyList<Expression> statements, bool isUsed )
+    {
+        for ( var i = 0; i < statements.Count; i++ )
+            WriteStatement( statements[i], isUsed && i == statements.Count - 1 );
+    }
+
+    private void WriteStatement( Expression node, bool isUsed )
     {
         var output = context.ExpressionOutput.GetStringBuilder();
         var start = output.Length;
 
-        WriteExpression( node );
+        var bodyEnd = context.BodyEnd;
+
+        context.Statement = Unwrap( node );
+        WriteExpression( node, isUsed );
+
+        // "{ 5; } -x" can be one statement or two, so a ';' has to say that it is two
+
+        if ( bodyEnd > 0 && IsSignAfter( output, bodyEnd, start ) )
+            output.Insert( bodyEnd, ';' );
 
         // A '}' ends the statement only when it closes the body of the whole statement
         if ( !IsStatementForm( node, output, start ) )
             context.SkipTerminated = false;
 
         WriteTerminated();
+        context.BodyEnd = FindBodyEnd( output );
 
-        // After a '}', the parser takes a '(' or a '-' as more of the statement before it.
-        if ( EndsWithBrace( output, start ) && StartsWithOperator( output, start ) )
+        static bool IsSignAfter( StringBuilder output, int bodyEnd, int start )
         {
-            output.Insert( start, "{\n" );
-            Write( "}\n" );
-            context.SkipTerminated = false;
+            for ( var i = bodyEnd; i < output.Length; i++ )
+            {
+                if ( !char.IsWhiteSpace( output[i] ) )
+                    return i >= start && output[i] is '-' or '+';
+            }
+
+            return false;
         }
+
+        static int FindBodyEnd( StringBuilder output )
+        {
+            var end = output.Length;
+
+            while ( end > 0 && char.IsWhiteSpace( output[end - 1] ) )
+                end--;
+
+            return end > 0 && output[end - 1] == '}' ? end : 0;
+        }
+
+        static Expression Unwrap( Expression node ) => node switch
+        {
+            BlockExpression { Variables.Count: 0, Expressions: [var only] } => Unwrap( only ),
+            LabelExpression { DefaultValue: { } value and not DefaultExpression } => Unwrap( value ),
+            _ => node
+        };
 
         static bool IsStatementForm( Expression node, StringBuilder output, int start ) => node switch
         {
+            BlockExpression when ObjectCopy.FindWritten( node ) != null || ListValue.FindFilled( node ) != null || XsParser.TupleTarget.FindWritten( node ) != null => false,
             BlockExpression { Variables.Count: 0, Expressions: [var only] } => IsStatementForm( only, output, start ),
             LabelExpression { DefaultValue: { } value and not DefaultExpression } => IsStatementForm( value, output, start ),
             ConditionalExpression => StartsWith( output, start, "if" ), // and not "a ? b : c"
+            DefaultExpression => node.Type == typeof( void ),
             _ when node.NodeType == ExpressionType.Extension => !StartsWith( output, start, "await" ),
             _ => node is BlockExpression or GotoExpression or LabelExpression or LoopExpression or SwitchExpression or TryExpression
         };
@@ -160,27 +344,14 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
             return start + word.Length <= output.Length && output.ToString( start, word.Length ) == word;
         }
 
-        static bool EndsWithBrace( StringBuilder output, int end )
-        {
-            while ( end > 0 && char.IsWhiteSpace( output[end - 1] ) )
-                end--;
-
-            return end > 0 && output[end - 1] == '}';
-        }
-
-        static bool StartsWithOperator( StringBuilder output, int start )
-        {
-            while ( start < output.Length && char.IsWhiteSpace( output[start] ) )
-                start++;
-
-            return start < output.Length && (output[start] is '(' or '-');
-        }
     }
 
     /// <summary>
     /// Writes the body of a statement such as an if, a try or a loop, always in braces.
     /// </summary>
-    public void WriteBody( Expression node )
+    public void WriteBody( Expression node ) => WriteBody( node, hasValue: true );
+
+    internal void WriteBody( Expression node, bool hasValue )
     {
         Write( "{\n", indent: true );
         Indent();
@@ -189,17 +360,92 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
         {
             WriteDeclarations( block.Variables, block.Expressions );
 
-            foreach ( var expression in block.Expressions )
-                WriteStatement( expression );
+            WriteStatements( block.Expressions, context.IsUsed && hasValue );
         }
-        else
+        else if ( node is not DefaultExpression || node.Type != typeof( void ) )
         {
-            WriteStatement( node );
+            WriteStatement( node, context.IsUsed && hasValue );
         }
+
+        if ( !hasValue )
+            WriteNoValue( node );
 
         Outdent();
         Write( "}\n", indent: true );
         context.SkipTerminated = true;
+    }
+
+    /// <summary>
+    /// Ends the statements of something without a value, when the last one would give it one. An "if" or a "switch"
+    /// has a value when it is last.
+    /// </summary>
+    public void WriteNoValue( Expression last )
+    {
+        if ( GivesValue( last ) )
+            Write( "{ }\n" );
+    }
+
+    internal static bool GivesValue( Expression node ) => node switch
+    {
+        BlockExpression block when XsParser.FindAssignment( block ) != null || XsParser.TupleTarget.FindWritten( block ) != null => true,
+        BlockExpression block when IsPatternSwitch( block ) => GivesValue( block.Expressions[0] ),
+        BlockExpression block => GivesValue( block.Expressions[^1] ),
+        ConditionalExpression { IfFalse: DefaultExpression { Type: var type } } choice when type == typeof( void ) => GivesValue( choice.IfTrue ),
+        ConditionalExpression choice => GivesValue( choice.IfTrue ) && GivesValue( choice.IfFalse ),
+        SwitchExpression choice => choice.Cases.Any( item => GivesValue( item.Body ) ) || choice.DefaultBody != null && GivesValue( choice.DefaultBody ),
+        _ => node.Type != typeof( void )
+    };
+
+    /// <summary>
+    /// Writes the type of an expression, with the names of its tuples: ( int id, string name ).
+    /// </summary>
+    public void WriteTypeOf( Expression node ) => Write( GetTypeString( node.Type, TupleNames.Of( node ) ) );
+
+    /// <summary>
+    /// Writes the type of a variable, as in "int? x". After "is", "as" and "new" such a type has its full name.
+    /// </summary>
+    public void WriteDeclaredType( Expression node ) => Write( GetDeclaredType( node.Type, TupleNames.Of( node ) ) );
+
+    internal string GetDeclaredType( Type type, TupleShape shape )
+    {
+        if ( shape != null )
+            return GetTypeString( type, shape );
+
+        if ( type.IsArray )
+            return GetTypeString( type );
+
+        if ( Nullable.GetUnderlyingType( type ) is { } value )
+            return $"{GetDeclaredType( value, null )}?";
+
+        return TupleValue.IsTuple( type )
+            ? $"( {string.Join( ", ", TupleValue.TypesOf( type ).Select( item => GetDeclaredType( item, null ) ) )} )"
+            : GetTypeString( type );
+    }
+
+    internal string GetTypeString( Type type, TupleShape shape )
+    {
+        if ( shape == null )
+            return GetTypeString( type );
+
+        if ( type.IsArray )
+        {
+            var ranks = string.Empty;
+
+            for ( ; type.IsArray; type = type.GetElementType()! )
+            {
+                ranks += $"[{new string( ',', type.GetArrayRank() - 1 )}]";
+                shape = shape?.Parts[0];
+            }
+
+            return GetTypeString( type, shape ) + ranks;
+        }
+
+        var arguments = TupleValue.TypesOf( type ).Select( ( argument, i ) => GetTypeString( argument, shape.Parts[i] ) ).ToArray();
+
+        if ( TupleValue.IsTuple( type ) )
+            return $"( {string.Join( ", ", arguments.Select( ( argument, i ) => shape.Names?[i] == null ? argument : $"{argument} {shape.Names[i]}" ) )} )";
+
+        return Nullable.GetUnderlyingType( type ) != null ? $"{arguments[0]}?" : $"{type.Name.Split( '`' )[0]}<{string.Join( ", ", arguments )}>";
     }
 
     public string GetTypeString( Type type )
@@ -221,6 +467,9 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
             return typeName;
         }
 
+        if ( AnonymousTypes.IsAnonymous( type ) )
+            throw new NotSupportedException( "XS has no text form here, because the type of an anonymous object has no name." );
+
         if ( type.IsGenericType )
         {
             var genericTypeDefinition = type.GetGenericTypeDefinition();
@@ -235,7 +484,7 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
             }
 
             // Recursively build the string for generic arguments without wrapping in typeof
-            var genericArgumentsString = string.Join( ", ", genericArguments.Select( GetTypeString ) );
+            var genericArgumentsString = string.Join( ", ", genericArguments.Select( argument => GetDeclaredType( argument, null ) ) );
             return $"{baseTypeName}<{genericArgumentsString}>";
         }
 

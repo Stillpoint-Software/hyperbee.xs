@@ -32,8 +32,17 @@ public class XsContext : ParseContext
     // What the last expression that did not parse lacks: a name that exists, or a value after an operator
     internal (string Message, int Start, int End) Missing { get; set; } = (null, -1, -1);
 
+    // How many parsers of values are inside each other
+    internal int Nesting { get; set; }
+
     // Where the last block, or keyword form that ends with its body, starts and ends
     internal (int Start, int End) Body { get; set; } = (-1, -1);
+
+    // Where the last ';' ends, and where the white space and comments after it end
+    internal (int Start, int End) Terminator { get; set; } = (-1, -1);
+
+    // Where the statement being read starts, with or without a debugger
+    internal int StatementStart { get; set; } = -1;
 
     // Where the last keyword form ends, and where the white space and comments after it end
     private (TextPosition End, int Next) _keyword = (default, -1);
@@ -63,6 +72,9 @@ public class XsContext : ParseContext
     /// </summary>
     public string ScriptName { get; init; }
 
+    // Where the types of anonymous objects are defined, or null
+    internal string AssemblyName { get; init; }
+
     // Null when nobody asked for warnings
     internal WarningCollector Warnings { get; init; }
 
@@ -71,6 +83,26 @@ public class XsContext : ParseContext
 
     // Expressions of extensions that always end their block
     internal HashSet<Expression> Exits { get; } = [];
+
+    // The expressions around a statement that has a value only when its "return" runs
+    internal HashSet<Expression> SkippableReturns { get; } = [];
+
+    /// <summary>
+    /// The places of the functions in the text that is being parsed.
+    /// </summary>
+    internal FunctionTable GetFunctions( IReadOnlyCollection<string> keywords )
+    {
+        var text = Scanner.Buffer;
+
+        if ( ReferenceEquals( text, _functionText ) )
+            return _functionTable;
+
+        (_functionText, _functionTable) = (text, new FunctionTable( text, keywords ));
+        return _functionTable;
+    }
+
+    private string _functionText;
+    private FunctionTable _functionTable;
 
     internal bool HasChecks => Debugger != null || Interrupt != null;
 
@@ -189,7 +221,7 @@ public static class XsContextExtensions
     }
 
     /// <summary>
-    /// Refuses <c>await</c> in the condition of a catch of an async block, where .NET can't wait.
+    /// Refuses <c>await</c> in the condition of a catch of an async block, where .NET can't wait, and in a lock.
     /// </summary>
     public static void ThrowIfCatchCondition( this ParseContext context, string keyword )
     {
@@ -199,6 +231,19 @@ public static class XsContextExtensions
 
         if ( frame.Method.IsAsync && frame.InMethod().Any( outer => outer.IsCatchCondition ) )
             throw new SyntaxException( $"'{keyword}' can't be used in the condition of a catch in an async block.", cursor, FindWord( cursor, keyword, cursor.Offset ) );
+
+        if ( frame.Method.IsAsync )
+            ThrowIfLocked( context, keyword );
+    }
+
+    // Another thread could go on after the wait, and can't give the lock back
+
+    private static void ThrowIfLocked( ParseContext context, string keyword )
+    {
+        var cursor = context.Scanner.Cursor;
+
+        if ( context.Scope().Frame.InMethod().Any( outer => outer.IsLock ) )
+            throw new SyntaxException( $"'{keyword}' can't be used in a lock.", cursor, FindWord( cursor, keyword, cursor.Offset ) );
     }
 
     /// <summary>
@@ -247,6 +292,9 @@ public static class XsContextExtensions
     {
         ValueJumps.SetKind( expression, kind );
 
+        if ( kind == WaitKind.Yield )
+            ThrowIfLocked( context, "yield" );
+
         if ( kind != WaitKind.EnumerableBlock )
             context.Scope().Frame.AddWait( kind );
 
@@ -277,6 +325,32 @@ public static class XsContextExtensions
         context is XsContext xsContext &&
         (XsParser.AlwaysLeaves( expression, xsContext ) || XsParser.AlwaysLeaves( XsParsersHelper.WithoutStop( expression ), xsContext ));
 
+    /// <summary>
+    /// Tells the parser that an expression ends as the last statement inside it does. An extension with an
+    /// expression around a statement, like <c>using</c>, calls this.
+    /// </summary>
+    public static T WithEndOf<T>( this ParseContext context, T expression, Expression last ) where T : Expression
+    {
+        if ( context.AlwaysLeaves( last ) )
+            context.WithExit( expression );
+        else if ( XsParser.CanSkipReturn( last, context ) )
+            (context as XsContext)?.SkippableReturns.Add( expression );
+
+        return expression;
+    }
+
+    /// <summary>
+    /// Creates a block that its own <c>return</c> ends, like <c>async</c>. Each <c>return</c> gets somewhere to
+    /// go, and they and the last statement get one type: that of the place that the block goes to, or else
+    /// the one among them that all the others convert to.
+    /// </summary>
+    /// <param name="context">The context.</param>
+    /// <param name="statements">All the statements of the block.</param>
+    /// <param name="create">Creates the block from its statements. This can run more than once, also after the block was read.</param>
+    /// <param name="valueType">The type of the values that a block of some type gives, such as <c>int</c> for a <c>Task&lt;int&gt;</c>, or null when the block can't have that type.</param>
+    public static Expression WithReturns( this ParseContext context, IReadOnlyList<Expression> statements, Func<IReadOnlyList<Expression>, Expression> create, Func<Type, Type> valueType ) =>
+        XsParser.CreateBlock( context, statements, create, valueType );
+
     // A parser that finds nothing it knows only says where it stopped. What it tried last says more,
     // when that is at the same place or after it.
 
@@ -284,9 +358,27 @@ public static class XsContextExtensions
     {
         var cursor = context.Scanner.Cursor;
 
-        return context.FindMissing() ?? (message is XsParser.InvalidTypeMessage or XsParser.UnknownTypeMessage && context.FindUnknownType() is { } mistake
+        return context.FindMissing() ?? context.FindPatternWord() ?? (message is XsParser.InvalidTypeMessage or XsParser.UnknownTypeMessage && context.FindUnknownType() is { } mistake
             ? mistake
             : new SyntaxException( message, cursor ));
+    }
+
+    // An "and" or "or" after a value, which C# has only in patterns
+
+    private static SyntaxException FindPatternWord( this ParseContext context )
+    {
+        var cursor = context.Scanner.Cursor;
+        var text = cursor.Buffer;
+        var start = cursor.Offset;
+
+        SourceText.SkipSpace( text, ref start );
+
+        var (word, sample, instead) = text.AsSpan( start ).StartsWith( "and" ) ? ("and", "x is > 1 and < 5", "&&") : ("or", "x is 1 or 2", "||");
+        var end = start + word.Length;
+
+        return text.AsSpan( start ).StartsWith( word ) && end < text.Length && char.IsWhiteSpace( text[end] )
+            ? new SyntaxException( $"'{word}' joins patterns, as in '{sample}'. Use '{instead}' between conditions.", cursor, start )
+            : null;
     }
 
     /// <summary>
@@ -297,9 +389,37 @@ public static class XsContextExtensions
         var cursor = context.Scanner.Cursor;
         var (message, start, end) = context is XsContext xsContext ? xsContext.Missing : default;
 
-        return message != null && (end >= cursor.Offset || string.IsNullOrWhiteSpace( cursor.Buffer[end..cursor.Offset] ))
-            ? new SyntaxException( message, cursor, start )
-            : null;
+        if ( message == null || end < cursor.Offset && !string.IsNullOrWhiteSpace( cursor.Buffer[end..cursor.Offset] ) )
+            return null;
+
+        if ( message == MissingNameParser.UnknownName )
+            message = context.DescribeName( cursor.Buffer[start..end], end );
+
+        return new SyntaxException( message, cursor, start );
+    }
+
+    // Says why a name doesn't exist, or which one comes close
+
+    internal static string DescribeName( this ParseContext context, string name, int end )
+    {
+        var (scope, resolver) = context;
+        var first = name.Split( '.', '<' )[0];
+        var text = context.Scanner.Cursor.Buffer;
+
+        if ( MissingNameParser.WhyNot( first, text, end - name.Length + first.Length ) is { } reason )
+            return reason;
+
+        var message = $"The name '{name}' does not exist.";
+
+        // x.y.z, where x exists
+
+        if ( first != name && (scope.Variables.TryGetValue( first, out _ ) || resolver.ResolveType( first ) != null) )
+            return message;
+
+        var isCalled = name != first || text.AsSpan( end ).TrimStart() is ['.', ..] or ['<', ..];
+        IEnumerable<string> names = scope.Variables.EnumerateItems().Select( item => item.Key );
+
+        return message + Suggestion.For( first, isCalled ? names.Concat( resolver.GetTypeNames() ) : names.Concat( TypeResolver.Keywords ) );
     }
 
     internal static SyntaxException FindUnknownType( this ParseContext context )
@@ -314,7 +434,17 @@ public static class XsContextExtensions
 
         cursor.ResetPosition( start );
 
-        return end > offset ? new SyntaxException( $"The type '{cursor.Buffer[offset..end]}' does not exist.", cursor, offset ) : null;
+        if ( end == offset )
+            return null;
+
+        // The one in "List<Foo>" that doesn't exist
+
+        var (_, resolver) = context;
+        var name = cursor.Buffer[offset..end];
+        var words = name.Split( '<', '>', ',', '?', '[', ']', ' ' ).Where( word => word.Length > 0 ).ToArray();
+        var unknown = words.FirstOrDefault( word => !word.Contains( '.' ) && !resolver.HasType( word ) );
+
+        return new SyntaxException( $"The type '{name}' does not exist.{(unknown == null ? "" : Suggestion.For( unknown, TypeResolver.Keywords.Concat( resolver.GetTypeNames() ), shortest: 4 ))}", cursor, offset );
     }
 
     // Where a word that was just read starts

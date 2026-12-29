@@ -103,8 +103,11 @@ public partial class XsParser
             InitialScope = ownScope,
             Interrupt = interrupt,
             ScriptName = options.ScriptName,
+            AssemblyName = options.AssemblyName,
             Warnings = options.Warnings == null ? null : new WarningCollector()
         };
+
+        using var _ = CheckedMath.Set( false );
 
         try
         {
@@ -153,7 +156,7 @@ public partial class XsParser
                 config.Extensions.Statements( ExtensionType.Terminated, expression, statement )
             );
 
-        statement.Parser = Located( OneOf(
+        statement.Parser = new FunctionOrStatementParser( Located( OneOf(
             terminatedStatements.Debuggable(),
             LabelParser(), // before an expression, because a label can have the name of a variable
             expressionStatement,
@@ -165,18 +168,21 @@ public partial class XsParser
             // Nothing gives a type to the value of a statement
 
             if ( TargetTypedExpression.Find( XsParsersHelper.WithoutStop( located.Value ) ) is { } target )
-                throw ScriptError.At( ctx, located.Offset, target.NoTarget() );
+            {
+                var mistake = target.NoTarget();
+                throw ScriptError.IsMistake( mistake ) ? ScriptError.At( ctx, located.Offset, mistake ) : mistake;
+            }
 
             if ( ctx is XsContext { Warnings: { } warnings } )
                 warnings.AddStatement( located.Offset );
 
             return located.Value;
-        } ).Named( "statement" );
+        } ), expression, BlockParser( statement ), config ).Named( "statement" );
 
         // Create the final parser
 
         var xs = ZeroOrMany( directives )
-            .And( ZeroOrMany( statement ) );
+            .And( Statements( statement ) );
 
         return SynthesizeMethod( xs );
     }
@@ -206,11 +212,18 @@ public partial class XsParser
 
         // Grouped
 
-        var groupedExpression = Between(
-            Terms.Char( '(' ),
-            expression,
-            Terms.Char( ')' )
-        ).Named( "group" );
+        // Reading the parameters of a lambda as a group would declare them around it
+
+        var groupedExpression = If(
+                static ctx => !StartsLambda( ctx ),
+                Between(
+                    Terms.Char( '(' ),
+                    expression,
+                    Terms.Char( ')' )
+                )
+            )
+            .Lookup( skipWhiteSpace: true, '(' )
+            .Named( "group" );
 
         // Block
 
@@ -224,7 +237,11 @@ public partial class XsParser
                 DeclarationParser( expression ),
                 ConstantDeclarationParser( expression ),
                 TypeOfParser(),
+                CheckedParser( "checked", true, expression, blockExpression ),
+                CheckedParser( "unchecked", false, expression, blockExpression ),
                 NameOfParser( variable, typeConstant ),
+                SizeOfParser(),
+                LockParser( expression, statement ),
                 NewParser( expression ),
                 ConditionalParser( expression, statement ),
                 LoopParser( blockExpression ),
@@ -249,6 +266,8 @@ public partial class XsParser
             variable,
             literal,
             identifier,
+            new TupleParser( expression ),
+            new ListParser( expression ), // after the literals, because an extension can have one with brackets
             groupedExpression,
             blockExpression,
             complexExpression,
@@ -261,9 +280,12 @@ public partial class XsParser
         )
         .Named( "accessor" );
 
+        // A group can't be a type, so only here do parentheses with types hold one: o as ( int, string )
+
         var primaryExpression = accessorExpression.LeftOperators( // casting
-            (Terms.Text( "as?" ), ( left, right ) => TypeAs( left, CastToType( right, nullable: true ) )),
-            (Terms.Text( "as" ), ( left, right ) => Convert( left, CastToType( right ) ))
+            OneOf( TupleTypeConstant(), accessorExpression ),
+            (Terms.Text( "as?" ), ( left, right ) => TupleNames.SetCast( AsOrNull( left, CastToType( right, nullable: true ) ), right )),
+            (Terms.Text( "as" ), ( left, right ) => TupleNames.SetCast( ConvertAs( ThrowIfBoxed( left, CastToType( right ) ), CastToType( right ), right ), right ))
         )
         .Named( "primary" );
 
@@ -297,7 +319,9 @@ public partial class XsParser
             (Terms.Text( "!?" ), Unary( "!?", IsFalse )),
             (Terms.Text( "!" ), NotValue),
             (Terms.Text( "-" ).AndSkip( Not( Literals.Char( '-' ) ) ), Unary( "-", NegateValue )), // "--" is the prefix operator
-            (Terms.Text( "~" ), Unary( "~", Complement ))
+            (Terms.Text( "+" ).AndSkip( Not( Literals.Char( '+' ) ) ), Unary( "+", PlusValue )),
+            (Terms.Text( "~" ), Unary( "~", Complement )),
+            (Terms.Text( "^" ), Unary( "^", FromEnd ))
         ).WithScriptErrors().Named( "unary" );
 
         unary.Parser = unaryExpression;
@@ -317,9 +341,10 @@ public partial class XsParser
         // relational level sees it, and "&" or "|" meeting "&&", "||" or a
         // compound assignment finds no operand and rolls back.
 
-        operand.Parser = unaryExpression
+        operand.Parser = new RangeParser( unaryExpression )
             .LeftAssociative( // switch expression
-                left => new SwitchExpressionParser( left, patterns, expression )
+                left => new SwitchExpressionParser( left, patterns, expression ),
+                left => new WithParser( left, expression )
             )
             .RightOperators( // exponent
                 (Terms.Text( "**" ), SafePower)
@@ -330,11 +355,12 @@ public partial class XsParser
                 (Terms.Text( "%" ), Operator( ExpressionType.Modulo ))
             )
             .LeftOperators( // additive
-                (Terms.Text( "+" ), AddOrConcat),       // peek and use increment
-                (Terms.Text( "-" ), Operator( ExpressionType.Subtract ))   // peek and use decrement
+                (Terms.Text( "+" ), AddOrConcat),
+                (Terms.Text( "-" ), Operator( ExpressionType.Subtract ))
             )
             .LeftOperators( // shift
                 (Terms.Text( "<<" ), Operator( ExpressionType.LeftShift )),
+                (Terms.Text( ">>>" ), UnsignedShift),
                 (Terms.Text( ">>" ), Operator( ExpressionType.RightShift ))
             );
 
@@ -372,7 +398,7 @@ public partial class XsParser
             )
             .And( // conditional
                 OneOrDefault(
-                    Located( Terms.Char( '?' ) )
+                    If( static ctx => !ctx.IsAfterBody(), Located( Terms.Char( '?' ) ) )
                         .And( Choice( expression ) )
                         .AndSkip( Terms.Char( ':' ) )
                         .And( Choice( expression ) )
@@ -398,13 +424,29 @@ public partial class XsParser
                 (Terms.Text( "&=" ), CompoundAssign( ExpressionType.And, AndAssign )),
                 (Terms.Text( "|=" ), CompoundAssign( ExpressionType.Or, OrAssign )),
                 (Terms.Text( "<<=" ), CompoundAssign( ExpressionType.LeftShift, LeftShiftAssign )),
+                (Terms.Text( ">>>=" ), UnsignedShiftAssign),
                 (Terms.Text( ">>=" ), CompoundAssign( ExpressionType.RightShift, RightShiftAssign ))
             )
             .WithScriptErrors()
+            .Nested()
             .Named( "expression" );
     }
 
     // Helper parsers
+
+    private static bool StartsLambda( ParseContext context )
+    {
+        var cursor = context.Scanner.Cursor;
+        var start = cursor.Position;
+
+        context.SkipWhiteSpace();
+        SourceText.TrySkipTuple( cursor.Span, out var end );
+
+        var isLambda = end > 0 && cursor.Span[end..].StartsWith( "=>" ) && context is XsContext xsContext && cursor.Offset + end != xsContext.ArmArrow;
+
+        cursor.ResetPosition( start );
+        return isLambda;
+    }
 
     // Only a target that can be assigned takes a postfix operator. Anything else leaves it for the
     // next statement, as in "if ( a ) { b; } ++c;".
@@ -424,9 +466,9 @@ public partial class XsParser
             .Named( "postfix" );
     }
 
-    private static Parser<IReadOnlyList<Type>> TypeArgsParser()
+    private static Parser<IReadOnlyList<NamedType>> TypeArgsParser()
     {
-        return Separated( Terms.Char( ',' ), TypeRuntime( TypeSuffix.Declared ), 0, int.MaxValue );
+        return Separated( Terms.Char( ',' ), NamedType( TypeSuffix.Declared ), 0, int.MaxValue );
     }
 
     private static KeywordParserPair<Expression> UsingDirectiveParser()
@@ -499,22 +541,27 @@ public partial class XsParser
         ConvertToSingleExpression( context, expressions, 0 );
 
     // skipped: how many statements at the end were left out
+    // stop: where the debugger stops for them, or null
 
-    private static Expression ConvertToSingleExpression( ParseContext context, IReadOnlyList<Expression> expressions, int skipped )
+    private static Expression ConvertToSingleExpression( ParseContext context, IReadOnlyList<Expression> expressions, int skipped, Expression stop = null )
     {
         if ( expressions == null || expressions.Count == 0 )
-            return Default( typeof( void ) );
+            return stop ?? Default( typeof( void ) );
+
+        expressions = FunctionDeclaration.TakeFrom( expressions, out var functions );
 
         WarnAboutStatements( context, expressions, skipped, hasResult: true );
+
+        if ( stop != null )
+            expressions = [.. expressions, stop];
 
         if ( expressions.Any( IsDeclarations ) )
             expressions = [.. expressions.SelectMany( expression => IsDeclarations( expression ) ? ((BlockExpression) expression).Expressions : (IEnumerable<Expression>) [expression] )];
 
-        expressions = RestOfBlockExpression.ComposeCore( context, expressions );
+        expressions = RestOfBlockExpression.ComposeCore( context, FunctionDeclaration.Place( context, expressions, functions ) );
 
         var scope = context.Scope();
 
-        var finalType = expressions[^1].Type;
         var returnLabel = scope.Frame.ReturnLabel;
         var locals = scope.TakeVariables();
 
@@ -523,27 +570,130 @@ public partial class XsParser
         if ( expressions.Count == 1 && locals.Count == 0 && returnLabel == null )
             return expressions[0];
 
-        if ( returnLabel == null )
-            return Block( locals, expressions );
-
-        if ( returnLabel.Type != finalType && !context.AlwaysLeaves( expressions[^1] ) )
-            throw new InvalidOperationException( $"Mismatched return types: Expected {returnLabel.Type}, found {finalType}." );
-
-        return HasFinalValue( expressions[^1] )
-            ? Block( locals, expressions.SkipLast( 1 ).Concat( [Label( returnLabel, expressions[^1] )] ) )
-            : Block( locals, expressions.Concat( [Label( returnLabel, Default( returnLabel.Type ) )] ) );
+        return Block( locals, AddReturns( context, expressions ) );
     }
+
+    // A block with returns of its own takes the type of the place it goes to, like a lambda does
+
+    internal static Expression CreateBlock( ParseContext context, IReadOnlyList<Expression> statements, Func<IReadOnlyList<Expression>, Expression> create, Func<Type, Type> valueType )
+    {
+        var block = CreateOwnBlock( context, statements, create, valueType );
+
+        // A block that is a Task and gives no value can be a ValueTask too
+
+        return block.Type == typeof( Task ) && !TargetTypedExpression.HasChoice( block )
+            ? TargetTypedExpression.WithChoice( block, target => ToValueTask( target, _ => block ) )
+            : block;
+    }
+
+    // An async block is a Task, and a ValueTask where one is asked for
+
+    private static Expression ToValueTask( Type type, Func<Type, Expression> create )
+    {
+        var task = type == typeof( ValueTask ) ? typeof( Task )
+            : type.IsGenericType && type.GetGenericTypeDefinition() == typeof( ValueTask<> ) ? typeof( Task<> ).MakeGenericType( type.GetGenericArguments() )
+            : null;
+
+        return task != null && create( task ) is { } value ? New( type.GetConstructor( [task] )!, value ) : null;
+    }
+
+    private static Expression CreateOwnBlock( ParseContext context, IReadOnlyList<Expression> statements, Func<IReadOnlyList<Expression>, Expression> create, Func<Type, Type> valueType )
+    {
+        if ( statements.Count == 0 )
+            return create( statements );
+
+        var last = statements[^1];
+        var returns = ReturnValues.FindOfBlock( context, last );
+
+        // A block that only throws, or never ends, can be of any type
+
+        var neverEnds = context.Scope().Frame.ReturnLabel == null && context.AlwaysLeaves( last );
+
+        if ( returns == null && !neverEnds )
+            return create( AddReturns( context, statements ) );
+
+        // Without a common type there is only an error to show when nothing gives the block a type
+
+        Expression block = null;
+
+        if ( returns is not { AreMixed: true } || returns.FindType() != null )
+            block = TargetTypedExpression.WithChoice( create( AddReturns( context, statements ) ), Convert );
+        else if ( CanSkipReturn( last, context ) )
+            throw returns.FindMistake();
+        else
+            block = new UntypedReturnsExpression( returns.FindMistake(), returns.Values, Convert, isBlock: true );
+
+        return block;
+
+        Expression Convert( Type target )
+        {
+            if ( valueType( target ) is not { } type )
+                return ToValueTask( target, task => task == typeof( Task ) && task.IsAssignableFrom( block.Type ) ? block : Convert( task ) );
+
+            var code = returns == null ? [.. statements, Default( type )] : returns.Convert( statements, type );
+
+            if ( code == null )
+                return null;
+
+            var converted = create( code );
+            ValueJumps.CopyKind( block, converted );
+            return converted;
+        }
+    }
+
+    // Gives the returns of a script or a block somewhere to go, and one type
+
+    private static IReadOnlyList<Expression> AddReturns( ParseContext context, IReadOnlyList<Expression> statements )
+    {
+        if ( context.Scope().Frame.ReturnLabel is not { } returnLabel )
+            return statements;
+
+        var last = statements[^1];
+        var returns = ReturnValues.Find( context, last );
+        var isMixed = returns is { AreMixed: true };
+
+        if ( !isMixed && returnLabel.Type != last.Type && !context.AlwaysLeaves( last ) )
+            throw new InvalidOperationException( last.Type == typeof( void ) ? EndsWithoutValue( returnLabel.Type ) : $"Mismatched return types: Expected {returnLabel.Type}, found {last.Type}." );
+
+        var type = isMixed ? returns.FindType() ?? throw returns.FindMistake() : returnLabel.Type;
+
+        if ( type != typeof( void ) && CanSkipReturn( last, context ) )
+            throw new InvalidOperationException( EndsWithoutValue( type ) );
+
+        if ( isMixed )
+            return returns.Convert( statements, type );
+
+        return last.Type == returnLabel.Type && HasFinalValue( last )
+            ? [.. statements.SkipLast( 1 ), Label( returnLabel, last )]
+            : [.. statements, Label( returnLabel, Default( returnLabel.Type ) )];
+    }
+
+    private static string EndsWithoutValue( Type type ) => $"This can end without a value, but a 'return' gives a '{type}'.";
 
     private static bool IsDeclarations( Expression expression ) => Declarations.TryGetValue( expression, out _ );
 
     // True when the return label has to carry the value of the final statement, for when no
     // return is reached. A jump never gets that far, and a default is what the label gives anyway.
-    private static bool HasFinalValue( Expression final )
+    internal static bool HasFinalValue( Expression final )
     {
-        while ( final is BlockExpression block )
+        while ( final is BlockExpression block && block.Type != typeof( void ) )
             final = block.Expressions[^1];
 
         return final.Type != typeof( void ) && final is not (GotoExpression or DefaultExpression);
+    }
+
+    // The values of a tuple convert one by one, as they do in a cast
+
+    private static Expression AsOrNull( Expression value, Type type ) =>
+        value.Type.IsByRefLike ? throw new SyntaxException( ScriptError.OfConversion( value, type ) ) : TypeAs( value, type );
+
+    private static Expression ConvertAs( Expression value, Type type, Expression named )
+    {
+        if ( !TupleValue.IsTuple( Nullable.GetUnderlyingType( type ) ?? type ) )
+            return InOperator.Conversion( value, type ) ?? ConvertByScript( value, type );
+
+        TupleNames.Expect( value, type, TupleNames.Of( named ) );
+        return CastValue( type, value );
     }
 
     [MethodImpl( MethodImplOptions.AggressiveInlining )]
@@ -569,16 +719,62 @@ public partial class XsParser
         if ( !IsConcat( left, right ) )
             return OperateIfPossible( ExpressionType.Add, left, right );
 
-        return left.Type == typeof( string ) && right.Type == typeof( string )
+        (left, right) = (SpanItems.ToText( left ), SpanItems.ToText( right ));
+
+        return ShortenText( left.Type == typeof( string ) && right.Type == typeof( string )
             ? Add( left, right, ConcatStrings )
-            : Add( Box( left ), Box( right ), ConcatObjects );
+            : Add( Box( left ), Box( right ), ConcatObjects ) );
+    }
+
+    // Each addition is a level of the tree, and a compiler can overflow the stack on a few thousand of them.
+    // So every hundred become one call, that joins them all.
+
+    private const int MaxAdditions = 100;
+
+    private static readonly MethodInfo ConcatArray = typeof( string ).GetMethod( nameof( string.Concat ), [typeof( string[] )] )!;
+    private static readonly MethodInfo TextOfObject = typeof( string ).GetMethod( nameof( string.Concat ), [typeof( object )] )!;
+
+    private static Expression ShortenText( Expression addition )
+    {
+        var parts = new List<Expression>();
+        var text = addition;
+
+        while ( text is BinaryExpression { NodeType: ExpressionType.Add } add && (add.Method == ConcatStrings || add.Method == ConcatObjects) )
+        {
+            parts.Add( add.Right );
+            text = add.Left;
+
+            if ( parts.Count == MaxAdditions )
+                break;
+        }
+
+        if ( parts.Count < MaxAdditions )
+            return addition;
+
+        // The start can be such a call already
+
+        if ( text is MethodCallExpression { Arguments: [NewArrayExpression joined] } call && call.Method == ConcatArray )
+            parts.AddRange( joined.Expressions.Reverse() );
+        else
+            parts.Add( text );
+
+        parts.Reverse();
+
+        // Each part becomes text before the next one runs
+
+        return Call( ConcatArray, NewArrayInit( typeof( string ), parts.Select( part => part.Type == typeof( string ) ? part : Call( TextOfObject, part ) ) ) );
     }
 
     private static Expression AddOrConcatAssign( Expression left, Expression right )
     {
+        if ( ElementPlace.Find( left ) is { } place )
+            return place.With( element => AddOrConcatAssign( element, right ) );
+
         // The target has to be able to hold the text
         if ( !IsConcat( left, right ) || !left.Type.IsAssignableFrom( typeof( string ) ) )
             return CompoundAssign( ExpressionType.Add, AddAssign )( left, right );
+
+        right = SpanItems.ToText( right );
 
         // AddAssign needs a target of the type that joining gives
         if ( left.Type != typeof( string ) || IsInStruct( left ) )
@@ -600,7 +796,10 @@ public partial class XsParser
         // A type can define its own "+" with a string
         return !HasOperator( left.Type ) && !HasOperator( right.Type );
 
-        bool HasOperator( Type type ) => type.GetMethod( "op_Addition", [left.Type, right.Type] ) != null;
+        bool HasOperator( Type type ) => Array.Exists(
+            type.GetMethods( BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy ),
+            method => method.Name == "op_Addition" && method.GetParameters() is [var one, var other] &&
+                InOperator.TypeOf( one ).IsAssignableFrom( left.Type ) && InOperator.TypeOf( other ).IsAssignableFrom( right.Type ) );
     }
 
     private static Expression Box( Expression value ) => value.Type.IsValueType ? Convert( value, typeof( object ) ) : value;
@@ -632,8 +831,8 @@ public partial class XsParser
         } );
     }
 
-    private static bool IsTarget( Expression expression ) =>
-        expression is ParameterExpression or MemberExpression or IndexExpression;
+    internal static bool IsTarget( Expression expression ) =>
+        expression is ParameterExpression or MemberExpression or IndexExpression || ElementPlace.Find( expression ) != null;
 
     internal const string InvalidStepMessage = "The operand of ++ or -- must be a variable, a member or an indexer.";
 
@@ -648,12 +847,20 @@ public partial class XsParser
         if ( !IsTarget( target ) )
             throw new SyntaxException( InvalidStepMessage );
 
+        if ( ElementPlace.Find( target ) is { } place )
+            return place.With( element => StepValue( element, increment, prefix ) );
+
         ThrowIfConstant( target );
 
         var type = Underlying( target.Type );
         var needsCast = type.IsEnum || IsSmall( type ) || type == typeof( char );
 
-        if ( !needsCast && !IsInStruct( target ) )
+        if ( InOperator.Unary( increment ? "op_Increment" : "op_Decrement", target ) != null )
+            return AssignOnce( target, value => InOperator.Unary( increment ? "op_Increment" : "op_Decrement", value ), givePrevious: !prefix );
+
+        var isChecked = CheckedMath.IsOn && (CheckedMath.IsWhole( type ) || FindStep( type ) != null);
+
+        if ( !needsCast && !isChecked && !IsInStruct( target ) )
         {
             return (increment, prefix) switch
             {
@@ -671,13 +878,18 @@ public partial class XsParser
             if ( needsCast )
                 return Cast( Operate( increment ? ExpressionType.Add : ExpressionType.Subtract, value, Constant( 1 ) ), value.Type );
 
+            if ( isChecked && FindStep( value.Type ) is { } step )
+                return increment ? Increment( value, step ) : Decrement( value, step );
+
             // A type of its own can define "++" and "--"
-            if ( !value.Type.IsPrimitive && value.Type != typeof( decimal ) )
+            if ( !type.IsPrimitive && type != typeof( decimal ) )
                 return increment ? Increment( value ) : Decrement( value );
 
-            var one = Constant( System.Convert.ChangeType( 1, value.Type ) );
-            return increment ? Add( value, one ) : Subtract( value, one );
+            Expression one = Constant( System.Convert.ChangeType( 1, type ) );
+            return CheckedMath.MakeBinary( increment ? ExpressionType.Add : ExpressionType.Subtract, value, CastTo( one, value.Type ) );
         }
+
+        MethodInfo FindStep( Type owner ) => CheckedMath.Find( owner, increment ? "op_CheckedIncrement" : "op_CheckedDecrement", owner );
     }
 
     private static bool IsInStruct( Expression target )
@@ -700,11 +912,11 @@ public partial class XsParser
         var variables = new List<ParameterExpression>();
         var body = new List<Expression>();
 
-        var target = HoldTarget( left );
+        var target = HoldTarget( left, variables, body );
 
         if ( givePrevious )
         {
-            var previous = Variable( target.Type );
+            var previous = TupleNames.Variable( target );
             variables.Add( previous );
 
             return Block( variables, [.. body, Assign( previous, target ), AssignValue( target, value( previous ) ), previous] );
@@ -713,33 +925,40 @@ public partial class XsParser
         var assign = AssignValue( target, value( target ) );
 
         return variables.Count == 0 ? assign : Block( variables, [.. body, assign] );
+    }
 
-        Expression HoldTarget( Expression expression )
+    // Works out what a target refers to, and gives the target to assign to
+
+    private static Expression HoldTarget( Expression target, List<ParameterExpression> variables, List<Expression> body )
+    {
+        switch ( target )
         {
-            switch ( expression )
-            {
-                case MemberExpression { Expression: not null } member:
-                    return member.Update( HoldObject( member.Expression ) );
+            case MemberExpression { Expression: not null } member:
+                return member.Update( HoldObject( member.Expression ) );
 
-                case IndexExpression index:
-                    var instance = index.Object == null ? null : HoldObject( index.Object );
-                    return index.Update( instance!, index.Arguments.Select( Hold ).ToArray() );
+            case IndexExpression index:
+                var instance = index.Object == null || SpanItems.SpanOf( index ) != null ? index.Object : HoldObject( index.Object );
+                return index.Update( instance!, index.Arguments.Select( Hold ).ToArray() );
 
-                default:
-                    return expression;
-            }
+            case BlockExpression when ElementPlace.Find( target ) is { } place:
+                variables.AddRange( place.Variables );
+                body.AddRange( place.Body );
+                return HoldTarget( place.Element, variables, body );
+
+            default:
+                return target;
         }
 
         // Holding a struct would assign to a copy of it
         Expression HoldObject( Expression expression ) =>
-            expression.Type.IsValueType ? HoldTarget( expression ) : Hold( expression );
+            expression.Type.IsValueType ? HoldTarget( expression, variables, body ) : Hold( expression );
 
         Expression Hold( Expression expression )
         {
             if ( expression is ParameterExpression or ConstantExpression )
                 return expression;
 
-            var variable = Variable( expression.Type );
+            var variable = TupleNames.Variable( expression );
             variables.Add( variable );
             body.Add( Assign( variable, expression ) );
 

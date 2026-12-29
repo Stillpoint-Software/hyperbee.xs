@@ -2,7 +2,8 @@
 layout: default
 title: Inject
 parent: Language
-nav_order: 10
+nav_order: 11
+description: "Get a service from an IServiceProvider in an XS script with inject."
 ---
 
 # Inject (dependency injection)
@@ -25,6 +26,8 @@ Or with a key:
 ```xs
 var service = inject<IService>::key;
 ```
+
+A key can have dots in it, so put parentheses around the service to use a member: `( inject<IService>::key ).Run();`.
 
 ## Host setup
 

@@ -2,7 +2,8 @@
 layout: default
 title: Loop
 parent: Language
-nav_order: 13
+nav_order: 17
+description: "Repeat with loop until break, or with do and while, in XS."
 ---
 
 # Loop

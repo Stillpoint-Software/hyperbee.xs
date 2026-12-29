@@ -1,7 +1,8 @@
-﻿---
+---
 layout: default
 title: Debugging
 nav_order: 3
+description: "Debug XS scripts from the host: breakpoints and the places for them, stepping by statement, changing variables, and following function calls."
 ---
 
 # Debugging
@@ -46,6 +47,19 @@ debugger.Breakpoints = [new XsDebugger.Breakpoint( 3 )];
 
 The condition of `debug( condition )` runs only where the script would stop.
 
+## Find Where a Script Can Stop
+
+A breakpoint on a blank line, or on the second line of a statement, never stops the script. `Locations` gets each place where a parsed script can stop, so a host can move the breakpoint to the next one.
+
+```csharp
+var locations = new HashSet<DebugLocation>();
+var debugger = new XsDebugger { Locations = locations };
+
+parser.Parse( script, debugger );
+
+var line = locations.Where( location => location.Line >= 3 ).Min( location => location.Line );
+```
+
 ## Change a Variable
 
 `SetVariable` changes a variable while the script is stopped. The script goes on with the new value.
@@ -62,6 +76,8 @@ var debugger = new XsDebugger
 ```
 
 The value must have the type of the variable, so an `int` variable takes `42` and not `42L`. `SetVariable` throws an `ArgumentException` for another type, for a name that isn't there, and for a `const` or `using` variable. It throws an `InvalidOperationException` after the handler has returned.
+
+A `Span<T>` and a `ReadOnlySpan<T>` can't be stored in an object, so `Variables` leaves them out.
 
 ## Follow the Calls
 

@@ -7,7 +7,7 @@ using static Parlot.Fluent.Parsers;
 namespace Hyperbee.XS.Core.Parsers;
 
 // Reads a number the way C# writes one: 12, 1_000, 0xFF, 0b101, 1.5, .5, 1e3, and any of them with
-// a suffix. "N", for an int, is XS's own. A "-" is an operator, and there is no "+" operator, so a
+// a suffix. "N", for an int, is XS's own. A "-" is an operator, but a
 // "+" right before the digits belongs to the number.
 
 internal sealed class NumberLiteralParser : Parser<object>, ISeekable
@@ -178,7 +178,7 @@ internal sealed class NumberLiteralParser : Parser<object>, ISeekable
         };
     }
 
-    private static bool IsAsciiDigit( char character ) => character is >= '0' and <= '9';
+    internal static bool IsAsciiDigit( char character ) => character is >= '0' and <= '9';
 
     private static bool IsAsciiHexDigit( char character ) => character is >= '0' and <= '9' or >= 'a' and <= 'f' or >= 'A' and <= 'F';
 

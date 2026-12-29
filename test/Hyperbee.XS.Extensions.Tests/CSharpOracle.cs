@@ -42,7 +42,7 @@ internal static class CSharpOracle
 
         while ( true )
         {
-            var source = new StringBuilder( "using System; using System.Collections.Generic; using System.Linq; using Hyperbee.XS.Extensions.Tests; public static class Cases { static object Of<T>( T value, out Type type ) { type = typeof( T ); return value; }\n" );
+            var source = new StringBuilder( "using System; using System.Collections.Generic; using System.Collections.Immutable; using System.Linq; using System.Linq.Expressions; using Hyperbee.XS.Extensions.Tests; public static class Cases { static object Of<T>( T value, out Type type ) { type = typeof( T ); return value; }\n" );
 
             for ( var i = 0; i < cases.Length; i++ )
                 source.AppendLine( refused.Contains( i ) ? "" : $"public static object M{i}( out Type type ) {{ {cases[i].Setup} return Of( {cases[i].Result}, out type ); }}" );

@@ -1,8 +1,9 @@
-﻿---
+---
 layout: default
 title: Conditionals
 parent: Language
-nav_order: 4
+nav_order: 5
+description: "Use if and else in XS, as a statement and as an expression with a value."
 ---
 
 # Conditionals
@@ -30,6 +31,13 @@ var result = if ( x == 42 ) {
     "Just a number.";
 };
 result;
+```
+
+When a statement starts with `if`, an operator after its last `}` is an error, because it could also start a new statement. To go on with the value of the `if`, put it in parentheses:
+
+```xs
+var x = 42;
+( if ( x == 42 ) { 1; } else { 2; } ) + 10; // 11
 ```
 
 The branches need a common type for the `if` to have a value. A branch that throws needs none. For a short choice, use `? :`:

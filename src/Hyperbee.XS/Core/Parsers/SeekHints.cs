@@ -29,6 +29,9 @@ internal static class SeekHints
     // here needs OneOf<T>.NonAsciiSeekableChar.
     public static readonly char[] IdentifierStart = Character.DefaultIdentifierStart.ToCharArray();
 
+    // The type of a tuple starts with "(".
+    public static readonly char[] TypeStart = [.. IdentifierStart, '('];
+
     // Forwards the hints of the parser that reads first, for a parser that wraps
     // another. Read on demand and never cached, because a wrapped Deferred can
     // have its parser set after the wrapper is built, which is how Parlot's own

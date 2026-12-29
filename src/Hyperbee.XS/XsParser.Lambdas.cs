@@ -48,7 +48,7 @@ public partial class XsParser
         {
             return Separated(
                     Terms.Char( ',' ),
-                    typeConstant.And( Terms.Identifier().ElseInvalidIdentifier() ),
+                    Always().Then( static ( ctx, _ ) => ReadModifier( ctx ) ).And( typeConstant ).And( Terms.Identifier().ElseInvalidIdentifier() ),
                     0,
                     int.MaxValue
                 )
@@ -63,12 +63,12 @@ public partial class XsParser
 
                     return parts.Select( p =>
                     {
-                        var (typeName, paramName) = p;
+                        var (modifier, typeName, paramName) = p;
 
                         var type = (Type) ((ConstantExpression) typeName).Value;
 
                         var name = paramName.ToString()!;
-                        var parameter = Parameter( type, name );
+                        var parameter = TupleNames.Set( CreateParameter( scope, type, name, modifier ), TupleNames.Of( typeName ) );
 
                         ctx.ThrowIfDeclared( name, paramName.Offset + name.Length );
                         scope.Variables.Add( name, parameter );
@@ -82,23 +82,51 @@ public partial class XsParser
 
     private static Parser<Expression> LambdaInvokeParser( Expression targetExpression, Parser<Expression> expression )
     {
-        return Between(
-                Terms.Char( '(' ),
-                ArgsParser( expression ),
-                Terms.Char( ')' )
+        return If(
+                ctx => ctx.StartsWith( "(" ) && !ctx.IsAfterBody(),
+                Between(
+                    Terms.Char( '(' ),
+                    ArgsParser( expression ),
+                    Terms.Char( ')' )
+                )
             )
             .Named( "invoke" )
-            .Then<Expression>( args =>
+            .Then<Expression>( args => InvokeFunction( targetExpression, args ) );
+    }
+
+    private static Expression InvokeFunction( Expression targetExpression, IReadOnlyList<Expression> args )
+    {
+        TargetTypedExpression.ThrowIfNoTarget( targetExpression );
+
+        if ( !typeof( Delegate ).IsAssignableFrom( targetExpression.Type ) || targetExpression.Type.GetMethod( "Invoke" ) is not { } invoke )
+            throw new SyntaxException( $"Only a function can be called, but this is a '{targetExpression.Type}'." );
+
+        var own = targetExpression is ParameterExpression variable && Functions.TryGetValue( variable, out var function ) ? function : null;
+
+        if ( args is NamedArguments named )
+        {
+            var names = own == null ? invoke.GetParameters().Select( parameter => parameter.Name ) : own.Parameters.Select( parameter => parameter.Name );
+
+            return CallInOrder( named, own?.Name ?? "The function", [[.. names]], ordered =>
             {
-                TargetTypedExpression.ThrowIfNoTarget( targetExpression );
+                var all = own?.Complete( ordered ) ?? ordered;
 
-                if ( !typeof( Delegate ).IsAssignableFrom( targetExpression.Type ) || targetExpression.Type.GetMethod( "Invoke" ) is not { } invoke )
-                    throw new SyntaxException( $"Only a function can be called, but this is a '{targetExpression.Type}'." );
+                if ( !all.Any( arg => arg is MissingArgumentExpression ) )
+                    return InvokeFunction( targetExpression, all );
 
-                return ScriptError.Build<Expression>(
-                    () => Invoke( targetExpression, TypeResolver.ConvertArguments( invoke, args ) ),
-                    () => $"This function takes {TypeResolver.Describe( invoke.GetParameters().Select( parameter => parameter.ParameterType ) )}, but was given {TypeResolver.Describe( args.Select( arg => arg.Type ) )}." );
+                var missing = names.Where( ( _, i ) => i < all.Count && all[i] is MissingArgumentExpression && own?.Defaults[i] == null );
+                throw new SyntaxException( $"The function needs a value for {string.Join( " and ", missing.Select( name => $"'{name}'" ) )}." );
             } );
+        }
+
+        args = own?.Complete( args ) ?? args;
+
+        args = CheckModifiers( targetExpression, invoke, args );
+        TupleNames.Prepare( targetExpression, args );
+
+        return ScriptError.Build<Expression>(
+            () => Invoke( targetExpression, TypeResolver.ConvertArguments( invoke, args ) ),
+            () => $"This function takes {TypeResolver.Describe( invoke.GetParameters().Select( parameter => parameter.ParameterType ) )}, but was given {TypeResolver.Describe( args.Select( arg => arg.Type ) )}." );
     }
 }
 

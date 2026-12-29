@@ -1,8 +1,9 @@
-﻿---
+---
 layout: default
 title: Cli
 has_children: true
 nav_order: 8
+description: "The xs command line tool: install it, then run a script, compile it to an assembly, or start a prompt."
 ---
 
 # Cli

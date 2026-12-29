@@ -131,7 +131,7 @@ internal sealed class BacktickStringParser( Parser<Expression> expression ) : Pa
         if ( values.Count == 0 )
             format = string.Format( format );
 
-        result.Set( start, context.Scanner.Cursor.Offset, ExpressionExtensions.StringFormat( Constant( format ), [.. values] ) );
+        result.Set( start, context.Scanner.Cursor.Offset, ExpressionExtensions.StringFormat( Constant( format ), [.. values.Select( SpanItems.ToText )] ) );
 
         context.ExitParser( this );
         return true;

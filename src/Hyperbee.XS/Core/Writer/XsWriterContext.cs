@@ -12,6 +12,15 @@ public class XsWriterContext
     public bool SkipTerminated = false;
     public bool ForceBlock = false;
 
+    // The expression that stands as a statement, where an "if" isn't written as "a ? b : c"
+    internal Expression Statement;
+
+    // Whether something uses the value of what is written now, as "x = " does with that of an "if"
+    internal bool IsUsed;
+
+    // Where the last statement ends in the text, when that is with a '}', or 0
+    internal int BodyEnd;
+
     internal string Indention => Config.Indentation;
 
     internal IXsWriter[] ExtensionWriters => Config.Writers;
@@ -34,9 +43,16 @@ public class XsWriterContext
 
         if ( expression is BlockExpression block && !XsWriter.IsPatternSwitch( block ) )
         {
+            // The directives of a script come before anything else
+
+            var directives = block.Expressions.TakeWhile( statement => statement is DirectiveExpression ).Count();
+
+            foreach ( var directive in block.Expressions.Take( directives ) )
+                writer.WriteStatement( directive );
+
             writer.WriteDeclarations( block.Variables, block.Expressions );
 
-            foreach ( var e in block.Expressions )
+            foreach ( var e in block.Expressions.Skip( directives ) )
             {
                 writer.WriteStatement( e );
             }
@@ -45,6 +61,11 @@ public class XsWriterContext
         {
             writer.WriteStatement( expression );
         }
+
+        // if ( a ) { 1; } else { 2; } has a value when it is last, and this script has none
+
+        if ( expression.Type == typeof( void ) )
+            writer.WriteNoValue( expression );
     }
 
     public XsWriter GetWriter()

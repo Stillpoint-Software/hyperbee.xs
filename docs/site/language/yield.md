@@ -2,7 +2,8 @@
 layout: default
 title: Yield
 parent: Language
-nav_order: 31
+nav_order: 35
+description: "Make a sequence in XS with an enumerable block and yield."
 ---
 
 # Yield

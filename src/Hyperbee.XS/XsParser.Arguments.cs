@@ -15,7 +15,8 @@ public partial class XsParser
 {
     private static Parser<IReadOnlyList<Expression>> ArgsParser( Parser<Expression> expression )
     {
-        return Parsers.Separated( Parsers.Terms.Char( ',' ), new ArgumentParser( expression ), 0, int.MaxValue );
+        return Parsers.Separated( Parsers.Terms.Char( ',' ), new ArgumentParser( expression ), 0, int.MaxValue )
+            .Then( static args => args == null ? null : NamedArguments.Create( args ) );
     }
 
     // out var x, out int x, out _, out x, ref x, in x, or a value
@@ -36,17 +37,21 @@ public partial class XsParser
 
             context.SkipWhiteSpace();
 
+            if ( TryReadName( context, out var name ) )
+                context.SkipWhiteSpace();
+
+            var valueStart = cursor.Position;
             var offset = cursor.Offset;
 
-            if ( TryReadKeyword( cursor, out var keyword ) )
+            if ( TryReadKeyword( context, out var keyword ) )
             {
                 context.SkipWhiteSpace();
-                result.Set( start.Offset, cursor.Offset, ParseByRef( context, keyword ) );
+                SetResult( ParseByRef( context, keyword ), ref result );
                 context.ExitParser( this );
                 return true;
             }
 
-            cursor.ResetPosition( start );
+            cursor.ResetPosition( name == null ? start : valueStart );
 
             var parsed = expression.Parse( context, ref result );
 
@@ -55,13 +60,46 @@ public partial class XsParser
             if ( parsed )
                 XsParsers.RequireValue( context, result.Value, offset );
 
+            if ( parsed && name != null )
+                SetResult( result.Value, ref result );
+            else if ( name != null )
+                throw context.FindMistake( $"The argument '{name}' needs a value." );
+
             context.ExitParser( this );
             return parsed;
+
+            void SetResult( Expression value, ref ParseResult<Expression> result ) =>
+                result.Set( start.Offset, cursor.Offset, name == null ? value : new NamedArgumentExpression( name, value ) );
+        }
+
+        // name: value
+
+        private static bool TryReadName( ParseContext context, out string name )
+        {
+            var cursor = context.Scanner.Cursor;
+            var text = cursor.Span;
+            var at = 0;
+
+            name = null;
+
+            if ( !SourceText.SkipIdentifier( text, ref at ) )
+                return false;
+
+            var end = at;
+            SourceText.SkipSpace( text, ref at );
+
+            if ( !SourceText.IsColon( text, at ) )
+                return false;
+
+            name = text[..end].ToString();
+            cursor.Advance( at + 1 );
+            return true;
         }
 
         // A variable can be called "out" too, but then no name follows it
-        private static bool TryReadKeyword( Cursor cursor, out string keyword )
+        private static bool TryReadKeyword( ParseContext context, out string keyword )
         {
+            var cursor = context.Scanner.Cursor;
             keyword = null;
 
             if ( cursor.Eof || cursor.Current is not ('o' or 'r' or 'i') || !IdentifierReader.TryRead( cursor, out var word ) )
@@ -75,7 +113,23 @@ public partial class XsParser
             var at = 0;
             var text = cursor.Span;
 
-            return SourceText.SkipSpace( text, ref at ) && at < text.Length && Character.IsIdentifierStart( text[at] );
+            if ( SourceText.SkipSpace( text, ref at ) && at < text.Length && Character.IsIdentifierStart( text[at] ) )
+                return true;
+
+            // out ( int, int ) t, and not a call of a function with that name
+
+            return keyword == "out" && at < text.Length && text[at] == '(' && StartsDeclaration( context );
+        }
+
+        private static bool StartsDeclaration( ParseContext context )
+        {
+            var cursor = context.Scanner.Cursor;
+            var start = cursor.Position;
+            var typed = new ParseResult<(NamedType, string)>();
+            var isDeclaration = NewVariable.Parse( context, ref typed );
+
+            cursor.ResetPosition( start );
+            return isDeclaration;
         }
 
         private Expression ParseByRef( ParseContext context, string keyword )
@@ -83,14 +137,14 @@ public partial class XsParser
             var cursor = context.Scanner.Cursor;
             var scope = context.Scope();
 
-            if ( keyword == "out" && TryReadDeclaration( context, out var type, out var name ) )
+            if ( keyword == "out" && TryReadNewVariable( context, out var declared, out var name ) )
             {
                 if ( name != "_" )
                     context.ThrowIfDeclared( name );
 
-                return new ByRefArgumentExpression( keyword, type, argumentType =>
+                return new ByRefArgumentExpression( keyword, declared.Type, ( argumentType, shape ) =>
                 {
-                    var variable = Variable( argumentType, name );
+                    var variable = TupleNames.Set( Variable( argumentType, name ), declared.Type == null ? shape : declared.Shape );
 
                     if ( name == "_" )
                         scope.Frame.Undeclared.Add( variable );
@@ -108,52 +162,62 @@ public partial class XsParser
 
             var target = parsed.Value;
 
+            if ( keyword != "in" && ElementPlace.Find( target ) != null )
+                throw new SyntaxException( $"'{keyword}' can't take this element. Put what comes before the '[' in a variable first.", cursor );
+
             if ( keyword != "in" )
                 ThrowIfConstant( target );
 
-            return new ByRefArgumentExpression( keyword, target.Type, _ => target );
+            if ( keyword != "in" && target is IndexExpression { Indexer.CanWrite: false } )
+                throw new SyntaxException( $"'{keyword}' can't take this element, because it can't be written.", cursor );
+
+            return new ByRefArgumentExpression( keyword, target.Type, ( _, _ ) => target );
         }
+    }
 
-        private static bool TryReadDeclaration( ParseContext context, out Type type, out string name )
+    private static readonly Parser<(NamedType Type, string Name)> NewVariable = XsParsers.NamedTypeAndName( ",", ")" );
+
+    // var x, int x, or "_" for a value that nothing uses
+
+    private static bool TryReadNewVariable( ParseContext context, out NamedType type, out string name )
+    {
+        var cursor = context.Scanner.Cursor;
+        var start = cursor.Position;
+
+        type = default;
+
+        if ( IdentifierReader.TryRead( cursor, out var first ) )
         {
-            var cursor = context.Scanner.Cursor;
-            var start = cursor.Position;
-
-            type = null;
-
-            if ( IdentifierReader.TryRead( cursor, out var first ) )
+            if ( first.SequenceEqual( "_" ) && !context.Scope().Variables.TryGetValue( "_", out _ ) )
             {
-                if ( first.SequenceEqual( "_" ) && !context.Scope().Variables.TryGetValue( "_", out _ ) )
-                {
-                    name = "_";
-                    return true;
-                }
-
-                if ( first.SequenceEqual( "var" ) )
-                {
-                    context.SkipWhiteSpace();
-
-                    if ( IdentifierReader.TryRead( cursor, out var variable ) )
-                    {
-                        name = variable.ToString();
-                        return true;
-                    }
-                }
-            }
-
-            cursor.ResetPosition( start );
-
-            var typed = new ParseResult<(Type Type, string Name)>();
-
-            if ( XsParsers.TypedName( ",", ")" ).Parse( context, ref typed ) )
-            {
-                (type, name) = typed.Value;
+                name = "_";
                 return true;
             }
 
-            name = null;
-            return false;
+            if ( first.SequenceEqual( "var" ) )
+            {
+                context.SkipWhiteSpace();
+
+                if ( IdentifierReader.TryRead( cursor, out var variable ) )
+                {
+                    name = variable.ToString();
+                    return true;
+                }
+            }
         }
+
+        cursor.ResetPosition( start );
+
+        var typed = new ParseResult<(NamedType Type, string Name)>();
+
+        if ( NewVariable.Parse( context, ref typed ) )
+        {
+            (type, name) = typed.Value;
+            return true;
+        }
+
+        name = null;
+        return false;
     }
 
     // x => x + 1, and ( x, y ) => x + y
@@ -203,12 +267,17 @@ public partial class XsParser
 
             var visible = context.Scope().Variables.EnumerateItems().ToArray();
             var end = cursor.Offset;
+            var isChecked = CheckedMath.IsOn;
 
-            result.Set( start.Offset, end, new UntypedLambdaExpression( names, types => xsContext.Warnings == null ? Parse( types ) : xsContext.Warnings.CollectApart( () => Parse( types ) ) ) );
+            result.Set( start.Offset, end, new UntypedLambdaExpression( names, ( types, shapes ) => xsContext.Warnings == null ? Parse( types, shapes ) : xsContext.Warnings.CollectApart( () => Parse( types, shapes ) ) ) );
             context.ExitParser( this );
             return true;
 
-            LambdaExpression Parse( Type[] types ) => ParseBody( xsContext, offset, names, types, body, end, visible );
+            LambdaExpression Parse( Type[] types, TupleShape[] shapes )
+            {
+                using var _ = CheckedMath.Set( isChecked );
+                return ParseBody( xsContext, offset, names, types, shapes, body, end, visible );
+            }
         }
 
         private static bool TryReadNames( ReadOnlySpan<char> text, ref int at, out List<string> names )
@@ -249,14 +318,14 @@ public partial class XsParser
             }
         }
 
-        private LambdaExpression ParseBody( XsContext context, int offset, List<string> names, Type[] types, TextPosition start, int end, KeyValuePair<string, ParameterExpression>[] visible )
+        private LambdaExpression ParseBody( XsContext context, int offset, List<string> names, Type[] types, TupleShape[] shapes, TextPosition start, int end, KeyValuePair<string, ParameterExpression>[] visible )
         {
             var cursor = context.Scanner.Cursor;
             var scope = context.Scope();
 
             var position = cursor.Position;
             var depth = scope.Depth;
-            var (arrow, termination) = (context.ArmArrow, context.RequireTermination);
+            var (arrow, termination, statement) = (context.ArmArrow, context.RequireTermination, context.StatementStart);
 
             try
             {
@@ -271,7 +340,7 @@ public partial class XsParser
 
                 scope.EnterScope( FrameType.Method );
 
-                var parameters = types.Select( ( type, i ) => Parameter( type, names[i] ) ).ToArray();
+                var parameters = types.Select( ( type, i ) => TupleNames.Set( Parameter( type, names[i] ), shapes[i] ) ).ToArray();
 
                 foreach ( var parameter in parameters )
                 {
@@ -312,7 +381,7 @@ public partial class XsParser
                 while ( scope.Depth > depth )
                     scope.ExitScope();
 
-                (context.ArmArrow, context.RequireTermination) = (arrow, termination);
+                (context.ArmArrow, context.RequireTermination, context.StatementStart) = (arrow, termination, statement);
                 cursor.ResetPosition( position );
             }
         }
@@ -328,35 +397,28 @@ public partial class XsParser
         context.ThrowIfJumpFails();
         context.ThrowIfJumpEntersValue( body );
 
-        var returnLabel = context.Scope().Frame.ReturnLabel;
-
-        if ( returnLabel != null )
-        {
-            if ( returnLabel.Type == typeof( void ) || !HasFinalValue( body ) )
-                body = Block( body, Label( returnLabel, Default( returnLabel.Type ) ) );
-            else if ( returnLabel.Type == body.Type )
-                body = Block( Label( returnLabel, body ) );
-            else
-                throw new InvalidOperationException( $"Mismatched return types: Expected {returnLabel.Type}, found {body.Type}." );
-        }
-
         // ( object o ) => o is string s ? s.Length : 0
 
         var variables = context.Scope().TakeVariables().Except( parameters ).ToArray();
 
-        if ( variables.Length > 0 )
-            body = Block( body.Type, variables, body );
+        body = AddReturns( context, body, WithVariables );
 
         if ( context is not XsContext { HasChecks: true } xsContext )
-            return Lambda( body, parameters );
+            return CreateLambda( context, body, parameters );
 
         if ( xsContext.Debugger == null )
-            return ScriptLambda.Create( body, parameters, xsContext.WithInterruptCheck, null );
+            return ScriptLambda.Create( CreateLambda( context, body, parameters ), xsContext.WithInterruptCheck, null );
 
         var (line, column) = SourceText.GetPosition( context.Scanner.Buffer, offset );
         var point = new FunctionPoint( xsContext.Debugger, xsContext.ScriptName, line, column );
 
-        return ScriptLambda.Create( body, parameters, AddCall, point );
+        return ScriptLambda.Create( CreateLambda( context, body, parameters ), AddCall, point );
+
+        Expression WithVariables( Expression value )
+        {
+            Expression[] first = [.. ClearOutParameters( parameters )];
+            return variables.Length > 0 || first.Length > 0 ? Block( value.Type, variables, [.. first, value] ) : value;
+        }
 
         // var depth = point.Enter(); try { body } finally { point.Exit( depth ); }
 
@@ -368,5 +430,37 @@ public partial class XsParser
                 Assign( depth, Call( Constant( point ), EnterFunction ) ),
                 TryFinally( xsContext.WithInterruptCheck( value ), Call( Constant( point ), ExitFunction, depth ) ) );
         }
+    }
+
+    // Gives the returns of a lambda somewhere to go, and one type
+
+    private static Expression AddReturns( ParseContext context, Expression body, Func<Expression, Expression> finish )
+    {
+        if ( context.Scope().Frame.ReturnLabel is not { } returnLabel )
+            return finish( body );
+
+        var returns = ReturnValues.Find( context, body );
+        var isMixed = returns is { AreMixed: true };
+        var type = isMixed ? returns.FindType() : returnLabel.Type;
+
+        if ( returnLabel.Type != typeof( void ) && !context.AlwaysLeaves( body ) && (body.Type == typeof( void ) || CanSkipReturn( body, context )) )
+            throw isMixed && type == null ? returns.FindMistake() : new InvalidOperationException( EndsWithoutValue( type ) );
+
+        if ( !isMixed )
+        {
+            var result = finish( returnLabel.Type == typeof( void ) || returnLabel.Type != body.Type || !HasFinalValue( body )
+                ? Block( body, Label( returnLabel, Default( returnLabel.Type ) ) )
+                : Block( Label( returnLabel, body ) ) );
+
+            // Func<byte> f = () => { if ( a ) return 1; return 2; }
+
+            return returns == null ? result : TargetTypedExpression.WithChoice( result, Convert );
+        }
+
+        return type != null
+            ? TargetTypedExpression.WithPreferredChoice( Convert( type ), Convert )
+            : new UntypedReturnsExpression( returns.FindMistake(), returns.Values, Convert );
+
+        Expression Convert( Type target ) => returns.Convert( [body], target ) is { } code ? finish( Block( target, code ) ) : null;
     }
 }

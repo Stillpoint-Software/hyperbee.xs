@@ -32,6 +32,8 @@ public class WarningExtensionTests
     [DataRow( "using ( var s = new MemoryStream() ) { return 1; } 2;", "1:52" )]
     [DataRow( "{ using var s = new MemoryStream(); return 1; } 2;", "1:49" )]
     [DataRow( "{ using var s = new MemoryStream(); using var t = new MemoryStream(); s.Position = 1; return 1; } 2;", "1:99" )]
+    [DataRow( "var f = () => { { using var s = new MemoryStream(); return 1; } 2; }; f();", "1:65" )]
+    [DataRow( "int F() { { using var s = new MemoryStream(); using var t = new MemoryStream(); return 1; } 2; } F();", "1:93" )]
     public void Parse_ShouldWarn_ForCodeThatNeverRuns( string script, string place )
     {
         Assert.AreEqual( $"{place} {Unreachable}", Text( script ) );
@@ -53,6 +55,25 @@ public class WarningExtensionTests
     {
         Assert.AreEqual( "", Text( script ) );
         Assert.AreEqual( "", Text( script, new XsDebugger { Handler = _ => { }, BreakMode = BreakMode.Statements } ) );
+    }
+
+    // The stops of the debugger neither add a warning nor take one away
+
+    [TestMethod]
+    [DataRow( "{ 1; } 2;", "1:1" )]
+    [DataRow( "{ { 1; } } 2;", "1:1" )]
+    [DataRow( "if ( true ) 1; 2;", "1:1" )]
+    [DataRow( "if ( true ) { 1; } else { 3; } 2;", "1:1" )]
+    [DataRow( "var f = ( int a ) => { if ( a > 5 ) { a; } 2; }; f( 9 );", "1:24" )]
+    [DataRow( "switch ( 2 ) { case 1: case 2: 5; break; default: 6; break; } 7;", null )]
+    [DataRow( "switch ( 2 ) { case 2: 5; 6; break; } 7;", "1:24" )]
+    [DataRow( "if ( true ) { \"a\".Trim(); } 2;", null )]
+    public void Parse_ShouldWarnTheSame_WithADebugger( string script, string place )
+    {
+        var expected = place == null ? "" : $"{place} {Unused}";
+
+        Assert.AreEqual( expected, Text( script ) );
+        Assert.AreEqual( expected, Text( script, new XsDebugger { Handler = _ => { }, BreakMode = BreakMode.Statements } ) );
     }
 
     [TestMethod]

@@ -14,7 +14,7 @@ internal sealed class WarningCollector
 
     public WarningCollector() => _all = _current;
 
-    public void Add( int offset, string message ) => _current.Add( (offset, message) );
+    public void Add( int offset, string message ) => _current.Add( (offset, TypeText.Describe( message )) );
 
     /// <summary>
     /// Says that a statement was read, which takes the place of the ones inside it.
@@ -69,7 +69,7 @@ internal sealed class WarningCollector
         }
     }
 
-    private sealed class LambdaFinder( WarningCollector warnings ) : ExpressionVisitor
+    private sealed class LambdaFinder( WarningCollector warnings ) : DeepVisitor
     {
         protected override Expression VisitLambda<T>( Expression<T> node )
         {

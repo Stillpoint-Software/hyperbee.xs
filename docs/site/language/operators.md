@@ -1,8 +1,9 @@
-﻿---
+---
 layout: default
 title: Operators
 parent: Language
-nav_order: 17
+nav_order: 21
+description: "Every XS operator: arithmetic, checked and unchecked overflow, comparison, bitwise, null checks, assignment and precedence."
 ---
 
 # Operators
@@ -12,6 +13,7 @@ nav_order: 17
 ```xs
 var x = 5;
 var isNegative = -x;
+var same = +x;                 // Gives a byte, a short or a char as an int
 var isNot = !( x == 5 );
 var isTrue = ?( x == 5 );
 var isFalse = !?( x == 5 );
@@ -63,6 +65,23 @@ A cast wraps around too: `(byte) 300` is `44`. A cast from a `decimal` gives an 
 
 `**` is different: it never wraps around, and gives an error.
 
+`checked` turns a result that doesn't fit into an `OverflowException`, and `unchecked` turns that off again. Both take a value in parentheses or a block:
+
+```xs
+var count = int.MaxValue;
+var text = "fits";
+try { count = checked( count + 1 ); } catch ( OverflowException ) { text = "too large"; }
+
+checked {
+    var small = (byte) 200;        // casts are checked too
+    count = unchecked( count + 1 );
+}
+text; // "too large"
+```
+
+- **It counts for what is written inside it**, also in lambdas. A function that is called there keeps its own rules.
+- **It has no effect** on a `float` or `double`, on shifts, or on `**`.
+
 ### Division by zero
 
 A whole number or a `decimal` can't be divided by zero. `1 / 0` is a syntax error when both sides are constants, and so is a result that never fits, as in `int.MinValue / -1` or `decimal.MaxValue + 1`. With a variable, it throws when it runs. A `float` or `double` gives infinity or `NaN` instead:
@@ -104,6 +123,7 @@ var andResult = x & y;       // Bitwise AND
 var orResult = x | y;        // Bitwise OR
 var leftShift = x << y;      // Left Shift
 var rightShift = x >> y;     // Right Shift
+var unsigned = -8 >>> 28;    // Right Shift that fills up with zeros, 15 here
 ```
 
 ## Prefix and Postfix Operators
@@ -129,6 +149,25 @@ List<int> list = null;
 var result = a ?? b;           // 'a' if not null, otherwise 'b'
 var length = s?.Length;        // null if 's' is null, and the rest is skipped
 var first = list?[0];
+```
+
+## From the end, and parts
+
+```xs
+var numbers = new int[] { 1, 2, 3, 4 };
+var last = numbers[^1];        // 4
+var part = numbers[1..3];      // 2, 3
+```
+
+See [Members and Indexers](members-and-indexers.md).
+
+## Not null
+
+`s!` says that `s` is not `null`, as in C#. XS doesn't warn about `null`, so it changes nothing. It lets you paste C# that has it.
+
+```xs
+string s = "text";
+s!.Length; // 4
 ```
 
 ## Choices
@@ -159,7 +198,28 @@ x &= y;         // AND assignment
 x |= y;         // OR assignment
 x <<= 1;        // Left shift assignment
 x >>= 1;        // Right shift assignment
+x >>>= 1;       // Right shift assignment that fills up with zeros
 ```
+
+## After a block
+
+If a statement ends with a `}`, an operator right after it is an error. Use parentheses for one expression, or a `;` for two statements:
+
+```xs
+var x = 5;
+if ( x > 1 ) { x = 3; };
+-x; // -3
+```
+
+As part of a value, an operator takes all of an `if`, `switch` or `try`:
+
+```xs
+var x = 5;
+var y = if ( x > 1 ) { 10; } else { 20; } + 100;
+y; // 110
+```
+
+See [Blocks and Scope](blocks-and-scope.md#where-a-statement-ends).
 
 ## Precedence
 
@@ -167,13 +227,13 @@ Binary operators follow C# precedence. Tightest first:
 
 | Level | Operators | Associativity |
 |---|---|---|
-| 1 | `.` `?.` `[]` `?[]` call, postfix `++` `--` | left |
+| 1 | `.` `?.` `[]` `?[]` call, postfix `++` `--` `!` | left |
 | 2 | `as` `as?` | left |
-| 3 | prefix `++` `--`, `?` `!?` `!` `-` `~`, `(T)` | prefix |
-| 4 | `x switch { ... }`, then `**` | left, right |
+| 3 | prefix `++` `--`, `?` `!?` `!` `-` `+` `~` `^`, `(T)` | prefix |
+| 4 | `..`, then `x switch { ... }`, then `**` | none, left, right |
 | 5 | `*` `/` `%` | left |
 | 6 | `+` `-` | left |
-| 7 | `<<` `>>` | left |
+| 7 | `<<` `>>` `>>>` | left |
 | 8 | `<` `<=` `>` `>=` `is` | left |
 | 9 | `==` `!=` | left |
 | 10 | `&` | left |

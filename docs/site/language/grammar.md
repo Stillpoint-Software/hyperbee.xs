@@ -1,9 +1,12 @@
-﻿---
+---
 layout: default
 title: Grammar
 parent: Language
-nav_order: 32
+nav_order: 36
+description: "The exact syntax of XS: tokens, statements, expressions, precedence, types, keywords, constraints and known limits."
 ---
+
+<!-- {% raw %} -->
 
 # Grammar
 
@@ -43,6 +46,7 @@ BlockComment = '/*' (* anything but the next '*/' *) '*/' ;
 ```
 
 - **Block comments don't nest**, as in C#. One without an end is an error.
+- **Nesting has a limit.** A script that nests expressions, blocks or functions too deeply is refused (section 9).
 - **A newline never ends a statement.** Only `;` does (section 2.6).
 
 ### 2.2 Identifiers
@@ -137,12 +141,33 @@ NullLiteral    = 'null' ;
 
 ### 2.6 Statement termination
 
-A statement ends with one or more `;`. Only a statement that is a block, or that ends with its
+A statement ends with one or more `;`. A block, a `case` and a script can also start with one or
+more, which do nothing. Only a statement that is a block, or that ends with its
 own body, needs none: `if`, `switch`, `try`, `loop`, `while`, `for`, `foreach`, `using ( ... )`,
-`async` and `enumerable`.
+`async` and `enumerable`. A local function with its body in braces needs none either.
 
 When one of these is only part of a statement, the statement still needs its `;`. So do a
 lambda with a block body, an initializer, a `switch` expression and `do ... while ( ... )`.
+
+**An operator right after a statement that ends with a `}` is an error**, because it can go on with
+the statement or start the next one. `if ( a ) { b = 1; } -b;` is refused, and so is `{ 5; } * 2;`.
+Write what you mean:
+
+- One statement: `( { 5; } - 2 );` is 3.
+- Two statements: `{ 5; }; -2;` is -2. `return -2;` is clear too.
+
+What can only start a statement does so, as in `if ( a ) { b = 1; } ++b;`. A `.` goes on with the block:
+`{ "a"; }.Length;`.
+
+**A `(` or a `[` starts the next statement too, without an error.** `{ f; } ( 2 );` is 2 and doesn't
+call `f`, and `{ a; } [ 1 ];` is a new list, not item 1 of `a`. Put the whole statement in parentheses
+to call or index the value: `( { f; } ( 2 ) );`.
+
+As part of a value the form goes on, and an operator takes all of it, not only its last block:
+`var x = { f; } ( 2 );` is a call, and `var x = if ( a ) { 1; } else { 2; } + 10;` is 11 or 12.
+Parentheses make a statement a value: `( if ( a ) { 1; } else { 2; } ) + 10;`.
+
+Nothing after a `;` belongs to the statement before it: `if ( a ) b = 1; -b;` is two statements.
 
 ```xs
 var a = 1;;
@@ -177,7 +202,10 @@ list.Count;
 ## 4. Statements
 
 ```ebnf
-Statement       = TerminatedStmt | ExpressionStmt | LabelStmt ;
+Statement       = Function | TerminatedStmt | ExpressionStmt | LabelStmt ;
+
+Function        = ( 'void' | TypeName ) Identifier '(' [ Parameter [ '=' Expression ] { ',' Parameter [ '=' Expression ] } ] ')'
+                  ( Block | '=>' Expression ';' ) ;     (* Parameter: see 5.4 *)
 
 TerminatedStmt  = 'break' ';'
                 | 'continue' ';'
@@ -192,6 +220,8 @@ LabelStmt       = Identifier ':' ;
 
 - **There is no separate statement grammar.** `if`, `switch`, `loop`, `try` and blocks are
   expressions (section 5.5), so they appear wherever an expression can.
+- **A function** stands directly in a script, a block, a `case` or the body of a lambda. The whole
+  block or case can call it, also above its declaration. See [Local functions](local-functions.md).
 - **A label** marks the statement after it. `goto` may jump forward or backward within the
   method.
 
@@ -214,14 +244,15 @@ Tightest first. Operators on one row share a level.
 
 | Level | Operators | Associativity | Differs from C# |
 |---|---|---|---|
-| Primary | `x.y` `x?.y` `f(x)` `a[i]` `a?[i]` `x++` `x--` | left | |
+| Primary | `x.y` `x?.y` `f(x)` `a[i]` `a?[i]` `x++` `x--` `x!` | left | |
 | Cast | `as?` `as` | left | binds tighter than unary, so `-x as int` is `-(x as int)` |
-| Unary | `?` `!?` `!` `-` `~` `++x` `--x` `(T) x` `await x` | right | `?` and `!?` are XS-only; there is no unary `+` |
-| Switch | `x switch { ... }` | left | |
+| Unary | `?` `!?` `!` `-` `+` `~` `^` `++x` `--x` `(T) x` `await x` | right | `?` and `!?` are XS-only |
+| Range | `..` | none | |
+| Switch | `x switch { ... }` `x with { ... }` | left | `with` copies anonymous objects only |
 | Exponent | `**` | right | XS-only |
 | Multiplicative | `*` `/` `%` | left | |
 | Additive | `+` `-` | left | |
-| Shift | `<<` `>>` | left | |
+| Shift | `<<` `>>` `>>>` | left | |
 | Relational | `<` `<=` `>` `>=` `is` | left | |
 | Equality | `==` `!=` | left | |
 | Bitwise and | `&` | left | |
@@ -231,7 +262,7 @@ Tightest first. Operators on one row share a level.
 | Conditional or | `\|\|` | left | |
 | Null coalescing | `??` | right | |
 | Choice | `? :` | right | |
-| Assignment | `=` `+=` `-=` `*=` `/=` `%=` `**=` `??=` `&=` `\|=` `^=` `<<=` `>>=` | right | `**=` is XS-only |
+| Assignment | `=` `+=` `-=` `*=` `/=` `%=` `**=` `??=` `&=` `\|=` `^=` `<<=` `>>=` `>>>=` | right | `**=` is XS-only |
 
 - **Numbers of different types mix as in C#.** See [Type System](type-system.md).
 - **`x ? a : b`** needs sides with one common type, as in C#. `if` is an expression too
@@ -253,7 +284,8 @@ var e = x > 1 && x < 10 || false;
 
 ```ebnf
 Expression     = Assignment ;
-Assignment     = Choice [ AssignOp Assignment ] ;
+Assignment     = Choice [ AssignOp Assignment ]
+               | TupleTarget '=' Assignment ;
 Choice         = Coalesce [ '?' OrThrow ':' OrThrow ] ;
 Coalesce       = OrElse [ '??' ( Coalesce | Throw ) ] ;
 OrThrow        = Expression | Throw ;                     (* not both sides of one choice *)
@@ -265,22 +297,26 @@ BitXor         = BitAnd { '^' BitAnd } ;
 BitAnd         = Equality { '&' Equality } ;
 Equality       = Relational { ( '==' | '!=' ) Relational } ;
 Relational     = Shift { ( '<=' | '>=' | '<' | '>' ) Shift | 'is' Pattern } ;
-Shift          = Additive { ( '<<' | '>>' ) Additive } ;
+Shift          = Additive { ( '<<' | '>>' | '>>>' ) Additive } ;
 Additive       = Multiplicative { ( '+' | '-' ) Multiplicative } ;
 Multiplicative = Exponent { ( '*' | '/' | '%' ) Exponent } ;
 Exponent       = Switched [ '**' Exponent ] ;
-Switched       = Unary { 'switch' '{' Arm { ',' Arm } [ ',' ] '}' } ;
+Switched       = Range { 'switch' '{' Arm { ',' Arm } [ ',' ] '}'
+                       | 'with' '{' [ NewValue { ',' NewValue } [ ',' ] ] '}' } ;
+NewValue       = Identifier '=' Expression ;
 Arm            = Pattern [ 'when' Expression ] '=>' OrThrow ;
+
+Range          = Unary [ '..' [ Unary ] ] | '..' [ Unary ] ;
 
 Unary          = UnaryOp Unary | Prefix | TypeCast | Cast ;
 TypeCast       = '(' TypeName ')' Unary ;
-UnaryOp        = '?' | '!?' | '!' | '-' | '~' ;
+UnaryOp        = '?' | '!?' | '!' | '-' | '+' | '~' | '^' ;
 Prefix         = ( '++' | '--' ) Accessor ;               (* a variable, member or indexer *)
 
 Cast           = Accessor { ( 'as?' | 'as' ) Accessor } ;   (* right side must name a type *)
 
 AssignOp       = '=' | '+=' | '-=' | '*=' | '/=' | '%=' | '**=' | '??='
-               | '&=' | '|=' | '^=' | '<<=' | '>>=' ;
+               | '&=' | '|=' | '^=' | '<<=' | '>>=' | '>>>=' ;
 ```
 
 #### Patterns
@@ -294,10 +330,16 @@ NotPattern   = { 'not' } ( '_'                                (* anything; not a
                          | 'null'
                          | 'var' Identifier
                          | ( '<' | '<=' | '>' | '>=' ) Constant
-                         | TypeName [ Members ] [ Identifier ]
+                         | 'var' TupleNames
+                         | TypeName [ Parts ] [ Members ] [ Identifier ]
+                         | Parts [ Members ] [ Identifier ]     (* with a ',' or a name in it *)
                          | Members [ Identifier ]
+                         | '[' [ ItemPattern { ',' ItemPattern } [ ',' ] ] ']' [ Identifier ]
                          | Constant
                          | '(' Pattern ')' ) ;
+ItemPattern  = Pattern | '..' [ Pattern ] ;                          (* one '..' at most *)
+Parts        = '(' Part { ',' Part } ')' ;
+Part         = [ Identifier ':' ] Pattern ;
 Members      = '{' [ Member { ',' Member } [ ',' ] ] '}' ;    (* '{ }' is anything but null *)
 Member       = QualifiedId ':' Pattern ;
 ```
@@ -333,12 +375,14 @@ var name = kind ?? throw new InvalidOperationException( "no kind" );
 ### 5.3 Primary expressions
 
 ```ebnf
-Accessor   = Primary { MemberSuffix | InvokeSuffix | IndexSuffix | NullSuffix | '++' | '--' } ;
+Accessor   = Primary { MemberSuffix | InvokeSuffix | IndexSuffix | NullSuffix | '++' | '--' | '!' } ;
 
 Primary    = Variable
            | Literal
            | TypeName                       (* a type, for static member access *)
            | '(' Expression ')'
+           | Tuple
+           | List
            | Block
            | KeywordExpr
            | Lambda ;
@@ -347,13 +391,21 @@ Literal    = NumericLiteral | RawStringLiteral | CharLiteral | StringLiteral
            | VerbatimLiteral | InterpolatedLiteral | BooleanLiteral | NullLiteral | ExtensionLiteral ;
 
 Variable   = Identifier ;                   (* only a name already declared in scope *)
-Block      = '{' { Statement } '}' ;
+Block      = '{' { ';' } { Statement } '}' ;
+Tuple      = '(' TupleValue ',' TupleValue { ',' TupleValue } ')' ;
+TupleValue = [ Identifier ':' ] Expression ;
+List       = '[' [ ListItem { ',' ListItem } [ ',' ] ] ']' ;
+ListItem   = [ '..' ] Expression ;
+
+TupleTarget = '(' TuplePart ',' TuplePart { ',' TuplePart } ')' ;
+TuplePart   = 'var' Identifier | TypeName Identifier | '_' | Target | TupleTarget | 'var' TupleNames ;
+TupleNames  = '(' ( Identifier | TupleNames ) ',' ( Identifier | TupleNames ) { ',' ( Identifier | TupleNames ) } ')' ;
 
 MemberSuffix = '.' Identifier [ '<' TypeList '>' ] [ '(' [ Arguments ] ')' ] ;
 InvokeSuffix = '(' [ Arguments ] ')' ;
 IndexSuffix  = '[' Expression { ',' Expression } ']' ;
 NullSuffix   = '?' ( MemberSuffix | IndexSuffix ) ;     (* skips the rest of the chain on null *)
-Arguments    = Argument { ',' Argument } ;
+Arguments    = [ Identifier ':' ] Argument { ',' [ Identifier ':' ] Argument } ;
 Argument     = Expression
              | 'out' ( 'var' Identifier | TypeName Identifier | '_' | Target )
              | 'ref' Target
@@ -365,8 +417,12 @@ Target       = Expression ;                  (* a variable, a field or an array 
   name and over a keyword expression. Section 10 shows what that shadows.
 - **A block is an expression.** Its value is its last statement's value, and its variables are
   scoped to it.
+- **A `,` between parentheses makes a tuple.** With a `=>` after them they are the parameters of a
+  lambda, and with a `=` they are what a tuple is taken apart into. See [Tuples](tuples.md).
 - **A method's type arguments are inferred** from its arguments, as in C#. When the arguments say
   nothing about one, name it: `list.OfType<string>()`.
+- **An argument with a name** goes to that parameter: `text.Substring( length: 2, startIndex: 1 )`. The
+  arguments run in the order in which they are written. See [Method calls](method-calls.md).
 - **`out var x` declares `x`** in the scope around the call, as in C#. `out _` ignores the value.
 
 ```xs
@@ -385,7 +441,7 @@ Lambda     = Parameters '=>' OrThrow ;
 Parameters = '(' [ Parameter { ',' Parameter } ] ')'
            | '(' Identifier { ',' Identifier } ')'
            | Identifier ;
-Parameter  = TypeName Identifier ;
+Parameter  = [ 'ref' | 'out' | 'in' ] TypeName Identifier ;
 ```
 
 - **Parameter types can be left out** where the lambda is given to a method, a constructor or a
@@ -393,9 +449,14 @@ Parameter  = TypeName Identifier ;
   type and is refused; write `( int x ) => x`.
 - **The body is read again for each method that could take the lambda**, as the C# compiler does.
 - **A body with statements is a block**, because a block is an expression. `return` inside it
-  returns from the lambda. When no `return` is reached, the value is that of the last statement,
-  which must have the same type as the returned values. A script works the same way. A last
+  returns from the lambda. When no `return` is reached, the value is that of the last statement.
+  A body or script that can end without a value is refused when a `return` gives one. A last
   statement that nothing gets past, such as `throw`, needs no value.
+- **The values can have different types.** Each converts to what the delegate returns, when the
+  lambda goes to one. Without a delegate, the lambda returns the one type among the values that all
+  the others convert to, as in C#: `1` and `2.5` give a `double`, and `1` and `"a"` are refused.
+  A script and an `async` block find their type the same way, and a block that goes to a `Task<T>`
+  converts its values to `T`.
 
 ```xs
 var add = ( int a, int b ) => a + b;
@@ -413,17 +474,18 @@ can.
 
 ```ebnf
 KeywordExpr = Declaration | IfExpr | SwitchExpr | LoopExpr | DoExpr | TryExpr
-            | NewExpr | DefaultExpr | TypeOfExpr | NameOfExpr | ExtensionExpr ;
+            | NewExpr | DefaultExpr | TypeOfExpr | NameOfExpr | SizeOfExpr | CheckedExpr
+            | LockExpr | ExtensionExpr ;
 
-Declaration = 'var' Identifier '=' Expression
+Declaration = 'var' ( Identifier | TupleNames ) '=' Expression
             | [ 'const' ] TypeName Declarator { ',' Declarator } ;
 Declarator  = Identifier [ '=' ( Expression | Elements ) ] ;     (* 'const' needs the value *)
 
 IfExpr      = 'if' '(' Expression ')' Statement [ 'else' Statement ] ;
 
-SwitchExpr  = 'switch' '(' Expression ')' '{' { Case } [ DefaultCase ] '}' ;
-Case        = 'case' ( Expression | Pattern [ 'when' Expression ] ) ':' { Statement } ;
-DefaultCase = 'default' ':' { Statement } ;
+SwitchExpr  = 'switch' ( '(' Expression ')' | Tuple ) '{' { Case } [ DefaultCase ] '}' ;
+Case        = 'case' ( Expression | Pattern [ 'when' Expression ] ) ':' { ';' } { Statement } ;
+DefaultCase = 'default' ':' { ';' } { Statement } ;
 
 LoopExpr    = 'loop' Block ;
 DoExpr      = 'do' Statement 'while' '(' Expression ')' ;
@@ -431,20 +493,28 @@ DoExpr      = 'do' Statement 'while' '(' Expression ')' ;
 TryExpr     = 'try' Statement { Catch } [ 'finally' Statement ] ;
 Catch       = 'catch' [ '(' TypeName [ Identifier ] ')' ] [ 'when' '(' Expression ')' ] Statement ;
 
-NewExpr     = 'new' ( TypeName ( ObjectCtor | ArrayCtor ) | '[' ']' Elements ) ;
+NewExpr     = 'new' ( TypeName ( ObjectCtor | ArrayCtor ) | '[' ']' Elements | Anonymous ) ;
+Anonymous   = '{' [ Member { ',' Member } [ ',' ] ] '}' ;
+Member      = [ Identifier '=' ] Expression ;           (* the name can be left out for a variable or a member *)
 ObjectCtor  = '(' [ Arguments ] ')' [ Initializer ] | Initializer ;
 ArrayCtor   = '[' Arguments ']' { '[' ']' } | '[' ']' { '[' ']' } Elements ;
 Elements    = '{' [ Expression { ',' Expression } [ ',' ] ] '}' ;
 Initializer = Elements
-            | '{' Identifier '=' Expression { ',' Identifier '=' Expression } '}'
-            | '{' '[' Arguments ']' '=' Expression { ',' '[' Arguments ']' '=' Expression } '}'
+            | '{' Identifier '=' Content { ',' Identifier '=' Content } '}'
+            | '{' '[' Arguments ']' '=' Content { ',' '[' Arguments ']' '=' Content } '}'
             | '{' '{' Arguments '}' { ',' '{' Arguments '}' } '}' ;
 
-DefaultExpr = 'default' '(' TypeName ')' ;
+Content     = Initializer | Expression ;                (* '{' with a ';' after its first part is a block *)
+
+DefaultExpr = 'default' [ '(' TypeName ')' ] ;        (* the type can be left out where the place gives it *)
 TypeOfExpr  = 'typeof' '(' TypeName ')' ;
-NameOfExpr  = 'nameof' '(' QualifiedId ')' ;
+NameOfExpr  = 'nameof' '(' ( QualifiedId | TypeName { '.' Identifier } ) ')' ;
+SizeOfExpr  = 'sizeof' '(' TypeName ')' ;
+LockExpr    = 'lock' '(' Expression ')' Statement ;
+CheckedExpr = ( 'checked' | 'unchecked' ) ( '(' Expression ')' | Block ) ;
 ```
 
+- **`new { Id = 1 }` makes an [anonymous object](anonymous-objects.md)**, whose type has no name.
 - **`if` and `switch` produce values.** `var y = if ( c ) 1; else 2;` takes the value of the
   branch that ran.
 - **Switch cases do not fall through.** `break` ends one, as in C#, and is optional. Labels stack:
@@ -459,7 +529,8 @@ NameOfExpr  = 'nameof' '(' QualifiedId ')' ;
   catch body, and nowhere else. The `catch` is skipped when its condition is `false`.
 - **An initializer after `new T( ... )` or `new T`** sets members, sets keys, or calls `Add`. One
   initializer does one of these. After `new T[]` it supplies the array elements, and `new T[n]`
-  gives bounds. Jagged arrays repeat `[]`.
+  gives bounds. Jagged arrays repeat `[]`. An initializer after `Name =` or `[key] =` fills what is
+  there already: `new T { Items = { 1, 2 } }`.
 
 ```xs
 var x = 2;
@@ -496,7 +567,8 @@ var caught = try {
 ## 6. Types
 
 ```ebnf
-TypeName = QualifiedId [ '<' TypeList '>' ] [ '?' ] { '[' { ',' } ']' } ;
+TypeName = ( QualifiedId [ '<' TypeList '>' ] | '(' TupleItem ',' TupleItem { ',' TupleItem } ')' ) [ '?' ] { '[' { ',' } ']' } ;
+TupleItem = TypeName [ Identifier ] ;
 TypeList = TypeName { ',' TypeName } ;
 ```
 
@@ -523,6 +595,8 @@ TypeList = TypeName { ',' TypeName } ;
   references. Without it, step 3 finds `Internal.Console` instead, and member lookup fails.
 - **Nested generics close cleanly.** `List<List<int>>` parses; the `>>` is not read as a
   shift there.
+- **The type of a tuple** is written `( int, string )`, or `( int id, string name )` with names. After `as`, `as?`, `is` and `out`, name it
+  instead: `ValueTuple<int, string>`.
 - **Nullable value types** are written `int?` or `Nullable<int>`. After `as`, `as?` and `is`, a
   `?` starts a choice when an operand follows it, as in `x is int ? 1 : 2`.
 
@@ -561,12 +635,12 @@ narrows a keyword instead of replacing it. Yield-break works this way (section 7
 (* Expression extensions *)
 WhileExpr      = 'while' '(' Expression ')' Statement ;
 ForExpr        = 'for' '(' [ Expression ] ';' [ Expression ] ';' [ Expression { ',' Expression } ] ')' Statement ;
-ForEachExpr    = 'foreach' '(' ( 'var' | TypeName ) Identifier 'in' Expression ')' Statement ;
+ForEachExpr    = 'foreach' '(' ( ( 'var' | TypeName ) Identifier | 'var' TupleNames | TupleTarget ) 'in' Expression ')' Statement ;
 UsingExpr      = 'using' '(' ( 'var' | TypeName ) Identifier '=' Expression ')' Statement
                | 'using' ( 'var' | TypeName ) Identifier '=' Expression ';' ;
-AsyncExpr      = 'async' '{' { Statement } '}' ;
+AsyncExpr      = 'async' '{' { ';' } { Statement } '}' ;
 AwaitExpr      = 'await' Unary ;
-EnumerableExpr = 'enumerable' '{' { Statement } '}' ;
+EnumerableExpr = 'enumerable' '{' { ';' } { Statement } '}' ;
 YieldExpr      = 'yield' Expression ;
 InjectExpr     = 'inject' '<' TypeName '>' [ '::' QualifiedId ] ;
 ConfigExpr     = 'config' [ '<' TypeName '>' ] '::' QualifiedId ;
@@ -590,6 +664,8 @@ FormatLiteral  = '`' { FormatChar | Escape | '\`' | '{{' | '}}' | Hole } '`' ;  
 - **`using var x = ...;`** closes `x` when its block ends, whichever way that happens. Several close
   in reverse order. The variable can't be assigned again, and neither can the one of `using ( var x = ... )`. At the end of a script, or of a command in
   the interactive session, it closes too.
+- **Each pass of a `foreach` has a variable of its own**, and all passes of a `for` share one, as in
+  C#. A lambda that uses the variable of a `foreach` keeps the item of its pass.
 - **`break` and `continue` work in `while`, `for` and `foreach`** as in C#. A `continue` in a
   `for` still runs the iteration expression.
 - **`break` in an `enumerable` block** ends the enumeration, like C#'s `yield break`. Inside a
@@ -679,22 +755,56 @@ XS does not have this C# yet. Each is a syntax error today.
 
 | Syntax | Until then |
 |---|---|
-| Tuples: `( a, b )`, `var ( a, b ) = t`, and positional patterns | `Tuple.Create( a, b )`, see [Tuples](tuples.md) |
-| Collection expressions `[1, 2]` and list patterns | `new[] { 1, 2 }` |
-| Local functions | a lambda in a variable |
-| Anonymous types `new { A = 1 }` | a type of the host, or a dictionary |
-| Named arguments `f( x: 1 )` | arguments in order |
-| `a[^1]` and `a[1..3]` | `a[a.Length - 1]`, `Skip` and `Take` |
-| `checked` and `unchecked` | a wider type |
-| `sizeof` and `lock` | `Monitor.Enter` and `Monitor.Exit` for `lock` |
-| `>>>`, unary `+` and `x!` | |
 | Raw interpolated strings `$"""..."""` | `$"..."` |
-| Initializers inside initializers: `new T { P = { A = 1 } }` | assign the members after it |
-| Lambdas for an expression tree, as `IQueryable` takes | |
 
 ## 9. Known defects
 
-None are known.
+XS uses version 1.7.18 of Hyperbee.Expressions and version 1.7.16 of the Hyperbee expression compiler. No defect of
+those versions is known that a script can reach. The packages bring them, so only a host that forces an older
+version has the defects below.
+
+Two limits remain:
+
+- Expressions and blocks can be 800 levels deep, and functions, lambdas and `async` blocks 100. An `if` with
+  a block takes two levels, so a chain of 390 `else if` fits. A deeper script is refused with a syntax error.
+- With .NET's interpreter, which a host gets with `Compile( preferInterpretation: true )`, a function can't
+  change a field of a struct that is itself in an array or another struct, as in `F( ref a[0].Item2 )`. The
+  change is lost. `xs run`, the prompt and notebooks don't use the interpreter, and do it right.
+
+With version 1.7.17 of Hyperbee.Expressions or older, an item of a span can't be the value of a `yield` or an `await`,
+as in `yield s[0];`. The script is refused with a syntax error. Put the item in a variable first.
+
+The versions below are those of the compiler. With version 1.7.15 or older, a `try` inside the condition of a
+`catch`, as in `catch when ( try { Check(); } catch { false; } )`, fails when the script is compiled. Put the `try`
+in a function, and call that function in the condition.
+
+With version 1.7.14 or older, more than about 1,000 calls in a
+row, such as `s.Trim().Trim()...`, can end the process. How many fit depends on the stack of the thread. The
+.NET compiler has this limit too. Use a loop, or a variable for a part of the calls.
+
+With version 1.7.11 or older, the first two of these end the process:
+
+- `new int[n]` when `n` is an `int?` or another nullable number. Write `new int[n.Value]`.
+- An expression with more than about 1,000 operators in a row, such as `1 + 1 + 1 + ...`. In an `async` block
+  this also needs version 1.7.17 of Hyperbee.Expressions.
+- A lambda or function with more than 16 parameters and variables from outside together. The script is refused
+  with an `ArgumentException` when it is compiled. Put some of the values in a tuple or an object.
+
+With version 1.7.10 or older, `<` and `>` with a `NaN` count as `true` where they choose what runs next,
+as in `if`, `? :`, `while` and a pattern: `double.NaN < 5.0 ? 1 : 2` is `1`, and should be `2`. These are
+also wrong with those versions:
+
+- `as` with a struct and an interface that it lacks, as in `5 as IDisposable`, gives a value that can't be
+  used. It should throw an `InvalidCastException`.
+- `-m`, `~m` and `!m` fail when `m` is a nullable struct and its operator gives another type.
+- `m as decimal?` gives `0` when `m` is a nullable struct whose own conversion gives a `decimal?`.
+- `( true ? a : b ).Change()` changes the variable `a` when it holds a struct and the script also has a loop
+  or an `async` block. It should change a copy. A `switch` or `if` on a constant does the same.
+- A number that a .NET method has as the default of an `object` parameter is a new object for each call.
+- `x is void` fails. It should be `false`.
+
+With version 1.7.9 or older, a lambda or function that reads the variable of a `for`, `foreach` or
+`using` can see the wrong value or throw a `NullReferenceException`.
 
 ## 10. Keywords
 
@@ -707,8 +817,8 @@ variable can shadow it. For example, after `var if = 5;`, the name `if` is the v
 | `using` | directive, at the start of a script | 3 |
 | `break` `continue` `goto` `return` `throw` | start of a statement | 4 |
 | `throw` | after `??`, in a choice, a lambda or a switch arm | 5.1 |
-| `var` `const` `if` `else` `switch` `case` `default` `loop` `do` `while` `try` `catch` `finally` `new` `typeof` `nameof` | expression | 5.5 |
-| `as` `as?` `is` `switch` | after an operand | 5.1 |
+| `var` `const` `if` `else` `switch` `case` `default` `loop` `do` `while` `try` `catch` `finally` `new` `typeof` `nameof` `sizeof` `checked` `unchecked` `lock` | expression | 5.5 |
+| `as` `as?` `is` `switch` `with` | after an operand | 5.1 |
 | `and` `or` `not` `when` `_` | in a pattern | 5.2 |
 | `when` | after `catch` and its type | 5.5 |
 | `out` `ref` `in` | start of an argument, before a name | 5.3 |
@@ -729,3 +839,5 @@ The standard extensions add these:
 runs each fenced `xs` block with the standard extensions loaded. A block that stops working fails
 the test, so the examples cannot drift from the parser. The test does not check the `ebnf` blocks
 or the values that comments give.
+
+<!-- {% endraw %} -->

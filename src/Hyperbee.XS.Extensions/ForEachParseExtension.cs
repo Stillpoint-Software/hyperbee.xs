@@ -31,31 +31,54 @@ public class ForEachParseExtension : IParseExtension, IExpressionWriter, IXsWrit
                 Between(
                     Terms.Char( '(' ),
                         OneOf(
-                                Terms.Text( "var" ).SkipAnd( Terms.Identifier() ).Then( static name => (Type: (Type) null, Name: name.ToString()) ),
-                                XsParsers.TypedName( "in" )
+                                XsParsers.DeclaredVariable( "in" ).Then( static variable => (Declared: variable, variable.Name, Parts: (TupleParts) null) ),
+                                XsParsers.TupleParts().Then( static parts => (Declared: (ParameterExpression) null, Name: (string) null, Parts: parts) ),
+                                Terms.Text( "var" ).SkipAnd( Terms.Identifier() ).Then( static name => (Declared: (ParameterExpression) null, Name: name.ToString(), Parts: (TupleParts) null) )
                             )
                             .AndSkip( Terms.Text( "in" ) )
                             .And( XsParsers.Value( expression ) ),
                     Terms.Char( ')' )
                 ).Then( static ( ctx, parts ) =>
                 {
-                    var ((elementType, elementName), collection) = parts;
+                    var ((declared, elementName, tuple), collection) = parts;
 
                     XsParsers.RequireType( collection );
 
-                    var elementVariable = Variable(
-                        elementType ?? GetItemType( collection.Type ),
-                        elementName );
+                    var elementVariable = declared ?? Variable( GetItemType( collection.Type ), elementName ).WithTupleNames( collection );
+
+                    // foreach ( var ( a, b ) in items ) takes each item apart, before the body
+
+                    if ( tuple != null )
+                    {
+                        var takeApart = tuple.TakeApart( elementVariable, out var variables );
+                        return (elementVariable, collection, takeApart, variables);
+                    }
 
                     ctx.Scope().Variables
                         .Add( elementName, elementVariable );
 
-                    return (elementVariable, collection);
+                    // foreach ( long x in ints ) converts each item
+
+                    var itemType = GetItemType( collection.Type );
+
+                    if ( elementVariable.Type != itemType && (itemType.IsValueType || SpanItems.TypeOf( collection.Type ) != null) )
+                    {
+                        var item = Variable( itemType, "item" );
+                        return (item, collection, Assign( elementVariable, XsParsers.Cast( item, elementVariable.Type ) ), [elementVariable]);
+                    }
+
+                    return (elementVariable, collection, takeApart: (Expression) null, variables: (IReadOnlyList<ParameterExpression>) null);
                 } )
                 .And( LoopFrame.Body( statement ) )
                 .Then<Expression>( static parts =>
                 {
-                    var ((element, collection), (body, breakLabel, continueLabel)) = parts;
+                    var ((element, collection, takeApart, variables), (body, breakLabel, continueLabel)) = parts;
+
+                    if ( takeApart != null )
+                        body = Block( typeof( void ), variables, takeApart, body );
+
+                    if ( SpanItems.TypeOf( collection.Type ) != null )
+                        return SpanForEachExpression.ForEach( collection, element, body, breakLabel, continueLabel );
 
                     return ExpressionExtensions.ForEach( collection, element, body, breakLabel, continueLabel );
                 } ),
@@ -73,6 +96,9 @@ public class ForEachParseExtension : IParseExtension, IExpressionWriter, IXsWrit
         if ( collectionType.IsArray )
             return collectionType.GetElementType();
 
+        if ( SpanItems.TypeOf( collectionType ) is { } spanItem )
+            return spanItem;
+
         if ( !typeof( IEnumerable ).IsAssignableFrom( collectionType ) )
             throw new InvalidOperationException( $"Invalid use of 'foreach': {collectionType} is not a collection." );
 
@@ -88,36 +114,57 @@ public class ForEachParseExtension : IParseExtension, IExpressionWriter, IXsWrit
 
     public bool CanWrite( Expression node )
     {
-        return node is ForEachExpression;
+        return node is ForEachExpression or SpanForEachExpression;
     }
 
     public void WriteExpression( Expression node, ExpressionWriterContext context )
     {
-        if ( node is not ForEachExpression forEachExpression )
+        if ( PartsOf( node ) is not var (collection, element, body, breakLabel, continueLabel) )
             return;
 
-        using var writer = context.EnterExpression( "Hyperbee.Expressions.ExpressionExtensions.ForEach", true, false );
+        var method = node is ForEachExpression ? "Hyperbee.Expressions.ExpressionExtensions.ForEach" : "Hyperbee.Xs.Extensions.SpanForEachExpression.ForEach";
 
-        writer.WriteExpression( forEachExpression.Collection );
+        using var writer = context.EnterExpression( method, true, false );
+
+        writer.WriteExpression( collection );
         writer.Write( ",\n" );
-        writer.WriteExpression( forEachExpression.Element );
+        writer.WriteExpression( element );
         writer.Write( ",\n" );
-        writer.WriteExpression( forEachExpression.Body );
-        writer.WriteLoopLabels( forEachExpression.BreakLabel, forEachExpression.ContinueLabel );
+        writer.WriteExpression( body );
+        writer.WriteLoopLabels( breakLabel, continueLabel );
     }
 
     public void WriteExpression( Expression node, XsWriterContext context )
     {
-        if ( node is not ForEachExpression forEachExpression )
+        if ( PartsOf( node ) is not var (collection, element, body, _, _) )
             return;
 
         using var writer = context.GetWriter();
 
         writer.Write( "foreach( ", indent: true );
-        writer.WriteExpression( forEachExpression.Element );
+
+        // "var" would give the element the type and the names of an item
+
+        if ( element.Type != GetItemType( collection.Type ) || !element.HasTupleNamesOf( collection ) )
+        {
+            writer.WriteTypeOf( element );
+            writer.Write( $" {writer.GetParameterName( element )}" );
+        }
+        else
+        {
+            writer.WriteExpression( element );
+        }
+
         writer.Write( " in " );
-        writer.WriteExpression( forEachExpression.Collection );
+        writer.WriteExpression( collection );
         writer.Write( " )\n" );
-        writer.WriteBody( forEachExpression.Body );
+        writer.WriteBody( body );
     }
+
+    private static (Expression Collection, ParameterExpression Element, Expression Body, LabelTarget BreakLabel, LabelTarget ContinueLabel)? PartsOf( Expression node ) => node switch
+    {
+        ForEachExpression loop => (loop.Collection, loop.Element, loop.Body, loop.BreakLabel, loop.ContinueLabel),
+        SpanForEachExpression loop => (loop.Span, loop.Element, loop.Body, loop.BreakLabel, loop.ContinueLabel),
+        _ => null
+    };
 }

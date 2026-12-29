@@ -26,6 +26,7 @@ public static class ServiceProvider
             .ConfigureServices( ( _, services ) =>
             {
                 services.AddSingleton<ITestService, TestService>();
+                services.AddTransient( typeof( HostSetting ), _ => new HostSetting( 42 ) );
                 services.AddKeyedSingleton<ITestService>( "TestKey", ( _, _ ) => new TestService( " And Universe!" ) );
             } )
             .ConfigureAppConfiguration( ( _, config ) =>

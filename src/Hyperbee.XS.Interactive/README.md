@@ -1,30 +1,41 @@
-﻿# Hyperbee.XS.Interactive: Notebook tooling for Hyperbee.XS
+# Hyperbee.XS.Interactive: XS in Polyglot Notebooks
 
-## Hyperbee.XS.Interactive
+[XS](https://github.com/Stillpoint-Software/hyperbee.xs) is a C#-like scripting language for .NET. It compiles scripts to delegates at runtime,
+and each script becomes a standard expression tree (`System.Linq.Expressions`).
+This package runs XS cells in [Polyglot Notebooks](https://code.visualstudio.com/docs/languages/polyglot) and other .NET Interactive hosts.
 
-This repository contains .NET Interactive Kernel for XS. It allows you to run XS code in a Jupyter notebook or in the .NET Interactive.
+Install it in a C# cell:
 
-### **What is XS?**
+```
+#r "nuget:Hyperbee.XS"
+#r "nuget:Hyperbee.XS.Extensions"
+#r "nuget:Hyperbee.XS.Interactive"
+```
 
-[XS](https://github.com/Stillpoint-Software/hyperbee.xs) is a lightweight scripting language designed to simplify and enhance the use of C# expression trees.
-It provides a familiar C#-like syntax while offering advanced extensibility, making it a compelling choice for developers
-building domain-specific languages (DSLs), rules engines, or dynamic runtime logic systems.
+Then write XS in a cell of its own:
 
+```
+#!xs
 
-## Credits
+var primes = [2, 3, 5];
+display( primes.Sum() );
+```
 
-Special thanks to:
+- `#!xs-show` shows the expression tree of a cell, and doesn't run it.
+- `#!share` shares variables between C# and XS cells.
+- `package Some.Package;` loads a NuGet package.
 
-- [.NET Interactive](https://github.com/dotnet/interactive) for creating easy to use polygot notebooks. :heart:
-- [Just The Docs](https://github.com/just-the-docs/just-the-docs) for the documentation theme.
-
-
-## Contributing
-
-We welcome contributions! Please see our [Contributing Guide](https://github.com/Stillpoint-Software/.github/blob/main/.github/CONTRIBUTING.md) 
-for more details.
+See the [documentation](https://stillpoint-software.github.io/hyperbee.xs/interactive.html) and the [language reference](https://stillpoint-software.github.io/hyperbee.xs/language/language.html).
 
 ## Target frameworks
 
-`net11.0`, `net10.0`. This package has no `netstandard2.1` asset, so it is runtime-only on
-`net10.0` and above.
+`net11.0` and `net10.0`.
+
+## Credits
+
+- [.NET Interactive](https://github.com/dotnet/interactive) for creating easy to use polyglot notebooks. :heart:
+
+## Contributing
+
+We welcome contributions! Please see our [Contributing Guide](https://github.com/Stillpoint-Software/.github/blob/main/.github/CONTRIBUTING.md)
+for more details.

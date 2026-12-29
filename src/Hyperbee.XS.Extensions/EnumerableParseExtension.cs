@@ -19,12 +19,12 @@ public class EnumerableParseExtension : IParseExtension, IExpressionWriter, IXsW
     {
         var (_, statement) = binder;
 
-        return XsParsers.Bounded(
+        return XsParsers.WithoutKeptSpans( XsParsers.Bounded(
             LoopFrame.EnterEnumerable,
             Between(
                 // This is basically a block, but we need the parts
                 Terms.Char( '{' ),
-                ZeroOrMany( statement ),
+                XsParsers.Statements( statement ),
                 Terms.Char( '}' )
             ).Named( "enumerable block" )
             .Then<Expression>( static ( ctx, parts ) =>
@@ -46,13 +46,16 @@ public class EnumerableParseExtension : IParseExtension, IExpressionWriter, IXsW
                 if ( block == null || block.EnumerableType == typeof( void ) )
                     throw new SyntaxException( "An enumerable block needs at least one yield.", ctx.Scanner.Cursor );
 
+                if ( LoopFrame.GetEnumerable( ctx ).YieldValue is { } item )
+                    block.WithTupleNames( item );
+
                 return ctx.WithWait( block, WaitKind.EnumerableBlock );
             } ),
             static ctx =>
             {
                 ctx.ExitScope();
             }
-        ).Named( "enumerable" );
+        ), "a 'yield'", BlockCopier.Copy ).Named( "enumerable" );
     }
 
     public bool CanWrite( Expression node )

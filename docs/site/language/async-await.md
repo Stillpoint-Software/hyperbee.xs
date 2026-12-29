@@ -1,8 +1,9 @@
-﻿---
+---
 layout: default
 title: Async-Await
 parent: Language
-nav_order: 1
+nav_order: 2
+description: "Write asynchronous code in XS with async blocks and await, including Task<T> and ValueTask results."
 ---
 
 # Async/Await
@@ -20,7 +21,7 @@ async {
 }
 ```
 
-A `return` ends the async block, and its value is the result of the block's task. It does not end the script around it. Without a `return`, the result is the value of the last statement.
+A `return` ends the async block, and its value is the result of the block's task. It does not end the script around it. Without a `return`, the result is the value of the last statement. When the values have different types, the block gives the one that all the others convert to, as a [lambda](lambdas.md) does.
 
 ```xs
 var task = async {
@@ -33,6 +34,23 @@ var task = async {
 
 await task; // 1
 ```
+
+Where a `Task<T>` is expected, each value converts to its `T`:
+
+```xs
+Func<Task<double>> one = () => async { return 1; }; // 1.0
+Task<object> any = async { return "a"; };
+```
+
+Where a `ValueTask` or a `ValueTask<T>` is expected, the block becomes one:
+
+```xs
+ValueTask<int> Load( int id ) => async { await Task.Delay( 1 ); id * 10; };
+
+await Load( 4 ); // 40
+```
+
+`async { }` gives a `Task` that is done.
 
 `await` applies to what comes directly after it, as `-` does. An operator after that works with the result. Use parentheses to wait for the whole expression:
 
