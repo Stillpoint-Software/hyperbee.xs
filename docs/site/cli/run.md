@@ -6,9 +6,9 @@ nav_order: 4
 description: "Run an XS file or script from the command line with xs run, or show its expression tree."
 ---
 
-# Run
+# xs run
 
-The `run` command is used to execute a file or script.
+`xs run` runs a script from a file or from the command line, and shows its result. With `-s`, it shows the expression tree instead.
 
 ## Usage
 

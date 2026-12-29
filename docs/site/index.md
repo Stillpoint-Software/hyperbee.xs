@@ -86,20 +86,21 @@ XS is not a sandbox, and a script can't declare a class. [Comparison](comparison
 | [Language](language/language.html) | Every feature of the language, with samples |
 | [Grammar](language/grammar.html) | The exact syntax, precedence, keywords and limits |
 | [Examples](examples.html) | Longer scripts |
-| [Running Scripts](running-scripts.html) | Inputs, your own types, errors, interrupts and compilers |
+| [Running Scripts](running-scripts.html) | Inputs, your own types, `async` scripts, errors, interrupts and compilers |
 | [Expression Trees](expression-trees.html) | `Parse`, `ToExpressionString()` and `ToXS()` |
-| [Debugging](debugging.html) | Breakpoints, stepping, changing variables and following calls |
+| [VS Code](vscode.html) | Writing and debugging `.xs` files in the editor |
+| [Debugging](debugging.html) | Debugging from your application: breakpoints, stepping, changing variables and following calls |
 | [Warnings](warnings.html) | Code that runs but is probably a mistake |
 | [Extensions](extensions.html) | Adding your own syntax |
-| [Interactive](interactive.html) | XS in Polyglot Notebooks |
-| [Cli](cli/cli.html) | The `xs` tool: `run`, `compile` and `repl` |
+| [Notebooks](interactive.html) | XS in Polyglot Notebooks |
+| [Command line tool](cli/cli.html) | The `xs` tool: `run`, `compile` and `repl` |
 
 ---
 
 ## Credits
 
 - [Parlot](https://github.com/sebastienros/parlot) for the fast .NET parser combinator.
-- [Just The Docs](https://github.com/just-the-docs/just-the-docs) for the documentation theme.
+- [Starlight](https://starlight.astro.build/) for the documentation theme.
 
 ## Contributing
 

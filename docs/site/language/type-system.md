@@ -8,7 +8,9 @@ description: "The built-in types of XS, their literal suffixes, nullable types, 
 
 # Type System
 
-## **Primitive Types**
+XS uses the types of .NET, and converts between them by the rules of C#.
+
+## Primitive Types
 
 | Type | Suffix | Example |
 |---|---|---|
@@ -29,7 +31,7 @@ Add `?` for the nullable form of a value type: `int? x = null;`.
 `null` takes the type its place asks for, so `string s = null;` is a `string`. On its own it is an
 `object`, and `var value = null` declares an `object`.
 
-## **Implicit Conversion**
+## Implicit Conversion
 
 XS converts values where C# does, by the same rules:
 

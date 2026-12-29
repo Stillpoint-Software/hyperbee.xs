@@ -8,7 +8,7 @@ description: "Choose between cases in XS with switch statements and switch expre
 
 # Switch
 
-The `switch` statement evaluates an expression and executes the corresponding case block based on the value of the expression.
+`switch` chooses between cases, by value or by [pattern](pattern-matching.html). XS has the `switch` statement, which can also give a value, and the `x switch { ... }` expression of C#.
 
 ## Usage
 

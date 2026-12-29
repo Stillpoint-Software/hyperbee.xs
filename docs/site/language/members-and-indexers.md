@@ -8,6 +8,8 @@ description: "Read and set members and items in XS, with null checks, a[^1] from
 
 # Members and Indexers
 
+XS reads and sets members and items as C# does, including `a?.b`, `a[^1]` and ranges such as `a[1..3]`.
+
 ## Members
 
 `.` reads or sets a field or a property. A static member is read from its type.

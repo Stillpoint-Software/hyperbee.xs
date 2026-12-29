@@ -8,7 +8,7 @@ description: "Put values in text in XS with interpolated strings and backtick st
 
 # String Interpolation
 
-String interpolation is a way to construct strings by embedding expressions within string literals. XS has `$"..."` strings and backtick strings.
+String interpolation puts values into text. XS has `$"..."` strings and backtick strings.
 
 The backtick form requires the `Hyperbee.XS.Extensions` package.
 

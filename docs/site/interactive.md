@@ -5,14 +5,13 @@ nav_order: 11
 description: "Run XS in Polyglot Notebooks (.NET Interactive): install, commands, sharing variables, packages and custom extensions."
 ---
 
-# Interactive (Polyglot Notebooks)
+# XS in Polyglot Notebooks
 
-This document provides an overview of the XS Interactive for [Polyglot Notebooks](https://code.visualstudio.com/docs/languages/polyglot). 
-:notebook:
+The `Hyperbee.XS.Interactive` package adds XS cells to [Polyglot Notebooks](https://code.visualstudio.com/docs/languages/polyglot). XS cells can share variables with C# cells, load NuGet packages, and show the expression tree of a script.
 
 ## Install
 
-To install `Hyperbee.XS.Interactive` for a notebook using the `#r`:
+Load the packages in a cell with `#r`:
 
 ```
 #r "nuget:Hyperbee.XS"

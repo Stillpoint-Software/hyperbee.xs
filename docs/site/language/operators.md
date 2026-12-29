@@ -8,6 +8,8 @@ description: "Every XS operator: arithmetic, checked and unchecked overflow, com
 
 # Operators
 
+XS has the operators of C#, and adds `**` for powers, and `?` and `!?` to test for true and false. [Precedence](#precedence) is at the end of this page.
+
 ## Unary Operators
 
 ```xs

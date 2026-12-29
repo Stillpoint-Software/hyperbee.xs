@@ -6,13 +6,15 @@ nav_order: 2
 description: "Compile an XS script file to a .NET assembly with xs compile."
 ---
 
-# Compile
+# xs compile
 
-The `compile` command is used to compile a file to an assembly.
+`xs compile` saves a script file as a .NET assembly, with the script as a public static method.
 
 ## Usage
 
-```xs compile <File> [OPTIONS]```
+```
+xs compile <File> [OPTIONS]
+```
 
 ### Arguments
 

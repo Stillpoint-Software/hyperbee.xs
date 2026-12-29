@@ -8,7 +8,7 @@ description: "Call .NET methods from XS with named, out and ref arguments."
 
 # Method Calls
 
-Method calls are used to invoke methods on objects. You can pass arguments to the method and receive a return value.
+A script calls .NET methods as C# does. Arguments go by place or by name, and can be `out` or `ref`.
 
 ## Usage
 

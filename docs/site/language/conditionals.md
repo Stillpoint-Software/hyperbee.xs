@@ -8,7 +8,7 @@ description: "Use if and else in XS, as a statement and as an expression with a 
 
 # Conditionals
 
-The `if` statement is used to perform different actions based on different test conditions.
+`if` and `else` work as in C#. An `if` can also be a value, as `? :` is.
 
 ## Usage
 

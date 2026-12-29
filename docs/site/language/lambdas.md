@@ -8,7 +8,7 @@ description: "Write lambdas in XS: parameter types, return types, ref parameters
 
 # Lambdas
 
-Lambdas are anonymous functions that can be used to create inline functions. They are useful for short, simple functions.
+A lambda is a function without a name, such as `( int x ) => x + 1`. A script can keep one in a variable, or give it to a method such as `Where`.
 
 ## Usage
 

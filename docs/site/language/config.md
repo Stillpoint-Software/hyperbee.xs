@@ -8,7 +8,7 @@ description: "Read configuration values from IConfiguration in an XS script with
 
 # Config
 
-The `config` construct is used to retrieve a configuration value from the `Host` environment.
+`config` reads a value from the `IConfiguration` of the host application.
 
 This construct requires the `Hyperbee.XS.Extensions` package.
 The `xs` command line tool and the notebook kernel do not include it.

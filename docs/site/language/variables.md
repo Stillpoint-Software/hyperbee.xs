@@ -8,8 +8,7 @@ description: "Declare variables and constants in XS with var, a type or const, a
 
 # Variables
 
-Variables in XS are used to store data that can be referenced and manipulated in a program.
-Declare a variable with `var` or with its type.
+Declare a variable with `var` or with its type, as in C#. `const` declares one that can't change.
 
 ## Usage
 

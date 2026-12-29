@@ -8,7 +8,7 @@ description: "Loop with for in XS, with several variables, break and continue, a
 
 # For Loop
 
-The `for` loop is used to repeat a block of code a specific number of times.
+`for` repeats a block with a variable, a condition and a step, as in C#.
 
 This construct requires the `Hyperbee.XS.Extensions` package.
 

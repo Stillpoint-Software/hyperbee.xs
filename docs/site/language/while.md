@@ -8,7 +8,7 @@ description: "Repeat a block in XS while a condition is true."
 
 # While Loop
 
-The `while` loop is used to repeat a block of code while a specified condition is true.
+`while` repeats a block as long as its condition is true, as in C#. It checks the condition before each pass.
 
 This construct requires the `Hyperbee.XS.Extensions` package.
 

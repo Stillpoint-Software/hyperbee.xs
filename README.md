@@ -193,7 +193,7 @@ Tests run every XS and C# sample in this README and on the documentation site.
 ## Credits
 
 - [Parlot](https://github.com/sebastienros/parlot) for the fast .NET parser combinator. :heart:
-- [Just The Docs](https://github.com/just-the-docs/just-the-docs) for the documentation theme.
+- [Starlight](https://starlight.astro.build/) for the documentation theme.
 
 ## Contributing
 

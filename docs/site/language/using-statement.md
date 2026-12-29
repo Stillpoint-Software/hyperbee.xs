@@ -8,7 +8,7 @@ description: "Dispose of a resource at the end of a block in XS with using."
 
 # Using Statement
 
-The `using` statement ensures that the resource is disposed of when the block of code is exited.
+`using` disposes of a resource when its block ends, also when an exception ends it, as in C#.
 
 This construct requires the `Hyperbee.XS.Extensions` package.
 

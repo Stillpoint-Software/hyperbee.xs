@@ -8,6 +8,8 @@ description: "Use typeof, nameof, sizeof and default in XS."
 
 # Typeof, Nameof, Sizeof and Default
 
+`typeof`, `nameof`, `sizeof` and `default` work as in C#. `sizeof` also takes structs that C# allows only in `unsafe` code.
+
 ## Typeof
 
 `typeof` gives the `Type` of a type name:

@@ -8,7 +8,7 @@ description: "Loop over collections with foreach in XS, take tuples apart, and k
 
 # Foreach Loop
 
-The `foreach` loop is used to iterate over a collection and execute a block of code for each item.
+`foreach` runs a block for each item of a collection. It works as in C#, and the loop variable can also be assigned.
 
 This construct requires the `Hyperbee.XS.Extensions` package.
 

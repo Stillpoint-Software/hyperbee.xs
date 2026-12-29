@@ -8,8 +8,7 @@ description: "Handle exceptions in XS with try, catch, when and finally, and thr
 
 # Try-Catch-Finally
 
-The `try` block contains code that may throw an exception. The `catch` block contains code that handles the exception if one is thrown.
-The `finally` block contains code that is always executed after the `try` block, regardless of whether an exception was thrown.
+`try` runs code that may throw, `catch` handles the exception, and `finally` runs in both cases, as in C#. A `try` can also be a value.
 
 ## Usage
 

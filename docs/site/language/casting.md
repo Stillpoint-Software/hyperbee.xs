@@ -8,7 +8,7 @@ description: "Convert and test types in XS with casts, as, as? and is."
 
 # Casting
 
-Casting is used to convert a value from one type to another. XS supports direct casting, type checking, and safe casting.
+XS converts a value with `(int) x`, `x as int` or `x as? int`, and tests its type with `x is int`. `as` differs from C#: it fails when it can't convert, and `as?` gives `null`.
 
 ## Usage
 
