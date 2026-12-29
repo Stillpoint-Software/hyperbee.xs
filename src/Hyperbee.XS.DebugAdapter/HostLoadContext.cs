@@ -41,6 +41,19 @@ internal sealed class HostLoadContext( string path ) : AssemblyLoadContext( "XS 
             ?? (_resolver.ResolveAssemblyToPath( name ) == null ? null : LoadFromAssemblyName( name ));
     }
 
+    /// <summary>
+    /// Gives the packages of the script the assemblies of the application, so that both use the same types. XS takes an
+    /// assembly from the adapter when that has it in the same or a newer version, and .NET asks here when it does not.
+    /// </summary>
+    public void ShareWithPackages() => Default.Resolving += ( _, name ) =>
+    {
+        if ( !string.IsNullOrEmpty( name.CultureName ) )
+            return null;
+
+        return Assemblies.FirstOrDefault( assembly => assembly.GetName().Name == name.Name )
+            ?? LoadFile( _resolver.ResolveAssemblyToPath( name ) );
+    };
+
     protected override Assembly Load( AssemblyName name )
     {
         if ( !string.IsNullOrEmpty( name.CultureName ) )
@@ -69,7 +82,8 @@ internal sealed class HostLoadContext( string path ) : AssemblyLoadContext( "XS 
     {
         try
         {
-            return Default.LoadFromAssemblyName( new AssemblyName( name ) );
+            var assembly = Default.LoadFromAssemblyName( new AssemblyName( name ) );
+            return GetLoadContext( assembly ) == Default ? assembly : null; // and not one that came from the application
         }
         catch ( Exception exception ) when ( exception is IOException or BadImageFormatException )
         {

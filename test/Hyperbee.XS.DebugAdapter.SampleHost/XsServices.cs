@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.Configuration;
+﻿using Humanizer;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -42,6 +43,8 @@ public class XsServices
         return services.BuildServiceProvider();
     }
 
+    public static void ConfigureHanging( IServiceCollection services ) => services.AddScoped<IOrders, HangingOrders>();
+
     public static IServiceProvider CreateNothing() => null;
     public static void Fail( IServiceCollection services ) => throw new InvalidOperationException( "No database." );
     public static void Wrong( int number ) { }
@@ -58,6 +61,7 @@ public class XsServices
 public sealed class Orders( string name, ILogger<Orders> logger ) : IOrders, IDisposable
 {
     public string Name => name;
+    public LetterCasing Casing => LetterCasing.Title; // a type of a package
 
     public int Count( int more )
     {
@@ -66,4 +70,16 @@ public sealed class Orders( string name, ILogger<Orders> logger ) : IOrders, IDi
     }
 
     public void Dispose() => Console.WriteLine( $"Disposed {name}." );
+}
+
+public sealed class HangingOrders : IOrders, IDisposable
+{
+    public string Name => "hanging";
+    public int Count( int more ) => more;
+
+    public void Dispose()
+    {
+        Console.WriteLine( "Hanging." );
+        Thread.Sleep( Timeout.Infinite );
+    }
 }

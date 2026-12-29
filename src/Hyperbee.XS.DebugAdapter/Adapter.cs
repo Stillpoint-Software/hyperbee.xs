@@ -43,6 +43,8 @@ internal sealed partial class Adapter
     /// </summary>
     public int Run()
     {
+        JsonObject goodbye = null;
+
         while ( _connection.Read() is { } message )
         {
             if ( Text( message, "type" ) != "request" )
@@ -52,8 +54,7 @@ internal sealed partial class Adapter
 
             if ( command == "disconnect" )
             {
-                // The script is a part of this process, so it ends too
-                _connection.SendResponse( message );
+                goodbye = message;
                 break;
             }
 
@@ -67,7 +68,13 @@ internal sealed partial class Adapter
             }
         }
 
+        // The script is a part of this process, so it ends too. An editor can end the process as soon as it has the answer.
+
         _session.Leave();
+
+        if ( goodbye != null )
+            _connection.SendResponse( goodbye );
+
         return 0;
     }
 

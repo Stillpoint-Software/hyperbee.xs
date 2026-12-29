@@ -5,6 +5,8 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Hyperbee.Xs.Extensions;
 using Hyperbee.XS.Core;
+using NuGet.Common;
+using NuGet.Packaging.Signing;
 
 namespace Hyperbee.XS.DebugAdapter;
 
@@ -41,6 +43,9 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
     // Room for a script that calls itself often, because the checks for the debugger take some
     private const int StackSize = 16 * 1024 * 1024;
 
+    // VS Code waits 2 seconds for the end of a session, and then ends the process
+    private static readonly TimeSpan LeaveTime = TimeSpan.FromSeconds( 1.5 );
+
     // Why the condition stopped the script, for the handler that runs right after it
     [ThreadStatic]
     private static string _reason;
@@ -60,7 +65,8 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
     private LaunchSettings _settings;
     private XsDebugger _debugger;
     private Delegate _run;
-    private ScriptServices _services;
+    private volatile ScriptServices _services;
+    private Task _disposal;
 
     public ScriptEvaluator Evaluator { get; private set; }
     public string Program => _settings?.Program;
@@ -114,7 +120,7 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
         }
         catch ( Exception exception ) when ( exception is not RequestException )
         {
-            throw new RequestException( $"The script can't be compiled. {exception.Message}" );
+            throw new RequestException( $"The script can't be compiled. {ReasonOf( exception )}" );
         }
 
         foreach ( var warning in warnings )
@@ -157,11 +163,30 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
             }
             catch ( Exception exception )
             {
-                throw new RequestException( $"The package '{package}' can't be loaded. {exception.Message}" );
+                throw new RequestException( $"The package '{package}' can't be loaded. {ReasonOf( exception )}" );
             }
         }
 
         return new XsConfig( resolver ) { Extensions = [.. XsExtensions.Extensions()] };
+    }
+
+    /// <summary>
+    /// The message of an error. NuGet gives the reasons why it refuses the signature of a package apart, and no message.
+    /// </summary>
+    internal static string ReasonOf( Exception exception )
+    {
+        for ( var inner = exception; inner != null; inner = inner.InnerException )
+        {
+            if ( inner is not SignatureException { Results: { } results } )
+                continue;
+
+            var reasons = results.SelectMany( result => result.Issues ).Where( issue => issue.Level == LogLevel.Error ).Select( issue => $"{issue.Code}: {issue.Message}" ).Distinct().ToArray();
+
+            if ( reasons.Length > 0 )
+                return string.Join( " ", reasons );
+        }
+
+        return exception.Message;
     }
 
     // Running
@@ -213,7 +238,7 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
 
         try
         {
-            _services.Dispose();
+            DisposeServices().GetAwaiter().GetResult();
         }
         catch ( Exception exception )
         {
@@ -239,12 +264,33 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
     }
 
     /// <summary>
-    /// The client has gone, so nobody needs to hear how the script ends.
+    /// The client has gone, so nobody needs to hear how the script ends. The services end before the process does,
+    /// but one that takes too long is left behind.
     /// </summary>
     public void Leave()
     {
         lock ( _gate )
             _hasEnded = true;
+
+        if ( _services == null )
+            return;
+
+        try
+        {
+            DisposeServices().Wait( LeaveTime );
+        }
+        catch ( AggregateException exception )
+        {
+            Report( exception.InnerException );
+        }
+    }
+
+    // The script can end while the client stops it
+
+    private Task DisposeServices()
+    {
+        lock ( _gate )
+            return _disposal ??= Task.Factory.StartNew( _services.Dispose, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default );
     }
 
     // The place of an error is known only when it is thrown, before the calls end

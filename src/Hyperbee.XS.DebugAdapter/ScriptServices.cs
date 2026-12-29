@@ -46,6 +46,7 @@ internal sealed class ScriptServices : IServiceProvider, IKeyedServiceProvider, 
         {
             _context = new HostLoadContext( path );
             Application = _context.LoadApplication();
+            _context.ShareWithPackages();
         }
         catch ( Exception exception ) when ( exception is IOException or BadImageFormatException or InvalidOperationException )
         {

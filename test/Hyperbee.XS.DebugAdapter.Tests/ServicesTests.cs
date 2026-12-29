@@ -143,6 +143,58 @@ public class ServicesTests
     }
 
     [TestMethod]
+    [DataRow( "debug();", true )]
+    [DataRow( "loop { }", true )]
+    [DataRow( "debug();", false )]
+    public async Task Services_ShouldBeDisposed_WhenTheClientStopsTheScript( string end, bool asks )
+    {
+        await using var client = await Start( $"var orders = inject<{Orders}>;\nConsole.WriteLine( \"ready\" );\n{end}", "Configure" );
+        await client.WaitForOutput( "ready\n" );
+
+        // An editor asks for the end, or is gone
+
+        if ( asks )
+            await client.Request( "disconnect" );
+        else
+            client.CloseInput();
+
+        // VS Code ends the process after the answer, so the services come first
+
+        if ( asks )
+            Assert.Contains( "Disposed plain.\n", client.Output( "stdout" ) );
+
+        await client.WaitForOutput( "Disposed plain.\n" );
+        Assert.AreEqual( 0, await client.WaitForExit() );
+    }
+
+    [TestMethod]
+    public async Task Stop_ShouldNotWaitForAServiceThatHangs()
+    {
+        await using var client = await Start( $"var orders = inject<{Orders}>;\ndebug();", "ConfigureHanging" );
+        await client.WaitForStop();
+
+        await client.Request( "disconnect" );
+        Assert.Contains( "Hanging.\n", client.Output( "stdout" ) );
+        Assert.AreEqual( 0, await client.WaitForExit() );
+    }
+
+    // The version of the application counts when it is not older than the one that the script asks for
+
+    [TestMethod]
+    [DataRow( "Humanizer.Core:3.0.1" )]
+    [DataRow( "Humanizer.Core:2.14.1" )]
+    public async Task Package_ShouldBeSharedWithTheApplication( string package )
+    {
+        var settings = With( Host + "Configure" );
+        settings["packages"] = new JsonArray( package );
+
+        await using var client = await DebugClient.Start( $"using Humanizer;\nvar orders = (SampleHost.Orders) inject<{Orders}>;\n\"some text\".Humanize( orders.Casing ) + AppDomain.CurrentDomain.GetAssemblies().Count( assembly => assembly.GetName().Name == \"Humanizer\" );", settings: settings );
+
+        Assert.AreEqual( 0, await client.WaitForEnd(), client.Output( "stderr" ) );
+        Assert.AreEqual( "Result: Some Text1\n", client.Output( "console" ) );
+    }
+
+    [TestMethod]
     public async Task AspNetCore_ShouldBeFound()
     {
         await using var client = await DebugClient.Start( "( inject<SampleWebHost.Greeter> ).Greet( \"you\" );", settings: With( "SampleWebHost.XsServices.Configure", "SampleWebHost" ) );

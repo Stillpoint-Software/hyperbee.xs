@@ -39,7 +39,7 @@ A script has the extensions of `XsExtensions.Extensions()`, which include `debug
 `ScriptServices` gives a script what its `config` and `inject` ask for.
 
 - **The method** is public and static. It takes an `IServiceCollection`, or returns an `IServiceProvider`, and both can take an `IConfiguration` too. Of more methods with the name, the one with the most parameters is called.
-- **The provider** is used through one scope, and is disposed when the script ends.
+- **The provider** is used through one scope, and is disposed when the script ends. When the client ends the script early, the answer to its `disconnect` waits for that, for 1.5 seconds at most.
 - **`config`** reads the `IConfiguration` of the provider, and the files when there is none.
 - **Loading:** `HostLoadContext` loads the application in a context of its own, with its `.deps.json`. What the adapter has too comes from the adapter, so that both use the same types. An application that needs a newer `Hyperbee.*` or `Microsoft.Extensions.*` is refused.
 - **ASP.NET Core** and Windows Desktop come from the .NET installation, in the major version that runs.
@@ -66,9 +66,9 @@ A script has the extensions of `XsExtensions.Extensions()`, which include `debug
 - Async blocks in the same function count as the same call. A step in one can end in the other.
 - After a step over an `await`, the script can stop in the function that called, when that goes on first.
 - A script that uses `config` or `inject` is refused when the setting for it is missing. The message names the setting.
-- The services are not disposed when the client ends the script early.
+- The services are not disposed when the process is ended from outside, or when the script calls `Environment.Exit`.
 - `AppContext.BaseDirectory` and `Assembly.GetEntryAssembly()` are those of the adapter.
-- A package in `packages` that the application uses too is loaded a second time, with types of its own.
+- A package in `packages` that the application uses too comes from the application. When the application has an older version, it is loaded a second time, with types of its own.
 - `Console.ReadLine()` gives `null`, because the script has no input.
 - A script that calls itself without end stops the process. The editor's log for the adapter has the message, and the debug console does not.
 - There are no conditions on breakpoints, no log points and no stops at exceptions.
