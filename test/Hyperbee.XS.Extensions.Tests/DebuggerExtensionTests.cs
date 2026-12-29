@@ -167,6 +167,140 @@ public class DebuggerExtensionTests
         CollectionAssert.AreEqual( new[] { 2, 3 }, lines );
     }
 
+    [TestMethod]
+    [DataRow( CompilerType.Hyperbee )]
+    [DataRow( CompilerType.System )]
+    [DataRow( CompilerType.Interpret )]
+    public void Debug_ShouldStop_BesideBreakpoints( CompilerType compiler )
+    {
+        const string script = "var n = 0;\ndebug();\nn++;\ndebug( n > 5 );\ndebug( n == 1 );\nn;";
+
+        Assert.AreEqual( "2,3,5", StopsOf( script, [new( 3 )], compiler ) );
+        Assert.AreEqual( "2,5", StopsOf( script, [], compiler ) );
+    }
+
+    [TestMethod]
+    [DataRow( "debug();\n1;", "1,2" )]
+    [DataRow( "debug( false );\n1;", "1,2" )] // the breakpoint has no condition
+    [DataRow( "if ( true ) { debug(); }\n1;", "1,1,2" )] // the if, and the call in it
+    [DataRow( "if ( true )\n    debug();\n1;", "1,2" )]
+    [DataRow( "var f = ( int x ) => {\n    debug();\n    return x;\n};\nf( 1 );", "1,2" )]
+    public void Debug_ShouldStopOnce_WhereABreakpointIs( string script, string expected )
+    {
+        Assert.AreEqual( expected, StopsOf( script, [new( 1 ), new( 2 )] ) );
+    }
+
+    [TestMethod]
+    [DataRow( "all" )]
+    [DataRow( "none" )]
+    [DataRow( "call" )]
+    public void Debug_ShouldStopOnce_WhenTheHandlerChangesTheBreakpoints( string change )
+    {
+        var lines = new List<int>();
+        XsDebugger debugger = null;
+
+        debugger = new XsDebugger
+        {
+            BreakMode = BreakMode.Statements,
+            Handler = stop =>
+            {
+                lines.Add( stop.Line );
+
+                if ( stop.Line != 2 )
+                    return;
+
+                if ( change == "call" )
+                    debugger.BreakMode = BreakMode.Call;
+                else
+                    debugger.Breakpoints = change == "none" ? [] : null;
+            }
+        };
+
+        Run( "1;\ndebug();\n3;", debugger );
+
+        Assert.AreEqual( change == "all" ? "1,2,3" : "1,2", string.Join( ",", lines ) );
+    }
+
+    // The calls that lead to a stop, in async code
+
+    [TestMethod]
+    [DataRow( CompilerType.Hyperbee )]
+    [DataRow( CompilerType.System )]
+    [DataRow( CompilerType.Interpret )]
+    public async Task Frame_ShouldLastOverAnAwait( CompilerType compiler )
+    {
+        const string script = """
+            var f = ( int x ) => async {
+                await Task.Delay( 5 );
+                x + 1;
+            };
+            async {
+                var a = 1;
+                a = await f( a );
+                a = await f( a );
+                a;
+            };
+            """;
+
+        var stacks = new List<string>();
+        var debugger = new XsDebugger { TrackCalls = true, BreakMode = BreakMode.Statements, Handler = stop => { lock ( stacks ) stacks.Add( DescribeFrame( stop.Frame ) ); } };
+
+        Assert.AreEqual( 3, await Compile<Func<Task<int>>>( script, debugger, compiler )() );
+        Assert.AreEqual( "1|5|6|7|f 2 < 7|f 3 < 7|8|f 2 < 8|f 3 < 8|9", string.Join( "|", stacks ) );
+    }
+
+    [TestMethod]
+    [DataRow( CompilerType.Hyperbee )]
+    [DataRow( CompilerType.System )]
+    [DataRow( CompilerType.Interpret )]
+    public async Task Frame_ShouldNotMix_WhenTasksRunSideBySide( CompilerType compiler )
+    {
+        const string script = """
+            var g = ( int x ) => {
+                return x;
+            };
+            var f = ( int x ) => async {
+                await Task.Delay( x );
+                g( x );
+            };
+            async {
+                var a = f( 5 );
+                var b = f( 6 );
+                await a + await b;
+            };
+            """;
+
+        var stacks = new List<string>();
+        var debugger = new XsDebugger
+        {
+            TrackCalls = true,
+            BreakMode = BreakMode.Statements,
+            Breakpoints = [new( 2 )],
+            Handler = stop => { lock ( stacks ) stacks.Add( DescribeFrame( stop.Frame ) ); }
+        };
+
+        Assert.AreEqual( 11, await Compile<Func<Task<int>>>( script, debugger, compiler )() );
+        Assert.AreEqual( "g 2 < f 6 < 10|g 2 < f 6 < 9", string.Join( "|", stacks.Order() ) );
+    }
+
+    private static string DescribeFrame( DebugFrame frame )
+    {
+        var texts = new List<string>();
+
+        for ( ; frame != null; frame = frame.Caller )
+            texts.Add( $"{frame.Name} {frame.Line}".Trim() );
+
+        return string.Join( " < ", texts );
+    }
+
+    private static string StopsOf( string script, List<XsDebugger.Breakpoint> breakpoints, CompilerType compiler = CompilerType.System )
+    {
+        var lines = new List<int>();
+
+        Run( script, new XsDebugger { BreakMode = BreakMode.Statements, Breakpoints = breakpoints, Handler = stop => lines.Add( stop.Line ) }, compiler );
+        return string.Join( ",", lines );
+    }
+
     // The checks for the interrupt and for the debugger must not change what a script means
 
     [TestMethod]

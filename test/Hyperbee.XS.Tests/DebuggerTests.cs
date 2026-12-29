@@ -296,6 +296,198 @@ public class DebuggerTests
         }
     }
 
+    // The calls that lead to a stop
+
+    [TestMethod]
+    [DataRow( Hyperbee )]
+    [DataRow( System )]
+    [DataRow( Interpret )]
+    public void Frame_ShouldSayWhereEachCallerIs( CompilerType compiler )
+    {
+        const string script = "var twice = ( int x ) => {\n    return x * 2;\n};\nvar next = ( int x ) => {\n    var y = 1;\n    return twice( x ) + y;\n};\nvar a = 0;\na = next( 5 );\na;";
+
+        var stacks = Stacks( compiler, script, out var result );
+
+        Assert.AreEqual( 11, result );
+        Assert.AreEqual( "1|4|8|9|next 5 < 9|next 6 < 9|twice 2 < next 6 < 9|10", stacks );
+    }
+
+    [TestMethod]
+    [DataRow( Hyperbee )]
+    [DataRow( System )]
+    [DataRow( Interpret )]
+    public void Frame_ShouldHaveEachCall_WhenAFunctionCallsItself( CompilerType compiler )
+    {
+        const string script = "Func<int, int> down = null;\ndown = x => {\n    if ( x == 0 ) { return 0; }\n    return down( x - 1 );\n};\ndown( 2 );";
+
+        var stacks = Stacks( compiler, script, out _, [new( 3, new( 21, 21 ) )] );
+
+        Assert.AreEqual( "down 3 < down 4 < down 4 < 6", stacks );
+    }
+
+    [TestMethod]
+    [DataRow( Hyperbee )]
+    [DataRow( System )]
+    [DataRow( Interpret )]
+    public void Frame_ShouldBeTheCallerAgain_AfterAFunctionThrows( CompilerType compiler )
+    {
+        const string script = "var fail = ( int x ) => {\n    throw new ArgumentException();\n};\nvar r = 0;\ntry {\n    fail( 1 );\n} catch ( ArgumentException ) {\n    r = 7;\n}\nr;";
+
+        var stacks = Stacks( compiler, script, out _, [new( 2 ), new( 8 ), new( 10 )] );
+
+        Assert.AreEqual( "fail 2 < 6|8|10", stacks );
+    }
+
+    [TestMethod]
+    public void Frame_ShouldKeepItsId_UntilTheCallEnds()
+    {
+        var frames = new List<DebugFrame>();
+        var debugger = new XsDebugger { TrackCalls = true, BreakMode = BreakMode.Statements, Handler = stop => frames.Add( stop.Frame ) };
+
+        Run( System, "var f = () => {\n    1;\n    return 2;\n};\nf();\nf();", debugger );
+
+        var ids = frames.Select( frame => frame.Id ).Distinct().ToList();
+
+        Assert.AreEqual( "0,0,1,1,0,2,2", string.Join( ",", frames.Select( frame => ids.IndexOf( frame.Id ) ) ) );
+        Assert.AreEqual( "0,0,1,1,0,1,1", string.Join( ",", frames.Select( frame => frame.Depth ) ) );
+        Assert.AreEqual( frames[1].Id, frames[2].Caller.Id );
+    }
+
+    [TestMethod]
+    public void Frame_ShouldBeNull_WhenCallsAreNotTracked()
+    {
+        var debugger = Stops( stop => Assert.IsNull( stop.Frame ) );
+
+        Assert.AreEqual( 1, Run( System, "var f = () => 1;\nf();", debugger ) );
+        Assert.IsNull( debugger.CurrentFrame );
+    }
+
+    [TestMethod]
+    public void CurrentFrame_ShouldSayWhereTheScriptIs_WhenItIsNotStopped()
+    {
+        var debugger = new XsDebugger { TrackCalls = true, BreakMode = BreakMode.None };
+        var where = "";
+
+        var run = Xs.Compile<Action<Action>>( "1;\nvar f = () => {\n    look();\n};\nf();", ["look"], new XsCompileOptions { Debugger = debugger, ScriptName = "a.xs" } );
+        run( () => where = $"{debugger.CurrentFrame.ScriptName} {DescribeFrame( debugger.CurrentFrame )}" );
+
+        Assert.AreEqual( "a.xs f 3 < 5", where );
+        Assert.AreEqual( "5", DescribeFrame( debugger.CurrentFrame ) );
+    }
+
+    [TestMethod]
+    public void Frame_ShouldNotMix_OnEachThread()
+    {
+        var stacks = new global::System.Collections.Concurrent.ConcurrentDictionary<string, int>();
+        var debugger = new XsDebugger
+        {
+            TrackCalls = true,
+            BreakMode = BreakMode.Statements,
+            Breakpoints = [new( 2 ), new( 5 )],
+            Handler = stop => stacks.AddOrUpdate( DescribeFrame( stop.Frame ), 1, ( _, count ) => count + 1 )
+        };
+
+        var run = Expression.Lambda<Func<int>>( Xs.Parse( "var g = () => {\n    return 5;\n};\nvar f = () => {\n    return g();\n};\nf();", debugger ) ).Compile();
+
+        Parallel.For( 0, 500, _ => run() );
+
+        Assert.AreEqual( "f 5 < 7=500,g 2 < f 5 < 7=500", string.Join( ",", stacks.OrderBy( item => item.Key ).Select( item => $"{item.Key}={item.Value}" ) ) );
+    }
+
+    // Stops that the host decides about
+
+    [TestMethod]
+    [DataRow( Hyperbee )]
+    [DataRow( System )]
+    [DataRow( Interpret )]
+    public void StopCondition_ShouldStop_BesideTheBreakpoints( CompilerType compiler )
+    {
+        var lines = new List<int>();
+        var asked = new List<int>();
+
+        var debugger = new XsDebugger
+        {
+            BreakMode = BreakMode.Statements,
+            Breakpoints = [new( 1 )],
+            Handler = stop => lines.Add( stop.Line ),
+            StopCondition = frame =>
+            {
+                asked.Add( frame.Line );
+                return frame.Line == 3;
+            }
+        };
+
+        Run( compiler, "1;\n2;\n3;\n4;", debugger );
+
+        Assert.AreEqual( "1,3", string.Join( ",", lines ) );
+        Assert.AreEqual( "2,3,4", string.Join( ",", asked ) ); // a breakpoint stops without asking
+    }
+
+    [TestMethod]
+    [DataRow( BreakMode.None )]
+    [DataRow( BreakMode.Call )]
+    public void StopCondition_ShouldNotBeAsked_InOtherModes( BreakMode mode )
+    {
+        var debugger = new XsDebugger { BreakMode = mode, Handler = _ => Assert.Fail(), StopCondition = _ => throw new InvalidOperationException() };
+
+        Assert.AreEqual( 1, Run( System, "1;", debugger ) );
+    }
+
+    [TestMethod]
+    public void StopCondition_ShouldGetTheCallers_WhenCallsAreTracked()
+    {
+        var stacks = new List<string>();
+        var debugger = new XsDebugger
+        {
+            TrackCalls = true,
+            BreakMode = BreakMode.Statements,
+            Breakpoints = [],
+            Handler = _ => { },
+            StopCondition = frame =>
+            {
+                stacks.Add( DescribeFrame( frame ) );
+                return false;
+            }
+        };
+
+        Run( System, "var f = () => {\n    return 1;\n};\nf();", debugger );
+
+        Assert.AreEqual( "1|4|f 2 < 4", string.Join( "|", stacks ) );
+    }
+
+    // The variables of a stop
+
+    [TestMethod]
+    public void VariableDefinitions_ShouldHaveTheTypes()
+    {
+        var types = "";
+        var debugger = Stops( stop => types = string.Join( ",", stop.VariableDefinitions.OrderBy( item => item.Key ).Select( item => $"{item.Key} {item.Value.Type.Name}" ) ), 4 );
+
+        Run( System, "object a = \"text\";\nlong b = 5;\nstring c = null;\n1;", debugger );
+
+        Assert.AreEqual( "a Object,b Int64,c String", types );
+        Assert.IsEmpty( default( DebugBreak ).VariableDefinitions );
+    }
+
+    private static string Stacks( CompilerType compiler, string script, out int result, List<XsDebugger.Breakpoint> breakpoints = null )
+    {
+        var stacks = new List<string>();
+        var debugger = new XsDebugger { TrackCalls = true, BreakMode = BreakMode.Statements, Breakpoints = breakpoints, Handler = stop => stacks.Add( DescribeFrame( stop.Frame ) ) };
+
+        result = Run( compiler, script, debugger );
+        return string.Join( "|", stacks );
+    }
+
+    private static string DescribeFrame( DebugFrame frame )
+    {
+        var texts = new List<string>();
+
+        for ( ; frame != null; frame = frame.Caller )
+            texts.Add( $"{frame.Name} {frame.Line}".Trim() );
+
+        return string.Join( " < ", texts );
+    }
+
     // Which script
 
     [TestMethod]

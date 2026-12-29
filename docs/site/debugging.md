@@ -34,9 +34,9 @@ The script reads `BreakMode`, `Breakpoints` and `FunctionHandler` while it runs,
 |--------------|---------------------|
 | `None`       | nothing |
 | `Call`       | `debug()`, which is the default |
-| `Statements` | every statement |
+| `Statements` | every statement, and at `debug()` also when `Breakpoints` limits the statements |
 
-`Breakpoints` limits the stops to lines, or to columns of a line. `null` means no limit.
+`Breakpoints` limits the stops to lines, or to columns of a line. `null` means no limit. To change the breakpoints while a script runs, set a new list. In `BreakMode.Statements` a script stops at a `debug()` that no breakpoint is on, and it stops there once, also when both count.
 
 ```csharp
 var debugger = new XsDebugger { Handler = stop => Console.WriteLine( stop.SourceLine ) };
@@ -46,6 +46,15 @@ debugger.Breakpoints = [new XsDebugger.Breakpoint( 3 )];
 ```
 
 The condition of `debug( condition )` runs only where the script would stop.
+
+### Decide at Each Statement
+
+`StopCondition` is asked at each statement that has no breakpoint, in `BreakMode.Statements`. The script stops there when it returns `true`. It runs before the variables are collected, so a host can use it to step over code that runs long.
+
+```csharp
+debugger.Breakpoints = [];
+debugger.StopCondition = frame => frame.Depth == 0; // steps through the script, and not into its functions
+```
 
 ## Find Where a Script Can Stop
 
@@ -59,6 +68,10 @@ parser.Parse( script, debugger );
 
 var line = locations.Where( location => location.Line >= 3 ).Min( location => location.Line );
 ```
+
+## Use the Variables
+
+`Variables` has the values, and `VariableDefinitions` has the variables as the script declares them. A host can put those in a `ParseScope` to parse an expression that uses them, for example to show the value of `x + 1`.
 
 ## Change a Variable
 
@@ -107,6 +120,27 @@ next( 5 );
 ```
 
 `Name` is the variable that the function was assigned to first, and `null` for a function without one, such as an argument. An `async` function ends when it returns its task, so what it does after an `await` comes after its `Exit`.
+
+## Show the Call Stack
+
+With `TrackCalls`, a stop has a `Frame`. It says which function the script is in, and `Caller` is the function that made the call, at the statement with the call. `Id` stays the same during one call.
+
+```csharp
+var debugger = new XsDebugger
+{
+    TrackCalls = true,
+    BreakMode = BreakMode.Statements,
+    Handler = stop =>
+    {
+        for ( var frame = stop.Frame; frame != null; frame = frame.Caller )
+            Console.WriteLine( $"{frame.Name ?? "script"} (line {frame.Line})" );
+    }
+};
+```
+
+The frame follows async code, so it is right after an `await` too, and for tasks that run side by side. Each statement takes a little time and memory for it. `CurrentFrame` gives the frame while the script is not stopped.
+
+A function without a block, such as `x => x + 1`, has no statement to stop at. Its line is where it starts. Code in an `enumerable` block runs in the frame of the code that reads it.
 
 ## Name the Script
 

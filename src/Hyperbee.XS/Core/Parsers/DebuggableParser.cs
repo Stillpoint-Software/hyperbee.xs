@@ -69,7 +69,7 @@ public sealed class DebuggableParser : Parser<Expression>, ISeekable
             var rest = result.Value as RestOfBlockExpression;
             var debugBreak = XsParsersHelper.DebugBreak( xsContext, position, BreakMode.Statements, rest?.Variables ?? [] );
 
-            result.Set( result.Start, result.End, rest != null ? rest.After( debugBreak ) : Block( debugBreak, result.Value ) );
+            result.Set( result.Start, result.End, rest != null ? rest.After( debugBreak ) : XsParsersHelper.WithStop( debugBreak, result.Value ) );
         }
 
         context.ExitParser( this );
@@ -108,7 +108,7 @@ public static class XsParsersHelper
 
     // if ( point.Stops() ) { var changed = point.Stop( values ); if ( changed != null ) { x = (int) values[ "x" ]; } }
 
-    internal static Expression DebugBreak( XsContext context, TextPosition position, BreakMode mode, IReadOnlyCollection<ParameterExpression> except, Expression condition = null )
+    internal static ConditionalExpression DebugBreak( XsContext context, TextPosition position, BreakMode mode, IReadOnlyCollection<ParameterExpression> except, Expression condition = null )
     {
         var variables = Nearest( context.Scope.Variables, except );
         var sourceLine = BufferHelper.GetLine( context.Scanner.Buffer, position.Offset ).ToString();
@@ -137,6 +137,13 @@ public static class XsParsersHelper
 
         return IfThen( condition == null ? stops : AndAlso( stops, condition ), stop );
     }
+
+    // Puts a stop before a statement. A script that stops at a debug() does not stop again in it.
+
+    internal static Expression WithStop( ConditionalExpression stop, Expression statement ) =>
+        statement is ConditionalExpression node && IsStop( node, out _ )
+            ? IfThenElse( stop.Test, stop.IfTrue, statement )
+            : Block( stop, statement );
 
     // Whether this is a stop, and the condition that debug( condition ) gives it, or null
 

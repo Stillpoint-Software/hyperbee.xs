@@ -17,9 +17,11 @@ public static class StateExtensions
 
         try
         {
-            return parser
-                .Parse( script, scope, options )
-                .WithState( scope, state );
+            var parsed = parser.Parse( script, scope, options );
+
+            return parsed
+                .WithState( scope, state )
+                .WithTupleNames( parsed );
         }
         catch
         {
