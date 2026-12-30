@@ -1,6 +1,5 @@
 ﻿using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
-using Spectre.Console;
 using Spectre.Console.Cli;
 
 namespace Hyperbee.Xs.Cli.Commands;
@@ -23,7 +22,7 @@ internal class RunFileCommand : Command<RunFileCommand.Settings>
     {
         if ( !File.Exists( settings.ScriptFile ) )
         {
-            AnsiConsole.Markup( $"[red]Invalid file[/]" );
+            Output.Note( $"[red]Invalid file[/]" );
             return 1;
         }
 
@@ -40,7 +39,7 @@ internal class RunFileCommand : Command<RunFileCommand.Settings>
             else
             {
                 var result = Script.Execute( script, settings.CreateConfig() );
-                Output.Line( $"[green]Result:[/] {result}" );
+                Output.Result( result );
             }
             return 0;
         }

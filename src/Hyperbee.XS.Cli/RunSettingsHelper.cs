@@ -29,20 +29,20 @@ internal static class RunSettingsHelper
                 var type = typeResolver.ResolveType( value );
                 if ( type == null )
                 {
-                    Output.Line( $"[yellow]Warning: Could not find extension '{value}'[/]" );
+                    Output.Note( $"[yellow]Warning: Could not find extension '{value}'[/]" );
                     return default;
                 }
 
                 if ( Activator.CreateInstance( type ) is IParseExtension extension )
                 {
-                    Output.Line( $"[green]Loaded:'{type.FullName}'[/]" );
+                    Output.Note( $"[green]Loaded:'{type.FullName}'[/]" );
                     return extension;
                 }
 
             }
             catch ( Exception ex )
             {
-                Output.Line( $"[yellow]Warning: Could not load extension '{value}': {ex.Message}[/]" );
+                Output.Note( $"[yellow]Warning: Could not load extension '{value}': {ex.Message}[/]" );
             }
             return default;
         }
@@ -72,7 +72,7 @@ internal static class RunSettingsHelper
             }
             catch ( Exception ex )
             {
-                Output.Line( $"[yellow]Warning: Could not load assembly '{value}': {ex.Message}[/]" );
+                Output.Note( $"[yellow]Warning: Could not load assembly '{value}': {ex.Message}[/]" );
             }
         }
     }

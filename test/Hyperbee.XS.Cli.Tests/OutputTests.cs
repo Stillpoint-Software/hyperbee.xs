@@ -16,6 +16,7 @@ public class OutputTests
     private const string Long = "new string( (char) 97, 300 );";
 
     private TestConsole _console;
+    private TestConsole _notes;
     private string _folder;
 
     [TestInitialize]
@@ -24,11 +25,18 @@ public class OutputTests
         _console = new TestConsole();
         _console.Profile.Width = 80;
         AnsiConsole.Console = _console;
+        _notes = new TestConsole();
+        _notes.Profile.Width = 80;
+        Output.Notes = _notes;
         _folder = Directory.CreateTempSubdirectory( "xs-output-" ).FullName;
     }
 
     [TestCleanup]
-    public void Cleanup() => Directory.Delete( _folder, recursive: true );
+    public void Cleanup()
+    {
+        Output.Notes = null;
+        Directory.Delete( _folder, recursive: true );
+    }
 
     private static IEnumerable<object[]> Results =>
         from command in new[] { "script", "file" }
@@ -49,7 +57,7 @@ public class OutputTests
     public void AResult_ShouldBeWrittenAsItIs( string command, string script, string expected )
     {
         Assert.AreEqual( 0, Run( command, script ) );
-        Assert.EndsWith( $"Result: {expected}{Environment.NewLine}", _console.Output );
+        Assert.AreEqual( $"{expected}{Environment.NewLine}", _console.Output );
     }
 
     [TestMethod]
@@ -61,7 +69,7 @@ public class OutputTests
 
         var tree = Script.Show( $"var text = \"{new string( 'a', 300 )}\"; text;" );
         Assert.Contains( new string( 'a', 300 ), tree );
-        Assert.EndsWith( $"Result:{Environment.NewLine}{tree}{Environment.NewLine}", _console.Output );
+        Assert.AreEqual( $"{tree}{Environment.NewLine}", _console.Output );
     }
 
     [TestMethod]
@@ -69,9 +77,9 @@ public class OutputTests
     {
         Assert.AreEqual( 0, Run( "script", $"var {new string( 'x', 100 )} = 5; {new string( 'x', 100 )} == 5; 1;" ) );
 
-        var lines = _console.Output.ReplaceLineEndings( "\n" ).Split( '\n' );
-        Assert.ContainsSingle( line => line.StartsWith( "Warning: (1 " ) && line.EndsWith( '.' ), lines, _console.Output );
-        Assert.EndsWith( $"Result: 1{Environment.NewLine}", _console.Output );
+        var lines = _notes.Output.ReplaceLineEndings( "\n" ).Split( '\n' );
+        Assert.ContainsSingle( line => line.StartsWith( "Warning: (1 " ) && line.EndsWith( '.' ), lines, _notes.Output );
+        Assert.AreEqual( $"1{Environment.NewLine}", _console.Output );
     }
 
     [TestMethod]
@@ -93,7 +101,31 @@ public class OutputTests
     {
         new SpectreConsoleLogger().Log( NuGet.Common.LogLevel.Warning, $"[a] {new string( 'b', 200 )} {{0}}" );
 
-        Assert.AreEqual( $"[a] {new string( 'b', 200 )} {{0}}{Environment.NewLine}", _console.Output );
+        Assert.AreEqual( $"[a] {new string( 'b', 200 )} {{0}}{Environment.NewLine}", _notes.Output );
+        Assert.AreEqual( "", _console.Output );
+    }
+
+    [TestMethod]
+    [DataRow( "1 +;" )]
+    [DataRow( "throw new Exception( \"no\" );" )]
+    public void AnError_ShouldNotBeInTheResult( string script )
+    {
+        Assert.AreEqual( 1, Run( "script", script ) );
+        Assert.AreEqual( 1, Run( "file", script ) );
+        Assert.AreEqual( 1, new RunFileCommand().Execute( null, new RunFileCommand.Settings { ScriptFile = Path.Combine( _folder, "none.xs" ), Show = false }, default ) );
+
+        Assert.AreEqual( "", _console.Output );
+        Assert.Contains( "Error executing script: ", _notes.Output );
+        Assert.EndsWith( $"Invalid file{Environment.NewLine}", _notes.Output );
+    }
+
+    [TestMethod]
+    public void AMissingExtension_ShouldBeANote()
+    {
+        Assert.AreEqual( 0, new RunScriptCommand().Execute( null, new RunScriptCommand.Settings { Script = "1;", Show = false, Extensions = "Nope" }, default ) );
+
+        Assert.AreEqual( $"1{Environment.NewLine}", _console.Output );
+        Assert.Contains( "Warning: Could not find extension 'Nope'", _notes.Output );
     }
 
     [TestMethod]
@@ -102,6 +134,7 @@ public class OutputTests
         _console.Profile.Out = new TerminalOutput( _console.Profile.Out );
 
         Assert.AreEqual( 0, Run( "script", Long ) );
+        Assert.StartsWith( "Result: ", _console.Output );
         Assert.Contains( $"\n{new string( 'a', 80 )}\n{new string( 'a', 80 )}\n", _console.Output.Replace( "\r", "" ) );
 
         Assert.AreEqual( 0, Run( "script", "1;", show: true ) );
@@ -111,17 +144,18 @@ public class OutputTests
     // The tool itself, with its output in a pipe. GitHub's runners make the console library write color codes
 
     [TestMethod]
-    [DataRow( "new string( (char) 97, 300 );", 0 )]
-    [DataRow( "\"[red]a[/]\";", 0 )]
-    [DataRow( "new List<Foo>();", 1 )]
-    public void TheTool_ShouldWriteNoColorCodes_ToAPipe( string script, int code )
+    [DataRow( "\"[red]a[/]\";", "[red]a[/]", 0 )]
+    [DataRow( "1; Console.WriteLine( \"a\" ); 2;", "a|2", 0 )]
+    [DataRow( "new List<Foo>();", "", 1 )]
+    public void TheTool_ShouldWriteOnlyTheResult_ToAPipe( string script, string expected, int code )
     {
         var (output, error, exitCode) = RunTool( script );
 
         Assert.AreEqual( code, exitCode );
-        Assert.AreEqual( "", error );
-        Assert.DoesNotContain( "\u001b", output );
-        Assert.Contains( code == 0 ? "Result: " : "Error executing script: ", output );
+        Assert.AreEqual( expected, output.ReplaceLineEndings( "|" ).TrimEnd( '|' ) );
+        Assert.DoesNotContain( "\u001b", output + error );
+        Assert.StartsWith( "Loading Extensions...", error );
+        Assert.AreEqual( code == 1, error.Contains( "Error executing script: " ), error );
     }
 
     private static (string Output, string Error, int ExitCode) RunTool( string script )

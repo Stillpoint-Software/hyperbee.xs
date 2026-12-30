@@ -58,7 +58,7 @@ internal class RunScriptCommand : Command<RunScriptCommand.Settings>
             {
                 var result = Script.Execute( script, settings.CreateConfig() );
 
-                Output.Line( $"[green]Result:[/] {result}" );
+                Output.Result( result );
             }
         }
         catch ( Exception ex )

@@ -18,7 +18,7 @@ internal sealed class ErrorText( string title, Exception exception, bool isTermi
     private static readonly Style Red = new( Color.Red );
 
     public static void Show( string title, Exception exception ) =>
-        AnsiConsole.Write( new ErrorText( title, exception, AnsiConsole.Profile.Out.IsTerminal ) );
+        Output.Notes.Write( new ErrorText( title, exception, Output.Notes.Profile.Out.IsTerminal ) );
 
     public Measurement Measure( RenderOptions options, int maxWidth ) => new( 1, maxWidth );
 

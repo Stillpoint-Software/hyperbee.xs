@@ -27,7 +27,7 @@ internal class RunSettings : CommandSettings
         TypeResolver typeResolver = null;
         IEnumerable<IParseExtension> extensions = null;
 
-        AnsiConsole.Status()
+        Output.Notes.Status()
             .Spinner( Spinner.Known.Default )
             .StartAsync( "Loading", async ctx =>
             {

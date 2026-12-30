@@ -35,7 +35,7 @@ internal static class Script
         outputClassName ??= "DynamicClass";
         outputMethodName ??= "DynamicMethod";
 
-        AnsiConsole.Status()
+        Output.Notes.Status()
             .Spinner( Spinner.Known.Default )
             .Start( "Compiling", ctx =>
             {
@@ -211,7 +211,7 @@ internal static class Script
     internal static void Show( IEnumerable<XsWarning> warnings )
     {
         foreach ( var warning in warnings )
-            Output.Line( $"[yellow]Warning: {warning}[/]" );
+            Output.Note( $"[yellow]Warning: {warning}[/]" );
     }
 
     internal static string Execute( string script, XsConfig config = null )

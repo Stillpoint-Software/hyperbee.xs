@@ -26,7 +26,7 @@ internal class ReplCommand : Command<ReplCommand.Settings>
 
         if ( !AnsiConsole.Profile.Capabilities.Interactive )
         {
-            AnsiConsole.MarkupInterpolated( $"[red]Error: The interactive session needs a terminal. Use 'xs run' for a script.[/]\n" );
+            Output.Note( $"[red]Error: The interactive session needs a terminal. Use 'xs run' for a script.[/]" );
             return 1;
         }
 
@@ -120,7 +120,7 @@ internal class SpectreConsoleLogger : ILogger
         { LogLevel.Minimal, "green" }
     };
 
-    public void Log( LogLevel level, string data ) => Output.Line( $"[{LogColors[level]}]{data}[/]" );
+    public void Log( LogLevel level, string data ) => Output.Note( $"[{LogColors[level]}]{data}[/]" );
     public void Log( ILogMessage message ) => Log( message.Level, message.Message );
     public void LogDebug( string data ) => Log( LogLevel.Debug, data );
     public void LogError( string data ) => Log( LogLevel.Error, data );

@@ -87,7 +87,7 @@ public class CliTests
     {
         Assert.AreEqual( 0, Run( "5; 6;" ) );
         Assert.Contains( Warning, _console.Output );
-        Assert.Contains( "Result: 6", _console.Output );
+        Assert.Contains( $"{Environment.NewLine}6{Environment.NewLine}", _console.Output );
     }
 
     [TestMethod]

@@ -3,26 +3,56 @@
 namespace Hyperbee.Xs.Cli.Commands;
 
 /// <summary>
-/// Writes results and notes. A terminal gets them with colors, wrapped to its width. A file or a pipe gets
-/// the text as it is, because another program can read it.
+/// Writes results to the standard output, and errors, warnings and notes to the standard error. A terminal
+/// gets them with colors, wrapped to its width. A file or a pipe gets the text as it is, because another
+/// program can read it.
 /// </summary>
 internal static class Output
 {
-    private static bool IsTerminal => AnsiConsole.Profile.Out.IsTerminal;
+    private static IAnsiConsole _notes;
+
+    /// <summary>
+    /// The console for errors, warnings and notes. It is the one for results until <see cref="Prepare"/> makes another.
+    /// </summary>
+    public static IAnsiConsole Notes
+    {
+        get => _notes ?? AnsiConsole.Console;
+        internal set => _notes = value;
+    }
+
+    /// <summary>
+    /// Writes the result of a script. A file or a pipe gets only the value.
+    /// </summary>
+    public static void Result( string value )
+    {
+        if ( IsTerminal( AnsiConsole.Console ) )
+            Line( $"[green]Result:[/] {value}" );
+        else
+            AnsiConsole.Profile.Out.Writer.WriteLine( value );
+    }
 
     /// <summary>
     /// Writes a line of markup, in which the values in { } are plain text.
     /// </summary>
-    public static void Line( FormattableString markup )
+    public static void Line( FormattableString markup ) => Line( AnsiConsole.Console, markup );
+
+    /// <summary>
+    /// Writes a line of markup that isn't part of the result, such as a warning.
+    /// </summary>
+    public static void Note( FormattableString markup ) => Line( Notes, markup );
+
+    private static bool IsTerminal( IAnsiConsole console ) => console.Profile.Out.IsTerminal;
+
+    private static void Line( IAnsiConsole console, FormattableString markup )
     {
-        if ( IsTerminal )
+        if ( IsTerminal( console ) )
         {
-            AnsiConsole.MarkupInterpolated( markup );
-            AnsiConsole.WriteLine();
+            console.MarkupInterpolated( markup );
+            console.WriteLine();
             return;
         }
 
-        AnsiConsole.Profile.Out.Writer.WriteLine( string.Format( Markup.Remove( markup.Format ), markup.GetArguments() ) );
+        console.Profile.Out.Writer.WriteLine( string.Format( Markup.Remove( markup.Format ), markup.GetArguments() ) );
     }
 
     /// <summary>
@@ -30,13 +60,13 @@ internal static class Output
     /// </summary>
     public static void Tree( string tree )
     {
-        Line( $"[green]Result:[/]" );
-
-        if ( !IsTerminal )
+        if ( !IsTerminal( AnsiConsole.Console ) )
         {
             AnsiConsole.Profile.Out.Writer.WriteLine( tree );
             return;
         }
+
+        Line( $"[green]Result:[/]" );
 
         AnsiConsole.Write( new Panel( new Text( tree ) )
         {
@@ -46,19 +76,24 @@ internal static class Output
     }
 
     /// <summary>
-    /// Leaves color codes out of a file or a pipe. The console library writes them there on some build servers.
+    /// Sends notes to the standard error, and leaves color codes out of a file or a pipe. The console library
+    /// writes them there on some build servers.
     /// </summary>
     public static void Prepare()
     {
-        if ( !Console.IsOutputRedirected )
-            return;
+        if ( Console.IsOutputRedirected )
+            AnsiConsole.Console = CreatePlain( Console.Out );
 
-        AnsiConsole.Console = AnsiConsole.Create( new AnsiConsoleSettings
-        {
-            Ansi = AnsiSupport.No,
-            ColorSystem = ColorSystemSupport.NoColors,
-            Out = new AnsiConsoleOutput( Console.Out ),
-            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
-        } );
+        Notes = Console.IsErrorRedirected
+            ? CreatePlain( Console.Error )
+            : AnsiConsole.Create( new AnsiConsoleSettings { Out = new AnsiConsoleOutput( Console.Error ) } );
     }
+
+    private static IAnsiConsole CreatePlain( TextWriter writer ) => AnsiConsole.Create( new AnsiConsoleSettings
+    {
+        Ansi = AnsiSupport.No,
+        ColorSystem = ColorSystemSupport.NoColors,
+        Out = new AnsiConsoleOutput( writer ),
+        Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
+    } );
 }

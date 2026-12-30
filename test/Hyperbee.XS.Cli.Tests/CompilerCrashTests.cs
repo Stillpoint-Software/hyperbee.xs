@@ -47,7 +47,7 @@ public class CompilerCrashTests
         var start = output.Length > 600 ? output[..600] : output;
 
         Assert.AreEqual( 0, exitCode, start );
-        StringAssert.Contains( output, $"Result: {expected}", start );
+        StringAssert.StartsWith( output, $"{expected}{Environment.NewLine}", start );
     }
 
     [TestMethod]
