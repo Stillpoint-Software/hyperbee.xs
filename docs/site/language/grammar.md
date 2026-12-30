@@ -776,6 +776,9 @@ Four limits remain:
   as in `try { t += int.Parse( s ); } catch ( FormatException ) when ( t > 0 ) { t = 0; }`. The exception leaves the
   `try`. Give the result of the call a variable first, or test the condition inside the `catch`.
 
+With version 1.7.19 of Hyperbee.Expressions or older, a `foreach` over an `int[]` that is used as a `uint[]`, as in
+`(uint[]) (object) numbers`, fails with an `InvalidCastException`. The same goes for other pairs of integers of one size.
+
 With version 1.7.18 of Hyperbee.Expressions or older, `inject` and `fetch` in an `async` or `enumerable` block fail
 with a `TypeAccessException` when the script runs. That happens when the host uses the Hyperbee compiler and a service
 provider of a scope, such as the one of a web request. The .NET compiler runs them.
