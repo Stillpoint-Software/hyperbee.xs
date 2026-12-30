@@ -56,6 +56,7 @@ public partial class XsParser
                 if ( names.Contains( name ) )
                     throw new SyntaxException( $"'{name}' has a value already.", cursor, place );
 
+                context.SetOperand( "=" );
                 context.SkipWhiteSpace();
 
                 var offset = cursor.Offset;
@@ -123,6 +124,9 @@ public partial class XsParser
 
                 var place = cursor.Offset;
                 var name = ReadName( cursor );
+
+                if ( name != null )
+                    context.SetOperand( "=" );
 
                 context.SkipWhiteSpace();
 

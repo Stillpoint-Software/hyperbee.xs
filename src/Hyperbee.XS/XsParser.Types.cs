@@ -21,13 +21,15 @@ public partial class XsParser
 
     private static Parser<Expression> TypedDeclarationParser( Parser<Expression> expression, bool constant = false )
     {
-        var value = Terms.Char( '=' ).SkipAnd( expression.ElseInvalidExpression() );
+        var value = EqualSign.SkipAnd( expression.ElseInvalidExpression() );
         var elements = Terms.Char( '=' ).SkipAnd( ArrayElementsParser( expression ) );
 
-        return NamedTypeAndName( constant ? ["="] : ["=", ";", ","] )
+        return Located( NamedTypeAndName( constant ? ["="] : ["=", ";", ","] ) )
             .Then( ( ctx, declared ) =>
             {
-                var ((type, shape), name) = declared;
+                var (((type, shape), name), start) = declared;
+
+                ctx.ThrowIfAfterOperator( constant ? XsContextExtensions.FindWord( ctx.Scanner.Cursor, "const", start ) : start );
 
                 if ( type == typeof( void ) )
                     throw new SyntaxException( $"The variable '{name}' cannot be void.", ctx.Scanner.Cursor );
@@ -271,7 +273,11 @@ public partial class XsParser
         return Terms.Char( '(' )
             .SkipAnd( If( static ctx => !IsVariable( ctx ), NamedType( TypeSuffix.Declared ) ) )
             .AndSkip( Terms.Char( ')' ) )
-            .When( static ( ctx, _ ) => StartsOperand( ctx ) )
+            .When( static ( ctx, _ ) =>
+            {
+                ctx.SetOperand( ")" );
+                return StartsOperand( ctx );
+            } )
             .And( unary.ElseInvalidExpression() )
             .Then<Expression>( static parts =>
             {

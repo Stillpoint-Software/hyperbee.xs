@@ -290,7 +290,7 @@ public class XsParserVariableTests
     [DataRow( CompilerType.Interpret )]
     public void Compile_ShouldAllowDoubleAssignment( CompilerType compiler )
     {
-        const string xs = "var x = var y = 42; x;";
+        const string xs = "var x = ( var y = 42 ); x;";
 
         var expression = Xs.Parse( xs );
 

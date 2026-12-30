@@ -31,7 +31,13 @@ public class WhileParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                 .Then<Expression>( static ( ctx, parts ) =>
                 {
                     var (test, (body, breakLabel, continueLabel)) = parts;
-                    return ctx.WithExit( ExpressionExtensions.While( test, body, breakLabel, continueLabel ), test, body, breakLabel );
+                    var variables = ctx.Scope().TakeVariables();
+
+                    var loop = variables.Count == 0
+                        ? ExpressionExtensions.While( test, body, breakLabel, continueLabel )
+                        : ExpressionExtensions.While( Expression.Constant( true ), LoopPass.Create( variables, test, body, breakLabel ), breakLabel, continueLabel );
+
+                    return ctx.WithExit( loop, test, body, breakLabel );
                 } ),
                 static ctx => ctx.ExitScope()
             )
@@ -63,9 +69,16 @@ public class WhileParseExtension : IParseExtension, IExpressionWriter, IXsWriter
 
         using var writer = context.GetWriter();
 
+        var (test, body) = (whileExpression.Test, whileExpression.Body);
+
+        if ( LoopPass.TryRead( test, body, whileExpression.BreakLabel, out var pass, out var variables ) )
+            (test, body) = (pass.Test, pass.IfTrue);
+        else
+            variables = [];
+
         writer.Write( "while (" );
-        writer.WriteExpression( whileExpression.Test );
+        writer.WriteCondition( variables, test );
         writer.Write( ")\n" );
-        writer.WriteBody( whileExpression.Body );
+        writer.WriteBody( body );
     }
 }

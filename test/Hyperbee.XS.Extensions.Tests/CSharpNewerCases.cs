@@ -50,6 +50,15 @@ internal static class CSharpNewerCases
 
         ("var n = 0; Func<int> f = () => ++n; var a = f() is var _;", "n"), ("var n = 0; var a = ( n = 5 ) is var _ && n > 4;", "a"), ("var n = 0; Func<string> f = () => { n++; return null; }; var a = f() is var x && x == null;", "n"),
 
+        // Each pass of a loop has new variables for those of its condition
+
+        ("var q = new Queue<int>( new[] { 1, 2, 3 } ); var fs = new List<Func<int>>(); while ( q.TryDequeue( out var v ) ) fs.Add( () => v );", "fs.Select( f => f() ).ToList()"),
+        ("var q = new Queue<int>( new[] { 1, 2, 3 } ); var fs = new List<Func<int>>(); while ( q.TryDequeue( out var v ) ) { if ( v == 2 ) continue; fs.Add( () => v++ ); fs.Add( () => v ); }", "fs.Select( f => f() ).ToList()"),
+        ("var q = new Queue<int>( new[] { 1, 2, 3 } ); var fs = new List<Func<int>>(); for ( ; q.TryDequeue( out var v ); fs.Add( () => v ) ) { if ( v == 2 ) continue; v += 10; }", "fs.Select( f => f() ).ToList()"),
+        ("var fs = new List<Func<int>>(); for ( var i = 0; i < 3; i++ ) fs.Add( () => i );", "fs.Select( f => f() ).ToList()"),
+        ("object[] a = { 1, 2, \"x\" }; var k = 0; var fs = new List<Func<int>>(); while ( a[k++] is int p ) fs.Add( () => p );", "fs.Select( f => f() ).ToList()"),
+        ("var n = 0; var q = new Queue<int>( new[] { 1, 2, 3 } ); do { n++; } while ( q.TryDequeue( out var v ) && v < 2 ); var v = 9;".Replace( "var v = 9", "var w = 9" ), "n + w"),
+
         (Value, "o is string s ? s.Length : 0"), (Value, "n is string s ? s.Length : 0"), (Value, "n is int i ? i + 1 : 0"), (Value, "n is long i ? i : 0"), (Value, "z is string s ? s : \"none\""), (Value, "n is int i && i > 3"), (Value, "n is int i && i > 9"), (Value, "!( n is int i ) ? 0 : 1"),
         (Value, "z is null"), (Value, "o is null"), (Value, "o is not null"), (Value, "z is not null"), (Value, "o is not string"), (Value, "o is not int"), (Value, "n is 5"), (Value, "n is 6"), (Value, "n is 5L"), (Value, "o is \"abc\""), (Value, "z is 5"), (Value, "z is \"abc\""), (Value, "n is not 5"),
         ("int x = 5;", "x is 5"), ("int x = 5;", "x is > 3"), ("int x = 5;", "x is > 3 and < 5"), ("int x = 5;", "x is >= 5 and <= 5"), ("int x = 5;", "x is < 3 or > 4"), ("int x = 5;", "x is 1 or 2 or 5"), ("int x = 5;", "x is not ( 1 or 5 )"), ("int x = 5;", "x is not 1 and not 2"), ("int x = 5;", "x is ( > 1 and < 3 ) or 5"), ("int x = 5;", "x is 1 or > 3 and < 6"),

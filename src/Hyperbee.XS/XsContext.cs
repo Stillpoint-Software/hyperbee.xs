@@ -118,6 +118,9 @@ public class XsContext : ParseContext
     // Where the "=>" of the switch arm being parsed is, so that "when ready => 1" is no lambda.
     internal int ArmArrow { get; set; } = -1;
 
+    // Where the value after the last operator starts, and the text of the operator
+    internal (int Start, string Operator) Operand { get; set; } = (-1, null);
+
     // The token an interruptible script checks. Null when the script is not interruptible.
     internal ParameterExpression Interrupt { get; init; }
 
@@ -207,6 +210,31 @@ public static class XsContextExtensions
         scope = null;
         resolver = null;
         frame = null;
+    }
+
+    /// <summary>
+    /// Keeps where the value after an operator starts. The cursor is right after the operator.
+    /// </summary>
+    internal static void SetOperand( this ParseContext context, string text )
+    {
+        if ( context is not XsContext xsContext )
+            return;
+
+        var cursor = context.Scanner.Cursor;
+        var start = cursor.Offset;
+        SourceText.SkipSpace( cursor.Buffer, ref start );
+
+        xsContext.Operand = (start, text);
+    }
+
+    /// <summary>
+    /// Refuses a declaration right after an operator. The line before it isn't finished, as in "var x = 1 +"
+    /// before "var y = 2;".
+    /// </summary>
+    internal static void ThrowIfAfterOperator( this ParseContext context, int start )
+    {
+        if ( context is XsContext { Operand: var (operand, text) } && operand == start )
+            throw new SyntaxException( $"A declaration can't come right after '{text}'. Finish the line before it, or put the declaration in parentheses.", context.Scanner.Cursor, start );
     }
 
     /// <summary>

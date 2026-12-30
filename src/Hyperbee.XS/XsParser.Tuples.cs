@@ -177,15 +177,20 @@ public partial class XsParser
 
     private static Parser<Expression> TupleDeclarationParser( Parser<Expression> expression )
     {
-        var value = Parsers.Terms.Char( '=' ).SkipAnd( expression.ElseInvalidExpression() );
+        var value = EqualSign.SkipAnd( expression.ElseInvalidExpression() );
 
         return Parsers.Always()
             .Then( static ( ctx, _ ) => KeywordOffset( ctx, "var" ) )
             .And( new TupleNamesParser() )
+            .When( static ( ctx, parts ) =>
+            {
+                ctx.ThrowIfAfterOperator( parts.Item1 );
+                return true;
+            } )
             .And( value )
             .Then<Expression>( static ( ctx, parts ) =>
             {
-                var (offset, target, right) = parts;
+                var ((offset, target), right) = parts;
 
                 try
                 {

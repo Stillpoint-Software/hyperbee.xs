@@ -309,6 +309,11 @@ public partial class XsParser
         return new( "var",
             TupleDeclarationParser( expression ).Or(
             Terms.Identifier()
+            .When( static ( ctx, name ) =>
+            {
+                ctx.ThrowIfAfterOperator( XsContextExtensions.FindWord( ctx.Scanner.Cursor, "var", name.Offset ) );
+                return true;
+            } )
             .AndSkip( Assignment )
             .When( static ( ctx, _ ) => StartsItems( ctx )
                 ? throw new SyntaxException( "'var' needs a list in brackets, as in 'var a = [1, 2];'.", ctx.Scanner.Cursor )
@@ -382,32 +387,67 @@ public partial class XsParser
             static ctx => ctx.ExitScope()
         );
 
+        // Each pass has new variables for those of the condition
+
+        var condition = Bounded(
+            static ctx => ctx.EnterScope( FrameType.Block ),
+            Condition( expression ).Then( static ( ctx, test ) => (Test: test, Variables: ctx.Scope().TakeVariables()) ),
+            static ctx => ctx.ExitScope()
+        );
+
         return new( "do",
             body
             .AndSkip( Word( "while" ).ElseError( "Invalid do: expected 'while'." ) )
             .And(
-                Between( OpenParen, Condition( expression ), CloseParen )
+                Between( OpenParen, condition, CloseParen )
                     .ElseError( "Invalid do: expected a condition in parentheses." )
             )
             .Then<Expression>( static parts =>
             {
-                var ((body, breakLabel, continueLabel), test) = parts;
-                return DoWhile( body, test, breakLabel, continueLabel );
+                var ((body, breakLabel, continueLabel), (test, variables)) = parts;
+                return DoWhile( body, variables, test, breakLabel, continueLabel );
             } )
             .Named( "do" )
         );
     }
 
     // continue goes to the test, not past it. ToXS() looks for this shape.
-    private static LoopExpression DoWhile( Expression body, Expression test, LabelTarget breakLabel, LabelTarget continueLabel ) =>
-        Loop(
+    private static LoopExpression DoWhile( Expression body, IReadOnlyList<ParameterExpression> variables, Expression test, LabelTarget breakLabel, LabelTarget continueLabel )
+    {
+        Expression exit = IfThen( Not( test ), Break( breakLabel ) );
+
+        return Loop(
             Block(
                 body,
                 Label( continueLabel ),
-                IfThen( Not( test ), Break( breakLabel ) )
+                variables.Count == 0 ? exit : Block( variables, exit )
             ),
             breakLabel
         );
+    }
+
+    /// <summary>
+    /// Finds the parts of a loop that <see cref="DoWhile"/> made.
+    /// </summary>
+    internal static bool IsDoWhile( LoopExpression node, out Expression body, out Expression test )
+    {
+        (body, test) = (null, null);
+
+        if ( node.ContinueLabel != null || node.Body is not BlockExpression { Variables.Count: 0, Expressions: [var statement, LabelExpression, var last] } )
+            return false;
+
+        if ( last is BlockExpression { Variables.Count: > 0, Expressions: [var only] } )
+            last = only;
+
+        if ( last is not ConditionalExpression { Test: UnaryExpression { NodeType: ExpressionType.Not } not, IfTrue: GotoExpression { Kind: GotoExpressionKind.Break } exit } || exit.Target != node.BreakLabel )
+            return false;
+
+        (body, test) = (statement, not.Operand);
+        return true;
+    }
+
+    internal static IReadOnlyCollection<ParameterExpression> VariablesOfTest( LoopExpression node ) =>
+        node.Body is BlockExpression { Expressions: [_, _, BlockExpression last] } ? last.Variables : [];
 
     /// <summary>
     /// The name of the label that a break in a switch goes to. ToXS() writes the break, not the label.
@@ -964,13 +1004,13 @@ public partial class XsParser
                         OneOf(
                             // Name = value
                             Terms.Identifier()
-                                .AndSkip( Terms.Char( '=' ).AndSkip( Not( Literals.Char( '=' ) ) ) )
+                                .AndSkip( EqualSign.AndSkip( Not( Literals.Char( '=' ) ) ) )
                                 .And( content )
                                 .Then( static parts => new Initializer( parts.Item1.ToString(), null, [parts.Item2.Value], parts.Item2.Nested ) ),
 
                             // [key] = value, and not a list such as [.. a, 1]
                             If( StartsKey, Between( Terms.Char( '[' ), Separated( Terms.Char( ',' ), item ), Terms.Char( ']' ) ) )
-                                .AndSkip( Terms.Char( '=' ) )
+                                .AndSkip( EqualSign )
                                 .And( content )
                                 .Then( static parts => new Initializer( null, parts.Item1, [parts.Item2.Value], parts.Item2.Nested ) ),
 

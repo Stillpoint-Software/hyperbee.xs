@@ -318,13 +318,13 @@ public partial class XsParser
             CastParser( unary ),
             primaryExpression
         ).Unary(
-            (Terms.Text( "?" ), Unary( "?", IsTrue )),
-            (Terms.Text( "!?" ), Unary( "!?", IsFalse )),
-            (Terms.Text( "!" ), NotValue),
-            (Terms.Text( "-" ).AndSkip( Not( Literals.Char( '-' ) ) ), Unary( "-", NegateValue )), // "--" is the prefix operator
-            (Terms.Text( "+" ).AndSkip( Not( Literals.Char( '+' ) ) ), Unary( "+", PlusValue )),
-            (Terms.Text( "~" ), Unary( "~", Complement )),
-            (Terms.Text( "^" ), Unary( "^", FromEnd ))
+            (Mark( "?" ), Unary( "?", IsTrue )),
+            (Mark( "!?" ), Unary( "!?", IsFalse )),
+            (Mark( "!" ), NotValue),
+            (Mark( "-" ).AndSkip( Not( Literals.Char( '-' ) ) ), Unary( "-", NegateValue )), // "--" is the prefix operator
+            (Mark( "+" ).AndSkip( Not( Literals.Char( '+' ) ) ), Unary( "+", PlusValue )),
+            (Mark( "~" ), Unary( "~", Complement )),
+            (Mark( "^" ), Unary( "^", FromEnd ))
         ).WithScriptErrors().Named( "unary" );
 
         unary.Parser = unaryExpression;
@@ -401,9 +401,9 @@ public partial class XsParser
             )
             .And( // conditional
                 OneOrDefault(
-                    If( static ctx => !ctx.IsAfterBody(), Terms.Char( '?' ) )
+                    If( static ctx => !ctx.IsAfterBody(), Mark( "?" ) )
                         .And( Choice( expression ) )
-                        .AndSkip( Terms.Char( ':' ) )
+                        .AndSkip( Mark( ":" ) )
                         .And( Choice( expression ) )
                 )
             )
@@ -441,6 +441,14 @@ public partial class XsParser
     }
 
     // Helper parsers
+
+    // An operator that isn't in an OperatorParser
+
+    private static Parser<string> Mark( string text ) => Terms.Text( text ).Then( static ( ctx, found ) =>
+    {
+        ctx.SetOperand( found );
+        return found;
+    } );
 
     private static bool StartsLambda( ParseContext context )
     {

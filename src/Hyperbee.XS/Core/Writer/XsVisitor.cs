@@ -52,6 +52,13 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
 
         var isTyped = node.NodeType == ExpressionType.Assign && left is ParameterExpression declared && writer.NeedsType( declared, right );
 
+        // x = ( var y = 1 )
+
+        var isApart = node.NodeType == ExpressionType.Assign && left is ParameterExpression first && !context.Parameters.ContainsKey( first ) && writer.IsAfterOperator();
+
+        if ( isApart )
+            writer.Write( "( " );
+
         if ( isTyped )
         {
             var variable = (ParameterExpression) left;
@@ -178,6 +185,9 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
         else
             WriteOperand( right, rightAssociative ? precedence : precedence + 1 );
 
+        if ( isApart )
+            writer.Write( " )" );
+
         return node;
     }
 
@@ -244,9 +254,15 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
 
         if ( XsParser.TupleTarget.FindWritten( node ) is { } taken )
         {
+            // x = ( var ( a, b ) = t )
+
+            var isApart = node.Variables.Any( taken.Declares ) && writer.IsAfterOperator();
+
+            writer.Write( isApart ? "( " : "" );
             WritePlaces( taken.Places );
             writer.Write( " = " );
             WriteOperand( taken.Right, XsPrecedence.Assignment );
+            writer.Write( isApart ? " )" : "" );
             return node;
         }
 
@@ -820,7 +836,7 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
             var argument = node.Arguments[i];
             _typedLambda = argument.Type == parameters[i].ParameterType ? argument : null;
 
-            WriteKeyword( parameters[i] );
+            WriteKeyword( parameters[i], argument );
 
             if ( argument is ConstantExpression constValue && constValue.Value == null )
             {
@@ -922,7 +938,7 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
             var argument = node.Arguments[i];
             _typedLambda = argument.Type == node.Constructor!.GetParameters()[i].ParameterType ? argument : null;
 
-            WriteKeyword( node.Constructor!.GetParameters()[i] );
+            WriteKeyword( node.Constructor!.GetParameters()[i], argument );
             writer.WriteExpression( argument );
             if ( i < count - 1 )
                 writer.Write( "," );
@@ -934,10 +950,22 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
     }
 
     // out x, ref x
-    private void WriteKeyword( ParameterInfo parameter )
+    private void WriteKeyword( ParameterInfo parameter, Expression argument )
     {
-        if ( parameter.ParameterType.IsByRef && !parameter.IsIn )
-            context.GetWriter().Write( parameter.IsOut ? "out " : "ref " );
+        if ( !parameter.ParameterType.IsByRef || parameter.IsIn )
+            return;
+
+        var writer = context.GetWriter();
+        writer.Write( parameter.IsOut ? "out " : "ref " );
+
+        // out int x, because the type can choose between methods
+
+        if ( parameter.IsOut && argument is ParameterExpression variable && !context.Parameters.ContainsKey( variable ) && !AnonymousTypes.HasNoName( variable.Type ) )
+        {
+            writer.WriteDeclaredType( variable );
+            writer.Write( " " );
+            writer.GetParameterName( variable ); // known from here, so the caller writes only its name
+        }
     }
 
     protected override Expression VisitNewArray( NewArrayExpression node )
@@ -1079,14 +1107,12 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
 
         // What do { ... } while ( ... ) parses to
 
-        if ( node.ContinueLabel == null &&
-             node.Body is BlockExpression { Variables.Count: 0, Expressions: [var body, LabelExpression, ConditionalExpression { Test: UnaryExpression { NodeType: ExpressionType.Not } test } last] } &&
-             last.IfTrue is GotoExpression { Kind: GotoExpressionKind.Break } exit && exit.Target == node.BreakLabel )
+        if ( XsParser.IsDoWhile( node, out var body, out var test ) )
         {
             writer.Write( "do\n", indent: true );
             writer.WriteBody( body );
             writer.Write( "while ( " );
-            writer.WriteExpression( test.Operand );
+            writer.WriteCondition( XsParser.VariablesOfTest( node ), test );
             writer.Write( " )" );
 
             return node;
