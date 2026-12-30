@@ -39,7 +39,7 @@ A `launch.json` can set more:
 | `services`    | The application that `inject` gets its services from: its built `.dll` as `assembly`, and as `method` a public static method, such as `MyApp.XsServices.Configure`. |
 
 The method registers the services in an `IServiceCollection`, or returns an `IServiceProvider`. The debugger calls
-it, and runs nothing else of the application. [The documentation](https://stillpoint-software.github.io/hyperbee.xs/vscode.html) has an example.
+it, and runs nothing else of the application. The editor uses these settings too, to know the types. [The documentation](https://stillpoint-software.github.io/hyperbee.xs/vscode.html) has an example.
 
 Breakpoints can have a condition, a hit count or a log message, all with XS expressions.
 

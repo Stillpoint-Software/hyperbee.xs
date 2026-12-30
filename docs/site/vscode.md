@@ -172,6 +172,14 @@ F5 works without any settings. When a script needs packages, your own assemblies
 | `configuration` | `[]`                   | JSON files that [`config`](language/config.html) reads, such as `appsettings.json`. A later file wins. A relative path starts at the folder to run in. |
 | `services`    | None                     | The application that [`inject`](language/inject.html) gets its services from: its `assembly` and a `method`. |
 
+The editor uses these settings too, so it knows the types of the application, the references and the packages:
+
+- It takes the configuration whose `program` is the script, or else one with `${file}`. When more than one fits, the first one in `launch.json` that names types counts. The `{ }` in the status bar, beside the language, shows its name.
+- It reads copies of the files, so you can build the application while a script is open. A few seconds after a build it knows the new types.
+- It never calls the method in `services`, runs no other code of the application, and downloads no package.
+- When a file or a package is missing and the script has an error, a warning on the first line says what is missing.
+- A setting with a variable that is only known when the script starts, such as `${command:...}` or `${input:...}`, is left out.
+
 ### Scripts that use config or inject
 
 Your application isn't running when you debug a script, so the launch settings say where the values and the services come from. Without them, F5 names the setting that is missing.
@@ -231,7 +239,7 @@ In a folder that you have not [trusted](https://code.visualstudio.com/docs/edito
 
 - The editor knows the extensions of the `Hyperbee.XS.Extensions` package. The [`xs` tool](cli/cli.html) leaves some of them out, such as `inject` and `config`, so a script without errors here can have one there.
 - The editor doesn't know the types and extensions that your application adds to XS.
-- It doesn't read `launch.json` either. A type from its `references`, `packages` or `services` gets an error in the editor, and the script still runs.
+- A package in `packages`, or in a `package` line, that your application uses too has types of its own in the editor. The two don't fit together there, and they do when the script runs.
 - There is no hover text, no going to a definition, no renaming and no formatting.
 - For a variable with a lambda, completion offers the names of its delegate type, such as `arg1` and `arg2`. XS takes no other names there. For a function, as in `int Area( int width, int height )`, it offers the names of the function.
 

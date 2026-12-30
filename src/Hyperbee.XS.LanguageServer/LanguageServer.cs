@@ -26,6 +26,7 @@ internal sealed class LanguageServer( Stream input, Stream output )
     private readonly MessageWriter _writer = new( output );
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _requests = new();
     private readonly Dictionary<string, OpenFile> _files = []; // only the loop that reads uses it
+    private readonly Dictionary<string, (string Json, LaunchTypes? Types)> _types = []; // what the editor said, also about files that are not open
     private bool _isShutDown;
 
     /// <summary>
@@ -34,12 +35,17 @@ internal sealed class LanguageServer( Stream input, Stream output )
     public TimeSpan Delay { get; init; } = TimeSpan.FromMilliseconds( 200 );
 
     /// <summary>
+    /// How often to look whether the application of a launch configuration was built again.
+    /// </summary>
+    public TimeSpan FileInterval { get; init; } = TimeSpan.FromSeconds( 2 );
+
+    /// <summary>
     /// Runs until the editor says to stop, or is gone.
     /// </summary>
     /// <returns>The exit code: 0 when the editor asked for a shutdown first.</returns>
     public async Task<int> RunAsync()
     {
-        while ( await _reader.ReadAsync().ConfigureAwait( false ) is { } message )
+        while ( await ReadAsync().ConfigureAwait( false ) is { } message )
         {
             var method = (string?) message["method"];
 
@@ -59,6 +65,27 @@ internal sealed class LanguageServer( Stream input, Stream output )
             await file.Check.CancelAsync().ConfigureAwait( false );
 
         return _isShutDown ? 0 : 1;
+    }
+
+    // The files are looked at between two messages, so that only one thread uses what is open
+
+    private async Task<JsonNode?> ReadAsync()
+    {
+        var message = _reader.ReadAsync().AsTask();
+
+        while ( _types.Count > 0 && !message.IsCompleted )
+        {
+            if ( await Task.WhenAny( message, Task.Delay( FileInterval ) ).ConfigureAwait( false ) == message )
+                break;
+
+            foreach ( var (uri, file) in _files )
+            {
+                if ( file.Document.ReadChangedFiles() )
+                    StartCheck( uri, file );
+            }
+        }
+
+        return await message.ConfigureAwait( false );
     }
 
     // Requests
@@ -211,6 +238,10 @@ internal sealed class LanguageServer( Stream input, Stream output )
                 case "textDocument/didOpen":
                     var opened = parameters!["textDocument"]!;
                     var file = _files[(string) opened["uri"]!] = new OpenFile( (string) opened["text"]!, opened["version"] );
+
+                    if ( _types.TryGetValue( (string) opened["uri"]!, out var known ) )
+                        file.Document.Use( known.Types );
+
                     StartCheck( (string) opened["uri"]!, file );
                     break;
 
@@ -231,8 +262,33 @@ internal sealed class LanguageServer( Stream input, Stream output )
 
                     if ( _files.Remove( closed, out var last ) )
                     {
+                        _types.Remove( closed );
                         await last.Check.CancelAsync().ConfigureAwait( false );
                         await PublishAsync( closed, null, [] ).ConfigureAwait( false );
+                    }
+
+                    break;
+
+                case "xs/launchTypes":
+                    var place = (string) parameters!["uri"]!;
+                    var json = parameters["types"]?.ToJsonString() ?? "";
+
+                    if ( json == _types.GetValueOrDefault( place ).Json || json.Length == 0 && !_types.ContainsKey( place ) )
+                        break;
+
+                    var types = LaunchTypes.Read( parameters["types"] );
+
+                    if ( types == null )
+                        _types.Remove( place );
+                    else
+                        _types[place] = (json, types);
+
+                    if ( _files.TryGetValue( place, out var open ) )
+                    {
+                        // It waits for a check that runs, and the messages don't
+                        open.Check.Cancel();
+                        open.Document.Use( types );
+                        StartCheck( place, open );
                     }
 
                     break;

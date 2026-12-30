@@ -297,6 +297,27 @@ exports.create = ( { until, problems, complete } ) => {
             }
         } ),
 
+        'the editor knows the types that launch.json names': test( async () => {
+            const { document } = await write( 'types.xs', 'var orders = inject<SampleHost.Core.IOrders>;\norders.Count( 2 );\norders.\n' );
+            const file = vscode.Uri.joinPath( folder, '.vscode', 'launch.json' );
+            const messages = () => problems( document ).map( problem => problem.message ).join( '\n' );
+
+            await until( () => messages().includes( 'SampleHost' ), 'the error' );
+
+            // The second application is built for a newer .NET, so the server starts again for it
+
+            for ( const framework of [ 'net10.0', 'net11.0' ] ) {
+                const configurations = [ { type: 'xs', request: 'launch', name: 'types', program: '${file}', services: { assembly: path.join( process.env.XS_APPLICATION, framework, 'Hyperbee.XS.DebugAdapter.SampleHost.dll' ), method: 'SampleHost.XsServices.Configure' } } ];
+                await vscode.workspace.fs.writeFile( file, Buffer.from( JSON.stringify( { version: '0.2.0', configurations } ) ) );
+
+                await until( () => problems( document ).length === 1 && !messages().includes( 'SampleHost' ), `the types for ${framework}: ${messages()}` ); // the line without a member
+                await until( async () => ( await complete( document, new vscode.Position( 2, 7 ) ) ).includes( 'Count' ), `the members for ${framework}` );
+            }
+
+            await vscode.workspace.fs.delete( file );
+            await until( () => messages().includes( 'SampleHost' ), 'the error to come back' );
+        } ),
+
         'a breakpoint goes to a line that can stop, without a session': test( async () => {
             const { document } = await write( 'places.xs', places );
             const add = ( line, ...rest ) => vscode.debug.addBreakpoints( [ new vscode.SourceBreakpoint( new vscode.Location( document.uri, new vscode.Position( line - 1, 0 ) ), ...rest ) ] );

@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Hyperbee.XS.LanguageServer\Hyperbee.XS.LanguageServer.csproj" />
+    <ProjectReference Include="..\Hyperbee.XS.DebugAdapter.SampleHost\Hyperbee.XS.DebugAdapter.SampleHost.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <ItemGroup>

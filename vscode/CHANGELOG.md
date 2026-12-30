@@ -10,6 +10,7 @@ The versions below are the builds before the first release with the extension.
 - The message says why NuGet refuses the signature of a package
 - A task shows its status, and its result or its exception, instead of the internals of .NET. An `enumerable` block has a readable name.
 - A function that calls itself without end gives an error with its name and place, and no longer ends the debugger without a word
+- The editor knows the types of the `references`, `packages` and `services` in `launch.json`
 - Breakpoints with a condition, a hit count or a log message
 - The debug console waits for an expression that takes long, with a message to cancel it
 - Tuples in a `HashSet<T>`, and in other collections without an index, show the names of their values

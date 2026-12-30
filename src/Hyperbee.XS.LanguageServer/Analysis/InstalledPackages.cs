@@ -19,6 +19,7 @@ internal sealed class InstalledPackages : IParseExtension
     private static readonly string Folder = SettingsUtility.GetGlobalPackagesFolder( Settings.LoadDefaultSettings( null ) );
 
     private readonly HashSet<string> _loaded = new( StringComparer.OrdinalIgnoreCase );
+    private readonly HashSet<string> _always = new( StringComparer.OrdinalIgnoreCase ); // those of the launch configuration
     private readonly HashSet<string> _requested = new( StringComparer.OrdinalIgnoreCase );
     private readonly List<Problem> _missing = [];
     private bool _isUsed;
@@ -40,7 +41,7 @@ internal sealed class InstalledPackages : IParseExtension
     /// <summary>
     /// True when packages are loaded that the last script does not name.
     /// </summary>
-    public bool HasOthers => !_loaded.IsSubsetOf( _requested );
+    public bool HasOthers => _loaded.Any( key => !_requested.Contains( key ) && !_always.Contains( key ) );
 
     /// <summary>
     /// Starts on a script.
@@ -53,6 +54,19 @@ internal sealed class InstalledPackages : IParseExtension
     }
 
     public void Finish() => _isUsed = true;
+
+    /// <summary>
+    /// Loads a package that no line of the script names, written as "Name" or "Name:1.2.3".
+    /// </summary>
+    /// <returns>Whether it is on this computer.</returns>
+    public bool TryLoad( TypeResolver resolver, string package )
+    {
+        var parts = package.Split( ':', 2, StringSplitOptions.TrimEntries );
+        var version = parts.Length == 2 ? parts[1].Trim( '"' ) : null;
+
+        _always.Add( $"{parts[0]}:{version}" );
+        return TryLoad( resolver, parts[0], version, CancellationToken.None );
+    }
 
     public Parser<Expression> CreateParser( ExtensionBinder binder )
     {

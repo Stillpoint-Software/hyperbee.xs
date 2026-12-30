@@ -14,7 +14,62 @@ internal sealed class ScriptDocument
     private const int StackSize = 256 * 1024 * 1024;
 
     private readonly Lock _sync = new();
-    private Workbench _bench = new();
+    private LaunchTypes? _types;
+    private LaunchAssemblies? _assemblies;
+    private Workbench? _current;
+
+    // Loading an application takes time, so it waits until something needs the types
+
+    private Workbench Bench => _current ??= new Workbench( _types, _types == null ? null : _assemblies ??= new LaunchAssemblies( _types ) );
+
+    /// <summary>
+    /// The name of the context that has the application, for tests.
+    /// </summary>
+    internal string? ContextName => _assemblies?.ContextName;
+
+    /// <summary>
+    /// Takes the types of a launch configuration, or null for none.
+    /// </summary>
+    public void Use( LaunchTypes? types )
+    {
+        lock ( _sync )
+        {
+            _types = types;
+            Forget();
+        }
+    }
+
+    /// <summary>
+    /// Looks for a new build of the application and the references. Asked again and again, it says yes once
+    /// for each, when the files are written.
+    /// </summary>
+    public bool ReadChangedFiles()
+    {
+        // A check that runs can take a while, and this is asked again soon
+
+        if ( !_sync.TryEnter() )
+            return false;
+
+        try
+        {
+            if ( _assemblies?.HaveChanged() != true )
+                return false;
+
+            Forget();
+            return true;
+        }
+        finally
+        {
+            _sync.Exit();
+        }
+    }
+
+    private void Forget()
+    {
+        _assemblies?.Unload();
+        _assemblies = null;
+        _current = null;
+    }
 
     /// <summary>
     /// Finds the mistakes in a script. The parser stops at the first error, and gives warnings only
@@ -32,13 +87,24 @@ internal sealed class ScriptDocument
 
             // What a missing package has can't be told from a mistake
 
-            if ( _bench.Packages.Missing.Count > 0 )
-                return _bench.Packages.Missing.ToArray();
+            if ( Bench.Packages.Missing.Count > 0 )
+                return Bench.Packages.Missing.ToArray();
 
             return error == null
                 ? [.. warnings.Select( warning => ProblemFactory.Create( text, warning ) )]
-                : [ProblemFactory.Create( text, error )];
+                : [ProblemFactory.Create( text, error ), .. DescribeMissing( text )];
         } );
+    }
+
+    // What the launch configuration names and is not there can be the reason for the error
+
+    private IEnumerable<Problem> DescribeMissing( string text )
+    {
+        if ( Bench.Problems.Count == 0 )
+            return [];
+
+        var end = text.AsSpan().IndexOfAny( '\r', '\n' );
+        return [new Problem( 0, end < 0 ? text.Length : end, ProblemSeverity.Warning, $"The launch configuration '{_types!.Name}' could not give all its types. {string.Join( " ", Bench.Problems )}" )];
     }
 
     /// <summary>
@@ -58,7 +124,7 @@ internal sealed class ScriptDocument
                 return new XsDebugger { BreakMode = BreakMode.Statements, Locations = locations };
             } );
 
-            return error == null && _bench.Packages.Missing.Count == 0 ? locations : null;
+            return error == null && Bench.Packages.Missing.Count == 0 ? locations : null;
         } );
     }
 
@@ -67,7 +133,7 @@ internal sealed class ScriptDocument
     /// </summary>
     public CompletionList Complete( string text, int offset, CancellationToken cancellation = default )
     {
-        return Run( () => CompletionFinder.Find( text, offset, Probe, () => _bench.Types ) );
+        return Run( () => CompletionFinder.Find( text, offset, Probe, () => Bench.Types ) );
 
         (CaretWatch Watch, Exception? Error) Probe( string script )
         {
@@ -77,11 +143,11 @@ internal sealed class ScriptDocument
             {
                 var scope = new ParseScope();
                 scope.EnterScope( FrameType.Method );
-                _bench.Resolver.Watch = watch = new CaretWatch( scope );
+                Bench.Resolver.Watch = watch = new CaretWatch( scope );
                 return scope;
             }, null, cancellation );
 
-            _bench.Resolver.Watch = null;
+            Bench.Resolver.Watch = null;
             return (watch!, error);
         }
     }
@@ -90,17 +156,17 @@ internal sealed class ScriptDocument
     {
         while ( true )
         {
-            var isNew = !_bench.IsUsed;
-            var error = _bench.Parse( text, createScope?.Invoke(), warnings, cancellation, createDebugger?.Invoke() );
+            var isNew = !Bench.IsUsed;
+            var error = Bench.Parse( text, createScope?.Invoke(), warnings, cancellation, createDebugger?.Invoke() );
 
             // Types that were looked up stay as they were found, so other packages need a new start.
             // With an error, the script may not have got to all its packages.
 
-            if ( isNew || !_bench.Packages.IsLate && (error != null || !_bench.Packages.HasOthers) )
+            if ( isNew || !Bench.Packages.IsLate && (error != null || !Bench.Packages.HasOthers) )
                 return error;
 
             warnings?.Clear();
-            _bench = new Workbench();
+            _current = null;
         }
     }
 
@@ -139,14 +205,27 @@ internal sealed class ScriptDocument
         private readonly XsParser _parser;
         private TypeCatalog? _types;
 
-        public ScriptResolver Resolver { get; } = new( new ReferenceManager() );
+        public ScriptResolver Resolver { get; }
         public InstalledPackages Packages { get; } = new();
         public bool IsUsed { get; private set; }
 
         public TypeCatalog Types => _types ??= new TypeCatalog( Resolver.ReferenceManager.Assemblies );
 
-        public Workbench()
+        /// <summary>
+        /// Why some types of the launch configuration are not known.
+        /// </summary>
+        public IReadOnlyList<string> Problems { get; }
+
+        public Workbench( LaunchTypes? types, LaunchAssemblies? assemblies )
         {
+            Resolver = new ScriptResolver( new ReferenceManager().AddReference( assemblies?.Assemblies ?? [] ) );
+
+            Problems =
+            [
+                .. assemblies?.Problems ?? [],
+                .. (types?.Packages ?? []).Where( package => !Packages.TryLoad( Resolver, package ) ).Select( package => $"The package '{package}' is not on this computer. Run the script once to download it." )
+            ];
+
             _parser = new XsParser( new XsConfig( Resolver )
             {
                 Extensions = [.. XsExtensions.Extensions().Where( extension => extension is not PackageParseExtension ), Packages]

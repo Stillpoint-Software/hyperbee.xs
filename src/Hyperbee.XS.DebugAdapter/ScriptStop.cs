@@ -92,8 +92,3 @@ internal sealed class ScriptStop( int threadId, DebugBreak info ) : IDebugContai
 
     public IReadOnlyDictionary<string, ParameterExpression> Definitions => info.VariableDefinitions;
 }
-
-/// <summary>
-/// A request that can't be done, with a message for the person who debugs.
-/// </summary>
-internal sealed class RequestException( string message ) : Exception( message );

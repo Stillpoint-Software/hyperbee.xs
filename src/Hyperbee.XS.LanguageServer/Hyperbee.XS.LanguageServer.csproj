@@ -21,6 +21,8 @@
 
   <ItemGroup>
     <Compile Include="..\Hyperbee.XS.DebugAdapter\BreakpointPlace.cs" Link="Analysis\BreakpointPlace.cs" />
+    <Compile Include="..\Hyperbee.XS.DebugAdapter\HostLoadContext.cs" Link="Analysis\HostLoadContext.cs" />
+    <Compile Include="..\Hyperbee.XS.DebugAdapter\RequestException.cs" Link="Analysis\RequestException.cs" />
   </ItemGroup>
 
   <ItemGroup>
