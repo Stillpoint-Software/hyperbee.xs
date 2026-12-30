@@ -63,6 +63,19 @@ public class LaunchTests
     }
 
     [TestMethod]
+    [DataRow( "async { await Task.Delay( 1 ); TestLibrary.Twice( 21 ); };" )]
+    [DataRow( "async { var tuple = TestLibrary.Tuple( 42, \"a\" ); await Task.Delay( 1 ); tuple[0]; };" )]
+    [DataRow( "async { var library = new TestLibrary(); await Task.Delay( 1 ); library.Number + 37; };" )]
+    [DataRow( "enumerable { yield TestLibrary.Twice( 21 ); }.First();" )]
+    public async Task References_ShouldWork_InABlock( string script )
+    {
+        await using var client = await DebugClient.Start( $"using Hyperbee.XS.DebugAdapter.Tests;\n{script}", settings: WithLibrary );
+
+        Assert.AreEqual( 0, await client.WaitForEnd() );
+        Assert.AreEqual( "Result: 42\n", client.Output( "console" ) );
+    }
+
+    [TestMethod]
     [DataRow( """{}""", "The launch configuration needs a 'program'" )]
     [DataRow( """{ "program": "#/missing.xs" }""", "missing.xs' does not exist." )]
     [DataRow( """{ "program": "$", "cwd": "#/missing" }""", "missing' does not exist." )]

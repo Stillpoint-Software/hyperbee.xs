@@ -32,6 +32,10 @@
     <ProjectReference Include="..\..\src\Hyperbee.XS\Hyperbee.XS.csproj" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(UseNetstandardAsset)' != 'true'">
+    <Compile Include="..\Hyperbee.XS.Tests\PackageRestore\PackageFeed.cs" Link="PackageFeed.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
   </ItemGroup>
