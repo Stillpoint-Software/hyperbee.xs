@@ -110,6 +110,8 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                 "ushort" => typeof( ushort ),
                 "ulong" => typeof( ulong ),
                 "sbyte" => typeof( sbyte ),
+                "nint" => typeof( nint ),
+                "nuint" => typeof( nuint ),
                 "void" => typeof( void ),
                 _ => null, // Return null for unknown types
             };
@@ -471,7 +473,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
     internal static readonly string[] Keywords =
     [
-        "bool", "byte", "char", "decimal", "double", "float", "int", "long", "object", "sbyte", "short", "string", "uint", "ulong", "ushort", "void"
+        "bool", "byte", "char", "decimal", "double", "float", "int", "long", "nint", "nuint", "object", "sbyte", "short", "string", "uint", "ulong", "ushort", "void"
     ];
 
     private string[] _typeNames;

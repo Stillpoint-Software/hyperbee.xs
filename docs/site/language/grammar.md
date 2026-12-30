@@ -79,7 +79,7 @@ Digits         = '0' .. '9' { '0' .. '9' | '_' } ;   (* does not end with '_' *)
 - **`N` is XS's own** and marks an `int`.
 - **A `-` is an operator**, not part of the number, so `-5` is the constant -5.
 - **A `decimal` keeps its trailing zeros**, as in C#: `12.50M` prints as `12.50`.
-- **`byte`, `sbyte`, `short` and `ushort` have no literal.** Declare the variable with its type,
+- **`byte`, `sbyte`, `short`, `ushort`, `nint` and `nuint` have no literal.** Declare the variable with its type,
   or cast: `byte b = 5;`, `(short) 5`.
 
 ```xs
@@ -571,7 +571,7 @@ TypeList = TypeName { ',' TypeName } ;
 ```
 
 - **Built-in names:** `int`, `long`, `short`, `byte`, `sbyte`, `uint`, `ulong`, `ushort`,
-  `float`, `double`, `decimal`, `bool`, `char`, `string`, `object` and `void`.
+  `nint`, `nuint`, `float`, `double`, `decimal`, `bool`, `char`, `string`, `object` and `void`.
 - **Other names resolve in a fixed order,** the way C# resolves them. For a name `N`, the
   parser tries, in order:
   1. `U.N` for each namespace `U` from a `using` directive, in directive order.

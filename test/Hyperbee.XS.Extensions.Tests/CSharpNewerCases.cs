@@ -275,6 +275,14 @@ internal static class CSharpNewerCases
         ("var g = new Grade( \"\" );", "(int) g"), ("var g = new Grade( \"\" );", "(long) g"), ("var g = new Grade( \"\" );", "(short) g"), ("var g = new Grade( \"\" );", "(double) g"), ("var g = new Grade( \"\" ); long x = g;", "x"), ("var g = new Grade( \"\" ); double x = g;", "x"),
     ];
 
+    public static readonly (string Setup, string Result)[] NativeNumbers =
+    [
+        ("", "typeof( nint )"), ("", "typeof( nuint? )"), ("", "typeof( List<nint> )"), ("", "default( nint )"), ("nint n = 5;", "n"), ("nuint n = 5;", "n"), ("byte b = 5; nint n = b;", "n"), ("byte b = 5; nuint n = b;", "n"), ("uint u = 5; nuint n = u;", "n"), ("char c = 'a'; nuint n = c;", "n"), ("const int k = 6; nuint n = k;", "n"), ("nint n = -5;", "n"), ("nint n = 1 + 2;", "n"),
+        ("nint n = 5; long x = n;", "x"), ("nint n = 5; double x = n;", "x"), ("nint n = 5; decimal x = n;", "x"), ("nuint n = 5; ulong x = n;", "x"), ("nuint n = 5; float x = n;", "x"), ("nint? n = 5;", "n"), ("nint? n = null;", "n == null"), ("int? i = 5; nint? n = i;", "n"), ("int? i = null; nint? n = i;", "n.HasValue"), ("nint? n = 5; long? x = n;", "x"), ("nint? n = null; long? x = n;", "x"),
+        ("", "(nint) 5"), ("", "(nint) 5L"), ("", "(nint) 5.5"), ("", "(nuint) 5"), ("nint n = 5;", "(int) n"), ("nint n = 300;", "(byte) n"), ("nint n = 5;", "(long) n"), ("nint n = 5;", "(double) n"), ("nuint n = 5;", "(uint) n"), ("nuint n = 5;", "(int) n"), ("object o = (nint) 5;", "(nint) o"), ("object o = (nint) 5;", "o is nint"), ("object o = 5;", "o is nint"), ("object o = (nint) 5;", "o is IntPtr"),
+        ("nint n = 5;", "n + 1"), ("nint n = 5;", "n - 1"), ("nint n = 5; n += 2;", "n"), ("nint n = 5; nint m = 5;", "n == m"), ("nint n = 5;", "n == 5"), ("nint n = 5;", "n != 5"), ("nint n = 5;", "n.ToString()"), ("var a = new nint[] { 1, 2 };", "a.Length"), ("var l = new List<nint> { 1, 2 };", "l.Count"), ("nint F( int x ) => x;", "F( 5 )"), ("long F( nint x ) => x;", "F( 5 )"), ("Func<nint, long> f = x => x;", "f( 5 )"), ("var nint = 5;", "nint + 1"), ("var nint = 5;", "( nint ) + 1"), ("var nuint = 5; nuint += 2;", "nuint * 2"),
+    ];
+
     public static readonly (string Setup, string Result)[] MissingStructs =
     [
         ("KeyValuePair<int, int>? p = null;", "p == null"), ("KeyValuePair<int, int>? p = null;", "p != null"), ("KeyValuePair<int, int>? p = null;", "null == p"), ("KeyValuePair<int, int>? p = null;", "null != p"), ("KeyValuePair<int, int>? p = new KeyValuePair<int, int>( 1, 2 );", "p == null"), ("KeyValuePair<int, int>? p = new KeyValuePair<int, int>( 1, 2 );", "p != null"),

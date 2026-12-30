@@ -98,6 +98,20 @@ public class NumberStepTests
     [DataRow( "KeyValuePair<int, int>? p = null; p == p;" )]
     public void Comparison_ShouldBeRefused_WhenTheTypeHasNone( string script ) => Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( script ) );
 
+    [TestMethod]
+    [DataRow( "nint n = 5L;", "'nint' can't be set to a value of type 'long'" )]
+    [DataRow( "nint n = 5u;", "'nint' can't be set to a value of type 'uint'" )]
+    [DataRow( "nuint n = -1;", "'nuint' can't be set to a value of type 'int'" )]
+    [DataRow( "int? i = 5; nint n = i;", "'nint' can't be set to a value of type 'int?'" )]
+    [DataRow( "nint? n = 5; long x = n;", "'long' can't be set to a value of type 'nint?'" )]
+    [DataRow( "nint n = 5; int i = n;", "'int' can't be set to a value of type 'nint'" )]
+    [DataRow( "nint n = 5; n * 2;", "'*' can't be used with a value of type 'nint'" )]
+    public void NativeNumber_ShouldBeRefused( string script, string message )
+    {
+        var exception = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( script ) );
+        StringAssert.Contains( exception.Message, message );
+    }
+
     private static object Run( string script ) =>
         HyperbeeCompiler.Compile( Expression.Lambda<Func<object>>( Expression.Convert( Xs.Parse( script ), typeof( object ) ) ) )();
 }

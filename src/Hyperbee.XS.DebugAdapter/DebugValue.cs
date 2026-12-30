@@ -197,6 +197,8 @@ internal static class DebugValue
         [typeof( float )] = "float",
         [typeof( double )] = "double",
         [typeof( decimal )] = "decimal",
+        [typeof( nint )] = "nint",
+        [typeof( nuint )] = "nuint",
         [typeof( string )] = "string",
         [typeof( object )] = "object",
         [typeof( void )] = "void"

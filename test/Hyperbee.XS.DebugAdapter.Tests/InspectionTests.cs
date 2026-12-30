@@ -181,6 +181,8 @@ public class InspectionTests
     [DataRow( "Math.Max( u, 1 + 2 )", "uint: 3" )]
     [DataRow( "g == 1 + 4", "bool: true" )]
     [DataRow( "b + ( 1 + 2 )", "int: 3" )]
+    [DataRow( "(nint) 5", "nint: 5" )]
+    [DataRow( "(nuint) 5 == 5", "bool: true" )]
     public async Task Watch_ShouldHaveTheTypeThatTheScriptHas( string expression, string expected )
     {
         await using var client = await StopAfter( $"uint u = 1; ulong g = 5; var c = true; uint? m = 4; byte b = 0; const int k = 2; var r = {expression};" );

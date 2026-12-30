@@ -117,7 +117,10 @@ internal static class ImplicitConversion
 
         if ( FindImplicitOperator( from, type ) is not { } method )
         {
-            return NumberStep.IsOn && NumberStep.Find( from, type, isCast: false ) is { } number &&
+            if ( !NumberStep.IsOn )
+                return false;
+
+            return TryConvertNative( value, type, out result ) || NumberStep.Find( from, type, isCast: false ) is { } number &&
                 TryConvert( value, number, out var step ) && TryConvert( step, type, out result );
         }
 
@@ -141,8 +144,38 @@ internal static class ImplicitConversion
 
         result = value;
 
-        return NumberStep.Find( from, to, isCast: false ) is { } number &&
+        return TryConvertNative( value, type, out result ) || NumberStep.Find( from, to, isCast: false ) is { } number &&
             TryConvert( value, typeof( Nullable<> ).MakeGenericType( number ), out var step ) && TryConvert( step, type, out result );
+    }
+
+    // An int goes to a nint, and a nint to a long. .NET has only casts between them.
+
+    private static bool TryConvertNative( Expression value, Type type, out Expression result )
+    {
+        result = value;
+
+        var from = Nullable.GetUnderlyingType( value.Type ) ?? value.Type;
+        var to = Nullable.GetUnderlyingType( type ) ?? type;
+
+        if ( from != value.Type && to == type )
+            return false; // a value can't be missing there
+
+        var number = to == typeof( IntPtr ) && Fits( from, typeof( int ) ) ? typeof( int )
+            : to == typeof( UIntPtr ) && (Fits( from, typeof( uint ) ) || IsConstantInRange( value, typeof( uint ) )) ? typeof( uint )
+            : from == typeof( IntPtr ) && Fits( typeof( long ), to ) ? typeof( long )
+            : from == typeof( UIntPtr ) && Fits( typeof( ulong ), to ) ? typeof( ulong )
+            : null;
+
+        if ( number == null )
+            return false;
+
+        if ( from != number )
+            value = IsNumber( from ) && value.Type == from ? ConvertNumber( value, number ) : Convert( value, value.Type == from ? number : typeof( Nullable<> ).MakeGenericType( number ) );
+
+        result = value.Type == type ? value : Convert( value, type );
+        return true;
+
+        static bool Fits( Type one, Type other ) => one == other || TypeResolver.IsWideningConversion( one, other );
     }
 
     // A lambda is written without its delegate type: list.FindAll( ( int x ) => x > 1 ) needs a Predicate

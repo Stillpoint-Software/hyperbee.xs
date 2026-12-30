@@ -22,6 +22,7 @@ XS uses the types of .NET, and every expression has one. Expression trees need e
 | `float` | `f` | `var pi = 3.14f` |
 | `decimal` | `m` | `var price = 12.50m` |
 | `byte`, `sbyte`, `short`, `ushort` | none | `byte b = 5` |
+| `nint`, `nuint` | none | `nint n = 5` |
 | `string` | N/A | `var name = "hello"` |
 | `char` | N/A | `var c = 'x'` |
 | `bool` | N/A | `var flag = true` |
@@ -54,6 +55,9 @@ var root = Math.Sqrt( 4 );   // and so does a parameter
   goes for arguments, for results and for the operators of `Money`, as in `price + 1`.
 - **A call that works without this extra step never uses it.** With `Pay( double )` and `Pay( Money )`, `Pay( 1 )` is
   for the `double`.
+- **`nint` and `nuint`** are the names of `IntPtr` and `UIntPtr`. An `int` goes to a `nint`, and a `nint` to a `long`,
+  without a cast. They have `==`, `!=`, and `+` and `-` with an `int`. For any other calculation, convert to a `long` first:
+  `(nint) ( (long) n * 2 )`.
 - **`decimal` does not mix** with `float` or `double`. Convert one side.
 - **A nullable operand** makes the result nullable. `null` on either side of an arithmetic operator
   gives `null`.

@@ -24,6 +24,7 @@ internal static class TypeText
         ["System.Int16"] = "short",
         ["System.Int32"] = "int",
         ["System.Int64"] = "long",
+        ["System.IntPtr"] = "nint",
         ["System.Object"] = "object",
         ["System.SByte"] = "sbyte",
         ["System.Single"] = "float",
@@ -31,6 +32,7 @@ internal static class TypeText
         ["System.UInt16"] = "ushort",
         ["System.UInt32"] = "uint",
         ["System.UInt64"] = "ulong",
+        ["System.UIntPtr"] = "nuint",
         ["System.Void"] = "void"
     };
 

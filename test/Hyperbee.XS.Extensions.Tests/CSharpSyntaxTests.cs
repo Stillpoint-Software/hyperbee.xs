@@ -141,6 +141,9 @@ public class CSharpSyntaxTests
     public void NumberSteps_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpNewerCases.NumberSteps );
 
     [TestMethod]
+    public void NativeNumbers_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpNewerCases.NativeNumbers );
+
+    [TestMethod]
     public void MissingStructs_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpNewerCases.MissingStructs );
 
     [TestMethod]

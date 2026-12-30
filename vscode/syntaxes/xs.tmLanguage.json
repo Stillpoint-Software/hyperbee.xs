@@ -539,7 +539,7 @@
     },
     "builtin": {
       "name": "storage.type.xs",
-      "match": "(?:(?<![\\w$.])|(?<=\\.\\.))(?:int|long|short|byte|sbyte|uint|ulong|ushort|float|double|decimal|bool|char|string|object|void)(?![\\w$])"
+      "match": "(?:(?<![\\w$.])|(?<=\\.\\.))(?:int|long|short|byte|sbyte|uint|ulong|ushort|nint|nuint|float|double|decimal|bool|char|string|object|void)(?![\\w$])"
     },
     "functions": {
       "name": "entity.name.function.xs",

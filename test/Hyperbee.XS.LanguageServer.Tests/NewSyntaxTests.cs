@@ -61,6 +61,8 @@ public class NewSyntaxTests
     [DataRow( "var word = \"a\"; if ( true ) return 1; wo|", "word" )]
     [DataRow( "var s = \"a\"; ( s: s, n: 1 ).|", "n" )]
     [DataRow( "var x = 1; if ( true ) { x = 2; } ( s: \"a\", n: 1 ).|", "n" )]
+    [DataRow( "nint n = 5; n.|", "ToInt64" )]
+    [DataRow( "ni|", "nint" )]
     // Spans
     [DataRow( "var s = \"abc\".AsSpan(); s.|", "Length" )]
     [DataRow( "ReadOnlySpan<char> s = \"abc\"; s.|", "ToArray" )]
