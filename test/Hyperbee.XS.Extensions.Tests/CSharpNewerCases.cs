@@ -275,6 +275,13 @@ internal static class CSharpNewerCases
         ("var g = new Grade( \"\" );", "(int) g"), ("var g = new Grade( \"\" );", "(long) g"), ("var g = new Grade( \"\" );", "(short) g"), ("var g = new Grade( \"\" );", "(double) g"), ("var g = new Grade( \"\" ); long x = g;", "x"), ("var g = new Grade( \"\" ); double x = g;", "x"),
     ];
 
+    public static readonly (string Setup, string Result)[] MissingStructs =
+    [
+        ("KeyValuePair<int, int>? p = null;", "p == null"), ("KeyValuePair<int, int>? p = null;", "p != null"), ("KeyValuePair<int, int>? p = null;", "null == p"), ("KeyValuePair<int, int>? p = null;", "null != p"), ("KeyValuePair<int, int>? p = new KeyValuePair<int, int>( 1, 2 );", "p == null"), ("KeyValuePair<int, int>? p = new KeyValuePair<int, int>( 1, 2 );", "p != null"),
+        ("KeyValuePair<int, int>? p = null;", "p == null ? 1 : p.Value.Key"), ("KeyValuePair<int, int>? p = new KeyValuePair<int, int>( 1, 2 );", "p != null && p.Value.Key == 1"), ("var n = 0; KeyValuePair<int, int>? F() { n++; return null; } var x = F() == null;", "n"), ("Func<KeyValuePair<int, int>?, bool> f = p => p == null;", "f( null )"), ("var l = new List<KeyValuePair<int, int>?> { null, new KeyValuePair<int, int>( 1, 2 ) };", "l.Count( p => p != null )"),
+        ("Money? m = null;", "m == null"), ("Money? m = new Money( 1m );", "m != null"), ("Price? p = null;", "p == null"), ("Price? p = new Price( 1m );", "p == null"), ("int? i = null;", "i == null"), ("DateTime? d = null;", "d != null"), ("DayOfWeek? d = null;", "d == null"),
+    ];
+
     public static readonly (string Setup, string Result)[] ForParts =
     [
         ("var i = 0; for ( ; ; ) { i++; if ( i == 5 ) break; }", "i"), ("var i = 0; for (;;) { i++; if ( i == 5 ) break; }", "i"), ("var i = 0; for ( ; i < 5; ) { i++; }", "i"), ("var i = 0; for ( ; i < 5; i++ ) { }", "i"), ("var t = 0; for ( var i = 0; i < 5; ) { t += i; i++; }", "t"),

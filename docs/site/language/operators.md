@@ -153,6 +153,13 @@ var length = s?.Length;        // null if 's' is null, and the rest is skipped
 var first = list?[0];
 ```
 
+`p == null` works for every nullable value, also when its type has no `==` of its own:
+
+```xs
+KeyValuePair<string, int>? p = null;
+var isMissing = p == null;     // true
+```
+
 ## From the end, and parts
 
 ```xs

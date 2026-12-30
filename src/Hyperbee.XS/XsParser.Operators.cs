@@ -106,6 +106,9 @@ public partial class XsParser
         if ( FindOperator( type, left, right ) is { } method && (left.Type != right.Type || InOperator.TakesIn( method ) || CheckedMath.IsOn) )
             return OperateWith( method, left, right );
 
+        if ( TryCompareToNone( type, left, right, out var hasNone ) )
+            return hasNone;
+
         var (first, second) = (left, right);
 
         // int? and null, or bool? and bool
@@ -172,6 +175,25 @@ public partial class XsParser
                 ? Convert( value, type )
                 : Convert( ConvertNumber( value, Underlying( type ) ), type );
         }
+    }
+
+    // pair == null asks whether a nullable has no value, also when its type has no "==" of its own
+
+    private static bool TryCompareToNone( ExpressionType type, Expression left, Expression right, out Expression result )
+    {
+        result = null;
+
+        if ( type is not (ExpressionType.Equal or ExpressionType.NotEqual) || left.Type != right.Type || !IsNullable( left.Type ) || Underlying( left.Type ).IsPrimitive )
+            return false;
+
+        var value = right is DefaultExpression ? left : left is DefaultExpression ? right : null;
+
+        if ( value == null || FindOperator( type, left, right ) != null )
+            return false;
+
+        var hasValue = Property( value, "HasValue" );
+        result = type == ExpressionType.Equal ? Not( hasValue ) : hasValue;
+        return true;
     }
 
     // Beside a value, null is a value of the same type that is missing: 5 + null is an int? with none

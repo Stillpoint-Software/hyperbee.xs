@@ -93,6 +93,11 @@ public class NumberStepTests
         StringAssert.Contains( exception.Message, message );
     }
 
+    [TestMethod]
+    [DataRow( "var p = new KeyValuePair<int, int>( 1, 2 ); p == null;" )]
+    [DataRow( "KeyValuePair<int, int>? p = null; p == p;" )]
+    public void Comparison_ShouldBeRefused_WhenTheTypeHasNone( string script ) => Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( script ) );
+
     private static object Run( string script ) =>
         HyperbeeCompiler.Compile( Expression.Lambda<Func<object>>( Expression.Convert( Xs.Parse( script ), typeof( object ) ) ) )();
 }
