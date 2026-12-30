@@ -232,6 +232,49 @@ internal static class CSharpNewerCases
         ("var a = (uint[]) (object) new[] { 1, 2, 3, 4 }; var l = new List<uint>(); foreach ( var x in a ) { if ( x == 2 ) continue; if ( x == 4 ) break; l.Add( x ); }", "l"),
     ];
 
+    public static readonly (string Setup, string Result)[] NumberSteps =
+    [
+        // A cast: the number first becomes the one that the operator takes
+
+        ("", "( (Money) 1 ).Amount"), ("var i = 3;", "( (Money) i ).Amount"), ("", "( (Money) 5L ).Amount"), ("byte b = 7;", "( (Money) b ).Amount"), ("", "( (Money) 1.5m ).Amount"), ("", "( (Money) 'a' ).Amount"),
+        ("var m = new Money( 5.7m );", "(int) m"), ("var m = new Money( 5.7m );", "(byte) m"), ("var m = new Money( 5.7m );", "(decimal) m"), ("var m = new Money( 5000000000m );", "(long) m"), ("var m = new Money( 65m );", "(char) m"),
+        ("", "( (Money?) 1 ).Value.Amount"), ("int? i = 4;", "( (Money?) i ).Value.Amount"), ("int? i = null;", "( (Money?) i ).HasValue"), ("Money? m = new Money( 5.7m );", "(int?) m"), ("Money? m = null;", "(int?) m"), ("Money? m = new Money( 5.7m );", "(int) m"),
+        ("var w = new Weight( 5 );", "(byte) w"), ("var w = new Weight( 5 );", "(double) w"), ("", "( (Weight) 1 ).Value"), ("", "( (Weight) 2.9 ).Value"), ("", "( (Weight) 2.9m ).Value"), ("uint u = 4000000000;", "( (Weight) u ).Value"),
+        ("var i = 1;", "( (Money) ( i + 2 ) ).Amount"), ("var i = 1;", "( (Money) i ).Amount + ( (Money) 2 ).Amount"),
+
+        // Without a cast, only a step that loses nothing
+
+        ("Weight w = 1;", "w.Value"), ("var i = 3; Weight w = i;", "w.Value"), ("byte b = 7; Weight w = b;", "w.Value"), ("Weight w = 5L;", "w.Value"), ("Weight w = 'a';", "w.Value"), ("Weight? w = 1;", "w.Value.Value"), ("Weight w; w = 2;", "w.Value"), ("const int k = 6; Weight w = k;", "w.Value"),
+        ("var w = new Weight( 5 ); long x = w;", "x"), ("var w = new Weight( 5 ); double x = w;", "x"), ("var w = new Weight( 5 ); decimal x = w;", "x"), ("var w = new Weight( 5 ); int x = w;", "x"), ("var w = new Weight( 5 ); long? x = w;", "x"), ("var w = new Weight( 5 ); long x; x = w;", "x"),
+        ("var a = new Weight[] { 1, 2L, (byte) 3 };", "a.Select( w => w.Value ).ToList()"), ("var a = new Weight[2]; a[1] = 4;", "a[1].Value"), ("var l = new List<Weight> { 1, 2 };", "l.Select( w => w.Value ).ToList()"), ("var d = new Dictionary<string, Weight>(); d[\"a\"] = 4;", "d[\"a\"].Value"),
+        ("var s = new Scale { Load = 5 };", "s.Load.Value"), ("var s = new Scale(); s.Load = 6;", "s.Load.Value"), ("(Weight, long) t = ( 1, new Weight( 2 ) );", "t.Item1.Value + t.Item2"), ("Weight a = 1, b = 2;", "a.Value + b.Value"),
+        ("Weight F( int x ) { return x; }", "F( 3 ).Value"), ("Weight F( int x ) => x;", "F( 3 ).Value"), ("long F( Weight w ) => w;", "F( 3 )"), ("Func<Weight> f = () => 5;", "f().Value"), ("Func<int, Weight> f = x => x;", "f( 5 ).Value"), ("Func<Weight, long> f = w => w;", "f( 5 )"),
+        ("var t = 0L; foreach ( Weight w in new[] { 1, 2 } ) t += w.Value;", "t"), ("var t = 0m; foreach ( Money m in new[] { 1, 2 } ) t += m.Amount;", "t"), ("var t = 0L; foreach ( long x in new[] { new Weight( 1 ), new Weight( 2 ) } ) t += x;", "t"), ("var x = 3;", "( x > 2 ? (Weight) x : new Weight( 9 ) ).Value"),
+
+        // An argument is like an assignment
+
+        ("", "Scale.Weigh( 3 )"), ("byte b = 4;", "Scale.Weigh( b )"), ("", "Scale.Weigh( 5L )"), ("", "Scale.Total( 1, 2, 3 )"), ("var i = 1;", "Scale.Total( i, 2L )"), ("", "new Scale( 7 ).Load.Value"), ("", "new Scale().Add( 7 )"), ("", "Scale.Long( new Weight( 5 ) )"), ("", "Scale.Named( second: 1, first: 2 )"),
+
+        ("", "new[] { 1, 2 }.Select( x => Scale.Weigh( x ) ).ToList()"), ("", "Scale.OnInt( x => Scale.Weigh( x ) )"), ("", "Scale.OnInt( x => { Weight w = x; return w; } )"), ("", "Scale.OnInt( x => new Scale( x ).Load )"), ("Func<int, Func<int, long>> f = x => y => Scale.Weigh( x ) + Scale.Weigh( y );", "f( 1 )( 2 )"),
+        ("", "Scale.Give( () => 5 )"), ("var i = 3;", "Scale.Give( () => { if ( i > 2 ) return 1; return 2L; } )"), ("var i = 3;", "Scale.Weigh( i > 2 ? 1 : 2 )"), ("Weight Pick( int x ) { if ( x > 2 ) return 1; return 2L; }", "Pick( 3 ).Value"), ("var d = new Dictionary<string, Weight> { [\"a\"] = 1, [\"b\"] = 2L };", "d[\"b\"].Value"), ("var d = new Dictionary<string, Weight> { { \"a\", 1 } };", "d[\"a\"].Value"), ("var d = new Dictionary<Weight, string>(); d[4] = \"a\";", "d[4]"),
+        ("var o = new { Load = new Weight( 1 ) }; var n = o with { Load = 7 };", "n.Load.Value"),
+
+        // An operand is like an argument of the operator
+
+        ("var p = new Price( 2.5m );", "( p + 1 ).Amount"), ("var p = new Price( 2.5m );", "( 1 + p ).Amount"), ("var p = new Price( 2.5m ); var i = 3; byte b = 4;", "( p + i + b ).Amount"), ("var p = new Price( 2.5m );", "p > 1"), ("var p = new Price( 2.5m );", "2L <= p"), ("var p = new Price( 1m );", "p == 1"), ("var p = new Price( 1m );", "p != 1"),
+        ("var p = new Price( 2.5m ); p += 1;", "p.Amount"), ("Price? p = new Price( 2.5m );", "( p + 1 ).Value.Amount"), ("Price? p = null;", "( p + 1 ).HasValue"), ("var p = new Price( 2.5m ); int? i = null;", "( p + i ).HasValue"), ("Price? p = null;", "( p ?? 5 ).Amount"), ("Price? p = new Price( 2.5m );", "( p ?? 5 ).Amount"), ("var t = 5L; t += new Weight( 3 );", "t"), ("var t = 5.5; t *= new Weight( 3 );", "t"),
+
+        // What can be missing takes the same way
+
+        ("decimal? d = 1m; Price? p = d;", "p.Value.Amount"), ("decimal? d = null; Price? p = d;", "p.HasValue"), ("int? i = 1; Price? p = i;", "p.Value.Amount"), ("int? i = null; Price? p = i;", "p.HasValue"), ("var p = new Price( 2.5m ); decimal? d = 1m;", "( p + d ).Value.Amount"), ("var p = new Price( 2.5m ); int? i = 1;", "( p + i ).Value.Amount"),
+        ("Weight? w = new Weight( 4 ); int? i = w;", "i"), ("Weight? w = null; int? i = w;", "i"), ("Weight? w = new Weight( 4 ); long? i = w;", "i"), ("Weight? w = null; long? i = w;", "i"), ("int? i = 4;", "Scale.Maybe( i )"), ("int? i = null;", "Scale.Maybe( i )"),
+
+        // The nearest number wins, whatever the order of the operators
+
+        ("", "( (Grade) 1 ).Way"), ("byte b = 1;", "( (Grade) b ).Way"), ("", "( (Grade) 1u ).Way"), ("", "( (Grade) 1L ).Way"), ("", "( (Grade) 1UL ).Way"), ("Grade g = 1;", "g.Way"), ("Grade g = 1u;", "g.Way"), ("Grade g = (short) 1;", "g.Way"), ("Grade g = 1UL;", "g.Way"),
+        ("var g = new Grade( \"\" );", "(int) g"), ("var g = new Grade( \"\" );", "(long) g"), ("var g = new Grade( \"\" );", "(short) g"), ("var g = new Grade( \"\" );", "(double) g"), ("var g = new Grade( \"\" ); long x = g;", "x"), ("var g = new Grade( \"\" ); double x = g;", "x"),
+    ];
+
     public static readonly (string Setup, string Result)[] ForParts =
     [
         ("var i = 0; for ( ; ; ) { i++; if ( i == 5 ) break; }", "i"), ("var i = 0; for (;;) { i++; if ( i == 5 ) break; }", "i"), ("var i = 0; for ( ; i < 5; ) { i++; }", "i"), ("var i = 0; for ( ; i < 5; i++ ) { }", "i"), ("var t = 0; for ( var i = 0; i < 5; ) { t += i; i++; }", "t"),
@@ -259,6 +302,123 @@ public readonly struct Money( decimal amount )
 
     public static implicit operator decimal( Money money ) => money.Amount;
     public static explicit operator Money( decimal amount ) => new( amount );
+}
+
+public readonly struct Weight( long value )
+{
+    public long Value => value;
+
+    public static implicit operator Weight( long value ) => new( value );
+    public static implicit operator int( Weight weight ) => (int) weight.Value;
+}
+
+public readonly struct Grade( string way )
+{
+    public string Way => way;
+
+    public static implicit operator Grade( decimal value ) => new( "decimal" );
+    public static implicit operator Grade( long value ) => new( "long" );
+    public static implicit operator Grade( int value ) => new( "int" );
+
+    public static implicit operator int( Grade grade ) => 1;
+    public static explicit operator long( Grade grade ) => 2;
+    public static explicit operator byte( Grade grade ) => 3;
+}
+
+public readonly struct Price( decimal amount )
+{
+    public decimal Amount => amount;
+
+    public override bool Equals( object other ) => other is Price price && price.Amount == Amount;
+    public override int GetHashCode() => Amount.GetHashCode();
+
+    public static implicit operator Price( decimal amount ) => new( amount );
+
+    public static Price operator +( Price left, Price right ) => new( left.Amount + right.Amount );
+    public static bool operator ==( Price left, Price right ) => left.Amount == right.Amount;
+    public static bool operator !=( Price left, Price right ) => left.Amount != right.Amount;
+    public static bool operator <( Price left, Price right ) => left.Amount < right.Amount;
+    public static bool operator >( Price left, Price right ) => left.Amount > right.Amount;
+    public static bool operator <=( Price left, Price right ) => left.Amount <= right.Amount;
+    public static bool operator >=( Price left, Price right ) => left.Amount >= right.Amount;
+
+    // A number fits both of these after a step
+
+    public static string operator *( Price left, Price right ) => "Price";
+    public static string operator *( Price left, Weight right ) => "Weight";
+}
+
+// It takes a lambda whose code works for one of the two without a step, and for both with one
+
+public class LoadReader
+{
+    public LoadReader( Func<int, long> read ) => Kind = "int";
+    public LoadReader( Func<Weight, long> read ) => Kind = "Weight";
+
+    public string Kind { get; }
+
+    public string this[Func<int, long> read] => "int";
+    public string this[Func<Weight, long> read] => "Weight";
+}
+
+public class Scale
+{
+    public Scale() { }
+    public Scale( Weight load ) => Load = load;
+
+    public Weight Load { get; set; }
+
+    public long Add( Weight weight ) => Load.Value + weight.Value;
+
+    public static long Weigh( Weight weight ) => weight.Value;
+    public static long Long( long value ) => value;
+    public static long Total( params Weight[] weights ) => weights.Sum( weight => weight.Value );
+    public static long Named( Weight first, long second ) => first.Value * 10 + second;
+
+    public static long OnInt( Func<int, long> read ) => read( 3 );
+    public static bool Maybe( Weight? weight ) => weight.HasValue;
+    public static long Give( Func<Weight> give ) => give().Value;
+
+    public static string PickBody( Func<int, long> read ) => "int";
+    public static string PickBody( Func<Weight, long> read ) => "Weight";
+
+    public static string PickResult<T>( Func<int, T> read ) => "int";
+    public static string PickResult<T>( Func<Weight, T> read ) => "Weight";
+
+    public static string PickTree( System.Linq.Expressions.Expression<Func<int, long>> read ) => "int";
+    public static string PickTree( System.Linq.Expressions.Expression<Func<Weight, long>> read ) => "Weight";
+
+    public static string PickNested( Func<int, Func<int, long>> read ) => "int";
+    public static string PickNested( Func<Weight, Func<int, long>> read ) => "Weight";
+
+    public static string PickText( Func<int, long> read ) => "int";
+    public static string PickText( Func<string, long> read ) => "string";
+
+    // Each has one that takes the number as it is, and one that takes it only after a step
+
+    public static string Pick( double value ) => "double";
+    public static string Pick( Weight value ) => "Weight";
+
+    public static string PickObject( object value ) => "object";
+    public static string PickObject( Weight value ) => "Weight";
+
+    public static string PickLong( long value ) => "long";
+    public static string PickLong( Weight value ) => "Weight";
+
+    public static string PickParams( Weight value ) => "Weight";
+    public static string PickParams( params int[] values ) => "int[]";
+
+    public static string PickInt( Weight value, int other ) => "Weight";
+    public static string PickInt( int value, double other ) => "int";
+
+    public static string PickLambda( Func<Weight> value ) => "Weight";
+    public static string PickLambda( Func<double> value ) => "double";
+
+    public static string PickGeneric( Weight value ) => "Weight";
+    public static string PickGeneric<T>( T value ) => "T";
+
+    public static string PickUnfit( Weight value ) => "Weight";
+    public static string PickUnfit( Grade value ) => "Grade";
 }
 
 public class Closer( List<string> log, string name ) : IDisposable

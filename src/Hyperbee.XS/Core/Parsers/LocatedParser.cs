@@ -70,7 +70,7 @@ public static partial class XsParsers
     /// Converts a value where the language does it on its own, such as an <c>int</c> to a <c>long</c>.
     /// </summary>
     public static bool TryConvert( Expression value, Type type, out Expression converted ) =>
-        ImplicitConversion.TryConvert( value, type, out converted );
+        ImplicitConversion.TryConvert( value, type, out converted ) || ImplicitConversion.TryConvertInSteps( value, type, out converted );
 
     internal static Expression ToCondition( ParseContext context, Expression value, int offset )
     {

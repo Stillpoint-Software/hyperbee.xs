@@ -138,6 +138,9 @@ public class CSharpSyntaxTests
     public void ForEachOtherArrays_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpNewerCases.ForEachOtherArrays );
 
     [TestMethod]
+    public void NumberSteps_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpNewerCases.NumberSteps );
+
+    [TestMethod]
     public void ForParts_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpNewerCases.ForParts );
 
     [TestMethod]

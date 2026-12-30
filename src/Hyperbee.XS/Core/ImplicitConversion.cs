@@ -60,8 +60,11 @@ internal static class ImplicitConversion
 
             if ( fromNullable != null )
             {
+                if ( !TypeResolver.IsWideningConversion( fromNullable, nullable ) )
+                    return NumberStep.IsOn && TryConvertMissing( value, type, out result );
+
                 result = Convert( value, type );
-                return TypeResolver.IsWideningConversion( fromNullable, nullable );
+                return true;
             }
 
             if ( !TryConvert( value, nullable, out var inner ) )
@@ -109,11 +112,37 @@ internal static class ImplicitConversion
             return true;
         }
 
-        if ( type.IsByRefLike || from.IsByRefLike || FindImplicitOperator( from, type ) is not { } method )
+        if ( type.IsByRefLike || from.IsByRefLike )
             return false;
+
+        if ( FindImplicitOperator( from, type ) is not { } method )
+        {
+            return NumberStep.IsOn && NumberStep.Find( from, type, isCast: false ) is { } number &&
+                TryConvert( value, number, out var step ) && TryConvert( step, type, out result );
+        }
 
         result = InOperator.TakesIn( method ) ? Call( method, value ) : Convert( value, type, method );
         return true;
+    }
+
+    // Price? p = d, for a decimal? that can be missing
+
+    private static bool TryConvertMissing( Expression value, Type type, out Expression result )
+    {
+        var from = Nullable.GetUnderlyingType( value.Type )!;
+        var to = Nullable.GetUnderlyingType( type )!;
+
+        if ( FindImplicitOperator( from, to ) is { } method )
+        {
+            var converted = InOperator.TakesIn( method ) ? InOperator.Call( ExpressionType.Extension, method, value ) : Convert( value, type, method );
+            result = converted.Type == type ? converted : Convert( converted, type );
+            return true;
+        }
+
+        result = value;
+
+        return NumberStep.Find( from, to, isCast: false ) is { } number &&
+            TryConvert( value, typeof( Nullable<> ).MakeGenericType( number ), out var step ) && TryConvert( step, type, out result );
     }
 
     // A lambda is written without its delegate type: list.FindAll( ( int x ) => x > 1 ) needs a Predicate
@@ -166,6 +195,17 @@ internal static class ImplicitConversion
     }
 
     /// <summary>
+    /// Converts a value that goes to a declared type, or to an argument that nothing else takes. A number can first
+    /// become the one that a conversion operator takes: Weight w = 1, when Weight converts from a long.
+    /// </summary>
+    public static bool TryConvertInSteps( Expression value, Type type, out Expression result )
+    {
+        var converted = NumberStep.Try( () => TryConvertTo( value, type, out var found ) ? found : null );
+        result = converted ?? value;
+        return converted != null;
+    }
+
+    /// <summary>
     /// An array goes to a span, and text to a span of characters. An argument does so only when nothing else takes it.
     /// </summary>
     internal static bool TryConvertToSpan( Expression value, Type type, out Expression result )
@@ -192,6 +232,12 @@ internal static class ImplicitConversion
 
         return true;
     }
+
+    /// <summary>
+    /// Converts a value that goes to a declared type. One that can't have the type stays as it is.
+    /// </summary>
+    public static Expression ConvertInStepsOrKeep( Expression value, Type type ) =>
+        TryConvertInSteps( value, type, out var result ) ? result : ConvertOrKeep( value, type );
 
     public static Expression ConvertOrKeep( Expression value, Type type )
     {

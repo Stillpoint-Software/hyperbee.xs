@@ -551,7 +551,7 @@ public partial class XsParser
             if ( type == typeof( void ) )
                 throw new SyntaxException( "A variable cannot be void." );
 
-            var converted = ImplicitConversion.ConvertOrKeep( value, type );
+            var converted = ImplicitConversion.ConvertInStepsOrKeep( value, type );
 
             if ( converted.Type == type )
                 return converted;

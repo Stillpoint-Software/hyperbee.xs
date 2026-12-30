@@ -690,7 +690,7 @@ public partial class XsParser
     private static Expression ConvertAs( Expression value, Type type, Expression named )
     {
         if ( !TupleValue.IsTuple( Nullable.GetUnderlyingType( type ) ?? type ) )
-            return InOperator.Conversion( value, type ) ?? ConvertByScript( value, type );
+            return InOperator.Conversion( value, type ) ?? ConvertByScriptInSteps( value, type );
 
         TupleNames.Expect( value, type, TupleNames.Of( named ) );
         return CastValue( type, value );

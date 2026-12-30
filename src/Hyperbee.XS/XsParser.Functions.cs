@@ -425,7 +425,7 @@ public partial class XsParser
     {
         TupleNames.Expect( value, function.ReturnType, function.ReturnShape );
 
-        if ( TryConvertExactly( value, function.ReturnType, out var converted ) )
+        if ( TryConvertExactly( value, function.ReturnType, out var converted ) || TryConvertInSteps( value, function.ReturnType, out converted ) )
             return converted;
 
         throw value is TargetTypedExpression target

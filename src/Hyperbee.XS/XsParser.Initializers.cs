@@ -95,7 +95,7 @@ public partial class XsParser
                 TupleNames.Expect( item.Values[0], memberType, memberShape );
 
                 bindings.Add( ScriptError.Build(
-                    () => Bind( member, ImplicitConversion.ConvertOrKeep( item.Values[0], memberType ) ),
+                    () => Bind( member, ImplicitConversion.ConvertInStepsOrKeep( item.Values[0], memberType ) ),
                     () => $"'{item.Member}' is a '{memberType}', and can't be set to a '{item.Values[0].Type}'." ) );
             }
             else if ( item.Nested.Count > 0 )

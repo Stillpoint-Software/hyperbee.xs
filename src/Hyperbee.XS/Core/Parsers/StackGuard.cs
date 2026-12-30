@@ -86,10 +86,12 @@ internal static class StackGuard
         ExceptionDispatchInfo exception = null;
 
         var isChecked = CheckedMath.IsOn;
+        var steps = NumberStep.Current;
 
         var thread = new Thread( () =>
         {
-            using var _ = CheckedMath.Set( isChecked );
+            using var math = CheckedMath.Set( isChecked );
+            using var numbers = NumberStep.Set( steps );
 
             try
             {

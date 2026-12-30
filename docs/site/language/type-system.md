@@ -48,6 +48,12 @@ var root = Math.Sqrt( 4 );   // and so does a parameter
 - **A calculation with constants** counts as its result beside a `uint` or a `ulong`, so `u + ( 1 + 2 )` is a `uint`
   when `u` is one.
 - **A conversion that can lose data** has to be written out: `(int) 1.5` or `1.5 as int`.
+- **A type with conversion operators** also takes a number that first has to become the number of its operator. When
+  `Money` has a conversion from `decimal`, `(Money) 1` works. Without a cast, both steps have to be ones that need no
+  cast: `Money m = 1;` works when the conversion from `decimal` is implicit, and `Money m = 1.5;` doesn't. The same
+  goes for arguments, for results and for the operators of `Money`, as in `price + 1`.
+- **A call that works without this extra step never uses it.** With `Pay( double )` and `Pay( Money )`, `Pay( 1 )` is
+  for the `double`.
 - **`decimal` does not mix** with `float` or `double`. Convert one side.
 - **A nullable operand** makes the result nullable. `null` on either side of an arithmetic operator
   gives `null`.

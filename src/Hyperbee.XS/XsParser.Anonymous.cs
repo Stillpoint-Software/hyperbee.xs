@@ -87,7 +87,7 @@ public partial class XsParser
 
             TupleNames.Expect( value, type, TupleNames.OfMember( property, TupleNames.Of( source ) ) );
 
-            if ( ImplicitConversion.TryConvert( value, type, out var converted ) )
+            if ( ImplicitConversion.TryConvertInSteps( value, type, out var converted ) )
                 return converted;
 
             throw value is TargetTypedExpression target

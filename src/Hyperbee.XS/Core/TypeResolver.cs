@@ -118,6 +118,13 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
     public virtual MethodInfo ResolveMethod( Type type, string methodName, IReadOnlyList<Type> typeArgs, IReadOnlyList<Expression> args )
     {
+        // Pay( 1 ) finds a Pay( Money ) that converts from a decimal, when nothing else fits
+
+        return NumberStep.Try( () => FindMethod( type, methodName, typeArgs, args ) );
+    }
+
+    private MethodInfo FindMethod( Type type, string methodName, IReadOnlyList<Type> typeArgs, IReadOnlyList<Expression> args )
+    {
         // The conversions that only a constant, a lambda or "params" needs are tried when nothing
         // else matches, so they never take a call from a method that fits as it is.
 
@@ -290,10 +297,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                 p.GetIndexParameters()
                     .Select( param => param.ParameterType )
                     .SequenceEqual( indexes.Select( i => i.Type ) ) )
-            ?? indexers.FirstOrDefault( p =>
-                p.GetIndexParameters()
-                    .Zip( indexes, ( param, index ) => ImplicitConversion.TryConvert( index, param.ParameterType, out _ ) )
-                    .All( converts => converts ) );
+            ?? NumberStep.Try( () => Array.Find( indexers, Takes ) );
 
         if ( indexer == null )
         {
@@ -312,7 +316,12 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             throw new InvalidOperationException( $"The items of a '{targetExpression.Type}' can't be used one by one in a script. Copy the items first, as in 'ToArray()'." );
 
         return Expression.Property( targetExpression, indexer, indexer.GetIndexParameters()
-            .Zip( indexes, ( param, index ) => ImplicitConversion.ConvertOrKeep( index, param.ParameterType ) ) );
+            .Zip( indexes, ( param, index ) => ImplicitConversion.ConvertInStepsOrKeep( index, param.ParameterType ) ) );
+
+        bool Takes( PropertyInfo property ) =>
+            property.GetIndexParameters()
+                .Zip( indexes, ( param, index ) => ImplicitConversion.TryConvert( index, param.ParameterType, out _ ) )
+                .All( converts => converts );
 
         // C# takes any integer as the index of an array
         static Expression ToArrayIndex( Expression index ) =>
@@ -495,7 +504,10 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
     /// <summary>
     /// Finds the constructor that C# would call. Returns null when there is none.
     /// </summary>
-    internal static ConstructorInfo ResolveConstructor( Type type, IReadOnlyList<Expression> args, bool toSpans = false )
+    internal static ConstructorInfo ResolveConstructor( Type type, IReadOnlyList<Expression> args ) =>
+        NumberStep.Try( () => FindConstructor( type, args ) );
+
+    private static ConstructorInfo FindConstructor( Type type, IReadOnlyList<Expression> args, bool toSpans = false )
     {
         var types = GetCallerTypes( type, args )[1..].ToArray();
         var constructors = type.GetConstructors();
@@ -529,7 +541,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
         // As for a method, an argument goes to a span only when nothing else takes it
 
         if ( best == null && !toSpans && args.Any( MayBecomeSpan ) )
-            return ResolveConstructor( type, args, toSpans: true );
+            return FindConstructor( type, args, toSpans: true );
 
         return ambiguous ? throw new AmbiguousMatchException( $"Ambiguous match for a constructor of type '{type.Name}'." ) : best;
     }
@@ -594,7 +606,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             if ( arg is ByRefArgumentExpression argument )
                 return argument.Bind( type.GetElementType()! );
 
-            if ( ImplicitConversion.TryConvertTo( arg, type, out var converted ) )
+            if ( ImplicitConversion.TryConvertInSteps( arg, type, out var converted ) )
                 return converted;
 
             TargetTypedExpression.ThrowIfNoTarget( arg );

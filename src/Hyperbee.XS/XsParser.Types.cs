@@ -73,7 +73,7 @@ public partial class XsParser
                 return Default( type );
 
             TupleNames.Expect( result.Value, type, shape );
-            return ImplicitConversion.ConvertOrKeep( result.Value, type );
+            return ImplicitConversion.ConvertInStepsOrKeep( result.Value, type );
         }
 
         static bool TryReadNext( ParseContext ctx, bool constant, out string name )
@@ -437,7 +437,7 @@ public partial class XsParser
     {
         SpanItems.ThrowIfHeld( elementType, "An array" );
 
-        return NewArrayInit( elementType, elements.Select( element => ImplicitConversion.TryConvertTo( element, elementType, out var converted )
+        return NewArrayInit( elementType, elements.Select( element => ImplicitConversion.TryConvertInSteps( element, elementType, out var converted )
             ? converted
             : throw new SyntaxException( $"An array of '{elementType}' can't hold a '{XsParsers.RequireType( element ).Type}'." ) ) );
     }

@@ -109,7 +109,7 @@ internal sealed class UntypedChoiceExpression( string message, IReadOnlyList<Exp
 /// </summary>
 internal sealed class UntypedLambdaExpression( IReadOnlyList<string> names, Func<Type[], TupleShape[], LambdaExpression> parse ) : TargetTypedExpression
 {
-    private readonly List<(Type[] Types, TupleShape[] Shapes, LambdaExpression Lambda)> _parsed = [];
+    private readonly List<(Type[] Types, TupleShape[] Shapes, LambdaExpression Lambda, bool IsWithoutSteps)> _parsed = [];
     private TupleShape[] _shapes;
 
     public int ParameterCount => names.Count;
@@ -201,7 +201,7 @@ internal sealed class UntypedLambdaExpression( IReadOnlyList<string> names, Func
 
         foreach ( var parsed in _parsed )
         {
-            if ( parsed.Types.SequenceEqual( types ) && parsed.Shapes.Zip( shapes, TupleShape.AreEqual ).All( equal => equal ) )
+            if ( Counts( parsed.Lambda, parsed.IsWithoutSteps ) && parsed.Types.SequenceEqual( types ) && parsed.Shapes.Zip( shapes, TupleShape.AreEqual ).All( equal => equal ) )
                 return parsed.Lambda;
         }
 
@@ -209,22 +209,30 @@ internal sealed class UntypedLambdaExpression( IReadOnlyList<string> names, Func
 
         try
         {
-            lambda = parse( types, shapes );
+            using ( NumberStep.EnterLambda() )
+            {
+                lambda = parse( types, shapes );
+            }
         }
         catch ( Exception ex ) when ( ex is not OperationCanceledException )
         {
             Error = ex;
         }
 
-        _parsed.Add( (types, shapes, lambda) );
+        _parsed.Add( (types, shapes, lambda, NumberStep.IsOff) );
         return lambda;
     }
+
+    // A body that parses without steps is the same with them. One that doesn't can still parse with them.
+
+    private static bool Counts( LambdaExpression lambda, bool isWithoutSteps ) =>
+        isWithoutSteps == NumberStep.IsOff || isWithoutSteps && lambda != null;
 
     /// <summary>
     /// The type that the lambda returns for these parameter types, which names have no part in.
     /// </summary>
     public Type GetReturnType( Type[] types ) =>
-        (_parsed.FindLast( parsed => parsed.Lambda != null && parsed.Types.SequenceEqual( types ) ).Lambda ?? Parse( types ))?.ReturnType;
+        (_parsed.FindLast( parsed => parsed.Lambda != null && Counts( parsed.Lambda, parsed.IsWithoutSteps ) && parsed.Types.SequenceEqual( types ) ).Lambda ?? Parse( types ))?.ReturnType;
 }
 
 /// <summary>
