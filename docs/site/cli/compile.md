@@ -42,6 +42,8 @@ The saved assembly has one public static method that takes no parameters and ret
 
 Some scripts need other assemblies when they run. An `async` or `enumerable` block needs `Hyperbee.Expressions`, and a script that uses a reference or a package needs that too. `xs compile` lists them, so you can deploy them with the file.
 
+Deploy the version of `Hyperbee.Expressions` that `xs` used, or a later one. A file with an `async` or `enumerable` block that was made with version 1.7.20 or later doesn't run on version 1.7.19 or older. Files made with 1.7.19 still run on 1.7.20.
+
 The file runs on .NET 10 and later, also when `xs` ran on a newer version. A script that uses something that only the newer .NET has fails when that code runs on the older one.
 
 `xs compile` checks the assembly before it writes it. If a script can't be saved, the command says why and writes no file.
