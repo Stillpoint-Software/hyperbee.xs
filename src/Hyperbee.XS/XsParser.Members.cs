@@ -30,6 +30,17 @@ public partial class XsParser
         );
     }
 
+    // Names what is missing, or else shows the argument that can't be read, if it is known
+
+    private static SyntaxException FindInvalidArgument( ParseContext context, string message )
+    {
+        var mistake = context.FindMistake( message );
+
+        return context is XsContext { InvalidArgument: var place } && place > context.Scanner.Cursor.Offset && mistake.Text == message
+            ? new SyntaxException( message, context.Scanner.Cursor, place )
+            : mistake;
+    }
+
     private static Parser<Expression> MemberAccessParser( Expression targetExpression, Parser<Expression> expression )
     {
         return If( static ctx => !ctx.StartsWith( ".." ), Terms.Char( '.' ) ) // ".." is a range
@@ -70,7 +81,7 @@ public partial class XsParser
                     throw new SyntaxException( $"The expression before '.{name}' has no value.", ctx.Scanner.Cursor );
 
                 if ( args == null && ctx.StartsWith( "(" ) )
-                    throw ctx.FindMistake( $"The arguments of '{name}' are not valid." );
+                    throw FindInvalidArgument( ctx, $"The arguments of '{name}' are not valid." );
 
                 var (_, resolver) = ctx;
 

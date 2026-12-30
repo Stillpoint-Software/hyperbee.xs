@@ -378,13 +378,13 @@ public partial class XsParser
         }
     }
 
-    private static Func<Expression, Parser<Expression>>[] Accessors( Parser<Expression> expression ) =>
+    private static Func<Expression, int, Parser<Expression>>[] Accessors( Parser<Expression> expression ) =>
     [
-        left => MemberAccessParser( left, expression ),
-        left => LambdaInvokeParser( left, expression ),
-        left => IndexerAccessParser( left, expression ),
-        left => NullConditionalParser( left, expression ),
-        NotNullParser
+        ( left, _ ) => MemberAccessParser( left, expression ),
+        ( left, start ) => LambdaInvokeParser( left, start, expression ),
+        ( left, _ ) => IndexerAccessParser( left, expression ),
+        ( left, _ ) => NullConditionalParser( left, expression ),
+        ( left, _ ) => NotNullParser( left )
     ];
 
     // x! says that x is not null, which XS doesn't ask for. "x != y" and "x ! = y" are something else.

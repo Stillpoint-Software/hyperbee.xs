@@ -261,7 +261,7 @@ public partial class XsParser
         var throwExpression = KeywordLookup<Expression>( "keyword-throw" )
             .Add( "throw", Value( expression ).Then<Expression>( static exception => Throw( ThrowIfNoException( exception ) ) ) );
 
-        var accessorExpression = OneOf(
+        var accessorExpression = new LeftAssociativeParser<Expression>( OneOf(
             new UntypedLambdaParser( expression ),
             variable,
             literal,
@@ -274,10 +274,8 @@ public partial class XsParser
             throwExpression,
             lambdaExpression,
             new MissingNameParser( config )
-        )
-        .LeftAssociative( // accessors
-            [.. Accessors( expression ), PostfixParser]
-        )
+        ),
+        [.. Accessors( expression ), ( left, _ ) => PostfixParser( left )] )
         .Named( "accessor" );
 
         // A group can't be a type, so only here do parentheses with types hold one: o as ( int, string )

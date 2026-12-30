@@ -31,7 +31,8 @@ public partial class XsParser
 
             throw new SyntaxException( unknown != null
                 ? $"'{name}' has no parameter '{unknown}'."
-                : $"The names of the arguments don't fit the parameters of '{name}': {string.Join( " or ", candidates.Take( 3 ).Select( names => $"( {string.Join( ", ", names )} )" ) )}." );
+                : $"The names of the arguments don't fit the parameters of '{name}': {string.Join( " or ", candidates.Take( 3 ).Select( names => $"( {string.Join( ", ", names )} )" ) )}." )
+            { Place = args.FindWrongName( unknown ) };
         }
 
         Expression result = null;

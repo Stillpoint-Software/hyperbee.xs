@@ -36,6 +36,12 @@ public class SyntaxException : Exception
     }
 
     /// <summary>
+    /// Where the mistake is, for an error that is made without the script at hand. It still has no place, so
+    /// another way to read the code can be tried. The parser that shows the error can use this one.
+    /// </summary>
+    internal int? Place { get; init; }
+
+    /// <summary>
     /// The message without the place and the line of the script.
     /// </summary>
     internal string Text => base.Message;

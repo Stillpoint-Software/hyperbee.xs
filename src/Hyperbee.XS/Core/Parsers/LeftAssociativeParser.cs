@@ -13,7 +13,7 @@ public class LeftAssociativeParser<T> : Parser<T>, ISeekable
     public bool SkipWhitespace => SeekHints.Of( _leftParser ).SkipWhitespace;
 
     private readonly Parser<T> _leftParser;
-    private readonly Func<T, Parser<T>>[] _rightFactories;
+    private readonly Func<T, int, Parser<T>>[] _rightFactories;
 
     // A parser designed to handle left-associative patterns where the right parser 
     // depends dynamically on the result of the left parser. This allows for parsing 
@@ -45,9 +45,16 @@ public class LeftAssociativeParser<T> : Parser<T>, ISeekable
     // parsing each element in the chain and updating the left-hand result at each step.
 
     public LeftAssociativeParser( Parser<T> leftParser, params Func<T, Parser<T>>[] rightFactories )
+        : this( leftParser, [.. (rightFactories ?? throw new ArgumentNullException( nameof( rightFactories ) )).Select( factory => (Func<T, int, Parser<T>>) (( left, _ ) => factory( left )) )] )
+    {
+    }
+
+    // The number is where the whole chain starts, or the white space before it, for a mistake in the left side
+
+    internal LeftAssociativeParser( Parser<T> leftParser, Func<T, int, Parser<T>>[] rightFactories )
     {
         _leftParser = leftParser ?? throw new ArgumentNullException( nameof( leftParser ) );
-        _rightFactories = rightFactories ?? throw new ArgumentNullException( nameof( rightFactories ) );
+        _rightFactories = rightFactories;
     }
 
     public override bool Parse( ParseContext context, ref ParseResult<T> result )
@@ -55,6 +62,8 @@ public class LeftAssociativeParser<T> : Parser<T>, ISeekable
         StackGuard.ThrowIfDeep(); // a value inside a value or a block comes by here
 
         context.EnterParser( this );
+
+        var first = context.Scanner.Cursor.Offset;
 
         if ( !_leftParser.Parse( context, ref result ) )
         {
@@ -71,7 +80,7 @@ public class LeftAssociativeParser<T> : Parser<T>, ISeekable
 
             foreach ( var factory in _rightFactories )
             {
-                var rightParser = factory( leftResult );
+                var rightParser = factory( leftResult, first );
                 var rightResult = new ParseResult<T>();
 
                 var cursor = context.Scanner.Cursor;

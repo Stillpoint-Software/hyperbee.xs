@@ -32,6 +32,9 @@ public class XsContext : ParseContext
     // What the last expression that did not parse lacks: a name that exists, or a value after an operator
     internal (string Message, int Start, int End) Missing { get; set; } = (null, -1, -1);
 
+    // Where the last argument is that has no variable after its "out", "ref" or "in"
+    internal int InvalidArgument { get; set; } = -1;
+
     // How many parsers of values are inside each other
     internal int Nesting { get; set; }
 

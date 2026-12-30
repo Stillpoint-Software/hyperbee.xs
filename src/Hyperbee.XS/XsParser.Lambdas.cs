@@ -1,6 +1,7 @@
 ﻿using System.Linq.Expressions;
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
+using Parlot;
 using Parlot.Fluent;
 using static System.Linq.Expressions.Expression;
 using static Hyperbee.XS.Core.Parsers.XsParsers;
@@ -80,18 +81,45 @@ public partial class XsParser
         }
     }
 
-    private static Parser<Expression> LambdaInvokeParser( Expression targetExpression, Parser<Expression> expression )
+    private static Parser<Expression> LambdaInvokeParser( Expression targetExpression, int start, Parser<Expression> expression )
     {
         return If(
                 ctx => ctx.StartsWith( "(" ) && !ctx.IsAfterBody(),
                 Between(
                     Terms.Char( '(' ),
-                    ArgsParser( expression ),
+                    LocatedArgsParser( expression ),
                     Terms.Char( ')' )
                 )
             )
             .Named( "invoke" )
-            .Then<Expression>( args => InvokeFunction( targetExpression, args ) );
+            .Then<Expression>( ( ctx, parts ) =>
+            {
+                try
+                {
+                    return InvokeFunction( targetExpression, parts.Args );
+                }
+                catch ( Exception exception ) when ( ScriptError.IsMistake( exception ) && FindPlace( ctx, exception, parts.Args, parts.Offsets ) is { } place )
+                {
+                    throw ScriptError.At( ctx, place, exception );
+                }
+            } );
+
+        // The name that no parameter has, the first argument that is one too many, or else the name of the function
+
+        int? FindPlace( ParseContext ctx, Exception exception, IReadOnlyList<Expression> args, int[] offsets )
+        {
+            if ( exception is SyntaxException { Place: { } named } )
+                return named;
+
+            if ( args is not NamedArguments && targetExpression.Type.GetMethod( "Invoke" )?.GetParameters().Length is { } count && count < offsets.Length )
+                return offsets[count];
+
+            var text = ctx.Scanner.Cursor.Buffer;
+            var name = start;
+
+            SourceText.SkipSpace( text, ref name );
+            return targetExpression is ParameterExpression && Character.IsIdentifierStart( text[name] ) ? name : null;
+        }
     }
 
     private static Expression InvokeFunction( Expression targetExpression, IReadOnlyList<Expression> args )
