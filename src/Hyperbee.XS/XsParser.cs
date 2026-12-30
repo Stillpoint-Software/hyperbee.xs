@@ -259,7 +259,7 @@ public partial class XsParser
 
         // a ?? throw new Exception()
         var throwExpression = KeywordLookup<Expression>( "keyword-throw" )
-            .Add( "throw", Value( expression ).Then<Expression>( static exception => Throw( ThrowIfNoException( exception ) ) ) );
+            .Add( "throw", Located( Value( expression ) ).Then<Expression>( static ( ctx, exception ) => Throw( ThrowIfNoException( ctx, exception.Value, exception.Offset ) ) ) );
 
         var accessorExpression = new LeftAssociativeParser<Expression>( OneOf(
             new UntypedLambdaParser( expression ),

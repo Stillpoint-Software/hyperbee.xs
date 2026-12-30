@@ -74,17 +74,17 @@ public class AlwaysFailsTests
     }
 
     [TestMethod]
-    [DataRow( "new int[-1];" )]
-    [DataRow( "new int[2, -1];" )]
-    [DataRow( "new int[1 - 2];" )]
-    [DataRow( "const int size = -3; new int[size];" )]
-    [DataRow( "const sbyte size = -3; new string[size];" )]
-    public void Parse_ShouldRefuse_AnArrayWithANegativeSize( string script )
+    [DataRow( "new int[-1];", 9 )]
+    [DataRow( "new int[2, -1];", 12 )]
+    [DataRow( "new int[1 - 2];", 9 )]
+    [DataRow( "const int size = -3; new int[size];", 30 )]
+    [DataRow( "const sbyte size = -3; new string[size];", 35 )]
+    public void Parse_ShouldRefuse_AnArrayWithANegativeSize( string script, int column )
     {
         var error = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( script ) );
 
         Assert.AreEqual( "The size of an array can't be negative.", error.Text );
-        Assert.AreEqual( script.IndexOf( "new" ) + 1, error.Column );
+        Assert.AreEqual( column, error.Column );
     }
 
     [TestMethod]

@@ -38,7 +38,11 @@ internal sealed class LocatedParser<T>( Parser<T> parser ) : Parser<(T Value, in
 
 public static partial class XsParsers
 {
-    internal static Parser<(T Value, int Offset)> Located<T>( Parser<T> parser ) => new LocatedParser<T>( parser );
+    /// <summary>
+    /// Reads what a parser reads, and gives where it starts too. An extension that finds a mistake in it later
+    /// can show the mistake there, with <see cref="SyntaxException(string, Cursor, int, Exception)"/>.
+    /// </summary>
+    public static Parser<(T Value, int Offset)> Located<T>( Parser<T> parser ) => new LocatedParser<T>( parser );
 
     /// <summary>
     /// Reads an expression that is true or false, such as the condition of a loop.

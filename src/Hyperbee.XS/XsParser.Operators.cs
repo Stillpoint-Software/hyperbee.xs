@@ -828,11 +828,11 @@ public partial class XsParser
             : $"The two sides of '?:' have no common type: {left.Type} and {right.Type}.";
     }
 
-    private static Expression ThrowIfNoException( Expression exception )
+    private static Expression ThrowIfNoException( ParseContext context, Expression exception, int offset )
     {
         return typeof( Exception ).IsAssignableFrom( XsParsers.RequireType( exception ).Type )
             ? exception
-            : throw new InvalidOperationException( $"Invalid throw argument: Expected an exception type, but found {exception.Type}." );
+            : throw ScriptError.At( context, offset, new InvalidOperationException( $"Invalid throw argument: Expected an exception type, but found {exception.Type}." ) );
     }
 
     // Unary operators

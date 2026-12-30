@@ -30,10 +30,10 @@ public class UsingParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                 return named;
             } )
             .AndSkip( Terms.Text( "=" ) )
-            .And( expression )
+            .And( XsParsers.Located( expression ) )
             .Then( static ( ctx, parts ) =>
             {
-                var ((declared, variableName), disposable) = parts;
+                var ((declared, variableName), (disposable, offset)) = parts;
 
                 XsParsers.RequireType( disposable );
 
@@ -43,7 +43,7 @@ public class UsingParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                     disposable = Constant( null, variable.Type );
 
                 if ( !typeof( IDisposable ).IsAssignableFrom( disposable.Type ) )
-                    throw new SyntaxException( $"'using' needs something to dispose, but a '{disposable.Type}' is not an IDisposable." );
+                    throw new SyntaxException( $"'using' needs something to dispose, but a '{disposable.Type}' is not an IDisposable.", ctx.Scanner.Cursor, offset );
 
                 // A new value would leave the first one open
                 ParseScope.SetReadOnly( variable );
