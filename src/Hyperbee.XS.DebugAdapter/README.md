@@ -62,7 +62,7 @@ A script has the extensions of `XsExtensions.Extensions()`, which include `debug
 
 - The variables are known only where the script stopped, and not in the functions that called it.
 - A variable that holds a `Span<T>` or `ReadOnlySpan<T>` is not shown, and a watch can't use it. A watch can make its own span, as in `numbers.AsSpan()[1]`.
-- The values of a tuple have the names of the script where a script can write how to reach the tuple. In a `HashSet<T>`, which has no index, they are `Item1` and so on.
+- The values of a tuple have the names of the script where the declared type of the variable is the type of its value. Below an `object`, they are `Item1` and so on.
 - A function without a block, such as `x => x + 1`, has no statement to stop at.
 - *Pause* works at the next statement, so not during a call into other .NET code or in a loop without statements.
 - Async blocks in the same function count as the same call. A step in one can end in the other.

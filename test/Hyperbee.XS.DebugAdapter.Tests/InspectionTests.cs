@@ -89,6 +89,26 @@ public class InspectionTests
         Assert.AreEqual( expected, await Describe( client, first ) );
     }
 
+    // Such a collection has no index that a script could write
+
+    [TestMethod]
+    [DataRow( "var x = new HashSet<( int id, string name )> { ( 1, \"a\" ) };", "(int id, string name)", "id=1 (), name=\"a\" ()" )]
+    [DataRow( "var x = new Queue<( int id, string name )>(); x.Enqueue( ( 1, \"a\" ) );", "(int id, string name)", "id=1 (), name=\"a\" ()" )]
+    [DataRow( "var x = new HashSet<( int id, ( int b, int c ) at )> { ( 1, ( 2, 3 ) ) };", "(int id, (int b, int c) at)", "id=1 (), at=(2, 3) ()" )]
+    [DataRow( "var x = new Dictionary<string, ( int id, string name )> { [\"k\"] = ( 1, \"a\" ) }.Values;", "(int id, string name)", "id=1 (), name=\"a\" ()" )]
+    [DataRow( "IReadOnlyCollection<( int id, string name )> x = new HashSet<( int id, string name )> { ( 1, \"a\" ) };", "(int, string)", "Item1=1 (), Item2=\"a\" ()" )] // the value has another type than the variable
+    [DataRow( "var x = new HashSet<int> { 5 };", "int", "" )]
+    public async Task Tuple_ShouldShowItsNames_InACollectionWithoutAnIndex( string script, string type, string expected )
+    {
+        await using var client = await StopAfter( script );
+
+        var first = (await client.Variables( (int) (await client.Variable( "x" ))["variablesReference"] )).Single();
+        var items = (int) first["variablesReference"] is > 0 and var reference ? await client.Variables( reference ) : [];
+
+        Assert.AreEqual( type, (string) first["type"] );
+        Assert.AreEqual( expected, string.Join( ", ", items.Select( item => $"{item["name"]}={item["value"]} ({item["evaluateName"]})" ) ) );
+    }
+
     [TestMethod]
     public async Task Watch_ShouldShowTheNamesOfATuple()
     {

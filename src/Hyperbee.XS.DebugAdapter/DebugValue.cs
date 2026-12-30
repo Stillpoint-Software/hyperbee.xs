@@ -148,8 +148,10 @@ internal sealed class ObjectContainer( object target, string expression, Express
                 return Range( list.Count ).Select( index => new DebugItem( $"[{index}]", itemType, () => list[index], list.IsReadOnly ? null : value => list[index] = value ) { Expression = Item( index ), Source = Indexer( index ) } );
 
             default:
+                var first = FirstItem();
+
                 return ((IEnumerable) target).Cast<object>().Skip( start ).Take( count ).ToArray()
-                    .Select( ( item, index ) => new DebugItem( $"[{start + index}]", item?.GetType() ?? typeof( object ), () => item ) );
+                    .Select( ( item, index ) => new DebugItem( $"[{start + index}]", item?.GetType() ?? typeof( object ), () => item ) { Source = first?.Type == item?.GetType() ? first : null } );
         }
 
         string Item( object index ) => expression == null ? null : $"{expression}[{index}]";
@@ -157,6 +159,10 @@ internal sealed class ObjectContainer( object target, string expression, Express
         Expression Element( params int[] place ) => source == null ? null : Expression.ArrayAccess( source, place.Select( index => Expression.Constant( index ) ) );
 
         Expression Indexer( object key ) => source?.Type.GetProperty( "Item", [key.GetType()] ) is { } property ? Expression.Property( source, property, Expression.Constant( key ) ) : null;
+
+        // Without an index, any item says what the names of all of them are
+
+        Expression FirstItem() => source != null && DebugValue.ArgumentOf( source.Type, typeof( IEnumerable<> ), 0 ) is { } item ? Expression.Call( typeof( Enumerable ), nameof( Enumerable.First ), [item], source ) : null;
 
         IEnumerable<int> Range( int length ) => Enumerable.Range( start, Math.Max( 0, Math.Min( count, length - start ) ) );
     }
