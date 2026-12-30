@@ -52,6 +52,7 @@ A script has the extensions of `XsExtensions.Extensions()`, which include `debug
 - **Threads:** the editor shows one, *Script*. When tasks of the script stand still at the same time, each of them has its own, and goes on by itself.
 - **Steps:** follow async code. A step over ends in the same function or in one that called it.
 - **Variables:** *Set Value* and expressions such as `x = 5` in the debug console change what the script reads. A value is written as in a script.
+- **Tasks:** a task shows its status, and its result or its exception when it has ended. A `ValueTask` whose result can be read only once doesn't show it. An `enumerable` block shows no items, because reading them runs it.
 - **Expressions of variables:** a client can add a variable, a member or an item to the watches. There is none for an item without an index, or below a variable whose declared type is not the type of its value.
 - **Output:** what the script writes goes to the debug console, also from native code and from programs that it starts. It never gets into the protocol.
 - **Errors:** a script that can't be read is refused with the file, the line and the column. An error while it runs shows where it was thrown, and the calls.

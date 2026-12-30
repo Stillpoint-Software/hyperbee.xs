@@ -366,6 +366,25 @@ exports.create = ( { until, problems, complete } ) => {
             assert.equal( lines(), '2' );
         } ),
 
+        'a task and an enumerable block show no internals': test( async () => {
+            const { document } = await write( 'tasks.xs', 'var gate = new TaskCompletionSource<int>();\nvar open = async { await gate.Task; 5; };\nvar done = async { await Task.Delay( 1 ); 7; };\nawait done;\nvar items = enumerable { yield 1; };\ndone.Id;\n' );
+            breakAt( document, 6 );
+            await vscode.commands.executeCommand( 'workbench.action.debug.start' );
+            await until( () => events( 'stopped' ).length === 1, 'the breakpoint' );
+
+            const session = vscode.debug.activeDebugSession;
+            const [ frame ] = await calls();
+            const { scopes } = await session.customRequest( 'scopes', { frameId: frame.id } );
+            const { variables } = await session.customRequest( 'variables', { variablesReference: scopes[ 0 ].variablesReference } );
+            const show = name => variables.filter( item => item.name === name ).map( item => `${item.type}: ${item.value}` ).join();
+
+            assert.equal( show( 'open' ), 'Task<int>: Task<int> (WaitingForActivation)' );
+            assert.equal( show( 'done' ), 'Task<int>: Task<int> (RanToCompletion, Result = 7)' );
+            assert.equal( show( 'items' ), 'IEnumerable<int>: {enumerable block}' );
+
+            const inside = await session.customRequest( 'variables', { variablesReference: variables.find( item => item.name === 'done' ).variablesReference } );
+            assert.deepEqual( inside.variables.map( item => `${item.name}=${item.value}` ), [ 'Status=RanToCompletion', 'Result=7' ] );
+        } ),
         'a script with spans stops, steps and answers a watch': test( async () => {
             const { document } = await write( 'spans.xs', 'var a = new[] { 1, 2 };\nSpan<int> s = a;\n\nforeach ( var x in s )\n{\n    a[0] += x;\n}\ns[0];\n' );
             breakAt( document, 3, 6 );

@@ -464,7 +464,7 @@ internal sealed partial class Adapter
     {
         // A script knows the members of the declared type, which can be fewer
 
-        if ( value != null && value.GetType() != type )
+        if ( value != null && TaskValue.TypeOf( value.GetType() ) != type )
         {
             var isInside = Nullable.GetUnderlyingType( type ) == value.GetType();
 

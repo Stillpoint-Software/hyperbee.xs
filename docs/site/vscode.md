@@ -123,6 +123,7 @@ When the script is stopped, the **Run and Debug** view shows its variables and y
 ![The variables price, prices and total, and the watches price * 2 and prices.Sum() with their values](images/vscode-watch.png)
 
 - **See:** the variables of the function where the script stopped, with the names of tuple values.
+- **Tasks:** a task shows its status, and its result or its exception when it has ended. The debugger never waits for a task or starts one, and never runs an `enumerable` block to show it.
 - **Change:** choose **Set Value** for a variable, a member or an item. Write the value as in a script, such as `"text"` or `42`. The script goes on with it.
 - **Watch:** any XS expression, such as `price * 2` or `prices.Sum()`.
 - **Debug console:** the same expressions. `total = 5` changes the variable.
@@ -234,7 +235,6 @@ In a folder that you have not [trusted](https://code.visualstudio.com/docs/edito
 - Variables are known only in the function where the script stopped, and not in the functions that called it.
 - A variable that holds a `Span<T>` or `ReadOnlySpan<T>` isn't shown, and a watch can't use it. A watch can make its own span, as in `numbers.AsSpan()[1]`.
 - The values of a tuple in a collection without an index, such as a `HashSet<T>`, are `Item1` and so on.
-- A task from an `async` block shows internal fields, such as `__state`, when you open it.
 - A watch or a value that takes more than 5 seconds gives an error.
 
 **Running**
