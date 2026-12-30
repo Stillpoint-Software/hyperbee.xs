@@ -757,7 +757,7 @@ XS does not have this syntax yet. It is an error today.
 
 ## 9. Known defects
 
-XS uses version 1.7.19 of Hyperbee.Expressions and version 1.7.16 of the Hyperbee expression compiler. No defect of
+XS uses version 1.7.20 of Hyperbee.Expressions and version 1.7.16 of the Hyperbee expression compiler. No defect of
 those versions is known that a script can reach. The packages bring them, so only a host that forces an older
 version has the defects below.
 
