@@ -181,8 +181,8 @@ public class ServicesTests
     // The version of the application counts when it is not older than the one that the script asks for
 
     [TestMethod]
+    [DataRow( "Humanizer.Core:3.0.10" )]
     [DataRow( "Humanizer.Core:3.0.1" )]
-    [DataRow( "Humanizer.Core:2.14.1" )]
     public async Task Package_ShouldBeSharedWithTheApplication( string package )
     {
         var settings = With( Host + "Configure" );
