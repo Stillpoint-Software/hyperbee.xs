@@ -48,7 +48,7 @@ internal static class Script
                 var currentFramework = FrameworkLocator.GetCurrentFramework();
                 var frameworkPath = FrameworkLocator.GetFrameworkPath();
 
-                AnsiConsole.MarkupInterpolated( $"[purple]Using:[/] {currentFramework} ([grey]{frameworkPath}[/])\n" );
+                Output.Line( $"[purple]Using:[/] {currentFramework} ([grey]{frameworkPath}[/])" );
 
                 // Create the PersistedAssemblyBuilder
                 // See: https://learn.microsoft.com/en-us/dotnet/fundamentals/runtime-libraries/system-reflection-emit-persistedassemblybuilder
@@ -102,7 +102,7 @@ internal static class Script
                 File.WriteAllBytes( outputFile, assembly.ToArray() );
 
                 if ( needs.Length > 0 )
-                    AnsiConsole.MarkupInterpolated( $"[purple]Needs when it runs:[/] {string.Join( ", ", needs )}\n" );
+                    Output.Line( $"[purple]Needs when it runs:[/] {string.Join( ", ", needs )}" );
             } );
 
         return "Success";
@@ -211,7 +211,7 @@ internal static class Script
     internal static void Show( IEnumerable<XsWarning> warnings )
     {
         foreach ( var warning in warnings )
-            AnsiConsole.MarkupInterpolated( $"[yellow]Warning: {warning}[/]\n" );
+            Output.Line( $"[yellow]Warning: {warning}[/]" );
     }
 
     internal static string Execute( string script, XsConfig config = null )
