@@ -66,7 +66,7 @@ public class TaskTests
         CollectionAssert.AreEqual( new[] { "Status", "Exception" }, items.Select( item => (string) item["name"] ).ToArray() );
         Assert.AreEqual( "Faulted", (string) items[0]["value"] );
         Assert.AreEqual( "InvalidOperationException", (string) items[1]["type"] );
-        Assert.StartsWith( "{System.InvalidOperationException: no", (string) items[1]["value"] );
+        Assert.StartsWith( "{InvalidOperationException: no", (string) items[1]["value"] );
         Assert.AreEqual( expression, (string) items[1]["evaluateName"] );
     }
 

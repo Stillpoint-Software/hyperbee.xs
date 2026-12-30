@@ -1,5 +1,4 @@
 ﻿using System.Linq.Expressions;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -54,7 +53,7 @@ internal sealed record PlacedBreakpoint( int Id, BreakpointRequest Request, Debu
 /// <summary>
 /// One run of a script in this process, with its breakpoints, steps and stops.
 /// </summary>
-internal sealed class ScriptSession( ProtocolConnection connection, StandardStreams streams )
+internal sealed class ScriptSession( ProtocolConnection connection, StandardStreams streams ) : IErrorListener
 {
     // Room for a script that calls itself often, because the checks for the debugger take some
     private const int StackSize = 16 * 1024 * 1024;
@@ -73,6 +72,8 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
     private readonly SortedDictionary<int, ScriptStop> _stops = [];
     private readonly HashSet<DebugLocation> _locations = [];
     private readonly ConditionalWeakTable<Exception, DebugFrame> _thrown = new();
+    private readonly ConditionalWeakTable<Exception, ErrorPlace> _errors = new(); // the ones that came out of a statement
+    private readonly ConditionalWeakTable<Exception, object> _shown = new(); // the ones that stopped the script
 
     private List<ScriptStep> _steps = [];
     private List<PlacedBreakpoint> _breakpoints = [];
@@ -80,6 +81,8 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
     private int _lastBreakpointId;
     private bool _hasStarted;
     private bool _hasEnded;
+    private volatile bool _stopsAtAll;
+    private volatile bool _stopsAtUncaught;
 
     private LaunchSettings _settings;
     private XsDebugger _debugger;
@@ -137,7 +140,7 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
             var options = new XsCompileOptions { Debugger = _debugger, ScriptName = settings.Program, Warnings = warnings };
             var script = new XsParser( config ).Parse( File.ReadAllText( settings.Program ), null, options );
 
-            _run = _services.Compile( script );
+            _run = _services.Compile( _debugger == null ? script : ErrorStops.AddTo( script, this ) );
         }
         catch ( SyntaxException exception )
         {
@@ -235,7 +238,10 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
         AppDomain.CurrentDomain.UnhandledException += ( _, args ) =>
         {
             if ( args.ExceptionObject is Exception exception )
+            {
+                StopAtUncaught( exception );
                 Report( exception );
+            }
 
             End( 1 );
         };
@@ -250,14 +256,14 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
         try
         {
             var hasResult = _run.Method.ReturnType != typeof( void );
-            var result = StateExtensions.WaitForResultAsync( _run.DynamicInvoke() ).GetAwaiter().GetResult();
+            var result = StateExtensions.WaitForResultAsync( ScriptCall.Run( _run ) ).GetAwaiter().GetResult();
 
             if ( hasResult && result != null )
                 connection.SendOutput( "console", $"Result: {StateExtensions.Describe( result )}\n" );
         }
-        catch ( Exception exception )
+        catch ( Exception exception ) when ( StopAtUncaught( exception ) )
         {
-            Report( exception is TargetInvocationException { InnerException: { } inner } ? inner : exception );
+            Report( exception );
             exitCode = 1;
         }
 
@@ -342,22 +348,105 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
             text.Append( $" ---> {inner.GetType().FullName}: {inner.Message}\n" );
 
         if ( _thrown.TryGetValue( exception, out var frame ) )
-        {
-            for ( var count = 0; frame != null; frame = frame.Caller, count++ )
-            {
-                if ( count == MaxCalls && frame.Depth > 1 )
-                {
-                    text.Append( $"   ... {frame.Depth} more calls\n" );
-
-                    while ( frame.Depth > 0 )
-                        frame = frame.Caller;
-                }
-
-                text.Append( $"   at {NameOf( frame )} in {Place( frame.Line, frame.Column )}\n" );
-            }
-        }
+            text.Append( CallsOf( frame ) );
 
         connection.SendOutput( "stderr", text.ToString() );
+    }
+
+    /// <summary>
+    /// The calls that led to a place, one on each line.
+    /// </summary>
+    public string CallsOf( DebugFrame frame )
+    {
+        var text = new StringBuilder();
+
+        for ( var count = 0; frame != null; frame = frame.Caller, count++ )
+        {
+            if ( count == MaxCalls && frame.Depth > 1 )
+            {
+                text.Append( $"   ... {frame.Depth} more calls\n" );
+
+                while ( frame.Depth > 0 )
+                    frame = frame.Caller;
+            }
+
+            text.Append( $"   at {NameOf( frame )} in {Place( frame.Line, frame.Column )}\n" );
+        }
+
+        return text.ToString();
+    }
+
+    // Exceptions
+
+    /// <summary>
+    /// Whether the script stops at each exception that comes out of one of its statements, and at the ones that nothing catches.
+    /// </summary>
+    public (bool All, bool Uncaught) StopsAtExceptions
+    {
+        get => (_stopsAtAll, _stopsAtUncaught);
+        set => (_stopsAtAll, _stopsAtUncaught) = value;
+    }
+
+    // The innermost statement comes first. The ones around it have less to tell about the same exception.
+
+    bool IErrorListener.Wants( Exception exception ) =>
+        (_stopsAtAll || _stopsAtUncaught) && !ScriptEvaluator.IsInspecting && _debugger.CurrentFrame != null && !_errors.TryGetValue( exception, out _ );
+
+    bool IErrorListener.Stop( Exception exception, IReadOnlyDictionary<string, ParameterExpression> definitions, Dictionary<string, object> values )
+    {
+        var place = new ErrorPlace( _debugger.CurrentFrame, definitions, values );
+
+        // Whether something catches it shows only later, so the place is kept
+
+        _errors.TryAdd( exception, place );
+
+        if ( _stopsAtAll )
+            Stop( new ScriptError( exception, place, IsUncaught: false ) );
+
+        return false;
+    }
+
+    // Runs before a finally does. Always true, so that the caller goes on with the exception.
+
+    private bool StopAtUncaught( Exception exception )
+    {
+        if ( (_stopsAtAll || _stopsAtUncaught) && _debugger != null )
+        {
+            if ( _errors.TryGetValue( exception, out var place ) || (_thrown.TryGetValue( exception, out var frame ) && (place = ErrorPlace.Of( frame )) != null) )
+                Stop( new ScriptError( exception, place, IsUncaught: true ) );
+        }
+
+        return true;
+    }
+
+    private void Stop( ScriptError error )
+    {
+        if ( !_shown.TryAdd( error.Exception, error ) )
+            return;
+
+        ScriptStop stop;
+
+        lock ( _gate )
+        {
+            if ( _hasEnded )
+                return;
+
+            // A step that comes through here ends here
+
+            _steps = [.. _steps.Where( step => !step.Follows( error.Place.Frame ) )];
+            _pending = null;
+            UpdateCondition();
+
+            stop = new ScriptStop( NextThreadId(), error );
+            _stops.Add( stop.ThreadId, stop );
+        }
+
+        Wait( stop, new JsonObject
+        {
+            ["reason"] = "exception",
+            ["description"] = error.IsUncaught ? "Paused on an exception that nothing catches" : "Paused on an exception",
+            ["text"] = $"{error.Exception.GetType().FullName}: {error.Exception.Message}"
+        } );
     }
 
     public static string NameOf( DebugFrame frame ) => frame.Depth == 0 ? "(script)" : frame.Name ?? "(function)";
@@ -528,28 +617,36 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
             _pending = null;
             UpdateCondition();
 
-            // A client sees one thread, unless more of them stand still
-
-            var threadId = 1;
-
-            while ( _stops.ContainsKey( threadId ) )
-                threadId++;
-
-            stop = new ScriptStop( threadId, info );
-            _stops.Add( threadId, stop );
+            stop = new ScriptStop( NextThreadId(), info );
+            _stops.Add( stop.ThreadId, stop );
         }
 
-        var body = new JsonObject
-        {
-            ["reason"] = reason ?? "breakpoint",
-            ["threadId"] = stop.ThreadId,
-            ["allThreadsStopped"] = false
-        };
+        var body = new JsonObject { ["reason"] = reason ?? "breakpoint" };
 
         if ( hits is { Count: > 0 } )
             body["hitBreakpointIds"] = new JsonArray( [.. hits.Select( hit => (JsonNode) hit.Id )] );
         else if ( reason == null )
             body["description"] = "Paused on debug()";
+
+        Wait( stop, body );
+    }
+
+    // A client sees one thread, unless more of them stand still
+
+    private int NextThreadId()
+    {
+        var threadId = 1;
+
+        while ( _stops.ContainsKey( threadId ) )
+            threadId++;
+
+        return threadId;
+    }
+
+    private void Wait( ScriptStop stop, JsonObject body )
+    {
+        body["threadId"] = stop.ThreadId;
+        body["allThreadsStopped"] = false;
 
         connection.SendEvent( "stopped", body );
 

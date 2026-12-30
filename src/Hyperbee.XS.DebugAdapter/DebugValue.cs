@@ -229,6 +229,7 @@ internal static class DebugValue
             _ when CountItems( value ) is { } count => $"{TypeName( value.GetType() )} (Count = {count})",
             _ when TaskValue.Of( value ) is { } task => DescribeTask( task, value.GetType() ),
             _ when TaskValue.ItemOfBlock( value.GetType() ) != null => "{enumerable block}",
+            Exception exception => $"{{{TypeName( value.GetType() )}: {exception.Message}}}", // its text has the calls inside .NET
             IFormattable formattable => formattable.ToString( null, CultureInfo.InvariantCulture ),
             _ when HasText( value.GetType() ) => $"{{{value}}}",
             _ => $"{{{TypeName( value.GetType() )}}}"
