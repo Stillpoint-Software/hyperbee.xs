@@ -13,7 +13,7 @@ internal sealed partial class Adapter
     private const int FramesPerThread = 1_000_000;
 
     // Code that runs for the debugger, such as a property, can wait for something that never comes
-    private static readonly TimeSpan InspectTime = TimeSpan.FromSeconds( 5 );
+    private static readonly TimeSpan InspectTime = ScriptEvaluator.MaxTime;
     private static readonly TimeSpan ProgressTime = TimeSpan.FromSeconds( 1 );
     private static readonly TimeSpan PropertyTime = TimeSpan.FromSeconds( 0.5 );
     private static readonly TimeSpan PropertiesTime = TimeSpan.FromSeconds( 2 );
@@ -33,7 +33,7 @@ internal sealed partial class Adapter
     public Adapter( ProtocolConnection connection, StandardStreams streams )
     {
         _connection = connection;
-        _session = new ScriptSession( connection, streams );
+        _session = new ScriptSession( connection, streams ) { Log = Log };
 
         streams.Forward( text => connection.SendOutput( "stdout", text ) );
 
@@ -97,7 +97,10 @@ internal sealed partial class Adapter
                     ["supportsEvaluateForHovers"] = true,
                     ["supportsSetVariable"] = true,
                     ["supportsClipboardContext"] = true,
-                    ["supportsCancelRequest"] = true
+                    ["supportsCancelRequest"] = true,
+                    ["supportsConditionalBreakpoints"] = true,
+                    ["supportsHitConditionalBreakpoints"] = true,
+                    ["supportsLogPoints"] = true
                 } );
                 break;
 
@@ -327,7 +330,12 @@ internal sealed partial class Adapter
     private JsonObject SetBreakpoints( JsonObject arguments )
     {
         var requests = (arguments["breakpoints"] as JsonArray ?? []).OfType<JsonObject>()
-            .Select( item => new BreakpointRequest( Number( item, "line" ).GetValueOrDefault() + 1 - _firstLine, Number( item, "column" ) + 1 - _firstColumn ) )
+            .Select( item => new BreakpointRequest( Number( item, "line" ).GetValueOrDefault() + 1 - _firstLine, Number( item, "column" ) + 1 - _firstColumn )
+            {
+                Condition = Text( item, "condition" ),
+                HitCondition = Text( item, "hitCondition" ),
+                LogMessage = Text( item, "logMessage" )
+            } )
             .ToArray();
 
         if ( !IsProgram( Text( arguments["source"] as JsonObject, "path" ) ) )
@@ -342,11 +350,19 @@ internal sealed partial class Adapter
                 ["line"] = ToClientLine( location.Line ),
                 ["column"] = ToClientColumn( location.Column )
             }
-            : Refused( "No statement starts here or below." ) ) );
+            : Refused( placed.Problem ?? "No statement starts here or below." ) ) );
 
         static JsonObject Refused( string message ) => new() { ["verified"] = false, ["message"] = message };
         static JsonObject Body( IEnumerable<JsonObject> items ) => new() { ["breakpoints"] = new JsonArray( [.. items] ) };
     }
+
+    private void Log( string text, int line ) => _connection.SendEvent( "output", new JsonObject
+    {
+        ["category"] = "console",
+        ["output"] = $"{text}\n",
+        ["source"] = Source(),
+        ["line"] = ToClientLine( line )
+    } );
 
     private bool IsProgram( string path ) => !string.IsNullOrEmpty( path ) && _session.Program != null &&
         string.Equals( Path.GetFullPath( path ), _session.Program, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase );

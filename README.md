@@ -143,7 +143,7 @@ The [language reference](https://stillpoint-software.github.io/hyperbee.xs/langu
 
 ## VS Code
 
-You can write and debug `.xs` files in VS Code. The extension completes your code and shows errors as you type. You can set breakpoints, step through a script, and watch any expression. See [XS in VS Code](https://stillpoint-software.github.io/hyperbee.xs/vscode.html) to install it and debug your first script.
+You can write and debug `.xs` files in VS Code. The extension completes your code and shows errors as you type. You can set breakpoints, also with a condition or a log message, step through a script, and watch any expression. See [XS in VS Code](https://stillpoint-software.github.io/hyperbee.xs/vscode.html) to install it and debug your first script.
 
 ## Using your own types
 

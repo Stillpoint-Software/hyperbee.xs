@@ -48,7 +48,8 @@ A script has the extensions of `XsExtensions.Extensions()`, which include `debug
 ## How It Behaves
 
 - **Breakpoints:** one on a line where no statement starts moves to the next statement. On a line with more statements it belongs to the first one, unless it has a column.
-- **`debug()`:** stops the script beside the breakpoints of the editor.
+- **Conditions, hit counts and log points:** `BreakpointRule` has them. The code is compiled once, when the script first gets there, and runs on the thread of the script with a copy of the variables. The hits go on counting when another breakpoint changes. A condition that is wrong, throws or loops for more than 5 seconds stops the script, with the reason on `stderr`. One that never comes back from a call holds the script.
+- **`debug()`:** stops the script beside the breakpoints of the editor. A breakpoint at the same statement takes its place.
 - **Threads:** the editor shows one, *Script*. When tasks of the script stand still at the same time, each of them has its own, and goes on by itself.
 - **Steps:** follow async code. A step over ends in the same function or in one that called it.
 - **Variables:** *Set Value* and expressions such as `x = 5` in the debug console change what the script reads. A value is written as in a script.
@@ -72,7 +73,7 @@ A script has the extensions of `XsExtensions.Extensions()`, which include `debug
 - `AppContext.BaseDirectory` and `Assembly.GetEntryAssembly()` are those of the adapter.
 - A package in `packages` that the application uses too comes from the application. When the application has an older version, it is loaded a second time, with types of its own.
 - `Console.ReadLine()` gives `null`, because the script has no input.
-- There are no conditions on breakpoints, no log points and no stops at exceptions.
+- There are no stops at exceptions.
 
 ## Tests
 

@@ -106,7 +106,21 @@ Click beside a line number to set a breakpoint. The script can stop only where a
 
 A breakpoint stays where it is while the script has an error, and when you edit the text around it. The debugger finds the right line when the script runs.
 
-`debug();` in a script stops it as a breakpoint does. `debug( price > 100 );` stops only when the condition is true.
+`debug();` in a script stops it as a breakpoint does. `debug( price > 100 );` stops only when the condition is true. A breakpoint on the line of a `debug();` takes its place there.
+
+#### Conditions, hit counts and log points
+
+Right-click beside a line number, or right-click a breakpoint, to say when it stops:
+
+- **Expression:** an XS expression that gives true or false, such as `price > 100`. It can call the functions of the script.
+- **Hit count:** `3` stops at the third time. `> 3`, `>= 3`, `< 3`, `<= 3` and `% 3`, for each third time, work too. With an expression, only the times when it is true count.
+- **Log message:** the breakpoint writes a text to the debug console, and the script goes on. `{ }` holds an expression, as in `price is {price}, total {total}`. Write `{{` and `}}` for the brackets themselves.
+
+A condition works with a copy of the variables, so `total = 5` in one changes nothing. A method that it calls does what it always does, such as adding an item to a list.
+
+When a condition is wrong or throws, the script stops at the breakpoint, and the debug console says why. This also happens when a loop in the condition runs for more than 5 seconds. A condition that waits longer in other .NET code, or in a function of the script, holds the script. End the session then. In a log message, the error stands in the place of the value.
+
+Each breakpoint with a condition takes a few microseconds each time that the script gets to it.
 
 ### Step and pause
 
@@ -223,7 +237,8 @@ In a folder that you have not [trusted](https://code.visualstudio.com/docs/edito
 
 **Breakpoints and steps**
 
-- There are no conditions on breakpoints, no log points and no stops at exceptions. Use `debug( condition );` for a condition.
+- There are no stops at exceptions.
+- The editor doesn't check a condition or a log message while you write it. The debugger does so when the script gets there.
 - A function without a block, such as `x => x + 1`, has no statement to stop at.
 - *Pause* doesn't work during a call into other .NET code, or in a loop without statements.
 - `async` blocks in the same function count as the same call. A step in one can end in the other.

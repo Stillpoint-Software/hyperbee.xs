@@ -434,6 +434,27 @@ exports.create = ( { until, problems, complete } ) => {
             assert.equal( await act( 'start' ), '(script) 3' );
         } ),
 
+        'conditions, hit counts and log points': test( async () => {
+            const { document } = await write( 'conditions.xs', 'var sum = 0;\nforeach ( var i in new int[] { 1, 2, 3, 4 } ) {\n\n    sum += i;\n    sum += 0;\n    sum += 0;\n}\nsum;\n' );
+            const point = ( line, condition, hits, message ) => new vscode.SourceBreakpoint( new vscode.Location( document.uri, new vscode.Position( line - 1, 0 ) ), true, condition, hits, message );
+
+            // The first one moves from a blank line, and keeps its condition
+
+            vscode.debug.addBreakpoints( [ point( 3, 'i == 2' ), point( 5, undefined, '3' ), point( 6, undefined, undefined, 'i is {i}, {sum * 2}' ) ] );
+            await until( () => lines() === '4,5,6', 'the move' );
+
+            const value = async () => ( await vscode.debug.activeDebugSession.customRequest( 'evaluate', { expression: 'i', frameId: ( await calls() )[ 0 ].id, context: 'watch' } ) ).result;
+
+            assert.equal( await act( 'start' ), '(script) 4' );
+            assert.equal( await value(), '2' );
+            assert.equal( await act( 'continue' ), '(script) 5' );
+            assert.equal( await value(), '3' );
+
+            await vscode.commands.executeCommand( 'workbench.action.debug.continue' );
+            await until( () => events( 'terminated' ).length, 'the end of the script' );
+            assert.equal( output( 'console' ), 'i is 1, 2\ni is 2, 6\ni is 3, 12\ni is 4, 20\nResult: 10\n' );
+        } ),
+
         'a script that throws shows where': test( async () => {
             const { document } = await write( 'throws.xs', 'var x = 1;\nthrow new ArgumentException( "bad" );\n' );
 

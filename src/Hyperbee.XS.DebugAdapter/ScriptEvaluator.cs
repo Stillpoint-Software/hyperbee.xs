@@ -12,6 +12,17 @@ internal sealed class ScriptEvaluator( XsConfig config, ScriptServices services 
 {
     private const string Target = "__value";
 
+    /// <summary>
+    /// How long code of the debugger can take when the script waits for it.
+    /// </summary>
+    public static readonly TimeSpan MaxTime = TimeSpan.FromSeconds( 5 );
+
+    // When the code that the script waits for has to end, or 0
+    [ThreadStatic]
+    private static long _deadline;
+
+    private const string NoSpans = "The debugger can't show a span. Copy its items first, as in 'ToArray()'.";
+
     private static readonly AsyncLocal<bool> Inspecting = new();
 
     private readonly Lock _gate = new();
@@ -54,10 +65,11 @@ internal sealed class ScriptEvaluator( XsConfig config, ScriptServices services 
 
         var before = stop.Info.Variables;
         var state = new Dictionary<string, object>( before );
-        var source = Parse( text, scope, state, CreateOptions( cancellation ) );
+        var options = CreateOptions( cancellation.ThrowIfCancellationRequested );
+        var source = Parse( text, code => _parser.ParseWithState( code, scope, state, options ) );
 
         if ( source.Type.IsByRefLike )
-            throw new RequestException( "The debugger can't show a span. Copy its items first, as in 'ToArray()'." );
+            throw new RequestException( NoSpans );
 
         var run = services.Compile( source );
 
@@ -76,9 +88,93 @@ internal sealed class ScriptEvaluator( XsConfig config, ScriptServices services 
         return (result, source);
     }
 
+    // Code that runs often
+
+    /// <summary>
+    /// Code that takes the variables of a place in the script. A change to one of them is lost.
+    /// </summary>
+    public delegate object CompiledCode( IReadOnlyDictionary<string, object> variables );
+
+    /// <summary>
+    /// Compiles code for a place in the script, to run it with <see cref="Run{T}"/> each time the script gets there.
+    /// </summary>
+    /// <param name="definitions">The variables of that place.</param>
+    /// <param name="text">The code.</param>
+    /// <param name="type">The type that the code has to give, or null for any.</param>
+    /// <exception cref="RequestException">The code is wrong.</exception>
+    public CompiledCode Compile( IReadOnlyDictionary<string, ParameterExpression> definitions, string text, Type type )
+    {
+        var scope = new ParseScope();
+        scope.EnterScope( FrameType.Method );
+
+        foreach ( var (name, definition) in definitions )
+            scope.Variables.Add( name, definition );
+
+        scope.Variables.Push(); // for the variables that the code declares itself
+
+        var options = CreateOptions( () =>
+        {
+            if ( _deadline != 0 && Environment.TickCount64 > _deadline )
+                throw new RequestException( $"This took more than {MaxTime.TotalSeconds} seconds." );
+        } );
+
+        var source = Parse( text, code => _parser.Parse( code, scope, options ) );
+
+        if ( type != null && source.Type != type )
+            throw new RequestException( $"It gives {(source.Type == typeof( void ) ? "nothing" : WithArticle( DebugValue.TypeName( source.Type, source ) ))}, and not true or false." );
+
+        if ( source.Type.IsByRefLike )
+            throw new RequestException( NoSpans );
+
+        // The code can declare variables of its own
+
+        var values = Expression.Parameter( typeof( IReadOnlyDictionary<string, object> ), "values" );
+        var own = scope.Variables.EnumerateItems( Collections.LinkedNode.All ).Select( item => item.Value ).Except( definitions.Values );
+
+        var body = Expression.Block(
+            typeof( object ),
+            definitions.Values.Concat( own ).Distinct(),
+            [
+                .. definitions.Select( item => Expression.Assign( item.Value, Expression.Call( ReadMethod.MakeGenericMethod( item.Value.Type ), values, Expression.Constant( item.Key ) ) ) ),
+                source.Type == typeof( void ) ? Expression.Block( source, Expression.Constant( null ) ) : Expression.Convert( source, typeof( object ) )
+            ] );
+
+        return (CompiledCode) services.Compile( Expression.Lambda<CompiledCode>( body, values ) ).DynamicInvoke();
+    }
+
+    private static readonly MethodInfo ReadMethod = typeof( ScriptEvaluator ).GetMethod( nameof( Read ), BindingFlags.NonPublic | BindingFlags.Static );
+
+    // A function that does not reach a variable has no value for it
+
+    private static T Read<T>( IReadOnlyDictionary<string, object> values, string name ) => values.TryGetValue( name, out var value ) && value is T found ? found : default;
+
+    private static string WithArticle( string type ) => $"{("aeiou".Contains( type[0] ) ? "an" : "a")} {type}";
+
+    /// <summary>
+    /// Runs code on the thread of the script, which waits for it.
+    /// </summary>
+    public T Run<T>( CompiledCode code, IReadOnlyDictionary<string, object> variables, Func<object, T> read )
+    {
+        IsInspecting = true;
+        _deadline = Environment.TickCount64 + (long) MaxTime.TotalMilliseconds;
+
+        try
+        {
+            return read( code( variables ) );
+        }
+        finally
+        {
+            _deadline = 0;
+            IsInspecting = false;
+        }
+    }
+
+    /// <inheritdoc cref="Run{T}"/>
+    public object Run( CompiledCode code, IReadOnlyDictionary<string, object> variables ) => Run( code, variables, value => value );
+
     // Code that nobody waits for any more ends at its next statement, such as one in a loop
 
-    private static XsCompileOptions CreateOptions( CancellationToken cancellation ) => new()
+    private static XsCompileOptions CreateOptions( Action check ) => new()
     {
         Debugger = new XsDebugger
         {
@@ -87,7 +183,7 @@ internal sealed class ScriptEvaluator( XsConfig config, ScriptServices services 
             Handler = _ => { },
             StopCondition = _ =>
             {
-                cancellation.ThrowIfCancellationRequested();
+                check();
                 return false;
             }
         }
@@ -96,7 +192,7 @@ internal sealed class ScriptEvaluator( XsConfig config, ScriptServices services 
     // A person writes an expression without the ';' of a statement. After some forms, such as a block,
     // there can't be one.
 
-    private Expression Parse( string text, ParseScope scope, Dictionary<string, object> state, XsCompileOptions options )
+    private Expression Parse( string text, Func<string, Expression> parse )
     {
         text = text.Trim();
 
@@ -106,7 +202,7 @@ internal sealed class ScriptEvaluator( XsConfig config, ScriptServices services 
             {
                 try
                 {
-                    return _parser.ParseWithState( text, scope, state, options );
+                    return parse( text );
                 }
                 catch ( SyntaxException )
                 {
@@ -116,7 +212,7 @@ internal sealed class ScriptEvaluator( XsConfig config, ScriptServices services 
 
             try
             {
-                return _parser.ParseWithState( text.EndsWith( ';' ) ? text : $"{text};", scope, state, options );
+                return parse( text.EndsWith( ';' ) ? text : $"{text};" );
             }
             catch ( SyntaxException exception )
             {

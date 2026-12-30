@@ -28,12 +28,28 @@ internal sealed record LaunchSettings
 /// <summary>
 /// Where the client wants a breakpoint, with lines and columns from 1. The column can be missing.
 /// </summary>
-internal sealed record BreakpointRequest( int Line, int? Column );
+internal sealed record BreakpointRequest( int Line, int? Column )
+{
+    public string Condition { get; init; }
+    public string HitCondition { get; init; }
+    public string LogMessage { get; init; }
+}
 
 /// <summary>
 /// Where a breakpoint is, or no location when the script can't stop there.
 /// </summary>
-internal sealed record PlacedBreakpoint( int Id, DebugLocation? Location );
+internal sealed record PlacedBreakpoint( int Id, BreakpointRequest Request, DebugLocation? Location )
+{
+    /// <summary>
+    /// When it stops, or null for always.
+    /// </summary>
+    public BreakpointRule Rule { get; init; }
+
+    /// <summary>
+    /// What is wrong with the request, or null.
+    /// </summary>
+    public string Problem { get; init; }
+}
 
 /// <summary>
 /// One run of a script in this process, with its breakpoints, steps and stops.
@@ -70,6 +86,11 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
     private Delegate _run;
     private volatile ScriptServices _services;
     private Task _disposal;
+
+    /// <summary>
+    /// Shows the text of a log point, and the line that it is on.
+    /// </summary>
+    public required Action<string, int> Log { private get; init; }
 
     public ScriptEvaluator Evaluator { get; private set; }
     public string Program => _settings?.Program;
@@ -360,13 +381,76 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
     {
         lock ( _gate )
         {
-            _breakpoints = [.. requests.Select( request => new PlacedBreakpoint( ++_lastBreakpointId, BreakpointPlace.Find( _locations, request.Line, request.Column ) ) )];
+            // The client sends all of them for each change, and one that stays goes on counting
+
+            var before = _breakpoints.ToList();
+
+            _breakpoints = [.. requests.Select( request =>
+            {
+                var same = before.FirstOrDefault( breakpoint => breakpoint.Request == request );
+
+                if ( same == null )
+                    return Place( request );
+
+                before.Remove( same );
+                return same;
+            } )];
 
             if ( _debugger != null )
                 _debugger.Breakpoints = [.. _breakpoints.Select( breakpoint => breakpoint.Location ).OfType<DebugLocation>().Distinct().Select( location => new XsDebugger.Breakpoint( location.Line, new( location.Column, location.Column ) ) )];
 
             return _breakpoints;
         }
+    }
+
+    private PlacedBreakpoint Place( BreakpointRequest request )
+    {
+        var id = ++_lastBreakpointId;
+
+        try
+        {
+            return new PlacedBreakpoint( id, request, BreakpointPlace.Find( _locations, request.Line, request.Column ) ) { Rule = BreakpointRule.Create( request ) };
+        }
+        catch ( RequestException exception )
+        {
+            return new PlacedBreakpoint( id, request, null ) { Problem = exception.Message };
+        }
+    }
+
+    /// <summary>
+    /// The breakpoints at a place that stop the script now, or null when there is none at all, as at debug().
+    /// </summary>
+    private List<PlacedBreakpoint> FindHits( DebugBreak info )
+    {
+        PlacedBreakpoint[] placed;
+
+        lock ( _gate )
+            placed = [.. _breakpoints.Where( breakpoint => breakpoint.Location is { } location && location.Line == info.Line && location.Column == info.Column )];
+
+        if ( placed.Length == 0 )
+            return null;
+
+        // Each of them counts its hits, so all of them are asked
+
+        var hits = new List<PlacedBreakpoint>();
+
+        foreach ( var breakpoint in placed )
+        {
+            try
+            {
+                if ( breakpoint.Rule == null || breakpoint.Rule.Stops( info, Evaluator, out var log ) )
+                    hits.Add( breakpoint );
+                else if ( log != null )
+                    Log( log, info.Line );
+            }
+            catch ( RequestException exception )
+            {
+                connection.SendOutput( "stderr", $"{Place( info.Line, info.Column )}: {exception.Message}\n" );
+                hits.Add( breakpoint );
+            }
+        }
+
+        return hits;
     }
 
     // Stopping and going on
@@ -419,8 +503,19 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
         if ( ScriptEvaluator.IsInspecting )
             return;
 
+        var hits = reason == null ? FindHits( info ) : [];
+
+        if ( reason == null && hits is { Count: 0 } )
+        {
+            // A step or a pause can end here all the same
+
+            if ( !EndsStep( info.Frame ) )
+                return;
+
+            (reason, _reason) = (_reason, null);
+        }
+
         ScriptStop stop;
-        JsonArray hits;
 
         lock ( _gate )
         {
@@ -428,8 +523,6 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
 
             if ( _hasEnded || (reason == "step" && !_steps.Any( step => step.EndsAt( info.Frame ) )) || (reason is "pause" or "entry" && _pending != reason) )
                 return;
-
-            hits = [.. _breakpoints.Where( breakpoint => breakpoint.Location is { } location && location.Line == info.Line && location.Column == info.Column ).Select( breakpoint => (JsonNode) breakpoint.Id )];
 
             _steps = [.. _steps.Where( step => !step.Follows( info.Frame ) )];
             _pending = null;
@@ -453,8 +546,8 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
             ["allThreadsStopped"] = false
         };
 
-        if ( hits.Count > 0 )
-            body["hitBreakpointIds"] = hits;
+        if ( hits is { Count: > 0 } )
+            body["hitBreakpointIds"] = new JsonArray( [.. hits.Select( hit => (JsonNode) hit.Id )] );
         else if ( reason == null )
             body["description"] = "Paused on debug()";
 

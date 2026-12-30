@@ -41,8 +41,9 @@ A `launch.json` can set more:
 The method registers the services in an `IServiceCollection`, or returns an `IServiceProvider`. The debugger calls
 it, and runs nothing else of the application. [The documentation](https://stillpoint-software.github.io/hyperbee.xs/vscode.html) has an example.
 
-Not there yet: conditions on breakpoints, log points, stops at exceptions, and the variables of the
-functions that called the one where the script stopped. A function without a block, such as `x => x + 1`,
+Breakpoints can have a condition, a hit count or a log message, all with XS expressions.
+
+Not there yet: stops at exceptions, and the variables of the functions that called the one where the script stopped. A function without a block, such as `x => x + 1`,
 has no statement to stop at.
 
 ## Packages
