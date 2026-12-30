@@ -162,7 +162,7 @@ internal sealed partial class CompletionFinder
 
         var names = variable != null && watch!.Functions.TryGetValue( variable, out var function )
             ? function.Parameters.Select( ( parameter, i ) => (parameter.Name, Detail: TypeNames.Describe( function, i )) ).Skip( call.Count )
-            : call.Overloads.SelectMany( parameters => parameters.Skip( call.Count ) ).Select( parameter => (Name: parameter.Name ?? "", Detail: TypeNames.Describe( parameter )) );
+            : (variable != null ? TypeCatalog.ParametersOf( variable.Type ) : call.Overloads).SelectMany( parameters => parameters.Skip( call.Count ) ).Select( parameter => (Name: parameter.Name ?? "", Detail: TypeNames.Describe( parameter )) );
 
         return names
             .Where( parameter => parameter.Name.Length > 0 && !call.Used.Contains( parameter.Name ) )

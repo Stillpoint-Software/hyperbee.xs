@@ -219,7 +219,7 @@ In a folder that you have not [trusted](https://code.visualstudio.com/docs/edito
 - The editor doesn't know the types and extensions that your application adds to XS.
 - It doesn't read `launch.json` either. A type from its `references`, `packages` or `services` gets an error in the editor, and the script still runs.
 - There is no hover text, no going to a definition, no renaming and no formatting.
-- Completion doesn't offer the parameter names of a delegate, as in `f( first: 1 )`.
+- For a variable with a lambda, completion offers the names of its delegate type, such as `arg1` and `arg2`. XS takes no other names there. For a function, as in `int Area( int width, int height )`, it offers the names of the function.
 
 **Breakpoints and steps**
 
