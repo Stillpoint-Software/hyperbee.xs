@@ -20,6 +20,10 @@ public interface ITypeRewriter
     Expression RewriteMemberExpression( Expression targetExpression, string name, IReadOnlyList<Type> typeArgs, IReadOnlyList<Expression> args );
 }
 
+// The collection has indexes, and they can't be these
+
+internal sealed class WrongIndexException( string message ) : InvalidOperationException( message );
+
 public class TypeResolver : ITypeResolver, ITypeRewriter
 {
     public ReferenceManager ReferenceManager { get; }
@@ -290,9 +294,14 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             if ( rank != indexes.Count )
                 throw new InvalidOperationException( $"This array has {rank} dimension{(rank == 1 ? "" : "s")}, but was given {indexes.Count} indexes." );
 
-            return ScriptError.Build<Expression>(
-                () => Expression.ArrayAccess( targetExpression, indexes.Select( XsParser.FromNative ).Select( ToArrayIndex ) ),
-                () => $"The index of an array has to be a whole number, but this is {Describe( indexes.Select( index => index.Type ) )}." );
+            try
+            {
+                return Expression.ArrayAccess( targetExpression, indexes.Select( XsParser.FromNative ).Select( ToArrayIndex ) );
+            }
+            catch ( Exception exception ) when ( exception is not SyntaxException && ScriptError.IsMistake( exception ) )
+            {
+                throw new WrongIndexException( $"The index of an array has to be a whole number, but this is {Describe( indexes.Select( index => index.Type ) )}." );
+            }
         }
 
         // Find the best match based on parameter types
@@ -307,7 +316,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             foreach ( var index in indexes )
                 TargetTypedExpression.ThrowIfNoTarget( index );
 
-            throw new InvalidOperationException( $"The indexer of '{targetExpression.Type}' can't be used with {Describe( indexes.Select( index => index.Type ) )}." );
+            throw new WrongIndexException( $"The indexer of '{targetExpression.Type}' can't be used with {Describe( indexes.Select( index => index.Type ) )}." );
         }
 
         if ( SpanItems.TypeOf( targetExpression.Type ) != null )

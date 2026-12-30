@@ -16,16 +16,25 @@ public partial class XsParser
                 ctx => ctx.StartsWith( "[" ) && !ctx.IsAfterBody(),
                 Between(
                     OpenBracket,
-                    Separated( Terms.Char( ',' ), Value( expression ) ),
+                    Separated( Terms.Char( ',' ), Located( Value( expression ) ) ),
                     CloseBracket
                 )
             )
-            .Then( ( ctx, indexes ) =>
+            .Then( ( ctx, located ) =>
             {
                 var (_, resolver) = ctx;
+                Expression[] indexes = [.. located.Select( index => index.Value )];
 
                 TargetTypedExpression.ThrowIfNoTarget( targetExpression );
-                return GetFromEnd( ctx, targetExpression, indexes ) ?? resolver.RewriteIndexerExpression( targetExpression, indexes );
+
+                try
+                {
+                    return GetFromEnd( ctx, targetExpression, indexes ) ?? resolver.RewriteIndexerExpression( targetExpression, indexes );
+                }
+                catch ( WrongIndexException exception ) when ( located.Count == 1 )
+                {
+                    throw ScriptError.At( ctx, located[0].Offset, exception );
+                }
             }
         );
     }
