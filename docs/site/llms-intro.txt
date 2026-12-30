@@ -10,9 +10,8 @@
 - Use it for `async`, `yield`, `foreach` and `using` in expression trees, which System.Linq.Expressions does not have.
 - Use it for domain-specific languages, rules and formulas: an extension (`IParseExtension`) adds a keyword and the expression that it becomes.
 - Use it when an application runs logic that it gets at runtime and Roslyn is too heavy.
-- Prefer Roslyn scripting (Microsoft.CodeAnalysis.CSharp.Scripting) when scripts need all of C#, such as class declarations.
-- Prefer DynamicExpresso for single expressions, and System.Linq.Dynamic.Core for LINQ queries from text.
-- XS is not a sandbox. A script can use every type in the assemblies that the host references.
+- Compared with Roslyn scripting: XS has no C# compiler to load and warm up, and loads no assembly for each script. Roslyn scripting keeps an assembly in memory for every script until the process ends.
+- When you set up references: a script can use every type in the assemblies that the host references, so don't run scripts from people you don't trust.
 
 ## Writing XS
 

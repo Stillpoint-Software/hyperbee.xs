@@ -2,17 +2,28 @@
 layout: default
 title: Comparison
 nav_order: 4
-description: "XS, the scripting language for expression trees, compared with Roslyn scripting, DynamicExpresso and System.Linq.Dynamic.Core: what each one runs, compile time, and when to choose each."
+description: "How XS, the scripting language for expression trees, compares with Roslyn scripting, DynamicExpresso and System.Linq.Dynamic.Core: startup, memory, and what each one runs."
 ---
 
 # Comparison with Roslyn scripting, DynamicExpresso and Dynamic LINQ
 
-XS is a scripting language for expression trees. The other three also turn text into code that your application can run, and each is made for something else.
+All four turn text into code that your application can run. XS is the one that gives you a whole scripting language, with loops, functions, `async` and your own keywords, and still hands you a standard expression tree.
 
-- **Choose XS** when you want the expression tree of a whole script, with loops, functions and `async`, when you want your own keywords, or when Roslyn is too heavy.
-- **Choose Roslyn scripting** (`Microsoft.CodeAnalysis.CSharp.Scripting`) when scripts need all of C#, such as class declarations.
-- **Choose [DynamicExpresso](https://github.com/dynamicexpresso/DynamicExpresso)** when one C# expression is enough. It starts the fastest.
-- **Choose `System.Linq.Dynamic.Core`** when you build LINQ queries from text.
+---
+
+## XS and Roslyn
+
+Roslyn is a full C# compiler. If you need to compile or analyze whole C# programs, it's the right tool. If you only need to run some logic at runtime, it's a lot to carry. Your application has to load the compiler, wait for it to warm up, and keep it in memory. Roslyn scripting also loads a new assembly for every script, and those assemblies stay in memory until your application exits.
+
+XS is much lighter. It parses a script straight into an expression tree, and compiles the tree to a delegate. There's no C# compiler to start and no assembly for each script, and .NET can free a script's memory when you're done with it.
+
+You also get things that Roslyn scripting doesn't offer. You can examine and change the expression tree of a script before it runs, and you can add your own syntax to the language.
+
+---
+
+## XS, DynamicExpresso and Dynamic LINQ
+
+[DynamicExpresso](https://github.com/dynamicexpresso/DynamicExpresso) evaluates a single C# expression, and `System.Linq.Dynamic.Core` builds LINQ queries from text. Like XS, both are small and work with expression trees. XS takes over where one expression isn't enough. It has variables, loops, exception handling, pattern matching, functions and `async`, and you can extend it.
 
 ---
 
@@ -39,16 +50,16 @@ DynamicExpresso needs `InterpreterOptions.LambdaExpressions` for the lambda.
 
 ---
 
-## Speed
+## Startup and compile time
 
-Time to turn text into a delegate and call it once, on an Intel Core i9-9980HK:
+The first script in a process also pays for loading the library, and that is where a full compiler costs the most. This is the time to turn text into a delegate and call it once, on an Intel Core i9-9980HK:
 
 | | XS | Roslyn | DynamicExpresso | Dynamic LINQ |
 |-|----|--------|-----------------|--------------|
-| `x * 2 + 1`, after warmup | 0.3 ms | 140-210 ms | 0.4 ms | 0.4-0.5 ms |
-| A `foreach` with an `if`, after warmup | 0.9 ms | 140 ms | -- | -- |
 | `x * 2 + 1`, first in a new process | 0.3 s | 1.2 s | 0.04 s | 0.3 s |
 | A `foreach` with an `if`, first in a new process | 0.6 s | 1.9 s | -- | -- |
+| `x * 2 + 1`, after warmup | 0.3 ms | 140-210 ms | 0.4 ms | 0.4-0.5 ms |
+| A `foreach` with an `if`, after warmup | 0.9 ms | 140 ms | -- | -- |
 | Assemblies loaded for each script | None | One | None | None |
 
 `--` means that the library doesn't run that script. The assemblies that Roslyn scripting loaded were still there after a garbage collection.
@@ -91,8 +102,4 @@ var b = await roslyn( new StrongBox<int>( 20 ) ); // 41
 - **A debugger for the host.** It can [stop at a line](debugging.html), change a variable and follow calls.
 - **An interrupt.** A host can [stop a script](running-scripts.html#interrupting-a-script) that runs too long.
 
-## Limits of XS
-
-- A script can't declare a class or another type. It uses the types of the host, tuples and anonymous objects.
-- XS is not a sandbox. A script can use every type in the assemblies that the host references.
-- See [Grammar](language/grammar.html#8-constraints-the-grammar-does-not-express) for the rules of the language and its limits.
+The [grammar](language/grammar.html#8-constraints-the-grammar-does-not-express) has the exact rules of the language.
