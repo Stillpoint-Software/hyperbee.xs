@@ -283,7 +283,7 @@ public partial class XsParser
         // A group can't be a type, so only here do parentheses with types hold one: o as ( int, string )
 
         var primaryExpression = accessorExpression.LeftOperators( // casting
-            OneOf( TupleTypeConstant(), accessorExpression ),
+            OneOf( TupleTypeConstant(), TypeConstantBeforeColon(), accessorExpression ),
             (Terms.Text( "as?" ), ( left, right ) => TupleNames.SetCast( AsOrNull( left, CastToType( right, nullable: true ) ), right )),
             (Terms.Text( "as" ), ( left, right ) => TupleNames.SetCast( ConvertAs( ThrowIfBoxed( left, CastToType( right ) ), CastToType( right ), right ), right ))
         )
