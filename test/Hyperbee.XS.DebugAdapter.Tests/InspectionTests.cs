@@ -203,6 +203,10 @@ public class InspectionTests
     [DataRow( "b + ( 1 + 2 )", "int: 3" )]
     [DataRow( "(nint) 5", "nint: 5" )]
     [DataRow( "(nuint) 5 == 5", "bool: true" )]
+    [DataRow( "(nint) 5 * 2", "nint: 10" )]
+    [DataRow( "(nuint) 5 >> 1", "nuint: 2" )]
+    [DataRow( "(nint) 7 % k > 0", "bool: true" )]
+    [DataRow( "new KeyValuePair<int, int>( 1, 2 ) == new KeyValuePair<int, int>( k - 1, 2 )", "bool: true" )]
     public async Task Watch_ShouldHaveTheTypeThatTheScriptHas( string expression, string expected )
     {
         await using var client = await StopAfter( $"uint u = 1; ulong g = 5; var c = true; uint? m = 4; byte b = 0; const int k = 2; var r = {expression};" );

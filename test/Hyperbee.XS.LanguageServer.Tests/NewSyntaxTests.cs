@@ -63,6 +63,9 @@ public class NewSyntaxTests
     [DataRow( "var x = 1; if ( true ) { x = 2; } ( s: \"a\", n: 1 ).|", "n" )]
     [DataRow( "nint n = 5; n.|", "ToInt64" )]
     [DataRow( "ni|", "nint" )]
+    [DataRow( "nu|", "nuint" )]
+    [DataRow( "nint n = 5; var m = n * 2; m.|", "ToInt64" )]
+    [DataRow( "nint n = 5; ( n % 2 == 1 ).|", "CompareTo" )]
     // Spans
     [DataRow( "var s = \"abc\".AsSpan(); s.|", "Length" )]
     [DataRow( "ReadOnlySpan<char> s = \"abc\"; s.|", "ToArray" )]
