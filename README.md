@@ -141,6 +141,10 @@ var size = if ( total > 40 ) { "big"; } else { "small"; };
 The [language reference](https://stillpoint-software.github.io/hyperbee.xs/language/language.html) has a page for each feature. The
 [grammar](https://stillpoint-software.github.io/hyperbee.xs/language/grammar.html) has the exact syntax.
 
+## VS Code
+
+You can write and debug `.xs` files in VS Code. The extension completes your code and shows errors as you type. You can set breakpoints, step through a script, and watch any expression. See [XS in VS Code](https://stillpoint-software.github.io/hyperbee.xs/vscode.html) to install it and debug your first script.
+
 ## Using your own types
 
 Pass the assemblies that scripts can use to `TypeResolver.Create`. The core library, LINQ and `Console` are always there:
@@ -159,7 +163,6 @@ See [Running scripts](https://stillpoint-software.github.io/hyperbee.xs/running-
 ## Debugging and warnings
 
 - **[Debugger](https://stillpoint-software.github.io/hyperbee.xs/debugging.html):** stop at `debug();`, at a line or at every statement, read and change variables, and follow calls.
-- **[VS Code extension](https://stillpoint-software.github.io/hyperbee.xs/vscode.html):** write and debug `.xs` files, with errors as you type, completion, breakpoints and watches.
 - **[Warnings](https://stillpoint-software.github.io/hyperbee.xs/warnings.html):** find code that runs but is probably a mistake.
 - **Syntax errors** show the line, mark the place, and suggest a name that comes close.
 

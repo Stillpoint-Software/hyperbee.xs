@@ -2,7 +2,7 @@
 layout: default
 title: Language
 has_children: true
-nav_order: 1
+nav_order: 3
 description: "The XS language for expression trees: every feature, with the page that explains it and what it looks like."
 ---
 

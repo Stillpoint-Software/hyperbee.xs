@@ -1,7 +1,7 @@
 ---
 layout: default
 title: Expression Trees
-nav_order: 5
+nav_order: 6
 description: "Turn an XS script into a .NET expression tree, and a tree into XS or C# text with ToXS() and ToExpressionString()."
 ---
 
