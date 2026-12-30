@@ -761,13 +761,20 @@ XS uses version 1.7.19 of Hyperbee.Expressions and version 1.7.16 of the Hyperbe
 those versions is known that a script can reach. The packages bring them, so only a host that forces an older
 version has the defects below.
 
-Two limits remain:
+Four limits remain:
 
 - Expressions and blocks can be 800 levels deep, and functions, lambdas and `async` blocks 100. An `if` with
   a block takes two levels, so a chain of 390 `else if` fits. A deeper script is refused with a syntax error.
 - With .NET's interpreter, which a host gets with `Compile( preferInterpretation: true )`, a function can't
   change a field of a struct that is itself in an array or another struct, as in `F( ref a[0].Item2 )`. The
   change is lost. `xs run`, the prompt and notebooks don't use the interpreter, and do it right.
+- With .NET's interpreter, `Interlocked.Add( ref r, 1 )` and `Interlocked.Increment( ref r )` aren't atomic, because
+  the interpreter gives the method a copy of the variable. Changes from several threads can get lost. The other
+  methods of `Interlocked` that take a `ref` probably have the same limit, but only these two were measured. Use a
+  `lock`, or compile the script.
+- With .NET's interpreter, a `catch` with a `when` can miss an exception that comes from the middle of an expression,
+  as in `try { t += int.Parse( s ); } catch ( FormatException ) when ( t > 0 ) { t = 0; }`. The exception leaves the
+  `try`. Give the result of the call a variable first, or test the condition inside the `catch`.
 
 With version 1.7.18 of Hyperbee.Expressions or older, `inject` and `fetch` in an `async` or `enumerable` block fail
 with a `TypeAccessException` when the script runs. That happens when the host uses the Hyperbee compiler and a service
