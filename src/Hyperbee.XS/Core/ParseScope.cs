@@ -37,7 +37,7 @@ public class ParseScope
     }
 
     /// <summary>
-    /// Adds a variable that an expression introduces, such as "out var x" or "is int x".
+    /// Adds a variable that an expression introduces, such as "var x = 1", "out var x" or "is int x".
     /// </summary>
     /// <remarks>
     /// The name belongs to the current scope. When that scope has no block of its own to declare the

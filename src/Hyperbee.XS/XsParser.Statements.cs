@@ -328,7 +328,7 @@ public partial class XsParser
                 var variable = TupleNames.Variable( right, left );
 
                 ctx.ThrowIfDeclared( left, ident.Offset + left.Length );
-                ctx.Scope().Variables.Add( left, variable );
+                ctx.Scope().AddFromExpression( left, variable );
 
                 ScriptLambda.SetName( right, left );
                 return Assign( variable, right );

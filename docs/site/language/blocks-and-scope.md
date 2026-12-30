@@ -62,6 +62,18 @@ x; // 1
 
 A name can be declared once in each block, and must be declared before it is used.
 
+A variable from the head of a loop, such as the `item` below, belongs to the loop. All its passes share the variable, and nothing after the loop can use it. Only `foreach` has a new variable for each pass:
+
+```xs
+var queue = new Queue<int>( [1, 2, 3] );
+var total = 0;
+while ( queue.TryDequeue( out var item ) )
+{
+    total += item;
+}
+total; // 6
+```
+
 ## The value of a script
 
 The value of a script is that of its last statement. `return` ends the script early:

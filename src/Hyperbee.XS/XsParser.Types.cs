@@ -39,7 +39,7 @@ public partial class XsParser
                     // Declared before its value, so that a lambda can call itself
                     var variable = TupleNames.Set( Variable( type, name ), shape );
                     ctx.ThrowIfDeclared( name );
-                    ctx.Scope().Variables.Add( name, variable );
+                    ctx.Scope().AddFromExpression( name, variable );
 
                     var initial = ParseValue( ctx, type, shape );
                     ScriptLambda.SetName( initial, name );
