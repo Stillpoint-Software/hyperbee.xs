@@ -356,9 +356,12 @@ public class SteppingTests
     [TestMethod]
     public async Task Tasks_ShouldStopAtTheSameTime()
     {
+        // Yield always goes on later. A delay can be over before the await on a busy machine, and then the first
+        // stop holds the script before it starts the second task.
+
         const string script = """
             var f = ( int x ) => async {
-                await Task.Delay( 20 );
+                await Task.Yield();
                 var y = x * 10;
                 y;
             };
