@@ -447,7 +447,23 @@ public static class XsContextExtensions
         var words = name.Split( '<', '>', ',', '?', '[', ']', ' ' ).Where( word => word.Length > 0 ).ToArray();
         var unknown = words.FirstOrDefault( word => !word.Contains( '.' ) && !resolver.HasType( word ) );
 
-        return new SyntaxException( $"The type '{name}' does not exist.{(unknown == null ? "" : Suggestion.For( unknown, TypeResolver.Keywords.Concat( resolver.GetTypeNames() ), shortest: 4 ))}", cursor, offset );
+        return new SyntaxException( $"The type '{name}' does not exist.{(unknown == null ? "" : Suggestion.For( unknown, TypeResolver.Keywords.Concat( resolver.GetTypeNames() ), shortest: 4 ))}", cursor, offset + FindFirstWord( name, unknown ) );
+    }
+
+    private static int FindFirstWord( string text, string word )
+    {
+        if ( word == null )
+            return 0;
+
+        for ( var at = text.IndexOf( word, StringComparison.Ordinal ); at >= 0; at = text.IndexOf( word, at + 1, StringComparison.Ordinal ) )
+        {
+            var end = at + word.Length;
+
+            if ( (at == 0 || !Character.IsIdentifierPart( text[at - 1] )) && (end == text.Length || !Character.IsIdentifierPart( text[end] )) )
+                return at;
+        }
+
+        return 0;
     }
 
     // Where a word that was just read starts

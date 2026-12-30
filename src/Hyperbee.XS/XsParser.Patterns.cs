@@ -135,7 +135,7 @@ public partial class XsParser
 
     // string s, { Length: > 3 } s, string { Length: > 3 } s, ( 1, var y ), Point( 1, _ ) { Length: > 3 } p
 
-    private sealed record TypePattern( Type Type, TupleShape Shape, IReadOnlyList<(string[] Path, Pattern Pattern)> Members, string Name ) : Pattern
+    private sealed record TypePattern( Type Type, TupleShape Shape, IReadOnlyList<(string[] Path, int[] Offsets, Pattern Pattern)> Members, string Name ) : Pattern
     {
         public IReadOnlyList<PatternPart> Parts { get; init; }
 
@@ -181,8 +181,8 @@ public partial class XsParser
             if ( Parts != null )
                 test = Both( test, BuildParts( context, ReadsAnyTuple( input.Type ) ? Convert( input, typeof( ITuple ) ) : value ) );
 
-            foreach ( var (path, pattern) in Members ?? [] )
-                test = Both( test, BuildMember( context, value, path, pattern ) );
+            foreach ( var (path, offsets, pattern) in Members ?? [] )
+                test = Both( test, BuildMember( context, value, path, offsets, pattern ) );
 
             if ( Name is not (null or "_") )
                 test = Both( test, Declare( context, Name, value ) );
@@ -250,20 +250,29 @@ public partial class XsParser
         }
 
         // { A.B: 5 } is { A: { B: 5 } }
-        private static Expression BuildMember( ParseContext context, Expression value, Span<string> path, Pattern pattern )
+        private static Expression BuildMember( ParseContext context, Expression value, Span<string> path, ReadOnlySpan<int> offsets, Pattern pattern )
         {
             var (_, resolver) = context;
             // The names of a tuple are not known any more when the patterns are compared
             path[0] = TupleNames.FindField( TupleNames.Of( value ), path[0] ) ?? path[0];
 
-            var member = TupleValue.FindField( value, path[0] ) ?? resolver.RewriteMemberExpression( value, path[0], null, null );
+            Expression member;
+
+            try
+            {
+                member = TupleValue.FindField( value, path[0] ) ?? resolver.RewriteMemberExpression( value, path[0], null, null );
+            }
+            catch ( Exception exception ) when ( ScriptError.IsMistake( exception ) )
+            {
+                throw ScriptError.At( context, offsets[0], exception );
+            }
 
             if ( path.Length == 1 )
                 return Hold( member, held => pattern.Build( context, held ).Test );
 
             var held = TupleNames.Variable( member );
             var inner = IsNullable( held.Type ) ? Property( held, "Value" ) : (Expression) held;
-            var test = BuildMember( context, inner, path[1..], pattern );
+            var test = BuildMember( context, inner, path[1..], offsets[1..], pattern );
 
             if ( !held.Type.IsValueType || IsNullable( held.Type ) )
                 test = Both( IsNotNull( held ), test );
@@ -630,20 +639,22 @@ public partial class XsParser
                 : throw context.FindMistake( "Invalid pattern." );
         }
 
-        private List<(string[], Pattern)> ReadMembers( ParseContext context )
+        private List<(string[], int[], Pattern)> ReadMembers( ParseContext context )
         {
             var cursor = context.Scanner.Cursor;
-            var members = new List<(string[], Pattern)>();
+            var members = new List<(string[], int[], Pattern)>();
 
             TryReadChar( context, '{' );
 
             while ( !TryReadChar( context, '}' ) )
             {
                 var path = new List<string>();
+                var offsets = new List<int>();
 
                 do
                 {
                     context.SkipWhiteSpace();
+                    offsets.Add( cursor.Offset );
 
                     if ( !IdentifierReader.TryRead( cursor, out var name ) )
                         throw new SyntaxException( "Invalid pattern: expected the name of a member.", cursor );
@@ -654,7 +665,7 @@ public partial class XsParser
                 if ( !TryReadChar( context, ':' ) )
                     throw new SyntaxException( "Invalid pattern: expected ':' after the name of a member.", cursor );
 
-                members.Add( ([.. path], Read( context )) );
+                members.Add( ([.. path], [.. offsets], Read( context )) );
 
                 if ( TryReadChar( context, ',' ) )
                     continue;

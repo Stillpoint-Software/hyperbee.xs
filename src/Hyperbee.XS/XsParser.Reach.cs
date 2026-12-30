@@ -200,7 +200,7 @@ public partial class XsParser
                     if ( test.Parts != null )
                         tests.AddRange( ReadParts( place, test.ReadsAnyTuple( type ) ? typeof( ITuple ) : narrowed, test, isTrue ) );
 
-                    foreach ( var (path, inner) in test.Members ?? [] )
+                    foreach ( var (path, _, inner) in test.Members ?? [] )
                         tests.Add( ReadMember( place, narrowed, path, inner, isTrue ) );
 
                     return Join( isTrue, [.. tests] );
