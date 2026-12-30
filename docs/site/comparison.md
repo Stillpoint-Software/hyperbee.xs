@@ -1,7 +1,7 @@
 ---
 layout: default
 title: Comparison
-nav_order: 4
+nav_order: 5
 description: "How XS, the scripting language for expression trees, compares with Roslyn scripting, DynamicExpresso and System.Linq.Dynamic.Core: startup, memory, and what each one runs."
 ---
 
