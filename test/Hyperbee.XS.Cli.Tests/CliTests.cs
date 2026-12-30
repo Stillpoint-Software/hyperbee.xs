@@ -592,15 +592,6 @@ public class CliTests
         return (shown[at - 1].TrimEnd(), shown[at].IndexOf( '^' ));
     }
 
-    private sealed class TerminalOutput( IAnsiConsoleOutput output ) : IAnsiConsoleOutput
-    {
-        public TextWriter Writer => output.Writer;
-        public bool IsTerminal => true;
-        public int Width => output.Width;
-        public int Height => output.Height;
-        public void SetEncoding( System.Text.Encoding encoding ) => output.SetEncoding( encoding );
-    }
-
     [TestMethod]
     public void Repl_ShouldCarryOn_AfterAnErrorWithBrackets()
     {

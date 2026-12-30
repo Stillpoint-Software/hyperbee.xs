@@ -52,18 +52,13 @@ internal class RunScriptCommand : Command<RunScriptCommand.Settings>
             {
                 var result = Script.Show( script, settings.CreateConfig() );
 
-                AnsiConsole.MarkupInterpolated( $"[green]Result:[/]\n" );
-                AnsiConsole.Write( new Panel( new Text( result ) )
-                {
-                    Border = BoxBorder.Rounded,
-                    Expand = true
-                } );
+                Output.Tree( result );
             }
             else
             {
                 var result = Script.Execute( script, settings.CreateConfig() );
 
-                AnsiConsole.MarkupInterpolated( $"[green]Result:[/] {result}\n" );
+                Output.Line( $"[green]Result:[/] {result}" );
             }
         }
         catch ( Exception ex )

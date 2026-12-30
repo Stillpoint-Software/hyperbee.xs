@@ -51,7 +51,7 @@ internal class CompileCommand : Command<CompileCommand.Settings>
                 settings.FunctionName,
                 settings.CreateConfig() );
 
-            AnsiConsole.MarkupInterpolated( $"[green]Result:[/] {result}\n" );
+            Output.Line( $"[green]Result:[/] {result}" );
         }
         catch ( Exception ex )
         {

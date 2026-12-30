@@ -29,20 +29,20 @@ internal static class RunSettingsHelper
                 var type = typeResolver.ResolveType( value );
                 if ( type == null )
                 {
-                    AnsiConsole.MarkupInterpolated( $"[yellow]Warning: Could not find extension '{value}'[/]\n" );
+                    Output.Line( $"[yellow]Warning: Could not find extension '{value}'[/]" );
                     return default;
                 }
 
                 if ( Activator.CreateInstance( type ) is IParseExtension extension )
                 {
-                    AnsiConsole.MarkupInterpolated( $"[green]Loaded:'{type.FullName}'[/]\n" );
+                    Output.Line( $"[green]Loaded:'{type.FullName}'[/]" );
                     return extension;
                 }
 
             }
             catch ( Exception ex )
             {
-                AnsiConsole.MarkupInterpolated( $"[yellow]Warning: Could not load extension '{value}': {ex.Message}[/]\n" );
+                Output.Line( $"[yellow]Warning: Could not load extension '{value}': {ex.Message}[/]" );
             }
             return default;
         }
@@ -72,7 +72,7 @@ internal static class RunSettingsHelper
             }
             catch ( Exception ex )
             {
-                AnsiConsole.MarkupInterpolated( $"[yellow]Warning: Could not load assembly '{value}': {ex.Message}[/]\n" );
+                Output.Line( $"[yellow]Warning: Could not load assembly '{value}': {ex.Message}[/]" );
             }
         }
     }

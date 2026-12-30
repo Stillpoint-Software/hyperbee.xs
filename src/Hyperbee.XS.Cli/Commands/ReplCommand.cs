@@ -120,7 +120,7 @@ internal class SpectreConsoleLogger : ILogger
         { LogLevel.Minimal, "green" }
     };
 
-    public void Log( LogLevel level, string data ) => AnsiConsole.MarkupInterpolated( $"[{LogColors[level]}]{data}[/]\n" );
+    public void Log( LogLevel level, string data ) => Output.Line( $"[{LogColors[level]}]{data}[/]" );
     public void Log( ILogMessage message ) => Log( message.Level, message.Message );
     public void LogDebug( string data ) => Log( LogLevel.Debug, data );
     public void LogError( string data ) => Log( LogLevel.Error, data );
