@@ -449,6 +449,21 @@ exports.create = ( { until, problems, complete } ) => {
             assert.equal( await act( 'start' ), '(script) 2' );
         } ),
 
+        'an exception that nothing catches stops the script, without a setting': test( async () => {
+            await write( 'fails.xs', 'int half( int n ) {\n    return 10 / n;\n}\ntry { half( 0 ); } catch { }\nhalf( 0 );\n' );
+            assert.equal( await act( 'start' ), 'half 2 < (script) 5' );
+            assert.equal( events( 'stopped' )[ 0 ].body.reason, 'exception' );
+
+            // VS Code shows the message at the line
+
+            await until( () => answers( 'exceptionInfo' ).length, 'the question about the exception' );
+            assert.equal( answers( 'exceptionInfo' )[ 0 ].body.exceptionId, 'System.DivideByZeroException' );
+
+            await vscode.commands.executeCommand( 'workbench.action.debug.continue' );
+            await until( () => events( 'terminated' ).length, 'the end of the script' );
+            assert.equal( events( 'exited' )[ 0 ].body.exitCode, 1 );
+        } ),
+
         'a breakpoint on a blank line moves': test( async () => {
             const { document } = await write( 'moved.xs', 'var x = 1;\n\nx;\n' );
             breakAt( document, 2 );
@@ -479,7 +494,8 @@ exports.create = ( { until, problems, complete } ) => {
         'a script that throws shows where': test( async () => {
             const { document } = await write( 'throws.xs', 'var x = 1;\nthrow new ArgumentException( "bad" );\n' );
 
-            await vscode.commands.executeCommand( 'workbench.action.debug.start' );
+            assert.equal( await act( 'start' ), '(script) 2' );
+            await vscode.commands.executeCommand( 'workbench.action.debug.continue' );
             await until( () => events( 'terminated' ).length, 'the end of the script' );
 
             assert.match( output( 'stderr' ), /ArgumentException: bad/ );

@@ -46,6 +46,30 @@ public class TestLibrary
         Thread.Sleep( Timeout.Infinite );
     }
 
+    public static int HandleOwnError()
+    {
+        try
+        {
+            throw new InvalidOperationException( "Handled inside." );
+        }
+        catch ( InvalidOperationException )
+        {
+            return 3;
+        }
+    }
+
+    public static int CatchErrorOf( Func<int> function )
+    {
+        try
+        {
+            return function();
+        }
+        catch ( DivideByZeroException )
+        {
+            return -1;
+        }
+    }
+
     public static async Task<int> WaitAndReturn( int value )
     {
         await Task.Delay( 1 );

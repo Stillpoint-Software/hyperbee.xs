@@ -63,7 +63,7 @@ internal sealed class ScriptEvaluator( XsConfig config, ScriptServices services 
         if ( targetType != null )
             scope.Variables.Add( Target, Expression.Variable( targetType, Target ) );
 
-        var before = stop.Info.Variables;
+        var before = stop.Values;
         var state = new Dictionary<string, object>( before );
         var options = CreateOptions( cancellation.ThrowIfCancellationRequested );
         var source = Parse( text, code => _parser.ParseWithState( code, scope, state, options ) );
