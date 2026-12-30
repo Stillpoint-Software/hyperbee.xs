@@ -1059,13 +1059,18 @@ public partial class XsParser
                 if ( Array.FindIndex( [.. arguments], IsNegative ) is >= 0 and var negative )
                     throw new SyntaxException( "The size of an array can't be negative.", ctx.Scanner.Cursor, offsets[negative] );
 
-                return TupleNames.Set( ScriptError.Build(
-                    () => NewArrayBounds( type, arguments.Select( bound => ImplicitConversion.ConvertOrKeep( FromNative( bound ), typeof( int ) ) ) ),
-                    () => $"The size of an array has to be a whole number, but this is {TypeResolver.Describe( arguments.Select( bound => bound.Type ) )}." ), TupleShape.Create( null, [shape] ) );
+                Expression[] sizes = [.. arguments.Select( bound => ImplicitConversion.ConvertOrKeep( FromNative( bound ), typeof( int ) ) )];
+
+                if ( Array.FindIndex( sizes, size => !IsWholeNumber( Underlying( size.Type ) ) ) is >= 0 and var wrong )
+                    throw ScriptError.At( ctx, offsets[wrong], new InvalidOperationException( $"The size of an array has to be a whole number, but this is {TypeResolver.Describe( arguments.Select( bound => bound.Type ) )}." ) );
+
+                return TupleNames.Set( NewArrayBounds( type, sizes ), TupleShape.Create( null, [shape] ) );
             } );
 
         return new( "new", OneOf( inferredArray, new AnonymousObjectParser( expression ), typedObject ).RequireTermination( require: true ) );
     }
+
+    private static bool IsWholeNumber( Type type ) => !type.IsEnum && Type.GetTypeCode( type ) is >= TypeCode.SByte and <= TypeCode.UInt64;
 
     private static bool IsNegative( Expression size ) =>
         ImplicitConversion.IsNumber( Underlying( size.Type ) ) && IsConstant( size ) && Evaluate( size ) is { } value and not char && System.Convert.ToDouble( value ) < 0;

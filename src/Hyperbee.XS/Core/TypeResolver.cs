@@ -292,7 +292,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             var rank = targetExpression.Type.GetArrayRank();
 
             if ( rank != indexes.Count )
-                throw new InvalidOperationException( $"This array has {rank} dimension{(rank == 1 ? "" : "s")}, but was given {indexes.Count} indexes." );
+                throw new InvalidOperationException( $"This array has {rank} dimension{(rank == 1 ? "" : "s")}, but was given {indexes.Count} index{(indexes.Count == 1 ? "" : "es")}." );
 
             try
             {
