@@ -396,16 +396,21 @@ public partial class XsParser
             )
             .And( // conditional
                 OneOrDefault(
-                    If( static ctx => !ctx.IsAfterBody(), Located( Terms.Char( '?' ) ) )
+                    If( static ctx => !ctx.IsAfterBody(), Terms.Char( '?' ) )
                         .And( Choice( expression ) )
                         .AndSkip( Terms.Char( ':' ) )
                         .And( Choice( expression ) )
                 )
             )
-            .Then<Expression>( static ( ctx, parts ) =>
+            .Then<Expression>( static ( ctx, start, _, parts ) =>
             {
-                var (test, ((_, offset), left, right)) = parts;
-                return left == null ? test : Choose( ToCondition( ctx, test, offset ), left, right );
+                var (test, (_, left, right)) = parts;
+
+                if ( left == null )
+                    return test;
+
+                SourceText.SkipSpace( ctx.Scanner.Cursor.Buffer, ref start );
+                return Choose( ToCondition( ctx, test, start ), left, right );
             } )
             .Assignments(
                 (Terms.Text( "=" ), AssignValue),

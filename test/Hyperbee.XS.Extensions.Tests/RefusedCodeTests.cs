@@ -264,7 +264,7 @@ public class RefusedCodeTests
     [DataRow( "var x = 5; if ( ^x ) { 1; }", "A condition needs a 'bool'" )]
     [DataRow( "if ( ^\"a\" ) { 1; } else { 2; }", "but this is a 'string'" )]
     [DataRow( "bool? x = true; if ( ^x ) { 1; }", "A condition needs a 'bool'" )]
-    [DataRow( "var x = 5; x ^? 1 : 2;", "A condition needs a 'bool'" )]
+    [DataRow( "var x = 5; ^x ? 1 : 2;", "A condition needs a 'bool'" )]
     // What .NET refuses
     [DataRow( "^5 = 6;", "Only a variable, an element" )]
     [DataRow( "1;\n  ^5 = 6;", "Only a variable, an element" )]
