@@ -199,11 +199,6 @@ internal static class Script
         }
     }
 
-
-    // An error that the script throws arrives inside a TargetInvocationException
-
-    internal static string ErrorMessage( Exception ex ) => (ex as TargetInvocationException)?.InnerException?.Message ?? ex.Message;
-
     private static Expression Parse( string script, XsConfig config, string assemblyName = null )
     {
         var warnings = new List<XsWarning>();

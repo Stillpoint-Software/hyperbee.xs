@@ -101,7 +101,7 @@ internal class ReplCommand : Command<ReplCommand.Settings>
             }
             catch ( Exception ex )
             {
-                AnsiConsole.MarkupInterpolated( $"[red]Error: {Script.ErrorMessage( ex )}[/]\n" );
+                ErrorText.Show( "Error", ex );
             }
         }
     }
