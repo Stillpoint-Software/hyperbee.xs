@@ -16,6 +16,7 @@ With the extension you can:
 - **Write faster.** Completion knows your variables and functions, and the members of every type that the script uses.
 - **Catch mistakes as you type.** Errors and warnings appear in the editor, with a suggestion when a name comes close.
 - **Step through a script.** Set breakpoints, step into functions, and follow `async` code.
+- **Find the cause of an exception.** The script stops at the statement that threw, with its variables.
 - **See what's going on.** Look at variables, change them while the script is stopped, and watch any XS expression.
 - **Use your application's services.** Scripts that use `config` or `inject` can be debugged too.
 
@@ -131,6 +132,19 @@ Each breakpoint with a condition takes a few microseconds each time that the scr
 
 When tasks of the script stand still at the same time, each has its own entry in the call stack, and goes on by itself.
 
+### Exceptions
+
+When an exception would end the script, the debugger stops at the statement that threw it. The editor shows the type and the message there, and the variables still have the values that led to it. The `finally` and `using` blocks run after you go on. In `async` code, they can have run before.
+
+The **Breakpoints** view has two choices:
+
+- **Uncaught Exceptions** stops at an exception that ends the script. It is on by default.
+- **All Exceptions** also stops at an exception that the script, or the code that called it, catches later.
+
+An exception that .NET code throws and handles itself never stops the script. The same exception stops it once, also when it goes through many calls.
+
+**Variables** shows the exception as `$exception`, with its members. You can use the variables in watches and in the debug console, but not change them.
+
 ### Variables and watches
 
 When the script is stopped, the **Run and Debug** view shows its variables and your watches:
@@ -245,7 +259,7 @@ In a folder that you have not [trusted](https://code.visualstudio.com/docs/edito
 
 **Breakpoints and steps**
 
-- There are no stops at exceptions.
+- An exception in a task that nothing waits for doesn't end the script, so only **All Exceptions** stops at it.
 - The editor doesn't check a condition or a log message while you write it. The debugger does so when the script gets there.
 - A function without a block, such as `x => x + 1`, has no statement to stop at.
 - *Pause* doesn't work during a call into other .NET code, or in a loop without statements.

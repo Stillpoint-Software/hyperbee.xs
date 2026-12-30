@@ -9,7 +9,7 @@ The [documentation](https://stillpoint-software.github.io/hyperbee.xs/vscode.htm
 - **Completion** of variables, functions, members, types and keywords, also from the packages that a script loads.
   It knows the names of tuple values, of arguments, and of the members in `new T { }`, `x with { }` and `x is { }`.
 - **Hover** over a name to see its type, or the parameters of a function.
-- **Debugging** with breakpoints, steps, the call stack, variables and watches.
+- **Debugging** with breakpoints, stops at exceptions, steps, the call stack, variables and watches.
 
 ## What it needs
 
@@ -44,7 +44,10 @@ it, and runs nothing else of the application. The editor uses these settings too
 
 Breakpoints can have a condition, a hit count or a log message, all with XS expressions.
 
-Not there yet: stops at exceptions, and the variables of the functions that called the one where the script stopped. A function without a block, such as `x => x + 1`,
+The script stops at an exception that nothing catches, at the statement that threw it and with its variables.
+The *Breakpoints* view has a choice to stop at all exceptions of the script.
+
+Not there yet: the variables of the functions that called the one where the script stopped. A function without a block, such as `x => x + 1`,
 has no statement to stop at.
 
 ## Packages

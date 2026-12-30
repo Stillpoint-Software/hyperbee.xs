@@ -57,13 +57,38 @@ internal sealed record ScriptStep( StepKind Kind, DebugFrame From )
 /// <summary>
 /// A part of the script that stands still, and what the client asked about it.
 /// </summary>
-internal sealed class ScriptStop( int threadId, DebugBreak info ) : IDebugContainer, IDisposable
+internal sealed class ScriptStop : IDebugContainer, IDisposable
 {
+    private readonly DebugBreak? _info; // null at an exception
     private readonly ManualResetEventSlim _goesOn = new();
 
-    public int ThreadId => threadId;
-    public DebugBreak Info => info;
-    public DebugFrame Frame => info.Frame;
+    public ScriptStop( int threadId, DebugBreak info )
+    {
+        _info = info;
+        ThreadId = threadId;
+        Frame = info.Frame;
+        Definitions = info.VariableDefinitions;
+        Values = info.Variables;
+    }
+
+    public ScriptStop( int threadId, ScriptError error )
+    {
+        ThreadId = threadId;
+        Error = error;
+        Frame = error.Place.Frame;
+        Definitions = error.Place.Definitions;
+        Values = error.Place.Values;
+    }
+
+    public int ThreadId { get; }
+    public DebugFrame Frame { get; }
+    public IReadOnlyDictionary<string, ParameterExpression> Definitions { get; }
+    public IReadOnlyDictionary<string, object> Values { get; }
+
+    /// <summary>
+    /// The exception that stopped the script, or null.
+    /// </summary>
+    public ScriptError Error { get; }
 
     public void Wait() => _goesOn.Wait();
     public void GoOn() => _goesOn.Set();
@@ -73,12 +98,21 @@ internal sealed class ScriptStop( int threadId, DebugBreak info ) : IDebugContai
 
     public int IndexedCount => 0;
 
-    public IEnumerable<DebugItem> Named() => info.VariableDefinitions.Select( item => new DebugItem( item.Key, item.Value.Type, () => info.Variables[item.Key], value => SetVariable( item.Key, value ) ) { Expression = item.Key, Source = item.Value } );
+    public IEnumerable<DebugItem> Named()
+    {
+        var variables = Definitions.Select( item => new DebugItem( item.Key, item.Value.Type, () => Values[item.Key], Error == null ? value => SetVariable( item.Key, value ) : null ) { Expression = item.Key, Source = item.Value } );
+
+        // The name can't be one of a variable
+        return Error == null ? variables : variables.Prepend( new DebugItem( "$exception", Error.Exception.GetType(), () => Error.Exception, null ) );
+    }
 
     public IEnumerable<DebugItem> Indexed( int start, int count ) => [];
 
     public void SetVariable( string name, object value )
     {
+        if ( _info is not { } info )
+            throw new RequestException( "The script stopped at an exception, so its variables can't be changed." );
+
         try
         {
             info.SetVariable( name, value );
@@ -89,6 +123,4 @@ internal sealed class ScriptStop( int threadId, DebugBreak info ) : IDebugContai
             throw new RequestException( exception.Message.Replace( $" (Parameter '{exception.ParamName}')", "" ) );
         }
     }
-
-    public IReadOnlyDictionary<string, ParameterExpression> Definitions => info.VariableDefinitions;
 }

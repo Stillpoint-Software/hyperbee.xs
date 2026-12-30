@@ -12,6 +12,10 @@ internal sealed partial class Adapter
 {
     private const int FramesPerThread = 1_000_000;
 
+    // The names of the choices in the client
+    private const string AllExceptions = "all";
+    private const string UncaughtExceptions = "uncaught";
+
     // Code that runs for the debugger, such as a property, can wait for something that never comes
     private static readonly TimeSpan InspectTime = ScriptEvaluator.MaxTime;
     private static readonly TimeSpan ProgressTime = TimeSpan.FromSeconds( 1 );
@@ -100,7 +104,11 @@ internal sealed partial class Adapter
                     ["supportsCancelRequest"] = true,
                     ["supportsConditionalBreakpoints"] = true,
                     ["supportsHitConditionalBreakpoints"] = true,
-                    ["supportsLogPoints"] = true
+                    ["supportsLogPoints"] = true,
+                    ["supportsExceptionInfoRequest"] = true,
+                    ["exceptionBreakpointFilters"] = new JsonArray(
+                        Filter( AllExceptions, "All Exceptions", "Stops at each exception that comes out of a statement of the script, also when the script catches it.", isDefault: false ),
+                        Filter( UncaughtExceptions, "Uncaught Exceptions", "Stops at an exception that ends the script.", isDefault: true ) )
                 } );
                 break;
 
@@ -114,7 +122,13 @@ internal sealed partial class Adapter
                 break;
 
             case "setExceptionBreakpoints":
+                var filters = Texts( arguments, "filters" );
+                _session.StopsAtExceptions = (filters.Contains( AllExceptions ), filters.Contains( UncaughtExceptions ));
                 _connection.SendResponse( request );
+                break;
+
+            case "exceptionInfo":
+                _connection.SendResponse( request, ExceptionInfo( arguments ) );
                 break;
 
             case "configurationDone":
@@ -371,6 +385,48 @@ internal sealed partial class Adapter
 
     private int ToClientLine( int line ) => line - 1 + _firstLine;
     private int ToClientColumn( int column ) => column - 1 + _firstColumn;
+
+    // Exceptions
+
+    private static JsonObject Filter( string name, string label, string description, bool isDefault ) => new()
+    {
+        ["filter"] = name,
+        ["label"] = label,
+        ["description"] = description,
+        ["default"] = isDefault
+    };
+
+    private JsonObject ExceptionInfo( JsonObject arguments )
+    {
+        if ( _session.FindStop( Number( arguments, "threadId" ) ?? 1 ).Error is not { } error )
+            throw new RequestException( "The script is not stopped at an exception." );
+
+        var details = Details( error.Exception );
+        details["stackTrace"] = _session.CallsOf( error.Place.Frame );
+
+        return new JsonObject
+        {
+            ["exceptionId"] = error.Exception.GetType().FullName,
+            ["description"] = error.Exception.Message,
+            ["breakMode"] = error.IsUncaught ? "unhandled" : "always",
+            ["details"] = details
+        };
+    }
+
+    private static JsonObject Details( Exception exception )
+    {
+        var details = new JsonObject
+        {
+            ["message"] = exception.Message,
+            ["typeName"] = exception.GetType().Name,
+            ["fullTypeName"] = exception.GetType().FullName
+        };
+
+        if ( exception.InnerException is { } inner )
+            details["innerException"] = new JsonArray( Details( inner ) );
+
+        return details;
+    }
 
     // Calls
 

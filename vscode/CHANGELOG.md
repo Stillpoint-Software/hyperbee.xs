@@ -5,6 +5,8 @@ The versions below are the builds before the first release with the extension.
 
 ## 0.5.0
 
+- The script stops at an exception that nothing catches, with the variables of the statement that threw it. *All Exceptions* also stops at the ones that are caught.
+- The value of an exception is its type and message, without the calls inside .NET
 - Debugging of scripts that use `config` or `inject`, with the settings `configuration` and `services` in `launch.json`
 - A breakpoint isn't removed by mistake when another one was removed right before
 - The message says why NuGet refuses the signature of a package
