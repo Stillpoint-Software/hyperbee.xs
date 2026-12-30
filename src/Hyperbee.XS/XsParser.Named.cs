@@ -13,7 +13,7 @@ public partial class XsParser
     /// Makes a call with its arguments in the order of the parameters. Methods with the same name can have
     /// them in different orders, so each order is tried, and one has to fit.
     /// </summary>
-    private static Expression CallInOrder( NamedArguments args, string name, IReadOnlyList<string[]> candidates, Func<IReadOnlyList<Expression>, Expression> call )
+    private static Expression CallInOrder( NamedArguments args, string name, IReadOnlyList<string[]> candidates, Func<IReadOnlyList<Expression>, Expression> call, bool isDelegate = false )
     {
         var orders = candidates
             .Select( args.FindPlaces )
@@ -29,9 +29,11 @@ public partial class XsParser
 
             var unknown = Array.Find( args.Names, given => given != null && !candidates.Any( names => names.Contains( given ) ) );
 
+            var known = string.Join( " or ", candidates.Take( 3 ).Select( names => $"( {string.Join( ", ", names )} )" ) );
+
             throw new SyntaxException( unknown != null
-                ? $"'{name}' has no parameter '{unknown}'."
-                : $"The names of the arguments don't fit the parameters of '{name}': {string.Join( " or ", candidates.Take( 3 ).Select( names => $"( {string.Join( ", ", names )} )" ) )}." )
+                ? $"{(name == null ? "This function" : $"'{name}'")} has no parameter '{unknown}'.{(isDelegate ? $" A delegate has names of its own: {known}." : "")}"
+                : $"The names of the arguments don't fit the parameters{(name == null ? "" : $" of '{name}'")}: {known}." )
             { Place = args.FindWrongName( unknown ) };
         }
 

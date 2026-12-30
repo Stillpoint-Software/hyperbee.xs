@@ -135,7 +135,7 @@ public partial class XsParser
         {
             var names = own == null ? invoke.GetParameters().Select( parameter => parameter.Name ) : own.Parameters.Select( parameter => parameter.Name );
 
-            return CallInOrder( named, own?.Name ?? "The function", [[.. names]], ordered =>
+            return CallInOrder( named, (targetExpression as ParameterExpression)?.Name, [[.. names]], ordered =>
             {
                 var all = own?.Complete( ordered ) ?? ordered;
 
@@ -144,7 +144,7 @@ public partial class XsParser
 
                 var missing = names.Where( ( _, i ) => i < all.Count && all[i] is MissingArgumentExpression && own?.Defaults[i] == null );
                 throw new SyntaxException( $"The function needs a value for {string.Join( " and ", missing.Select( name => $"'{name}'" ) )}." );
-            } );
+            }, isDelegate: own == null );
         }
 
         args = own?.Complete( args ) ?? args;
