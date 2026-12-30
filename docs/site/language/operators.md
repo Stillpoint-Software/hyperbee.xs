@@ -105,6 +105,15 @@ var isGreaterOrEqual = x >= y;  // Greater than or equal
 var isLessOrEqual = x <= y;     // Less than or equal
 ```
 
+Two structs whose type has no `==` of its own are equal when their `Equals` says so, which by default compares what they
+hold. Two objects of a class without an `==` are equal when they are the same object.
+
+```xs
+var p = new KeyValuePair<int, string>( 1, "a" );
+var q = new KeyValuePair<int, string>( 1, "a" );
+var isSame = p == q;           // true
+```
+
 ## Logical Operators
 
 ```xs

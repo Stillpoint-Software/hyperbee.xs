@@ -131,6 +131,16 @@ public partial class XsParser
         {
             return OperateWith( FindOperatorInSteps( type, first, second ), first, second );
         }
+        catch ( InvalidOperationException ) when ( FindNumberBeside( first, second ) is { } number )
+        {
+            return IsNumber( Underlying( first.Type ) )
+                ? Operate( type, first, ConvertInStepsOrKeep( second, SameNullable( number, second.Type ) ) )
+                : Operate( type, ConvertInStepsOrKeep( first, SameNullable( number, first.Type ) ), second );
+        }
+        catch ( InvalidOperationException ) when ( CanCompareWithEquals( type, first, second ) && Underlying( left.Type ) == Underlying( right.Type ) )
+        {
+            return CompareWithEquals( type, left, right );
+        }
 
         Expression OperateWith( MethodInfo method, Expression left, Expression right )
         {
@@ -197,6 +207,59 @@ public partial class XsParser
         var hasValue = Property( value, "HasValue" );
         result = type == ExpressionType.Equal ? Not( hasValue ) : hasValue;
         return true;
+    }
+
+    // weight + 1.5, when Weight goes to an int: the one number that the other side converts to without a cast
+
+    private static Type FindNumberBeside( Expression left, Expression right )
+    {
+        var leftType = Underlying( left.Type );
+        var rightType = Underlying( right.Type );
+
+        if ( NumberStep.IsOff || IsNumber( leftType ) == IsNumber( rightType ) )
+            return null;
+
+        var owner = IsNumber( leftType ) ? rightType : leftType;
+
+        if ( owner.IsPrimitive || owner.IsEnum || owner.IsInterface || owner == typeof( void ) || owner == typeof( object ) )
+            return null;
+
+        var numbers = owner.GetMethods( BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy )
+            .Where( method => method.Name == "op_Implicit" && IsNumber( method.ReturnType ) && InOperator.TypeOf( method.GetParameters()[0] ) == owner )
+            .Select( method => method.ReturnType )
+            .Distinct()
+            .ToArray();
+
+        return numbers is [var only] ? only : null;
+    }
+
+    // Two structs without an "==" of their own are equal when their Equals says so
+
+    private static bool CanCompareWithEquals( ExpressionType type, Expression left, Expression right )
+    {
+        // "null" beside a struct that always has a value is a mistake
+        var isNone = left.Type != right.Type && (left is DefaultExpression && IsNullable( left.Type ) || right is DefaultExpression && IsNullable( right.Type ));
+
+        return type is ExpressionType.Equal or ExpressionType.NotEqual && !isNone && Underlying( left.Type ) == Underlying( right.Type ) &&
+            Underlying( left.Type ) is { IsValueType: true, IsPrimitive: false, IsEnum: false, IsByRefLike: false } struc && struc != typeof( void );
+    }
+
+    private static Expression CompareWithEquals( ExpressionType type, Expression left, Expression right )
+    {
+        // An Equals that takes the struct itself needs no object. That of a nullable also knows a missing value.
+
+        var equals = IsNullable( left.Type ) || IsNullable( right.Type )
+            ? null
+            : left.Type.GetMethod( nameof( Equals ), BindingFlags.Public | BindingFlags.Instance, null, [left.Type], null );
+
+        if ( equals?.GetParameters()[0].ParameterType != left.Type || equals.ReturnType != typeof( bool ) )
+            equals = null;
+
+        var result = equals != null
+            ? Call( left, equals, right )
+            : Call( left, typeof( object ).GetMethod( nameof( Equals ), [typeof( object )] )!, Convert( right, typeof( object ) ) );
+
+        return type == ExpressionType.Equal ? result : Not( result );
     }
 
     // The tree has no operators for a nint and a nuint, so they count as a long and a ulong. The result is a nint

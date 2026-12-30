@@ -600,6 +600,10 @@ public partial class XsParser
                 {
                     Equal( value, test );
                 }
+                catch ( InvalidOperationException ) when ( CanCompareWithEquals( ExpressionType.Equal, value, test ) )
+                {
+                    return CreatePatternSwitch( ctx, value, parts, defaultBody );
+                }
                 catch ( Exception exception ) when ( ScriptError.IsMistake( exception ) )
                 {
                     throw new SyntaxException( $"A '{value.Type}' can't be compared with a '{test.Type}'.", ctx.Scanner.Cursor, label.Offset, exception );

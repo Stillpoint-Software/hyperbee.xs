@@ -98,7 +98,9 @@ public class NumberStepTests
 
     [TestMethod]
     [DataRow( "var p = new KeyValuePair<int, int>( 1, 2 ); p == null;" )]
-    [DataRow( "KeyValuePair<int, int>? p = null; p == p;" )]
+    [DataRow( "KeyValuePair<int, int>? p = null; p == new object();" )]
+    [DataRow( "var p = new KeyValuePair<int, int>( 1, 2 ); p == new KeyValuePair<int, long>( 1, 2 );" )]
+    [DataRow( "var p = new KeyValuePair<int, int>( 1, 2 ); p < p;" )]
     public void Comparison_ShouldBeRefused_WhenTheTypeHasNone( string script ) => Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( script ) );
 
     [TestMethod]
@@ -178,6 +180,46 @@ public class NumberStepTests
         Assert.AreEqual( expected, HyperbeeCompiler.Compile( Expression.Lambda<Func<object>>( body ) )() );
     }
 
+    // A struct without "==" of its own compares with its Equals
+
+    [TestMethod]
+    [DataRow( "var a = new KeyValuePair<int, string>( 1, \"a\" ); var b = new KeyValuePair<int, string>( 1, \"a\" ); a == b;", true )]
+    [DataRow( "var a = new KeyValuePair<int, string>( 1, \"a\" ); var b = new KeyValuePair<int, string>( 1, \"b\" ); a == b;", false )]
+    [DataRow( "var a = new KeyValuePair<int, string>( 1, \"a\" ); var b = new KeyValuePair<int, string>( 1, \"b\" ); a != b;", true )]
+    [DataRow( "var a = new Money( 1m ); a == new Money( 1.0m );", true )]
+    [DataRow( "var a = new Money( 1m ); a != new Money( 1m );", false )]
+    [DataRow( "Money? a = new Money( 1m ); a == new Money( 1m );", true )]
+    [DataRow( "Money? a = null; a == new Money( 1m );", false )]
+    [DataRow( "Money? a = null; Money? b = null; a == b;", true )]
+    [DataRow( "Money? a = null; Money? b = null; a != b;", false )]
+    [DataRow( "Money? a = null; a != new Money( 1m );", true )]
+    [DataRow( "Money? a = null; new Money( 1m ) == a;", false )]
+    [DataRow( "Money? a = null; a == a;", true )]
+    [DataRow( "default( Money ) == default;", true )]
+    [DataRow( "( 1, new Money( 1m ) ) == ( 1, new Money( 1m ) );", true )]
+    [DataRow( "( 1, new Money( 1m ) ) != ( 1, new Money( 2m ) );", true )]
+    [DataRow( "var n = 0; Money F() { n++; return new Money( 1m ); } F() == F() && n == 2;", true )]
+    [DataRow( "new[] { new Money( 1m ), new Money( 2m ) }.Count( m => m == new Money( 2m ) ) == 1;", true )]
+    [DataRow( "new Memory<int>( new[] { 1 } ) == new Memory<int>( new[] { 1 } );", false )]
+    [DataRow( "new Rounded( 1.2 ) == new Rounded( 1.4 );", true )]
+    [DataRow( "new Rounded( 1.2 ) != new Rounded( 1.8 );", true )]
+    [DataRow( "Rounded? r = new Rounded( 1.2 ); r == new Rounded( 1.4 );", true )]
+    [DataRow( "new Price( 1m ) == new Price( 1m );", true )]
+    [DataRow( "default( Money ) is default( Money );", true )]
+    [DataRow( "var m = new Money( 2m ); var x = false; switch ( m ) { case new Money( 1m ): x = false; break; case new Money( 2m ): x = true; break; } x;", true )]
+    [DataRow( "Money? m = null; var x = false; switch ( m ) { case new Money( 1m ): x = false; break; case null: x = true; break; } x;", true )]
+    [DataRow( "Money? m = new Money( 1m ); var x = false; switch ( m ) { case new Money( 1m ): x = true; break; default: x = false; break; } x;", true )]
+    public void Struct_ShouldCompareWithEquals( string script, bool expected ) => Assert.AreEqual( expected, Run( script ) );
+
     private static object Run( string script ) =>
         HyperbeeCompiler.Compile( Expression.Lambda<Func<object>>( Expression.Convert( Xs.Parse( script ), typeof( object ) ) ) )();
+}
+
+public readonly struct Rounded( double value ) : IEquatable<Rounded>
+{
+    private readonly double _value = value;
+
+    public bool Equals( Rounded other ) => Math.Round( _value ) == Math.Round( other._value );
+    public override bool Equals( object other ) => other is Rounded rounded && Equals( rounded );
+    public override int GetHashCode() => Math.Round( _value ).GetHashCode();
 }

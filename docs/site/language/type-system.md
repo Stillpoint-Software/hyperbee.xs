@@ -52,7 +52,8 @@ var root = Math.Sqrt( 4 );   // and so does a parameter
 - **A type with conversion operators** also takes a number that first has to become the number of its operator. When
   `Money` has a conversion from `decimal`, `(Money) 1` works. Without a cast, both steps have to be ones that need no
   cast: `Money m = 1;` works when the conversion from `decimal` is implicit, and `Money m = 1.5;` doesn't. The same
-  goes for arguments, for results and for the operators of `Money`, as in `price + 1`.
+  goes for arguments, for results and for the operators of `Money`, as in `price + 1`. Beside a number, a type without a
+  fitting operator counts as the number that it converts to without a cast.
 - **A call that works without this extra step never uses it.** With `Pay( double )` and `Pay( Money )`, `Pay( 1 )` is
   for the `double`.
 - **`nint` and `nuint`** are the names of `IntPtr` and `UIntPtr`. An `int` goes to a `nint`, and a `nint` to a `long`,
