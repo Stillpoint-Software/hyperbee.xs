@@ -116,6 +116,78 @@ public class ServiceProviderTests
         Assert.AreEqual( "a", await a() );
     }
 
+    // The services of a web request come from a scope, and .NET's class for that is not public
+
+    [TestMethod]
+    [DataRow( "config::name;" )]
+    [DataRow( Service + ";" )]
+    [DataRow( "( inject<ITestService>::key ).DoSomething();" )]
+    [DataRow( "var f = () => " + Service + "; f();" )]
+    [DataRow( "string F() => " + Service + "; F();" )]
+    [DataRow( "async { config::name; }.Result;" )]
+    [DataRow( "async { await Task.Delay( 1 ); config::name; }.Result;" )]
+    [DataRow( "enumerable { yield config::name; }.First();" )]
+    [DataRow( "async { " + Service + "; }.Result;" )]
+    [DataRow( "async { await Task.Delay( 1 ); " + Service + "; }.Result;" )]
+    [DataRow( "async { await Task.Delay( 1 ); ( inject<ITestService>::key ).DoSomething(); }.Result;" )]
+    [DataRow( "async { var f = async { await Task.Delay( 1 ); " + Service + "; }; await f; }.Result;" )]
+    [DataRow( "async { var f = () => " + Service + "; await Task.Delay( 1 ); f(); }.Result;" )]
+    [DataRow( "enumerable { yield " + Service + "; }.First();" )]
+    [DataRow( "enumerable { yield \"\"; yield " + Service + "; }.Last();" )]
+    [DataRow( "async { var r = await fetch( \"Test\", \"/api\" ); await r.Content.ReadAsStringAsync(); }.Result;" )]
+    [DataRow( "async { await ( await fetch( \"Test\", \"/api\" ) ).Content.ReadAsStringAsync(); }.Result;" )]
+    [DataRow( "async { await Task.Delay( 1 ); await ( await fetch( \"Test\", \"/api\" ) ).Content.ReadAsStringAsync(); }.Result;" )]
+    [DataRow( "async { var f = async { await ( await fetch( \"Test\", \"/api\" ) ).Content.ReadAsStringAsync(); }; await f; }.Result;" )]
+    [DataRow( "enumerable { yield ( fetch( \"Test\", \"/api\" ) ).Result.Content.ReadAsStringAsync().Result; }.First();" )]
+    [DataRow( "enumerable { yield \"\"; yield ( fetch( \"Test\", \"/api\" ) ).Result.Content.ReadAsStringAsync().Result; }.Last();" )]
+    public void Script_ShouldUseTheProviderOfAScope( string script )
+    {
+        using var first = CreateProvider( "a" ).CreateScope();
+        using var second = CreateProvider( "b" ).CreateScope();
+
+        Assert.IsFalse( first.ServiceProvider.GetType().IsVisible );
+
+        foreach ( var compiler in new IExpressionCompiler[] { SystemExpressionCompiler.Instance, HyperbeeExpressionCompiler.Instance } )
+        {
+            var lambda = Lambda<Func<string>>( Xs.Parse( script ) );
+
+            var a = lambda.Compile( first.ServiceProvider, compiler );
+            var b = lambda.Compile( second.ServiceProvider, compiler );
+
+            Assert.AreEqual( "a", a(), compiler.GetType().Name );
+            Assert.AreEqual( "b", b(), compiler.GetType().Name );
+        }
+    }
+
+    // One provider, two scopes: each has its own instance of a scoped service
+
+    [TestMethod]
+    [DataRow( "inject<ScopedService>;" )]
+    [DataRow( "async { inject<ScopedService>; }.Result;" )]
+    [DataRow( "async { await Task.Delay( 1 ); inject<ScopedService>; }.Result;" )]
+    [DataRow( "async { var f = () => inject<ScopedService>; await Task.Delay( 1 ); f(); }.Result;" )]
+    [DataRow( "enumerable { yield inject<ScopedService>; }.First();" )]
+    public void Script_ShouldGetTheServiceOfItsScope( string script )
+    {
+        var services = new ServiceCollection();
+        services.AddScoped<ScopedService>();
+
+        using var provider = services.BuildServiceProvider( validateScopes: true );
+        using var first = provider.CreateScope();
+        using var second = provider.CreateScope();
+
+        foreach ( var compiler in new IExpressionCompiler[] { SystemExpressionCompiler.Instance, HyperbeeExpressionCompiler.Instance } )
+        {
+            var lambda = Lambda<Func<ScopedService>>( Xs.Parse( script ) );
+
+            var a = lambda.Compile( first.ServiceProvider, compiler );
+            var b = lambda.Compile( second.ServiceProvider, compiler );
+
+            Assert.AreSame( first.ServiceProvider.GetRequiredService<ScopedService>(), a(), compiler.GetType().Name );
+            Assert.AreSame( second.ServiceProvider.GetRequiredService<ScopedService>(), b(), compiler.GetType().Name );
+        }
+    }
+
     private static void AssertProviders( Expression<Func<string>> lambda, bool canInterpret )
     {
         foreach ( var interpret in canInterpret ? new[] { false, true } : [false] )
@@ -164,3 +236,5 @@ public class ServiceProviderTests
             Task.FromResult( new HttpResponseMessage( HttpStatusCode.OK ) { Content = new StringContent( name ) } );
     }
 }
+
+public sealed class ScopedService;
