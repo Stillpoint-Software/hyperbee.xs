@@ -114,6 +114,96 @@ internal static class CSharpNewerCases
         ("var r = 0; try { try { throw new Exception( \"a\" ); } catch ( Exception e ) when ( e.Message == \"a\" ) { throw new ArgumentException( \"b\", e ); } } catch ( ArgumentException e ) when ( e.InnerException != null ) { r = 5; }", "r"), ("var r = 0; try { throw new Exception(); } catch when ( r == 0 ) { r = 1; } finally { r += 5; }", "r"),
     ];
 
+    public static readonly (string Setup, string Result)[] ForEachConversions =
+    [
+        // A number to another number, also one that doesn't fit
+
+        ("var l = new List<int>(); foreach ( int x in new uint[] { 1, 4000000000 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int>(); foreach ( int x in new List<uint> { 1, 4000000000 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<uint>(); foreach ( uint x in new[] { 1, -1 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<uint>(); foreach ( uint x in new List<int> { 1, -1 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<byte>(); foreach ( byte x in new[] { 1, 300, -1 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<sbyte>(); foreach ( sbyte x in new byte[] { 1, 200 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<byte>(); foreach ( byte x in new sbyte[] { 1, -1 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<short>(); foreach ( short x in new ushort[] { 1, 65535 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<ushort>(); foreach ( ushort x in new short[] { 1, -1 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<long>(); foreach ( long x in new[] { 1, -1 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<ulong>(); foreach ( ulong x in new[] { 1, -1 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<long>(); foreach ( long x in new uint[] { 4000000000 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int>(); foreach ( int x in new long[] { 1, 5000000000 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<ulong>(); foreach ( ulong x in new long[] { -1 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<long>(); foreach ( long x in new ulong[] { 1 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int>(); foreach ( int x in new[] { 1.9, -1.9 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<double>(); foreach ( double x in new[] { 1, 2 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<float>(); foreach ( float x in new[] { 1.5, 2.25 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<double>(); foreach ( double x in new[] { 1.5f, 2.25f } ) { l.Add( x ); }", "l"),
+        ("var l = new List<decimal>(); foreach ( decimal x in new[] { 1, 2 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int>(); foreach ( int x in new[] { 1.9m, 2.1m } ) { l.Add( x ); }", "l"),
+        ("var l = new List<double>(); foreach ( double x in new[] { 1.5m } ) { l.Add( x ); }", "l"),
+        ("var l = new List<char>(); foreach ( char x in new[] { 65, 66 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int>(); foreach ( int x in new[] { 'A', 'B' } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int>(); foreach ( int x in \"AB\" ) { l.Add( x ); }", "l"),
+
+        // Enums and nullable types
+
+        ("var l = new List<DayOfWeek>(); foreach ( DayOfWeek x in new[] { 1, 2 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int>(); foreach ( int x in new[] { DayOfWeek.Monday, DayOfWeek.Friday } ) { l.Add( x ); }", "l"),
+        ("var l = new List<DayOfWeek>(); foreach ( DayOfWeek x in new object[] { DayOfWeek.Monday } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int?>(); foreach ( int? x in new[] { 1, 2 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<long?>(); foreach ( long? x in new[] { 1, 2 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int>(); foreach ( int x in new int?[] { 1, 2 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int>(); foreach ( int x in new int?[] { 1, null } ) { l.Add( x ); }", "l"),
+        ("var l = new List<long?>(); foreach ( long? x in new int?[] { 1, null } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int?>(); foreach ( int? x in new object[] { 1, null } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int?>(); foreach ( int? x in new uint?[] { 1, null, 4000000000 } ) { l.Add( x ); }", "l"),
+
+        // To and from object, a base class or an interface
+
+        ("var l = new List<object>(); foreach ( object x in new uint[] { 1, 2 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int>(); foreach ( int x in new object[] { 1, 2 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int>(); foreach ( int x in new object[] { 1, 2u } ) { l.Add( x ); }", "l"),
+        ("var l = new List<long>(); foreach ( long x in new object[] { 1 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<string>(); foreach ( string x in new object[] { \"a\", null } ) { l.Add( x ); }", "l"),
+        ("var l = new List<string>(); foreach ( string x in new object[] { \"a\", 1 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<IComparable>(); foreach ( IComparable x in new[] { 1, 2 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<IComparable>(); foreach ( IComparable x in new[] { \"a\", \"b\" } ) { l.Add( x ); }", "l"),
+        ("var l = new List<string>(); foreach ( string x in new IComparable[] { \"a\", \"b\" } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int>(); foreach ( int x in new IComparable[] { 1, 2 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<string>(); foreach ( ArgumentException x in new Exception[] { new ArgumentException( \"a\" ) } ) { l.Add( x.Message ); }", "l"),
+        ("var l = new List<string>(); foreach ( ArgumentException x in new Exception[] { new Exception( \"a\" ) } ) { l.Add( x.Message ); }", "l"),
+        ("var l = new List<string>(); foreach ( Exception x in new[] { new ArgumentException( \"a\" ) } ) { l.Add( x.Message ); }", "l"),
+
+        // A conversion of the type itself
+
+        ("var l = new List<decimal>(); foreach ( decimal x in new[] { new Money( 1.5m ), new Money( 2 ) } ) { l.Add( x ); }", "l"),
+        ("var l = new List<decimal>(); foreach ( Money x in new[] { 1.5m, 2m } ) { l.Add( x.Amount ); }", "l"),
+        ("var l = new List<decimal>(); foreach ( Money? x in new[] { 1.5m } ) { l.Add( x.Value.Amount ); }", "l"),
+
+        // Collections of other kinds
+
+        ("var l = new List<int>(); foreach ( int x in new System.Collections.ArrayList { 1, 2 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<string>(); foreach ( string x in new System.Collections.ArrayList { \"a\", \"b\" } ) { l.Add( x ); }", "l"),
+        ("var l = new List<long>(); foreach ( long x in new System.Collections.ArrayList { 1 } ) { l.Add( x ); }", "l"),
+        ("IEnumerable<uint> a = new uint[] { 1, 4000000000 }; var l = new List<int>(); foreach ( int x in a ) { l.Add( x ); }", "l"),
+        ("IEnumerable<int> a = new[] { 1, 2 }.Where( v => v > 1 ); var l = new List<long>(); foreach ( long x in a ) { l.Add( x ); }", "l"),
+        ("var a = new uint[2, 2]; a[1, 1] = 4000000000; var l = new List<int>(); foreach ( int x in a ) { l.Add( x ); }", "l"),
+        ("uint[][] b = new[] { new uint[] { 1, 4000000000 } }; var a = b[0]; var l = new List<int>(); foreach ( int x in a ) { l.Add( x ); }", "l"),
+        ("var l = new List<long>(); foreach ( long x in new HashSet<int> { 5 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<long>(); foreach ( long x in new Dictionary<int, int> { [1] = 2 }.Values ) { l.Add( x ); }", "l"),
+        ("var l = new List<int>(); foreach ( KeyValuePair<int, int> x in new Dictionary<int, int> { [1] = 2 } ) { l.Add( x.Key + x.Value ); }", "l"),
+
+        // An array can be seen as an array of another type
+
+        ("object[] a = new[] { \"a\" }; var l = new List<string>(); foreach ( string x in a ) { l.Add( x ); }", "l"),
+        ("var a = (int[]) (object) new[] { DayOfWeek.Monday }; var l = new List<int>(); foreach ( var x in a ) { l.Add( x ); }", "l"),
+
+        // break, continue and a lambda with the converted item
+
+        ("var l = new List<int>(); foreach ( int x in new uint[] { 1, 2, 3, 4 } ) { if ( x == 2 ) continue; if ( x == 4 ) break; l.Add( x ); }", "l"),
+        ("var l = new List<Func<int>>(); foreach ( int x in new uint[] { 1, 2, 3 } ) { l.Add( () => x ); }", "l.Select( f => f() ).ToList()"),
+        ("var t = 0; foreach ( int x in new uint[] { 1, 2, 3 } ) { foreach ( long y in new[] { x, 10 } ) t += (int) y; }", "t"),
+    ];
+
     public static readonly (string Setup, string Result)[] ForParts =
     [
         ("var i = 0; for ( ; ; ) { i++; if ( i == 5 ) break; }", "i"), ("var i = 0; for (;;) { i++; if ( i == 5 ) break; }", "i"), ("var i = 0; for ( ; i < 5; ) { i++; }", "i"), ("var i = 0; for ( ; i < 5; i++ ) { }", "i"), ("var t = 0; for ( var i = 0; i < 5; ) { t += i; i++; }", "t"),
@@ -133,6 +223,14 @@ internal static class CSharpNewerCases
         ("var log = new List<string>(); Func<int, int> f = x => { using var a = new Closer( log, \"a\" ); if ( x > 3 ) return 1; log.Add( \"low\" ); return 2; }; log.Add( \"\" + f( 5 ) + f( 1 ) );", "log"), ("var log = new List<string>(); foreach ( var i in new[] { 1, 2, 3 } ) { using var a = new Closer( log, \"a\" + i ); if ( i == 2 ) continue; if ( i == 3 ) break; log.Add( \"\" + i ); }", "log"), ("var log = new List<string>(); if ( log.Count == 0 ) { using var a = new Closer( log, \"a\" ); }", "log"),
         ("var log = new List<string>(); { using var a = new HiddenCloser( log ); log.Add( \"body\" ); }", "log"), ("var log = new List<string>(); using ( var a = new HiddenCloser( log ) ) { log.Add( \"body\" ); }", "log"), ("var log = new List<string>(); { using var a = new StructCloser( log ); log.Add( \"body\" ); }", "log"), ("var log = new List<string>(); using ( var a = new StructCloser( log ) ) { log.Add( \"body\" ); }", "log"), ("var log = new List<string>(); { using IDisposable a = new Closer( log, \"a\" ); log.Add( \"body\" ); }", "log"),
     ];
+}
+
+public readonly struct Money( decimal amount )
+{
+    public decimal Amount => amount;
+
+    public static implicit operator decimal( Money money ) => money.Amount;
+    public static explicit operator Money( decimal amount ) => new( amount );
 }
 
 public class Closer( List<string> log, string name ) : IDisposable
