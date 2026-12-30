@@ -82,6 +82,32 @@ public class ServerTests
 
     [TestMethod]
     [Timeout( 60_000, CooperativeCancellation = true )]
+    public async Task Server_ShouldFormatAScript_OrAPartOfIt()
+    {
+        await using var client = await Client.Start( TestContext.CancellationToken );
+        await client.Open( "{\n1;\n2;  \n}" );
+
+        Assert.AreEqual( "1,0-1,0:'  ' 2,0-2,0:'  ' 2,2-2,4:''", await Ask( "textDocument/formatting", null ) );
+        Assert.AreEqual( "2,0-2,0:'  ' 2,2-2,4:''", await Ask( "textDocument/rangeFormatting", new JsonObject { ["start"] = At( 2 ), ["end"] = At( 3 ) } ) );
+
+        static JsonObject At( int line ) => new() { ["line"] = line, ["character"] = 0 };
+
+        async Task<string> Ask( string method, JsonObject? range )
+        {
+            var parameters = new JsonObject { ["textDocument"] = new JsonObject { ["uri"] = Uri }, ["options"] = new JsonObject { ["tabSize"] = 2, ["insertSpaces"] = true } };
+
+            if ( range != null )
+                parameters["range"] = range;
+
+            var edits = (await client.Request( method, parameters )).AsArray();
+            return string.Join( " ", edits.Select( edit => $"{Place( edit!["range"]!["start"]! )}-{Place( edit["range"]!["end"]! )}:'{edit["newText"]}'" ) );
+        }
+
+        static string Place( JsonNode position ) => $"{position["line"]},{position["character"]}";
+    }
+
+    [TestMethod]
+    [Timeout( 60_000, CooperativeCancellation = true )]
     public async Task Server_ShouldUseTheTypesOfALaunchConfiguration()
     {
         const string Code = "Microsoft.VisualStudio.TestTools.UnitTesting.Assert.IsTrue( true );";
