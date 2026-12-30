@@ -58,6 +58,36 @@ public class NewerSyntaxTests
         return await client.WaitForStopOrEnd();
     }
 
+    // A variable from the condition is new in each pass. Each stop shows it, or "-" where there is none.
+
+    [TestMethod]
+    [DataRow( "1- 2- 3- 4:0 5:0 6:0 4:1 5:1 5:1 4:2 5:2 6:2 8-", "i", "var n = 0;\nvar s = 0;\nwhile ( ( var i = n++ ) < 3 )\n{\n    if ( i == 1 ) continue;\n    s += i;\n}\ns;", DisplayName = "while, with continue" )]
+    [DataRow( "1- 2- 3- 4:1 4:2 5-", "x", "var q = new Queue<int>( [1, 2] );\nvar s = 0;\nwhile ( q.TryDequeue( out var x ) )\n    s += x;\ns;", DisplayName = "while, with out" )]
+    [DataRow( "1- 2- 3- 4- 5- 6- 4- 5- 5- 4- 5- 6- 8-", "i", "var n = 0;\nvar s = 0;\ndo\n{\n    if ( n == 1 ) continue;\n    s += n;\n} while ( ( var i = ++n ) < 3 );\ns;", DisplayName = "do, with continue" )]
+    [DataRow( "1- 2- 3:0 4:0 5:0 3:2 4:2 4:2 3:4 4:4 5:4 7-", "d", "var s = 0;\nfor ( var i = 0; ( var d = i * 2 ) < 6; i++ )\n{\n    if ( d == 2 ) continue;\n    s += d;\n}\ns;", DisplayName = "for, with continue" )]
+    [DataRow( "1- 2- 3- 4:0 4:1 7- 7- 5:0 7- 5:1 8- 5:0 5:1", "i", "var fs = new List<Func<int>>();\nvar n = 0;\nwhile ( ( var i = n++ ) < 2 )\n    fs.Add( () => {\n        return i;\n    } );\nforeach ( var f in fs ) f();\nfs[0]() * 10 + fs[1]();", DisplayName = "a lambda that keeps the variable" )]
+    public async Task Loop_ShouldShowTheVariableOfEachPass( string expected, string name, string script )
+    {
+        await using var plain = await DebugClient.Start( script, settings: new JsonObject { ["noDebug"] = true } );
+        await plain.WaitForEnd();
+
+        await using var client = await DebugClient.Start( script, settings: new JsonObject { ["stopOnEntry"] = true } );
+        var places = new List<string>();
+
+        for ( var stop = await client.WaitForStop( "entry" ); stop != null; stop = await StepInOrEnd( client ) )
+        {
+            var shown = $", {await client.DescribeVariables( await client.Locals() )},";
+            var at = shown.IndexOf( $" {name}=", StringComparison.Ordinal );
+            var value = at < 0 ? "-" : $":{shown[(at + name.Length + 2)..shown.IndexOf( ',', at )]}";
+
+            places.Add( stop.Split( " < " )[0].Split( ' ' )[^1] + value );
+        }
+
+        Assert.AreEqual( expected, string.Join( " ", places ) );
+        Assert.AreEqual( plain.Output( "console" ), client.Output( "console" ) );
+        Assert.AreEqual( "", client.Output( "stderr" ) );
+    }
+
     [TestMethod]
     public async Task Async_ShouldStop_AfterAnAwait()
     {
