@@ -53,7 +53,9 @@ public class SyntaxException : Exception
             // ToString(): netstandard2.1 has no interpolated-string handler, so the
             // compiler lowers interpolation to string.Format and a span cannot be boxed.
             var sourceLine = BufferHelper.GetLine( Buffer, Offset, out var caret ).ToString();
-            var caretLine = new string( ' ', caret ) + "^";
+
+            // A tab stays a tab, so that the ^ is under its character at any tab width
+            var caretLine = string.Concat( sourceLine.Take( caret ).Select( character => character == '\t' ? '\t' : ' ' ) ) + "^";
 
             return $"{base.Message}\n({Line} {Column})\n{sourceLine}\n{caretLine}";
         }

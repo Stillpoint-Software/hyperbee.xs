@@ -452,6 +452,31 @@ public class CliTests
         string Shown() => string.Join( "\n", _console.Output.Replace( "\r", "" ).Split( '\n' ).Select( line => line.TrimEnd() ) );
     }
 
+    // In the prompt, each line is entered on its own. It completes at a tab, so a tab can't be entered
+
+    [TestMethod]
+    [DataRow( "if ( true ) {", "(1 14)\nif ( true ) {\n             ^" )]
+    [DataRow( "1;\nif ( true ) {\n\n", "(2 14)\nif ( true ) {\n             ^" )]
+    [DataRow( "var x = 1\nvar y = 2;", "(1 10)\nvar x = 1\n         ^" )]
+    [DataRow( "1;\r\nvar x = 1\r\nvar y = 2;", "(2 10)\nvar x = 1\n         ^" )]
+    [DataRow( "if ( true ) {\n\tvar x = 1\n\tvar y = 2;\n}", "(2 11)\n\tvar x = 1\n\t         ^" )]
+    public void AnError_ShouldShowTheEndOfTheLine( string script, string place )
+    {
+        Assert.AreEqual( 1, Run( script ) );
+        Assert.Contains( place, _console.Output.Replace( "\r", "" ) );
+
+        if ( script.Contains( '\t' ) )
+            return;
+
+        var length = _console.Output.Length;
+
+        foreach ( var line in script.Replace( "\r", "" ).Split( '\n' ).Append( "run" ).Append( "exit" ) )
+            _console.Input.PushTextWithEnter( line );
+
+        Assert.AreEqual( 0, new ReplCommand().Execute( null, new ReplCommand.Settings(), default ) );
+        Assert.Contains( place, _console.Output[length..].Replace( "\r", "" ) );
+    }
+
     [TestMethod]
     public void Repl_ShouldCarryOn_AfterAnErrorWithBrackets()
     {
