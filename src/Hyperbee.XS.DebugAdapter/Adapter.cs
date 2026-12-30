@@ -14,6 +14,7 @@ internal sealed partial class Adapter
 
     // Code that runs for the debugger, such as a property, can wait for something that never comes
     private static readonly TimeSpan InspectTime = TimeSpan.FromSeconds( 5 );
+    private static readonly TimeSpan ProgressTime = TimeSpan.FromSeconds( 1 );
     private static readonly TimeSpan PropertyTime = TimeSpan.FromSeconds( 0.5 );
     private static readonly TimeSpan PropertiesTime = TimeSpan.FromSeconds( 2 );
 
@@ -22,7 +23,10 @@ internal sealed partial class Adapter
     private readonly Lock _gate = new();
     private readonly Dictionary<int, (ScriptStop Stop, IDebugContainer Container)> _references = [];
 
+    private readonly Dictionary<int, CancellationTokenSource> _waits = []; // by the number of the request
+
     private int _lastReference;
+    private bool _showsProgress;
     private int _firstLine = 1;
     private int _firstColumn = 1;
 
@@ -85,13 +89,15 @@ internal sealed partial class Adapter
             case "initialize":
                 _firstLine = Flag( arguments, "linesStartAt1", true ) ? 1 : 0;
                 _firstColumn = Flag( arguments, "columnsStartAt1", true ) ? 1 : 0;
+                _showsProgress = Flag( arguments, "supportsProgressReporting", false );
 
                 _connection.SendResponse( request, new JsonObject
                 {
                     ["supportsConfigurationDoneRequest"] = true,
                     ["supportsEvaluateForHovers"] = true,
                     ["supportsSetVariable"] = true,
-                    ["supportsClipboardContext"] = true
+                    ["supportsClipboardContext"] = true,
+                    ["supportsCancelRequest"] = true
                 } );
                 break;
 
@@ -158,7 +164,12 @@ internal sealed partial class Adapter
                 break;
 
             case "evaluate":
-                Inspect( request, cancellation => Evaluate( arguments, cancellation ) );
+                Inspect( request, cancellation => Evaluate( arguments, cancellation ), canWait: _showsProgress && Text( arguments, "context" ) == "repl" );
+                break;
+
+            case "cancel":
+                Cancel( Number( arguments, "requestId" ) ?? (int.TryParse( Text( arguments, "progressId" ), out var id ) ? id : 0) );
+                _connection.SendResponse( request );
                 break;
 
             default:
@@ -191,7 +202,7 @@ internal sealed partial class Adapter
 
     // Works out an answer that runs code of the script or of a library
 
-    private void Inspect( JsonObject request, Func<CancellationToken, JsonObject> answer ) => Later( request, () =>
+    private void Inspect( JsonObject request, Func<CancellationToken, JsonObject> answer, bool canWait = false ) => Later( request, () =>
     {
         using var cancellation = new CancellationTokenSource();
 
@@ -202,7 +213,12 @@ internal sealed partial class Adapter
             return answer( token );
         }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default );
 
-        if ( Task.WaitAny( [work], InspectTime ) < 0 )
+        if ( canWait )
+        {
+            if ( Task.WaitAny( [work], ProgressTime ) < 0 )
+                WaitForPerson( request, work, cancellation );
+        }
+        else if ( Task.WaitAny( [work], InspectTime ) < 0 )
         {
             cancellation.Cancel();
             throw new RequestException( $"This took more than {InspectTime.TotalSeconds} seconds." );
@@ -210,6 +226,54 @@ internal sealed partial class Adapter
 
         _connection.SendResponse( request, work.GetAwaiter().GetResult() );
     } );
+
+    // A person who asks for something that takes long sees that it runs, and says when it is enough
+
+    private void WaitForPerson( JsonObject request, Task work, CancellationTokenSource cancellation )
+    {
+        var number = Number( request, "seq" ) ?? 0;
+
+        lock ( _gate )
+            _waits[number] = cancellation;
+
+        _connection.SendEvent( "progressStart", new JsonObject
+        {
+            ["progressId"] = $"{number}",
+            ["requestId"] = number,
+            ["title"] = "XS debug console",
+            ["message"] = Text( request["arguments"] as JsonObject, "expression" ),
+            ["cancellable"] = true
+        } );
+
+        try
+        {
+            Task.WaitAny( [work], cancellation.Token );
+        }
+        catch ( OperationCanceledException )
+        {
+        }
+        finally
+        {
+            lock ( _gate )
+                _waits.Remove( number );
+
+            _connection.SendEvent( "progressEnd", new JsonObject { ["progressId"] = $"{number}" } );
+        }
+
+        // The code can end by the cancel before this does
+
+        if ( cancellation.IsCancellationRequested && !work.IsCompletedSuccessfully )
+            throw new RequestException( "This was cancelled." );
+    }
+
+    private void Cancel( int number )
+    {
+        lock ( _gate )
+        {
+            if ( _waits.TryGetValue( number, out var cancellation ) )
+                cancellation.Cancel();
+        }
+    }
 
     // Launch
 

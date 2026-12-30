@@ -62,9 +62,14 @@ internal sealed class DebugClient : IAsyncDisposable
 
     // Starting
 
-    public static async Task<DebugClient> Start( string script, int[] breakpoints = null, JsonObject settings = null )
+    /// <summary>
+    /// Whether the client shows what takes long, and lets a person cancel it.
+    /// </summary>
+    public bool ShowsProgress { get; init; }
+
+    public static async Task<DebugClient> Start( string script, int[] breakpoints = null, JsonObject settings = null, bool showsProgress = false )
     {
-        var client = new DebugClient( script );
+        var client = new DebugClient( script ) { ShowsProgress = showsProgress };
 
         await client.Launch( settings );
 
@@ -77,7 +82,7 @@ internal sealed class DebugClient : IAsyncDisposable
 
     public async Task Launch( JsonObject settings = null )
     {
-        await Request( "initialize", new JsonObject { ["adapterID"] = "xs" } );
+        await Request( "initialize", new JsonObject { ["adapterID"] = "xs", ["supportsProgressReporting"] = ShowsProgress } );
 
         settings = settings?.DeepClone() as JsonObject ?? [];
         settings["program"] ??= Program;

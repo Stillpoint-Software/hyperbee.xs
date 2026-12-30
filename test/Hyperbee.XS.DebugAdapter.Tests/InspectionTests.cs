@@ -503,4 +503,65 @@ public class InspectionTests
         Assert.AreEqual( "This took more than 5 seconds.", await client.EvaluateError( "{ x = 6; loop { } }", "repl" ) );
         Assert.AreEqual( "5", await client.Evaluate( "x" ) );
     }
+
+    // A person who writes in the debug console can wait, and can cancel
+
+    [TestMethod]
+    public async Task Evaluate_ShouldWait_InTheDebugConsole()
+    {
+        await using var client = await DebugClient.Start( "var x = 5;\ndebug();\nx;", showsProgress: true );
+        await client.WaitForStop();
+
+        var work = client.Evaluate( "{ System.Threading.Thread.Sleep( 6000 ); x = 7; x; }", "repl" );
+        var start = await client.Wait( "progressStart" );
+
+        Assert.IsTrue( (bool) start["cancellable"] );
+        Assert.AreEqual( "7", await client.Evaluate( "3 + 4" ) ); // others don't wait for it
+        Assert.AreEqual( "7", await work );
+        Assert.AreEqual( (string) start["progressId"], (string) (await client.Wait( "progressEnd" ))["progressId"] );
+        Assert.AreEqual( "This took more than 5 seconds.", await client.EvaluateError( "{ System.Threading.Thread.Sleep( 6000 ); 1; }" ) );
+
+        await client.Continue();
+        await client.WaitForEnd();
+        Assert.AreEqual( "Result: 7\n", client.Output( "console" ) );
+    }
+
+    [TestMethod]
+    [DataRow( "progressId" )]
+    [DataRow( "requestId" )]
+    public async Task Evaluate_ShouldEnd_WhenItIsCancelled( string by )
+    {
+        await using var client = await DebugClient.Start( "var x = 5;\nvar passes = new List<int>();\ndebug();\nx;", showsProgress: true );
+        await client.WaitForStop();
+
+        var work = client.EvaluateError( "{ x = 6; while ( true ) { passes.Add( 1 ); System.Threading.Thread.Sleep( 5 ); } }", "repl" );
+        var start = await client.Wait( "progressStart" );
+
+        await client.Request( "cancel", new JsonObject { [by] = start[by]!.DeepClone() } );
+
+        Assert.AreEqual( "This was cancelled.", await work );
+        await client.Wait( "progressEnd" );
+        await Task.Delay( 100 );
+
+        // The loop has ended too
+
+        var passes = await client.Evaluate( "passes.Count" );
+        await Task.Delay( 100 );
+        Assert.AreEqual( passes, await client.Evaluate( "passes.Count" ) );
+        Assert.AreEqual( "5", await client.Evaluate( "x" ) );
+    }
+
+    [TestMethod]
+    public async Task Evaluate_ShouldShowNoProgress_WhenItIsFast()
+    {
+        await using var client = await DebugClient.Start( "var x = 5;\ndebug();\nx;", showsProgress: true );
+        await client.WaitForStop();
+
+        Assert.AreEqual( "6", await client.Evaluate( "x + 1", "repl" ) );
+        await client.Request( "cancel", new JsonObject { ["requestId"] = 12345 } ); // it can come too late
+
+        await client.Continue();
+        await client.WaitForEnd();
+        Assert.DoesNotContain( "progressStart", client.Events.Select( item => (string) item["event"] ) );
+    }
 }

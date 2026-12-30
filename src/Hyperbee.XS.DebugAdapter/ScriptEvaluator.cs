@@ -54,7 +54,7 @@ internal sealed class ScriptEvaluator( XsConfig config, ScriptServices services 
 
         var before = stop.Info.Variables;
         var state = new Dictionary<string, object>( before );
-        var source = Parse( text, scope, state );
+        var source = Parse( text, scope, state, CreateOptions( cancellation ) );
 
         if ( source.Type.IsByRefLike )
             throw new RequestException( "The debugger can't show a span. Copy its items first, as in 'ToArray()'." );
@@ -76,10 +76,27 @@ internal sealed class ScriptEvaluator( XsConfig config, ScriptServices services 
         return (result, source);
     }
 
+    // Code that nobody waits for any more ends at its next statement, such as one in a loop
+
+    private static XsCompileOptions CreateOptions( CancellationToken cancellation ) => new()
+    {
+        Debugger = new XsDebugger
+        {
+            BreakMode = BreakMode.Statements,
+            Breakpoints = [],
+            Handler = _ => { },
+            StopCondition = _ =>
+            {
+                cancellation.ThrowIfCancellationRequested();
+                return false;
+            }
+        }
+    };
+
     // A person writes an expression without the ';' of a statement. After some forms, such as a block,
     // there can't be one.
 
-    private Expression Parse( string text, ParseScope scope, Dictionary<string, object> state )
+    private Expression Parse( string text, ParseScope scope, Dictionary<string, object> state, XsCompileOptions options )
     {
         text = text.Trim();
 
@@ -89,7 +106,7 @@ internal sealed class ScriptEvaluator( XsConfig config, ScriptServices services 
             {
                 try
                 {
-                    return _parser.ParseWithState( text, scope, state );
+                    return _parser.ParseWithState( text, scope, state, options );
                 }
                 catch ( SyntaxException )
                 {
@@ -99,7 +116,7 @@ internal sealed class ScriptEvaluator( XsConfig config, ScriptServices services 
 
             try
             {
-                return _parser.ParseWithState( text.EndsWith( ';' ) ? text : $"{text};", scope, state );
+                return _parser.ParseWithState( text.EndsWith( ';' ) ? text : $"{text};", scope, state, options );
             }
             catch ( SyntaxException exception )
             {

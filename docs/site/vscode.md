@@ -235,7 +235,7 @@ In a folder that you have not [trusted](https://code.visualstudio.com/docs/edito
 - Variables are known only in the function where the script stopped, and not in the functions that called it.
 - A variable that holds a `Span<T>` or `ReadOnlySpan<T>` isn't shown, and a watch can't use it. A watch can make its own span, as in `numbers.AsSpan()[1]`.
 - The values of a tuple in a collection without an index, such as a `HashSet<T>`, are `Item1` and so on.
-- A watch or a value that takes more than 5 seconds gives an error.
+- A watch or a value that takes more than 5 seconds gives an error. The debug console waits, and shows a message with **Cancel** after a second. A cancel can't stop a call into other .NET code, or into a function of the script. Such a call goes on unseen.
 
 **Running**
 
