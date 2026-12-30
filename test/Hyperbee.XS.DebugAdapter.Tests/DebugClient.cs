@@ -17,6 +17,8 @@ internal sealed class DebugClient : IAsyncDisposable
     // XS_DEBUG_ADAPTER tests a published adapter instead
     private static readonly string Adapter = Environment.GetEnvironmentVariable( "XS_DEBUG_ADAPTER" ) ?? Path.Combine( AppContext.BaseDirectory, "Hyperbee.XS.DebugAdapter.dll" );
 
+    private static readonly TimeSpan DeleteTime = TimeSpan.FromSeconds( 10 );
+
     private readonly Process _process;
     private readonly ConcurrentDictionary<int, TaskCompletionSource<JsonObject>> _answers = new();
     private readonly List<JsonObject> _events = [];
@@ -170,6 +172,18 @@ internal sealed class DebugClient : IAsyncDisposable
     {
         lock ( _events )
             return string.Concat( _events.Where( item => (string) item["event"] == "output" && (string) item["body"]!["category"] == category ).Select( item => (string) item["body"]!["output"] ) ).Replace( "\r\n", "\n" );
+    }
+
+    /// <summary>
+    /// Waits until the script or its application has written a text.
+    /// </summary>
+    public async Task WaitForOutput( string text )
+    {
+        for ( var clock = Stopwatch.StartNew(); !Output( "stdout" ).Contains( text ); await Task.Delay( 50 ) )
+        {
+            if ( clock.Elapsed > Patience )
+                Assert.Fail( $"'{text}' was not written: {Output( "stdout" )}" );
+        }
     }
 
     public IReadOnlyList<JsonObject> Events
@@ -345,6 +359,23 @@ internal sealed class DebugClient : IAsyncDisposable
         _process.Dispose();
 
         Assert.IsNull( Broken, Broken?.ToString() );
-        Directory.Delete( _folder, recursive: true );
+        await DeleteFolder();
+    }
+
+    // Windows can hold a library for a moment after the process that loaded it has ended
+
+    private async Task DeleteFolder()
+    {
+        for ( var clock = Stopwatch.StartNew(); Directory.Exists( _folder ); await Task.Delay( 100 ) )
+        {
+            try
+            {
+                Directory.Delete( _folder, recursive: true );
+            }
+            catch ( Exception exception ) when ( exception is IOException or UnauthorizedAccessException && clock.Elapsed < DeleteTime )
+            {
+                // Once more
+            }
+        }
     }
 }

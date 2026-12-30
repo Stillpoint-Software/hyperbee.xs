@@ -3,6 +3,12 @@
 The extension in a [release of XS](https://github.com/Stillpoint-Software/hyperbee.xs/releases) has the version of that release, and the notes of the release say what changed.
 The versions below are the builds before the first release with the extension.
 
+## 0.5.0
+
+- Debugging of scripts that use `config` or `inject`, with the settings `configuration` and `services` in `launch.json`
+- A breakpoint isn't removed by mistake when another one was removed right before
+- The message says why NuGet refuses the signature of a package
+
 ## 0.4.0
 
 - Spans: `foreach`, items by number and list patterns, with completion of what an item has

@@ -43,6 +43,7 @@ public class DocSampleTests
         ["docs/site/debugging.md"] = ParserSetup,
         ["docs/site/warnings.md"] = ParserSetup,
         ["docs/site/language/config.md"] = ParserSetup,
+        ["docs/site/vscode.md"] = "public interface IOrders; public class Orders : IOrders;",
         [PackagePage] =
             """
             var referenceManager = new ReferenceManager();

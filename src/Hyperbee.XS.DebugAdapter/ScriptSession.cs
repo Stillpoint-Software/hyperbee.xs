@@ -3,9 +3,10 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json.Nodes;
-using Hyperbee.Expressions.Compiler;
 using Hyperbee.Xs.Extensions;
 using Hyperbee.XS.Core;
+using NuGet.Common;
+using NuGet.Packaging.Signing;
 
 namespace Hyperbee.XS.DebugAdapter;
 
@@ -20,6 +21,8 @@ internal sealed record LaunchSettings
     public bool NoDebug { get; init; }
     public IReadOnlyList<string> References { get; init; } = [];
     public IReadOnlyList<string> Packages { get; init; } = [];
+    public IReadOnlyList<string> Configuration { get; init; } = [];
+    public ServiceSettings Services { get; init; }
 }
 
 /// <summary>
@@ -40,6 +43,9 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
     // Room for a script that calls itself often, because the checks for the debugger take some
     private const int StackSize = 16 * 1024 * 1024;
 
+    // VS Code waits 2 seconds for the end of a session, and then ends the process
+    private static readonly TimeSpan LeaveTime = TimeSpan.FromSeconds( 1.5 );
+
     // Why the condition stopped the script, for the handler that runs right after it
     [ThreadStatic]
     private static string _reason;
@@ -59,6 +65,8 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
     private LaunchSettings _settings;
     private XsDebugger _debugger;
     private Delegate _run;
+    private volatile ScriptServices _services;
+    private Task _disposal;
 
     public ScriptEvaluator Evaluator { get; private set; }
     public string Program => _settings?.Program;
@@ -80,12 +88,14 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
         _settings = settings;
         Environment.CurrentDirectory = settings.Folder;
 
-        var config = CreateConfig( settings );
+        _services = new ScriptServices( settings );
+
+        var config = CreateConfig( settings, _services );
         var warnings = new List<XsWarning>();
 
         if ( !settings.NoDebug )
         {
-            Evaluator = new ScriptEvaluator( config );
+            Evaluator = new ScriptEvaluator( config, _services );
 
             _debugger = new XsDebugger
             {
@@ -102,15 +112,15 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
             var options = new XsCompileOptions { Debugger = _debugger, ScriptName = settings.Program, Warnings = warnings };
             var script = new XsParser( config ).Parse( File.ReadAllText( settings.Program ), null, options );
 
-            _run = HyperbeeCompiler.Compile( Expression.Lambda( script ) );
+            _run = _services.Compile( script );
         }
         catch ( SyntaxException exception )
         {
             throw new RequestException( $"{Place( exception.Line, exception.Column )}: {TextOf( exception )}" );
         }
-        catch ( Exception exception )
+        catch ( Exception exception ) when ( exception is not RequestException )
         {
-            throw new RequestException( $"The script can't be compiled. {exception.Message}" );
+            throw new RequestException( $"The script can't be compiled. {ReasonOf( exception )}" );
         }
 
         foreach ( var warning in warnings )
@@ -120,15 +130,18 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
             StopAtNext( "entry" );
     }
 
-    private static XsConfig CreateConfig( LaunchSettings settings )
+    private static XsConfig CreateConfig( LaunchSettings settings, ScriptServices services )
     {
-        var references = new ReferenceManager();
+        var references = new ReferenceManager().AddReference( services.Assemblies );
 
         foreach ( var reference in settings.References )
         {
             try
             {
-                references.AddReference( references.LoadFromAssemblyPath( Path.GetFullPath( reference, settings.Folder ) ) );
+                // A second copy of an assembly of the application would have other types
+
+                var file = Path.GetFullPath( reference, settings.Folder );
+                references.AddReference( services.Find( file ) ?? references.LoadFromAssemblyPath( file ) );
             }
             catch ( Exception exception ) when ( exception is IOException or BadImageFormatException )
             {
@@ -150,11 +163,30 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
             }
             catch ( Exception exception )
             {
-                throw new RequestException( $"The package '{package}' can't be loaded. {exception.Message}" );
+                throw new RequestException( $"The package '{package}' can't be loaded. {ReasonOf( exception )}" );
             }
         }
 
         return new XsConfig( resolver ) { Extensions = [.. XsExtensions.Extensions()] };
+    }
+
+    /// <summary>
+    /// The message of an error. NuGet gives the reasons why it refuses the signature of a package apart, and no message.
+    /// </summary>
+    internal static string ReasonOf( Exception exception )
+    {
+        for ( var inner = exception; inner != null; inner = inner.InnerException )
+        {
+            if ( inner is not SignatureException { Results: { } results } )
+                continue;
+
+            var reasons = results.SelectMany( result => result.Issues ).Where( issue => issue.Level == LogLevel.Error ).Select( issue => $"{issue.Code}: {issue.Message}" ).Distinct().ToArray();
+
+            if ( reasons.Length > 0 )
+                return string.Join( " ", reasons );
+        }
+
+        return exception.Message;
     }
 
     // Running
@@ -204,6 +236,15 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
             exitCode = 1;
         }
 
+        try
+        {
+            DisposeServices().GetAwaiter().GetResult();
+        }
+        catch ( Exception exception )
+        {
+            Report( exception );
+        }
+
         End( exitCode );
     }
 
@@ -223,12 +264,33 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
     }
 
     /// <summary>
-    /// The client has gone, so nobody needs to hear how the script ends.
+    /// The client has gone, so nobody needs to hear how the script ends. The services end before the process does,
+    /// but one that takes too long is left behind.
     /// </summary>
     public void Leave()
     {
         lock ( _gate )
             _hasEnded = true;
+
+        if ( _services == null )
+            return;
+
+        try
+        {
+            DisposeServices().Wait( LeaveTime );
+        }
+        catch ( AggregateException exception )
+        {
+            Report( exception.InnerException );
+        }
+    }
+
+    // The script can end while the client stops it
+
+    private Task DisposeServices()
+    {
+        lock ( _gate )
+            return _disposal ??= Task.Factory.StartNew( _services.Dispose, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default );
     }
 
     // The place of an error is known only when it is thrown, before the calls end

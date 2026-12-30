@@ -125,6 +125,53 @@ A `launch.json` can set more. The **Run and Debug** view has a link to create on
 | `stopOnEntry` | `false`                  | Stop at the first statement. |
 | `references`  | `[]`                     | Assembly files that the script uses. A relative path starts at the folder to run in. |
 | `packages`    | `[]`                     | NuGet packages that the script uses, as `Name` or `Name:1.2.3`. |
+| `configuration` | `[]`                   | JSON files that [`config`](language/config.html) reads, such as `appsettings.json`. A later file wins. A relative path starts at the folder to run in. |
+| `services`    | None                     | The application that [`inject`](language/inject.html) gets its services from: its `assembly` and a `method`. |
+
+### Scripts that use config or inject
+
+Your application isn't running when you debug a script, so the launch settings say where the values and the services come from. Without them, F5 names the setting that is missing.
+
+For `config`, name the JSON files. For `inject`, name the built `.dll` of your application and a method in it that registers the services:
+
+```json
+{
+    "type": "xs",
+    "request": "launch",
+    "name": "Debug XS script with services",
+    "program": "${file}",
+    "configuration": ["${workspaceFolder}/appsettings.json"],
+    "services": {
+        "assembly": "${workspaceFolder}/bin/Debug/net10.0/MyApp.dll",
+        "method": "MyApp.XsServices.Configure"
+    }
+}
+```
+
+The method is public and static. Call it from your `Program.cs` too, so that the script gets the same services there. This class is in the namespace `MyApp`:
+
+```csharp
+public static class XsServices
+{
+    public static void Configure( IServiceCollection services, IConfiguration configuration )
+    {
+        services.AddScoped<IOrders, Orders>();
+    }
+}
+```
+
+| The method                                         | What it does |
+|----------------------------------------------------|--------------|
+| `void Configure( IServiceCollection services )`    | Registers the services. |
+| `IServiceProvider Create()`                        | Returns services that are ready, such as `builder.Build().Services`. |
+
+- Both can also take an `IConfiguration`, which has the values of the `configuration` files. It is empty without files.
+- The debugger loads your application and calls only this method. `Program.cs` doesn't run. What the method does is real, such as opening a database.
+- Build the application first. The debugger doesn't build it.
+- `config` reads the `IConfiguration` of your services when they have one, and the files otherwise.
+- The script gets one scope, as a web request does. The services are disposed when the script ends.
+- The script can name the types of your application, and of the assemblies that it uses directly. Add others to `references`.
+- An application for a newer .NET than 10 runs on the newest .NET that is installed.
 
 ## Folders that you don't trust
 
@@ -140,7 +187,7 @@ In a folder that you have not [trusted](https://code.visualstudio.com/docs/edito
 
 - The editor knows the extensions of the `Hyperbee.XS.Extensions` package. The [`xs` tool](cli/cli.md) leaves some of them out, such as `inject` and `config`, so a script without errors here can have one there.
 - The editor doesn't know the types and extensions that your application adds to XS.
-- It doesn't read `launch.json` either. A type from its `references` or `packages` gets an error in the editor, and the script still runs.
+- It doesn't read `launch.json` either. A type from its `references`, `packages` or `services` gets an error in the editor, and the script still runs.
 - There is no hover text, no going to a definition, no renaming and no formatting.
 
 **Breakpoints and steps**
@@ -160,6 +207,10 @@ In a folder that you have not [trusted](https://code.visualstudio.com/docs/edito
 **Running**
 
 - The debugger runs the script itself. It can't attach to an application that uses XS.
-- A script that uses `config` or `inject` can't be debugged, because it needs the services of your application.
+- `configuration` reads JSON files, and not environment variables or user secrets. Your own method can add those.
+- In your method, `AppContext.BaseDirectory` and `Assembly.GetEntryAssembly()` are those of the debugger, and not of your application.
+- An application that uses a newer version of XS or of a `Microsoft.Extensions` package than the debugger is refused, with both versions in the message.
+- When you stop the script before its end, the services get 1.5 seconds to be disposed. They aren't disposed when the debugger's process is ended from outside, or when the script calls `Environment.Exit`.
+- A package in `packages` that your application uses too comes from your application. When your application has an older version than the script gets, the script has a copy of its own, and the types of the two differ.
 - `Console.ReadLine()` gives `null`, because the script has no input.
 - A script that calls itself without end stops the debugger, and the debug console doesn't say why.

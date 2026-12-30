@@ -70,8 +70,14 @@ public static class ValueTaskHost
     public static int Take( ValueTask<int> task ) => task.AsTask().Result;
     public static int Run( Func<ValueTask<int>> run ) => run().AsTask().Result;
 
-    public static Task ForEach( int[] items, Func<int, CancellationToken, ValueTask> each ) =>
-        Task.WhenAll( items.Select( item => each( item, default ).AsTask() ) );
+    // One after the other: .NET's expression interpreter gives a method a copy of a 'ref' variable,
+    // so Interlocked.Add isn't atomic there, and one of two adds at the same time can get lost
+
+    public static async Task ForEach( int[] items, Func<int, CancellationToken, ValueTask> each )
+    {
+        foreach ( var item in items )
+            await each( item, default );
+    }
 
     public static string Either( Func<Task<int>> run ) => "task";
     public static string Either( Func<ValueTask<int>> run ) => "value";

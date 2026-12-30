@@ -1,4 +1,8 @@
 ﻿using System.Text.Json.Nodes;
+using NuGet.Common;
+using NuGet.Packaging.Core;
+using NuGet.Packaging.Signing;
+using NuGet.Versioning;
 
 namespace Hyperbee.XS.DebugAdapter.Tests;
 
@@ -76,18 +80,19 @@ public class LaunchTests
         Assert.Contains( expected, await client.RequestError( "launch", arguments ) );
     }
 
-    // The services of the application that a script belongs to are not here
-
     [TestMethod]
-    [DataRow( "config::name;" )]
-    [DataRow( "var x = string.Concat( config::name, \"a\" );\nx;" )]
-    [DataRow( "inject<IDisposable>;" )]
-    public async Task Launch_ShouldRefuse_WhenTheScriptNeedsAService( string script )
+    [DataRow( "config::name;", "\"configuration\"" )]
+    [DataRow( "var x = string.Concat( config::name, \"a\" );\nx;", "\"configuration\"" )]
+    [DataRow( "async { await Task.Delay( 1 ); config::name; };", "\"configuration\"" )]
+    [DataRow( "inject<IDisposable>;", "\"services\"" )]
+    [DataRow( "var f = () => inject<IDisposable>::key;\nf();", "\"services\"" )]
+    [DataRow( "async { await Task.Delay( 1 ); inject<IDisposable>; };", "\"services\"" )]
+    public async Task Launch_ShouldNameTheSetting_WhenTheScriptNeedsAService( string script, string expected )
     {
         await using var client = new DebugClient( script );
         await client.Request( "initialize" );
 
-        Assert.Contains( "The script can't be compiled.", await client.RequestError( "launch", new JsonObject { ["program"] = client.Program } ) );
+        Assert.Contains( expected, await client.RequestError( "launch", new JsonObject { ["program"] = client.Program } ) );
     }
 
     [TestMethod]
@@ -139,6 +144,22 @@ public class LaunchTests
         Assert.AreEqual( "Result: 42\n", client.Output( "console" ) );
     }
 
+    // The client of these tests, which deletes its folder at the end
+
+    [TestMethod]
+    public async Task Client_ShouldDeleteItsFolder_WhenAFileIsHeldForAMoment()
+    {
+        var client = new DebugClient( "1;" );
+        var held = File.Open( client.Program, FileMode.Open, FileAccess.Read, FileShare.None );
+        var end = client.DisposeAsync().AsTask();
+
+        await Task.Delay( 1500 );
+        held.Dispose();
+        await end;
+
+        Assert.IsFalse( Directory.Exists( client.Folder ) );
+    }
+
     [TestMethod]
     public async Task Launch_ShouldLoadReferences()
     {
@@ -157,6 +178,20 @@ public class LaunchTests
 
         await client.WaitForEnd();
         Assert.AreEqual( "Result: some text\n", client.Output( "console" ) );
+    }
+
+    // NuGet gives the reasons apart, and an empty message
+
+    [TestMethod]
+    public void Reason_ShouldBeGiven_WhenASignatureIsRefused()
+    {
+        var result = new UnsignedPackageVerificationResult( SignatureVerificationStatus.Disallowed, [SignatureLog.Error( NuGetLogCode.NU3008, "The package was changed." ), SignatureLog.InformationLog( "Only for information." )] );
+        var exception = new SignatureException( [result], new PackageIdentity( "Some.Package", new NuGetVersion( "1.0.0" ) ) );
+
+        Assert.AreEqual( "", exception.Message );
+        Assert.AreEqual( "NU3008: The package was changed.", ScriptSession.ReasonOf( exception ) );
+        Assert.AreEqual( "NU3008: The package was changed.", ScriptSession.ReasonOf( new InvalidOperationException( "outer", exception ) ) );
+        Assert.AreEqual( "plain", ScriptSession.ReasonOf( new InvalidOperationException( "plain" ) ) );
     }
 
     // Errors

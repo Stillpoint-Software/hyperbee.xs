@@ -43,6 +43,8 @@ internal sealed partial class Adapter
     /// </summary>
     public int Run()
     {
+        JsonObject goodbye = null;
+
         while ( _connection.Read() is { } message )
         {
             if ( Text( message, "type" ) != "request" )
@@ -52,8 +54,7 @@ internal sealed partial class Adapter
 
             if ( command == "disconnect" )
             {
-                // The script is a part of this process, so it ends too
-                _connection.SendResponse( message );
+                goodbye = message;
                 break;
             }
 
@@ -67,7 +68,13 @@ internal sealed partial class Adapter
             }
         }
 
+        // The script is a part of this process, so it ends too. An editor can end the process as soon as it has the answer.
+
         _session.Leave();
+
+        if ( goodbye != null )
+            _connection.SendResponse( goodbye );
+
         return 0;
     }
 
@@ -230,13 +237,25 @@ internal sealed partial class Adapter
             StopOnEntry = Flag( arguments, "stopOnEntry", false ),
             NoDebug = Flag( arguments, "noDebug", false ),
             References = Texts( arguments, "references" ),
-            Packages = Texts( arguments, "packages" )
+            Packages = Texts( arguments, "packages" ),
+            Configuration = arguments["configuration"] is null or JsonArray ? Texts( arguments, "configuration" ) : throw new RequestException( "The 'configuration' has to be a list of files." ),
+            Services = Services( arguments["services"] )
         } );
 
         _connection.SendResponse( request );
 
         // Now the places for breakpoints are known, and the client sends them
         _connection.SendEvent( "initialized" );
+    }
+
+    private static ServiceSettings Services( JsonNode node )
+    {
+        if ( node == null )
+            return null;
+
+        return node is JsonObject services && Text( services, "assembly" ) is { Length: > 0 } assembly && Text( services, "method" ) is { Length: > 0 } method
+            ? new ServiceSettings( assembly, method )
+            : throw new RequestException( "The 'services' setting needs an 'assembly' and a 'method'." );
     }
 
     // Breakpoints

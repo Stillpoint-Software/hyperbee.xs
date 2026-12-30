@@ -2,7 +2,7 @@
 // in a folder that is trusted and once in one that is not. VSCODE_PATH names another VS Code, and XS_EXTENSION the folder of another
 // build of the extension, such as the one in a .vsix.
 
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -23,6 +23,11 @@ const code = places.find( place => place && existsSync( place ) );
 
 if ( !code )
     throw new Error( 'VS Code was not found. Set VSCODE_PATH.' );
+
+// The application whose services a script uses. It is built for the .NET that the adapter runs on and for a newer one.
+
+const application = path.resolve( here, '../../../test/Hyperbee.XS.DebugAdapter.SampleHost' );
+execFileSync( 'dotnet', [ 'build', application, '-c', 'Release', '-v', 'quiet', '--nologo' ], { stdio: 'inherit' } );
 
 async function run( trust ) {
     const root = mkdtempSync( path.join( tmpdir(), 'xs-vscode-' ) );
@@ -52,7 +57,7 @@ async function run( trust ) {
         `--extensions-dir=${path.join( root, 'extensions' )}`,
         '--skip-welcome', '--skip-release-notes', '--disable-gpu', '--no-sandbox',
         ...( trust ? [ '--disable-workspace-trust' ] : [] )
-    ], { env: { ...env, XS_TRUST: String( trust ), XS_RESULTS: results }, stdio: [ 'ignore', 'pipe', 'pipe' ] } );
+    ], { env: { ...env, XS_TRUST: String( trust ), XS_RESULTS: results, XS_APPLICATION: path.join( application, 'bin', 'Release' ) }, stdio: [ 'ignore', 'pipe', 'pipe' ] } );
 
     const stop = setTimeout( () => child.kill(), 240_000 );
 

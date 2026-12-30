@@ -2,7 +2,7 @@
   "name": "hyperbee-xs",
   "displayName": "Hyperbee XS",
   "description": "Highlighting, errors as you type, completion and debugging for XS scripts.",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "stillpoint-software",
   "license": "MIT",
   "icon": "icon.png",
@@ -118,6 +118,39 @@
                 },
                 "description": "NuGet packages that the script uses, as \"Name\" or \"Name:1.2.3\".",
                 "default": []
+              },
+              "configuration": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "markdownDescription": "JSON files that `config` in the script reads, such as `appsettings.json`. A later file wins. A relative path starts at the folder to run in.",
+                "default": [
+                  "appsettings.json"
+                ]
+              },
+              "services": {
+                "type": "object",
+                "markdownDescription": "The application that `inject` in the script gets its services from. The debugger loads it and calls one method. Build the application first.",
+                "required": [
+                  "assembly",
+                  "method"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "assembly": {
+                    "type": "string",
+                    "description": "The built .dll of the application. A relative path starts at the folder to run in."
+                  },
+                  "method": {
+                    "type": "string",
+                    "markdownDescription": "A public static method with its type, such as `MyApp.XsServices.Configure`. It takes an `IServiceCollection`, or returns an `IServiceProvider`. Both can take an `IConfiguration` too."
+                  }
+                },
+                "default": {
+                  "assembly": "${workspaceFolder}/bin/Debug/net10.0/MyApp.dll",
+                  "method": "MyApp.XsServices.Configure"
+                }
               }
             }
           }
@@ -139,6 +172,23 @@
               "request": "launch",
               "name": "Debug XS script",
               "program": "^\"\\${file}\""
+            }
+          },
+          {
+            "label": "XS: Debug with the services of an application",
+            "description": "For a script that uses config or inject.",
+            "body": {
+              "type": "xs",
+              "request": "launch",
+              "name": "Debug XS script with services",
+              "program": "^\"\\${file}\"",
+              "configuration": [
+                "^\"\\${workspaceFolder}/${1:appsettings.json}\""
+              ],
+              "services": {
+                "assembly": "^\"\\${workspaceFolder}/${2:bin/Debug/net10.0/MyApp.dll}\"",
+                "method": "${3:MyApp.XsServices.Configure}"
+              }
             }
           }
         ]

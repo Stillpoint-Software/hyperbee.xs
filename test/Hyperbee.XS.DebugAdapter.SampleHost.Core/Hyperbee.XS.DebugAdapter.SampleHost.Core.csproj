@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Pinned, not inherited, as in the tests that run it. -->
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>SampleHost.Core</RootNamespace>
+  </PropertyGroup>
+
+</Project>

@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import Module, { createRequire } from 'node:module';
 
 // The part of VS Code that debugging uses
@@ -35,6 +38,7 @@ function set( { trusted = true, active } = {} ) {
     messages.length = 0;
 }
 
+const session = { configuration: { program: '/a/b.xs' } };
 const resolve = configuration => provider.resolveDebugConfiguration( undefined, configuration );
 
 test( 'an empty configuration debugs the open script', async () => {
@@ -72,10 +76,45 @@ test( 'a folder that is not trusted gets no debugging', async () => {
     assert.equal( await resolve( {} ), undefined );
     assert.equal( await resolve( { type: 'xs', request: 'launch', name: 'mine', program: 'C:\\c.xs' } ), undefined );
     assert.match( messages.join(), /trust/ );
-    await assert.rejects( factory.createDebugAdapterDescriptor(), /trust/ );
+    await assert.rejects( factory.createDebugAdapterDescriptor( session ), /trust/ );
 } );
 
 test( 'a program that is not dotnet gives a message, and no adapter', async () => {
     set();
-    await assert.rejects( factory.createDebugAdapterDescriptor(), /\.NET/ );
+    await assert.rejects( factory.createDebugAdapterDescriptor( session ), /\.NET/ );
+} );
+
+// The adapter runs on .NET 10 when that is there, and an application that is built for a newer one can't load in it
+
+const { rollForward } = createRequire( import.meta.url )( '../../out/debug.js' );
+
+test( 'an application for a newer .NET gets the newest one', () => {
+    const folder = mkdtempSync( path.join( tmpdir(), 'xs-unit-' ) );
+    const program = path.join( folder, 'script.xs' );
+    const build = target => writeFileSync( path.join( folder, 'MyApp.deps.json' ), JSON.stringify( { runtimeTarget: { name: target } } ) );
+    const services = { assembly: 'MyApp.dll', method: 'MyApp.XsServices.Configure' };
+    const newest = [ '--roll-forward', 'LatestMajor' ];
+
+    try {
+        assert.deepEqual( rollForward( { program, services } ), [] ); // no such application, and the adapter says so
+
+        build( '.NETCoreApp,Version=v11.0' );
+        assert.deepEqual( rollForward( { program, services } ), newest );
+        assert.deepEqual( rollForward( { program: 'script.xs', cwd: folder, services } ), newest );
+        assert.deepEqual( rollForward( { program: '/other/script.xs', services: { ...services, assembly: path.join( folder, 'MyApp.dll' ) } } ), newest );
+        assert.deepEqual( rollForward( { program } ), [] );
+
+        build( '.NETCoreApp,Version=v11.0/win-x64' );
+        assert.deepEqual( rollForward( { program, services } ), newest );
+
+        for ( const target of [ '.NETCoreApp,Version=v10.0', '.NETCoreApp,Version=v8.0', '.NETStandard,Version=v2.1/', undefined ] ) {
+            build( target );
+            assert.deepEqual( rollForward( { program, services } ), [], target );
+        }
+
+        for ( const wrong of [ 'MyApp.dll', null, {}, { assembly: 5 } ] )
+            assert.deepEqual( rollForward( { program, services: wrong } ), [] );
+    } finally {
+        rmSync( folder, { recursive: true, force: true } );
+    }
 } );

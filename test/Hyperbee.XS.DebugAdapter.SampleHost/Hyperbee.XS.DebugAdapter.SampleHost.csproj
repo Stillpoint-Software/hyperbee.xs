@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Pinned, not inherited, as in the tests that run it. -->
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>SampleHost</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Humanizer.Core" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Hyperbee.XS.DebugAdapter.SampleHost.Core\Hyperbee.XS.DebugAdapter.SampleHost.Core.csproj" />
+  </ItemGroup>
+
+</Project>
