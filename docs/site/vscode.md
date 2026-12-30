@@ -42,7 +42,7 @@ To update the extension, install the file of a newer release. VS Code doesn't do
 
 The extension looks for `dotnet` in `DOTNET_ROOT`, and then in the `PATH`. If yours is somewhere else, set `xs.dotnetPath`.
 
-We test the extension with VS Code 1.151.1 on Windows 11 and Ubuntu. macOS and remote windows are untested.
+We test the extension with VS Code 1.90.0 and 1.151.1 on Windows 11 and Ubuntu. macOS and remote windows are untested.
 
 ### Versions
 
