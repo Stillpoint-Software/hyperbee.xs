@@ -8,7 +8,7 @@ description: "Call .NET methods from XS with named, out and ref arguments."
 
 # Method Calls
 
-A script calls .NET methods as C# does. Arguments go by place or by name, and can be `out` or `ref`.
+A script can call any .NET method, and the call becomes an `Expression.Call`. Arguments go by place or by name, and can be `out` or `ref`.
 
 ## Usage
 
@@ -37,7 +37,7 @@ Area( height: 2, width: part.Length ); // 10
 ```
 
 - **The arguments run in the order in which you write them**, also when the parameters have another order.
-- **An argument without a name** can follow one with a name only while all of them stand in their own places, as in C#.
+- **An argument without a name** can follow one with a name only while all of them stand in their own places.
 - **A lambda's own parameter names** aren't part of its type. A `Func` calls them `arg1`, `arg2` and so on, or `arg` when there is one, so `f( arg2: 1, arg1: 2 )`.
 - **Your own functions** can have [default values](local-functions.html#default-values-for-parameters) for their parameters, and a call can leave those out.
 

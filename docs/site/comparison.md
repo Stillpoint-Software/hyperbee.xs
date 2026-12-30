@@ -2,14 +2,14 @@
 layout: default
 title: Comparison
 nav_order: 4
-description: "XS compared with Roslyn C# scripting, DynamicExpresso and System.Linq.Dynamic.Core: which scripts each one runs, compile time, and when to choose each."
+description: "XS, the scripting language for expression trees, compared with Roslyn scripting, DynamicExpresso and System.Linq.Dynamic.Core: what each one runs, compile time, and when to choose each."
 ---
 
 # Comparison with Roslyn scripting, DynamicExpresso and Dynamic LINQ
 
-These .NET libraries all turn text into code that your application can run.
+XS is a scripting language for expression trees. The other three also turn text into code that your application can run, and each is made for something else.
 
-- **Choose XS** when scripts need statements, such as variables, loops and functions, and you compile many of them or want the expression tree.
+- **Choose XS** when you want the expression tree of a whole script, with loops, functions and `async`, when you want your own keywords, or when Roslyn is too heavy.
 - **Choose Roslyn scripting** (`Microsoft.CodeAnalysis.CSharp.Scripting`) when scripts need all of C#, such as class declarations.
 - **Choose [DynamicExpresso](https://github.com/dynamicexpresso/DynamicExpresso)** when one C# expression is enough. It starts the fastest.
 - **Choose `System.Linq.Dynamic.Core`** when you build LINQ queries from text.

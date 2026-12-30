@@ -17,7 +17,7 @@ export default defineConfig({
   integrations: [
     starlight({
       title: 'Hyperbee XS',
-      description: 'XS is a C#-like scripting language for .NET that compiles scripts to delegates and expression trees at runtime.',
+      description: 'XS is a lightweight, extensible scripting language for .NET expression trees, with async and await.',
       logo: { light: './src/assets/hyperbee-light.svg', dark: './src/assets/hyperbee-dark.svg' },
       social: [
         { icon: 'github', label: 'GitHub', href: 'https://github.com/Stillpoint-Software/hyperbee.xs' },

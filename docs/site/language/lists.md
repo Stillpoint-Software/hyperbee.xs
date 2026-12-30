@@ -19,7 +19,7 @@ primes.Sum(); // 17
 ## The type of a list
 
 On its own, a list is a `List<T>` of the one type that all its values convert to. `[1, 2.5]` is a
-`List<double>`, and `[1, null]` is a `List<int?>`. C# needs a type here, and XS does not.
+`List<double>`, and `[1, null]` is a `List<int?>`. You don't have to write the type.
 
 Where another collection is asked for, the list becomes that one:
 

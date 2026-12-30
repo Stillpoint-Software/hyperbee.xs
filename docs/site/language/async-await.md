@@ -8,7 +8,7 @@ description: "Write asynchronous code in XS with async blocks and await, includi
 
 # Async/Await
 
-An `async { ... }` block runs asynchronous code and gives a `Task`. Inside it, `await` waits for a task without blocking the thread. C# marks a method or a lambda as `async` instead.
+An `async { ... }` block runs asynchronous code and gives a `Task`. Inside it, `await` waits for a task without blocking the thread. .NET's expression trees have no `async`, so XS makes an expression that reduces to a state machine.
 
 This construct requires the `Hyperbee.XS.Extensions` package.
 

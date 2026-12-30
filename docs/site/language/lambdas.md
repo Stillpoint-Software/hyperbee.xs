@@ -54,7 +54,7 @@ Func<int, object> describe = x => {
 describe( 5 ); // 5
 ```
 
-Without a delegate, the lambda returns the one type among its values that all the others convert to, as in C#. The value at the end of the body counts too:
+Without a delegate, the lambda returns the one type among its values that all the others convert to. The value at the end of the body counts too:
 
 ```xs
 var half = ( int x ) => {

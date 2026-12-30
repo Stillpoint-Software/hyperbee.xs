@@ -9,7 +9,7 @@ description: "Group values in XS tuples, with names, take them apart, swap varia
 # Tuples
 
 A tuple holds two or more values in one, which is useful for returning more than one value or
-grouping related values. It works as in C#, and is a .NET `ValueTuple`.
+grouping related values. It is a .NET `ValueTuple`.
 
 ## Usage
 

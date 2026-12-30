@@ -8,7 +8,7 @@ description: "Number, character, string and other literals in XS, and comments."
 
 # Literals and Comments
 
-A literal is a value written in the script, such as `42`, `'x'` or `"text"`. Literals and comments look as they do in C#.
+A literal is a value written in the script, such as `42`, `'x'` or `"text"`. It becomes an `Expression.Constant`. Comments leave nothing in the tree.
 
 ## Numbers
 

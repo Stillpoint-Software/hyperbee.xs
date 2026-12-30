@@ -8,7 +8,7 @@ description: "Loop with for in XS, with several variables, break and continue, a
 
 # For Loop
 
-`for` repeats a block with a variable, a condition and a step, as in C#.
+`for` repeats a block with a variable, a condition and a step. .NET's expression trees have no `for`, so XS makes an expression that reduces to an `Expression.Loop`.
 
 This construct requires the `Hyperbee.XS.Extensions` package.
 
@@ -47,7 +47,7 @@ i; // 42
 
 ## Lambdas in the loop
 
-All passes of a `for` loop share its variable, as in C#. A lambda that uses the variable sees the value it has when the lambda runs. Give the lambda a variable of the body to keep the value of a pass:
+All passes of a `for` loop share its variable. A lambda that uses the variable sees the value it has when the lambda runs. Give the lambda a variable of the body to keep the value of a pass:
 
 ```xs
 var shared = new List<Func<int>>();

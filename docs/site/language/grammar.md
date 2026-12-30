@@ -12,7 +12,7 @@ This page is the normative syntax of XS. It describes what the parser in `src/Hy
 accepts, not a design for one: where this page and the parser disagree, one of them has a
 defect. The other Language pages explain what each construct means and how to use it.
 
-XS reads like C#, so this page explains a construct in prose only where XS differs from C#.
+This page explains a construct in prose only where its syntax or meaning may surprise a .NET developer.
 Every `xs` example on this page is run by a test, so an example that stops working fails the
 build. See [Verification](#11-verification).
 
@@ -749,7 +749,7 @@ the extension.
 
 ### Future
 
-XS does not have this C# yet. Each is a syntax error today.
+XS does not have this syntax yet. It is an error today.
 
 | Syntax | Until then |
 |---|---|

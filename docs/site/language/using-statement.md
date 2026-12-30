@@ -8,7 +8,7 @@ description: "Dispose of a resource at the end of a block in XS with using."
 
 # Using Statement
 
-`using` disposes of a resource when its block ends, also when an exception ends it, as in C#.
+`using` disposes of a resource when its block ends, also when an exception ends it. .NET's expression trees have no `using`, so XS makes an expression that reduces to a try and finally.
 
 This construct requires the `Hyperbee.XS.Extensions` package.
 

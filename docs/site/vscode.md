@@ -7,7 +7,7 @@ description: "Write and debug XS scripts in Visual Studio Code: install the exte
 
 # Visual Studio Code
 
-The Hyperbee XS extension edits and debugs `.xs` files in Visual Studio Code. It runs a script by itself, so you need no application around it.
+The Hyperbee XS extension edits and debugs `.xs` files in Visual Studio Code. XS is a scripting language for .NET expression trees. The extension runs a script by itself, so you need no application around it.
 
 To debug scripts inside your own application, see [Debugging](debugging.html).
 

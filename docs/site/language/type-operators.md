@@ -8,7 +8,7 @@ description: "Use typeof, nameof, sizeof and default in XS."
 
 # Typeof, Nameof, Sizeof and Default
 
-`typeof`, `nameof`, `sizeof` and `default` work as in C#. `sizeof` also takes structs that C# allows only in `unsafe` code.
+`typeof` gives a type, `nameof` the name of something as text, `sizeof` the size of a type in bytes, and `default` the default value of a type.
 
 ## Typeof
 
@@ -42,7 +42,7 @@ nameof( List<int> ); // "List"
 sizeof( int ) + sizeof( decimal ); // 20
 ```
 
-It takes a number, a `bool`, a `char`, an enum, and any other struct that holds only such values. C# takes other structs only in `unsafe` code.
+It takes a number, a `bool`, a `char`, an enum, and any other struct that holds only such values. It needs no `unsafe`.
 
 ## Default
 

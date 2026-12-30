@@ -8,7 +8,7 @@ description: "Use if and else in XS, as a statement and as an expression with a 
 
 # Conditionals
 
-`if` and `else` work as in C#. An `if` can also be a value, as `? :` is.
+`if` runs one of two branches, and has the value of the branch that ran. `if` and `? :` both become an `Expression.Condition`.
 
 ## Usage
 

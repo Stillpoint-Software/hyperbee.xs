@@ -8,7 +8,7 @@ description: "Choose between cases in XS with switch statements and switch expre
 
 # Switch
 
-`switch` chooses between cases, by value or by [pattern](pattern-matching.html). XS has the `switch` statement, which can also give a value, and the `x switch { ... }` expression of C#.
+`switch` chooses between cases, by value or by [pattern](pattern-matching.html). There are two forms: `switch ( x ) { ... }` with cases, and the shorter `x switch { ... }`. Both have a value.
 
 ## Usage
 
@@ -24,7 +24,7 @@ result;
 
 A `switch` has a value when it has a `default` and every case ends with a value of the same type. A case that throws needs no value.
 
-A case can also end with `break`, as in C#. Labels can share a case, and `continue` goes on with the loop around the `switch`.
+A case can also end with `break`. Labels can share a case, and `continue` goes on with the loop around the `switch`.
 
 ```xs
 var x = 2;
@@ -67,7 +67,7 @@ result; // "big"
 
 ## Switch expressions
 
-`x switch { ... }` chooses a value, as in C#:
+`x switch { ... }` chooses a value:
 
 ```xs
 var x = 12;

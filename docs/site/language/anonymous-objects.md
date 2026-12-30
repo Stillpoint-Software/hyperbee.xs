@@ -51,7 +51,7 @@ It works on anonymous objects only. A new value has to fit the type that the old
 ## Rules
 
 - **The values can't be changed** after the object is made.
-- **`Equals` compares the values**, so `Distinct` and `GroupBy` work on them. `==` compares the objects themselves, as in C#.
+- **`Equals` compares the values**, so `Distinct` and `GroupBy` work on them. `==` compares the objects themselves.
 - **`ToString()` shows the names and values**: `{ Id = 7, Total = 12.5 }`.
 - **Two objects have the same type** when their names and the types of their values are the same, in the same order. Then one can be assigned to the variable of the other.
 - **`null` needs a type**, as in `new { Name = null as string }`.

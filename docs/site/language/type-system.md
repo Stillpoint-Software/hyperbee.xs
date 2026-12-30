@@ -8,7 +8,7 @@ description: "The built-in types of XS, their literal suffixes, nullable types, 
 
 # Type System
 
-XS uses the types of .NET, and converts between them by the rules of C#.
+XS uses the types of .NET, and every expression has one. Expression trees need each conversion written out. XS adds the safe ones, such as `int` to `long`, for you.
 
 ## Primitive Types
 
@@ -55,4 +55,4 @@ var root = Math.Sqrt( 4 );   // and so does a parameter
   sides.
 - **Text** joins with anything. When either side of `+` is a `string`, the other can be any value.
 
-As in C#, `!` needs a `bool`. Write `~` for the bitwise complement of a number.
+`!` needs a `bool`. Write `~` for the bitwise complement of a number.

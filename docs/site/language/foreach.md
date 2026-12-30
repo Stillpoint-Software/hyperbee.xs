@@ -8,7 +8,7 @@ description: "Loop over collections with foreach in XS, take tuples apart, and k
 
 # Foreach Loop
 
-`foreach` runs a block for each item of a collection. It works as in C#, and the loop variable can also be assigned.
+`foreach` runs a block for each item of a collection. .NET's expression trees have no `foreach`, so XS makes an expression that reduces to an `Expression.Loop`, and disposes of the enumerator.
 
 This construct requires the `Hyperbee.XS.Extensions` package.
 
@@ -35,7 +35,7 @@ foreach ( long number in new List<int> { 1, 2, 3 } ) {
 total; // 6
 ```
 
-The loop variable can be assigned, as C# doesn't allow. That changes only the variable, for the rest of that pass. The collection stays the same:
+The loop variable can be assigned. That changes only the variable, for the rest of that pass. The collection stays the same:
 
 ```xs
 var numbers = new int[] { 1, 2, 3 };
@@ -58,7 +58,7 @@ foreach ( var ( name, age ) in ages ) {
 text; // "Ada: 36 Alan: 41 "
 ```
 
-Each pass has a loop variable of its own, as in C#. A lambda that uses it keeps the item of its pass:
+Each pass has a loop variable of its own. A lambda that uses it keeps the item of its pass:
 
 ```xs
 var actions = new List<Func<int>>();

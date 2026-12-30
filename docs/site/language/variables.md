@@ -8,7 +8,7 @@ description: "Declare variables and constants in XS with var, a type or const, a
 
 # Variables
 
-Declare a variable with `var` or with its type, as in C#. `const` declares one that can't change.
+Declare a variable with `var` or with its type. It becomes an `Expression.Parameter` in the tree. `const` declares one that can't change.
 
 ## Usage
 
@@ -22,7 +22,7 @@ result; // XS returns the last evaluated expression
 
 ```xs
 int count = 5;
-long total = count;            // converted, as in C#
+long total = count;            // converted
 int? missing = null;
 int[] primes = { 2, 3, 5 };
 int x = 1, y = 2;

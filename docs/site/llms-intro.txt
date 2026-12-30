@@ -1,24 +1,26 @@
 # Hyperbee.XS
 
-> XS is a C#-like scripting language for .NET. It compiles scripts to delegates at runtime, and each script becomes a standard expression tree (System.Linq.Expressions). MIT licensed. Targets net11.0, net10.0 and netstandard2.1.
+> XS is a scripting language for .NET expression trees. Expression trees are hard to write by hand: with XS you write a script, and get a standard expression tree (System.Linq.Expressions) to inspect, transform, compile to a delegate or save as an assembly. It supports async and await, can be extended with your own keywords and expressions, and is a lightweight choice where Roslyn is too heavy. MIT licensed. Targets net11.0, net10.0 and netstandard2.1.
 
 - Install: `dotnet add package Hyperbee.XS` and `dotnet add package Hyperbee.XS.Extensions`. `Hyperbee.XS` brings Hyperbee.Expressions.Compiler with it.
 - Namespaces: `Hyperbee.XS`, `Hyperbee.XS.Core` and `Hyperbee.Xs.Extensions` (the last one has a lowercase s)
 - Set up: `var parser = new XsParser( new XsConfig( TypeResolver.Create( typeof( MyType ).Assembly ) ) { Extensions = [.. XsExtensions.Extensions()] } );`
 - Run: `var f = parser.Compile<Func<int, int>>( "x * 2 + 1;", "x" );` then `f( 20 )`. Compile once and call often.
-- Use it when an application runs logic that it gets at runtime and one expression is not enough: rules, formulas, user-defined logic, domain-specific languages.
 - Use it to write expression trees as code: `parser.Parse( script )` gives an Expression, and `expression.ToXS()` writes one as a script.
+- Use it for `async`, `yield`, `foreach` and `using` in expression trees, which System.Linq.Expressions does not have.
+- Use it for domain-specific languages, rules and formulas: an extension (`IParseExtension`) adds a keyword and the expression that it becomes.
+- Use it when an application runs logic that it gets at runtime and Roslyn is too heavy.
 - Prefer Roslyn scripting (Microsoft.CodeAnalysis.CSharp.Scripting) when scripts need all of C#, such as class declarations.
 - Prefer DynamicExpresso for single expressions, and System.Linq.Dynamic.Core for LINQ queries from text.
 - XS is not a sandbox. A script can use every type in the assemblies that the host references.
 
 ## Writing XS
 
-- Write statements as in C#, without a class or a method around them. The value of the last statement is the result. `return` works too.
+- XS is its own language, not C#. Everything is an expression. A script is a list of statements, without a class or a method around them, and the value of the last one is the result. `return` works too.
 - Every statement ends with `;`, except one that ends with its own `}`.
 - If a statement ends with a `}`, an operator right after it is an error. Write `( { 5; } - 2 );` for one expression, or `{ 5; }; -2;` for two statements.
 - `if`, `switch`, `try` and blocks have a value: `var x = if ( a ) { 1; } else { 2; };`
-- These work as in C#: `var` and typed variables, lambdas, LINQ methods, local functions, tuples, list expressions with `..`, anonymous objects, patterns, `switch` expressions, ranges, named arguments, `out var`, `try`, `lock`, `checked` and generics.
+- XS has `var` and typed variables, lambdas, LINQ methods, local functions, tuples, list expressions with `..`, anonymous objects, patterns, `switch` expressions, ranges, named arguments, `out var`, `try`, `lock`, `checked` and generics.
 - Spans work with items by number, `foreach`, ranges and list patterns. A lambda or an `async` block can't use one from outside it, and a span is gone after an `await` or a `yield`.
 - Await inside a block: `async { await Task.Delay( 1 ); 42; }` gives a `Task<int>`. An `await` outside an `async` block blocks the thread. Make a sequence with `enumerable { yield 1; }`.
 - Only in XS: `**` for powers, `x as? int`, `loop { ... }`, backtick strings with `{holes}`, and `package Some.Package;` (not in the `netstandard2.1` build).

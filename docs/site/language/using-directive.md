@@ -8,7 +8,7 @@ description: "Use the types of a namespace in an XS script without their full na
 
 # Using Directive
 
-`using` with a namespace lets a script write the types in it without their full names, as in C#.
+`using` with a namespace lets a script write the types in it without their full names.
 
 ## Usage
 

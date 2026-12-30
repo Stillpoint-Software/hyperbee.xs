@@ -8,7 +8,7 @@ description: "Repeat with loop until break, or with do and while, in XS."
 
 # Loop
 
-`loop` repeats a block until something leaves it, such as `break`. C# has no `loop`, and writes `while ( true )`. This page also covers `do`.
+`loop` repeats a block until something leaves it, such as `break`. It is the `Expression.Loop` of an expression tree. This page also covers `do`, which becomes one too.
 
 ## Usage
 

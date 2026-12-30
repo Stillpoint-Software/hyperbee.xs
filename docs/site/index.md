@@ -2,13 +2,16 @@
 layout: default
 title: Overview
 nav_order: 1
-description: "XS is a C#-like scripting language for .NET that compiles scripts to delegates and expression trees at runtime. Install, quick start, and when to use it."
+description: "XS is a lightweight, extensible scripting language for .NET expression trees, with async and await. Install, quick start, and when to use it."
 ---
-# XS: a C#-like scripting language for .NET
+# XS: a scripting language for .NET expression trees
 
-XS compiles scripts to .NET delegates at runtime. The syntax follows C#, and each script becomes a standard expression tree (`System.Linq.Expressions`), so your application can run it, inspect it, transform it or save it as an assembly.
+Expression trees are powerful, and hard to write by hand. With XS you write a script, and get a standard expression tree that you can inspect, transform, compile to a delegate or save as an assembly. It supports `async` and `await`, you can extend the language with your own keywords and expressions, and it is a lightweight choice where Roslyn is too heavy.
 
-Use it for rules, formulas, user-defined logic and domain-specific languages, without the size and compile time of a full C# compiler.
+- **Expression trees without the hand work.** A loop with an `if` takes nested calls such as `Expression.Loop`, `Expression.Condition` and `Expression.Label`. In XS you write the loop.
+- **More than .NET's trees have.** `System.Linq.Expressions` has no `async`, `yield`, `foreach` or `using`. XS adds them as expressions that reduce to standard ones.
+- **Your own language features.** An [extension](extensions.html) adds a keyword, an operator or a literal, and decides which expression it becomes.
+- **Lightweight.** XS compiles a small script in about a millisecond, and loads no assembly for it. In the same [measurement](comparison.html), Roslyn scripting took about 140 ms and loaded one for each script.
 
 ---
 
@@ -43,7 +46,7 @@ var getTotal = parser.Compile<Func<List<decimal>, decimal>>(
 var total = getTotal( [20m, 200m] ); // 200
 ```
 
-A compiled script is an ordinary delegate. Compile it once, and call it as often as you like. [Running Scripts](running-scripts.html) explains inputs, your own types, and errors.
+A compiled script is an ordinary delegate. Compile it once, and call it as often as you like. `Parse` gives the [expression tree](expression-trees.html) instead. [Running Scripts](running-scripts.html) explains inputs, your own types, and errors.
 
 The packages target `net11.0`, `net10.0` and `netstandard2.1`. A project on .NET 8 or 9 uses the `netstandard2.1` build.
 
@@ -51,7 +54,7 @@ The packages target `net11.0`, `net10.0` and `netstandard2.1`. A project on .NET
 
 ## The language
 
-Most C# statements and expressions work as they are. `if`, `switch`, `try` and blocks also have a value:
+In XS everything is an expression, as in the trees that it makes. So `if`, `switch`, `try` and blocks have a value:
 
 ```xs
 int Total( int price, int count = 1 ) => price * count;
@@ -69,10 +72,10 @@ The [language reference](language/language.html) has a page for each feature.
 
 ## When to use it
 
-- **Your application runs logic that it gets at runtime**, and one expression is not enough. XS has variables, loops, functions, `try`, `async` and pattern matching.
-- **You compile many scripts.** XS compiles a small script in about a millisecond, and loads no assembly for it.
-- **You build expression trees by hand**, and would rather write them as code.
-- **You want your own keywords.** An [extension](extensions.html) adds syntax to the parser.
+- **You build expression trees**, and would rather write them as code.
+- **You need `async`, `yield`, `foreach` or `using`** in an expression tree.
+- **You want a language of your own** for rules, formulas or another domain, with your own keywords.
+- **Your application runs logic that it gets at runtime**, and Roslyn is too heavy for it.
 
 XS is not a sandbox, and a script can't declare a class. [Comparison](comparison.html) says when Roslyn scripting, DynamicExpresso or Dynamic LINQ fits better.
 

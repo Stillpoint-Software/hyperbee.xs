@@ -8,7 +8,7 @@ description: "Handle exceptions in XS with try, catch, when and finally, and thr
 
 # Try-Catch-Finally
 
-`try` runs code that may throw, `catch` handles the exception, and `finally` runs in both cases, as in C#. A `try` can also be a value.
+`try` runs code that may throw, `catch` handles the exception, and `finally` runs in both cases. A `try` has a value, as the try expression in a tree does.
 
 ## Usage
 

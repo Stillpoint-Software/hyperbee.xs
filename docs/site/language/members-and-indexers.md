@@ -8,7 +8,7 @@ description: "Read and set members and items in XS, with null checks, a[^1] from
 
 # Members and Indexers
 
-XS reads and sets members and items as C# does, including `a?.b`, `a[^1]` and ranges such as `a[1..3]`.
+A script reads and sets the fields, properties and items of any .NET object. It can check for `null` with `a?.b`, count from the end with `a[^1]`, and take a part with `a[1..3]`.
 
 ## Members
 

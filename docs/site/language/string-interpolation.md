@@ -17,7 +17,7 @@ The backtick form requires the `Hyperbee.XS.Extensions` package.
 ```xs
 var price = 12.5;
 var count = 3;
-var line = $"{count,5} at {price:F2}"; // a width and a format, as in C#
+var line = $"{count,5} at {price:F2}"; // a width and a format
 var path = $@"C:\data\{count}";
 ```
 

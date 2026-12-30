@@ -8,7 +8,7 @@ description: "Convert and test types in XS with casts, as, as? and is."
 
 # Casting
 
-XS converts a value with `(int) x`, `x as int` or `x as? int`, and tests its type with `x is int`. `as` differs from C#: it fails when it can't convert, and `as?` gives `null`.
+XS converts a value with `(int) x`, `x as int` or `x as? int`, and tests its type with `x is int`. `as` fails when it can't convert, and `as?` gives `null`. This is not what `as` does in C#, where it gives `null`.
 
 ## Usage
 
@@ -20,7 +20,7 @@ var isInt = value is int;
 var safeCast = value as? int;
 ```
 
-`is` can also name the value it finds, or test it further, as in C#:
+`is` can also name the value it finds, or test it further:
 
 ```xs
 object value = 42L;

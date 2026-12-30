@@ -8,7 +8,7 @@ description: "How XS statements end, how blocks give a value, how variables are 
 
 # Blocks and Scope
 
-Statements end with `;`, as in C#. Unlike in C#, a block in braces has a value, and so does the whole script.
+A block in braces is an expression, and its value is that of its last statement. So is the whole script, which becomes an `Expression.Block` when it has several statements. Statements end with `;`.
 
 ## Statements
 

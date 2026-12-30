@@ -3,17 +3,17 @@ layout: default
 title: Language
 has_children: true
 nav_order: 1
-description: "The XS language: every feature, with the page that explains it and what it looks like."
+description: "The XS language for expression trees: every feature, with the page that explains it and what it looks like."
 ---
 
 # Language
 
-XS follows C#, so most C# statements and expressions work as they are. These are the main rules:
+XS is a language for writing expression trees. Each construct becomes an expression, and a script becomes one tree. These are the main rules:
 
 - **A script is a list of statements**, and its value is that of the last one. It needs no class or method around it.
-- **Everything has a value.** `if`, `switch`, `try` and blocks can stand where a value can, as in `var x = if ( a ) { 1; } else { 2; };`.
+- **Everything is an expression.** `if`, `switch`, `try` and blocks can stand where a value can, as in `var x = if ( a ) { 1; } else { 2; };`.
 - **A script can't declare a class.** It uses .NET types, [tuples](tuples.html) and [anonymous objects](anonymous-objects.html).
-- **Some features are extensions.** `for`, `foreach`, `while`, `using`, `async`, `await`, `yield` and backtick strings need the `Hyperbee.XS.Extensions` package.
+- **The language can grow.** .NET's expression trees have no `async`, `await`, `yield`, `for`, `foreach`, `while` or `using`. The `Hyperbee.XS.Extensions` package adds them, and backtick strings. You can add [your own](../extensions.html).
 
 For the exact syntax, including operator precedence and every keyword, see [Grammar](grammar.html).
 
