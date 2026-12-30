@@ -56,7 +56,7 @@ IdentPart    = IdentStart | '0' .. '9' ;
 QualifiedId  = Identifier { '.' Identifier } ;
 ```
 
-- **ASCII only.** An identifier such as `é` is rejected.
+- **ASCII only.** An identifier such as `é` is rejected. Text and comments can have any character.
 - **Case-sensitive.** `Value` and `value` are different names, and so are `if` and `IF`.
 - **No reserved words.** Keywords are recognised by position, not reserved. Section 10 lists
   where each keyword is recognised and what shadows it.

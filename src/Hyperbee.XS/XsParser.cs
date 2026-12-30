@@ -120,7 +120,12 @@ public partial class XsParser
         }
         catch ( ParseException ex )
         {
-            throw context.FindMistake( ex.Message );
+            var mistake = context.FindMistake( ex.Message );
+            throw UnknownCharacter.Find( scanner.Cursor, mistake ) ?? mistake;
+        }
+        catch ( SyntaxException mistake ) when ( UnknownCharacter.Find( scanner.Cursor, mistake ) is { } unknown )
+        {
+            throw unknown;
         }
     }
 
