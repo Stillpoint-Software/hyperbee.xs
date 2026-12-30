@@ -307,14 +307,28 @@ internal sealed class PackageResolver : IDisposable
                 _logger
             );
 
-            await PackageExtractor.InstallFromSourceAsync(
-                candidate.Source.Source,
-                identity,
-                CopyPackageAsync,
-                _folders,
-                context,
-                cancellation
-            ).ConfigureAwait( false );
+            try
+            {
+                await PackageExtractor.InstallFromSourceAsync(
+                    candidate.Source.Source,
+                    identity,
+                    CopyPackageAsync,
+                    _folders,
+                    context,
+                    cancellation
+                ).ConfigureAwait( false );
+            }
+            catch ( SignatureException exception )
+            {
+                // NuGet's exception has the reasons apart, and no message
+
+                var reasons = (exception.Results ?? []).SelectMany( result => result.Issues )
+                    .Where( issue => issue.Level == LogLevel.Error )
+                    .Select( issue => $" {issue.Code}: {issue.Message}" )
+                    .Distinct();
+
+                throw new InvalidOperationException( $"Failed to install package: NuGet refuses the signature of {identity.Id} {identity.Version}.{string.Concat( reasons )}", exception );
+            }
 
             async Task CopyPackageAsync( Stream destination )
             {

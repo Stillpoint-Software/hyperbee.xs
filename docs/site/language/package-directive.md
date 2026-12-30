@@ -37,6 +37,8 @@ package Humanizer.Core;
 
 Packages are installed in NuGet's global packages folder, which other .NET tools share.
 
+On Linux, when NuGet's signature check is on, a package with an old certificate can be refused. `Humanizer.Core` 2.14.1 is one. The check is on when `DOTNET_NUGET_SIGNATURE_VERIFICATION` is `true`, and the error says why NuGet refuses the package.
+
 ## Sources
 
 Packages come from nuget.org unless the script or the host adds a source. A script adds one with the [`source`](source-directive.html) directive, where the host allows it. Added sources are searched first, newest first, and a package's dependencies can come from any of them. For an unversioned package, the newest version is taken from the first source that has the package, even if a later source has a higher one.

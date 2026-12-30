@@ -4,6 +4,7 @@ using System.Text;
 using Hyperbee.XS.Core;
 using NuGet.Configuration;
 using NuGet.Packaging;
+using NuGet.Packaging.Signing;
 
 namespace Hyperbee.XS.Tests.PackageRestore;
 
@@ -36,6 +37,38 @@ public class PackageRestoreTests
         catch ( Exception ex ) when ( ex is IOException or UnauthorizedAccessException )
         {
             // Assemblies this test loaded are still mapped, so their files stay until the process ends.
+        }
+    }
+
+    // Signatures
+
+    [TestMethod]
+    public async Task Restore_ShouldSayWhy_WhenTheSignatureIsRefused()
+    {
+        // Linux and macOS check signatures only when this is on
+
+        const string setting = "DOTNET_NUGET_SIGNATURE_VERIFICATION";
+        var before = Environment.GetEnvironmentVariable( setting );
+
+        await _feed.Add( "Signed", "1.0.0" ).SignAsync( "Signed", "1.0.0", Cancellation );
+
+        var archive = _feed.GetArchivePath( "Signed", "1.0.0" );
+        var content = await File.ReadAllBytesAsync( archive, Cancellation );
+        content[10] ^= 1; // the time of the first file
+        await File.WriteAllBytesAsync( archive, content, Cancellation );
+
+        try
+        {
+            Environment.SetEnvironmentVariable( setting, "true" );
+
+            var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>( () => RestoreAsync( "Signed", "1.0.0" ) );
+
+            StringAssert.StartsWith( error.Message, "Failed to install package: NuGet refuses the signature of Signed 1.0.0. NU3008: " );
+            Assert.IsInstanceOfType<SignatureException>( error.InnerException );
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable( setting, before );
         }
     }
 
