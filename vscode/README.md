@@ -1,6 +1,7 @@
 # Hyperbee XS for Visual Studio Code
 
-Editing and debugging for [XS](https://stillpoint-software.github.io/hyperbee.xs/) scripts, in files that end in `.xs`.
+Editing and debugging for [XS](https://stillpoint-software.github.io/hyperbee.xs/), the scripting language for .NET expression trees,
+in files that end in `.xs`.
 The [documentation](https://stillpoint-software.github.io/hyperbee.xs/vscode.html) has more, with all limits.
 
 - **Highlighting** and snippets.

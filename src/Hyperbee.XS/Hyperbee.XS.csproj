@@ -7,14 +7,14 @@
     <Authors>Stillpoint Software, Inc.</Authors>
     <PackageId>Hyperbee.XS</PackageId>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageTags>scripting;script;scripting-language;csharp-script;expression-tree;expressions;linq;lambda;parser;compiler;dsl;rule-engine;rules;formula;eval;runtime</PackageTags>
+    <PackageTags>scripting;script;scripting-language;expression-tree;expressions;linq;lambda;parser;compiler;dsl;rule-engine;rules;formula;eval;runtime</PackageTags>
 
     <PackageIcon>icon.png</PackageIcon>
     <PackageProjectUrl>https://stillpoint-software.github.io/hyperbee.xs/</PackageProjectUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <Copyright>Stillpoint Software, Inc.</Copyright>
     <Title>Hyperbee Expression Script [XS]</Title>
-    <Description>XS is a C#-like scripting language for .NET. It compiles scripts to delegates at runtime, and each script becomes a standard expression tree (System.Linq.Expressions). Variables, loops, functions, LINQ, tuples, lists, pattern matching and exceptions, with your own syntax as extensions. For rules, formulas, user-defined logic and domain-specific languages. Add Hyperbee.XS.Extensions for foreach, for, while, using and async.</Description>
+    <Description>XS is a scripting language for .NET expression trees. Expression trees are powerful, and hard to write by hand. With XS you write a script, and get a standard expression tree (System.Linq.Expressions) that you can inspect, transform, compile to a delegate or save as an assembly. Extend it with your own keywords and expressions. A lightweight choice where Roslyn is too heavy. Add Hyperbee.XS.Extensions for async, await, yield, foreach, for, while and using.</Description>
     <RepositoryUrl>https://github.com/Stillpoint-Software/Hyperbee.XS</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReleaseNotes>https://github.com/Stillpoint-Software/Hyperbee.XS/releases/latest</PackageReleaseNotes>

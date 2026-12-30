@@ -1,7 +1,7 @@
 # Hyperbee.XS.Cli: the xs command line tool
 
-[XS](https://github.com/Stillpoint-Software/hyperbee.xs) is a C#-like scripting language for .NET. It compiles scripts to delegates at runtime,
-and each script becomes a standard expression tree (`System.Linq.Expressions`).
+[XS](https://github.com/Stillpoint-Software/hyperbee.xs) is a scripting language for .NET expression trees. You write a script, and get a standard
+expression tree (`System.Linq.Expressions`) that you can inspect, transform, compile to a delegate or save as an assembly.
 The `xs` tool runs scripts, compiles them to assemblies, and has an interactive prompt.
 
 ```

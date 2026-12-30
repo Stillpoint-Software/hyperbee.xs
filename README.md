@@ -1,9 +1,6 @@
-# XS: a C#-like scripting language for .NET
+# XS: a scripting language for .NET expression trees
 
-XS compiles scripts to .NET delegates at runtime. The syntax follows C#, and each script becomes a standard expression tree
-(`System.Linq.Expressions`), so your application can run it, inspect it, transform it or save it as an assembly.
-
-Use it for rules, formulas, user-defined logic and domain-specific languages, without the size and compile time of a full C# compiler.
+Expression trees are powerful, and hard to write by hand. With XS you write a script, and get a standard expression tree that you can inspect, transform, compile to a delegate or save as an assembly. It supports `async` and `await`, you can extend the language with your own keywords and expressions, and it is a lightweight choice where Roslyn is too heavy.
 
 ```
 dotnet add package Hyperbee.XS
@@ -34,7 +31,7 @@ var getTotal = parser.Compile<Func<List<decimal>, decimal>>(
 var total = getTotal( [20m, 200m] ); // 200
 ```
 
-A compiled script is an ordinary delegate. Compile it once, and call it as often as you like.
+A compiled script is an ordinary delegate. Compile it once, and call it as often as you like. `Parse` gives the [expression tree](#working-with-expression-trees) instead.
 
 Targets `net11.0`, `net10.0` and `netstandard2.1`. A project on .NET 8 or 9 uses the `netstandard2.1` build. MIT licensed.
 
@@ -42,15 +39,21 @@ Targets `net11.0`, `net10.0` and `netstandard2.1`. A project on .NET 8 or 9 uses
 [Language reference](https://stillpoint-software.github.io/hyperbee.xs/language/language.html) ·
 [Examples](https://stillpoint-software.github.io/hyperbee.xs/examples.html)
 
+## Why XS
+
+- **Expression trees without the hand work.** A loop with an `if` takes nested calls such as `Expression.Loop`, `Expression.Condition` and `Expression.Label`. In XS you write the loop.
+- **More than .NET's trees have.** `System.Linq.Expressions` has no `async`, `yield`, `foreach` or `using`. XS adds them as expressions that reduce to standard ones.
+- **Your own language features.** An [extension](https://stillpoint-software.github.io/hyperbee.xs/extensions.html) adds a keyword, an operator or a literal, and decides which expression it becomes.
+- **Lightweight.** XS compiles a small script in about a millisecond, and loads no assembly for it. In the same [measurement](https://stillpoint-software.github.io/hyperbee.xs/comparison.html), Roslyn scripting took about 140 ms and loaded one for each script.
+
 ## When to use it
 
 **Use XS when:**
 
-- Your application runs logic that it gets at runtime, such as rules, formulas or templates, and one expression is not enough. XS has variables,
-  loops, functions, `try`, `async` and pattern matching.
-- You compile many scripts. XS compiles a small script in about a millisecond, and loads no assembly for it.
-- You build expression trees by hand, and would rather write them as code.
-- You want your own keywords. An [extension](https://stillpoint-software.github.io/hyperbee.xs/extensions.html) adds syntax to the parser.
+- You build expression trees, and would rather write them as code.
+- You need `async`, `yield`, `foreach` or `using` in an expression tree.
+- You want a language of your own for rules, formulas or another domain, with your own keywords.
+- Your application runs logic that it gets at runtime, and Roslyn is too heavy for it.
 
 **Use something else when:**
 
@@ -74,9 +77,35 @@ Targets `net11.0`, `net10.0` and `netstandard2.1`. A project on .NET 8 or 9 uses
 Measured on 2026-12-28 on .NET 10. The [comparison page](https://stillpoint-software.github.io/hyperbee.xs/comparison.html) has the scripts, the first-run
 times and the method.
 
+## Working with expression trees
+
+`Parse` gives the expression tree of a script. `ToXS()` and `ToExpressionString()` turn a tree back into text:
+
+```csharp
+using Hyperbee.XS.Core.Writer;
+
+var expression = parser.Parse( "1 + 2 * 3;" );
+
+var script = expression.ToXS();             // 1 + 2 * 3;
+var code = expression.ToExpressionString(); // C# that builds the tree with Expression.Add( ... )
+```
+
+`Compile` uses .NET's own expression compiler. To use the faster
+[Hyperbee.Expressions.Compiler](https://github.com/Stillpoint-Software/hyperbee.expressions.compiler),
+which comes with `Hyperbee.XS`, compile the lambda instead:
+
+```csharp
+using Hyperbee.Expressions.Compiler;
+
+var lambda = parser.ParseLambda<Func<int, int>>( "x + 1;", ["x"] );
+var next = HyperbeeCompiler.Compile( lambda );
+```
+
+See [Expression trees](https://stillpoint-software.github.io/hyperbee.xs/expression-trees.html).
+
 ## The language
 
-XS follows C#, so most C# statements and expressions work as they are. In XS, `if`, `switch`, `try` and blocks also have a value.
+In XS everything is an expression, as in the trees that it makes. So `if`, `switch`, `try` and blocks have a value. The syntax is familiar to .NET developers.
 
 ```xs
 // tuples, with names, and taking them apart
@@ -135,32 +164,6 @@ var ownTypes = new XsConfig( TypeResolver.Create( typeof( System.Net.Http.HttpCl
 ```
 
 See [Running scripts](https://stillpoint-software.github.io/hyperbee.xs/running-scripts.html) for inputs, errors, and stopping a script that runs too long.
-
-## Working with expression trees
-
-`Parse` gives the expression tree of a script. `ToXS()` and `ToExpressionString()` turn a tree back into text:
-
-```csharp
-using Hyperbee.XS.Core.Writer;
-
-var expression = parser.Parse( "1 + 2 * 3;" );
-
-var script = expression.ToXS();             // 1 + 2 * 3;
-var code = expression.ToExpressionString(); // C# that builds the tree with Expression.Add( ... )
-```
-
-`Compile` uses .NET's own expression compiler. To use the faster
-[Hyperbee.Expressions.Compiler](https://github.com/Stillpoint-Software/hyperbee.expressions.compiler),
-which comes with `Hyperbee.XS`, compile the lambda instead:
-
-```csharp
-using Hyperbee.Expressions.Compiler;
-
-var lambda = parser.ParseLambda<Func<int, int>>( "x + 1;", ["x"] );
-var next = HyperbeeCompiler.Compile( lambda );
-```
-
-See [Expression trees](https://stillpoint-software.github.io/hyperbee.xs/expression-trees.html).
 
 ## Debugging and warnings
 
