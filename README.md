@@ -41,41 +41,32 @@ Targets `net11.0`, `net10.0` and `netstandard2.1`. A project on .NET 8 or 9 uses
 
 ## Why XS
 
-- **Expression trees without the hand work.** A loop with an `if` takes nested calls such as `Expression.Loop`, `Expression.Condition` and `Expression.Label`. In XS you write the loop.
-- **More than .NET's trees have.** `System.Linq.Expressions` has no `async`, `yield`, `foreach` or `using`. XS adds them as expressions that reduce to standard ones.
-- **Your own language features.** An [extension](https://stillpoint-software.github.io/hyperbee.xs/extensions.html) adds a keyword, an operator or a literal, and decides which expression it becomes.
-- **Lightweight.** XS compiles a small script in about a millisecond, and loads no assembly for it. In the same [measurement](https://stillpoint-software.github.io/hyperbee.xs/comparison.html), Roslyn scripting took about 140 ms and loaded one for each script.
+Expression trees let your application build code while it runs. The trouble is writing them. Microsoft's own [documentation](https://learn.microsoft.com/en-us/dotnet/csharp/advanced-topics/expression-trees/expression-trees-building) says that "the more complicated expression tree that you want to build, the more difficult the code is to manage and to read." A loop, a `switch` or a `try` soon becomes a page of nested factory calls.
+
+XS takes that work away. You write the logic as a script, and XS builds the tree for you. It's a standard expression tree, so it runs as fast as one you build by hand, and you can still inspect it, change it or combine it with your own before you compile it.
+
+XS also goes further than .NET's expression trees do. They have no `async` and `await`, `yield`, `foreach` or `using`. XS gives you all of them.
+
+And when you need something that XS doesn't have, you can add it. `foreach`, `async` and `using` are themselves [extensions](https://stillpoint-software.github.io/hyperbee.xs/extensions.html), built with the same interface that you use to add your own keywords and expressions.
 
 ## When to use it
 
-**Use XS when:**
+XS is a great fit when you want to:
 
-- You build expression trees, and would rather write them as code.
-- You need `async`, `yield`, `foreach` or `using` in an expression tree.
-- You want a language of your own for rules, formulas or another domain, with your own keywords.
-- Your application runs logic that it gets at runtime, and Roslyn is too heavy for it.
+- Generate expression trees without writing them by hand.
+- Let your application run logic that arrives at runtime, such as business rules, formulas or workflows.
+- Give your users a small language of their own, with keywords that match your domain.
+- Use `async`, loops and exception handling in dynamic code, without bringing in a full compiler.
 
-**Use something else when:**
+## XS and Roslyn
 
-- **Scripts need all of C#, or declare classes.** Use Roslyn scripting (`Microsoft.CodeAnalysis.CSharp.Scripting`).
-- **You only evaluate single expressions.** [DynamicExpresso](https://github.com/dynamicexpresso/DynamicExpresso) starts faster and is smaller.
-- **You build LINQ queries from text.** `System.Linq.Dynamic.Core` is made for that.
-- **You run code from people you don't trust.** XS is not a sandbox. A script can use every type in the assemblies that you reference.
+Roslyn is a full C# compiler. If you need to compile or analyze whole C# programs, it's the right tool. If you only need to run some logic at runtime, it's a lot to carry. Your application has to load the compiler, wait for it to warm up, and keep it in memory. Roslyn scripting also loads a new assembly for every script, and those assemblies stay in memory until your application exits.
 
-## Compared with other libraries
+XS is much lighter. It parses a script straight into an expression tree, and compiles the tree to a delegate. There's no C# compiler to start and no assembly for each script, and .NET can free a script's memory when you're done with it.
 
-|                                         | XS                      | Roslyn scripting 5.13.0 | DynamicExpresso 2.19.6 | Dynamic LINQ 1.8.2 |
-| --------------------------------------- | ----------------------- | ----------------------- | ---------------------- | ------------------ |
-| **Expressions and lambdas**             | Yes                     | Yes                     | Yes                    | Yes                |
-| **Variables, loops, `try`**             | Yes                     | Yes                     | No                     | No                 |
-| **Pattern matching, tuples, `await`**   | Yes                     | Yes                     | No                     | No                 |
-| **Class declarations**                  | No                      | Yes                     | No                     | No                 |
-| **Gives an expression tree**            | Yes                     | No                      | Yes                    | Yes                |
-| **Compile a script with a loop**        | 0.9 ms                  | 140 ms                  | --                     | --                 |
-| **Assemblies loaded for each script**   | None                    | One                     | None                   | None               |
+You also get things that Roslyn scripting doesn't offer. You can examine and change the expression tree of a script before it runs, and you can add your own syntax to the language.
 
-Measured on 2026-12-28 on .NET 10. The [comparison page](https://stillpoint-software.github.io/hyperbee.xs/comparison.html) has the scripts, the first-run
-times and the method.
+See the [comparison page](https://stillpoint-software.github.io/hyperbee.xs/comparison.html) for more, including DynamicExpresso and Dynamic LINQ.
 
 ## Working with expression trees
 

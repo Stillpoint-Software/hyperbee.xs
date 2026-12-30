@@ -8,11 +8,6 @@ description: "XS is a lightweight, extensible scripting language for .NET expres
 
 Expression trees are powerful, and hard to write by hand. With XS you write a script, and get a standard expression tree that you can inspect, transform, compile to a delegate or save as an assembly. It supports `async` and `await`, you can extend the language with your own keywords and expressions, and it is a lightweight choice where Roslyn is too heavy.
 
-- **Expression trees without the hand work.** A loop with an `if` takes nested calls such as `Expression.Loop`, `Expression.Condition` and `Expression.Label`. In XS you write the loop.
-- **More than .NET's trees have.** `System.Linq.Expressions` has no `async`, `yield`, `foreach` or `using`. XS adds them as expressions that reduce to standard ones.
-- **Your own language features.** An [extension](extensions.html) adds a keyword, an operator or a literal, and decides which expression it becomes.
-- **Lightweight.** XS compiles a small script in about a millisecond, and loads no assembly for it. In the same [measurement](comparison.html), Roslyn scripting took about 140 ms and loaded one for each script.
-
 ---
 
 ## Quick start
@@ -70,14 +65,38 @@ The [language reference](language/language.html) has a page for each feature.
 
 ---
 
+## Why XS
+
+Expression trees let your application build code while it runs. The trouble is writing them. Microsoft's own [documentation](https://learn.microsoft.com/en-us/dotnet/csharp/advanced-topics/expression-trees/expression-trees-building) says that "the more complicated expression tree that you want to build, the more difficult the code is to manage and to read." A loop, a `switch` or a `try` soon becomes a page of nested factory calls.
+
+XS takes that work away. You write the logic as a script, and XS builds the tree for you. It's a standard expression tree, so it runs as fast as one you build by hand, and you can still inspect it, change it or combine it with your own before you compile it.
+
+XS also goes further than .NET's expression trees do. They have no `async` and `await`, `yield`, `foreach` or `using`. XS gives you all of them.
+
+And when you need something that XS doesn't have, you can add it. `foreach`, `async` and `using` are themselves [extensions](extensions.html), built with the same interface that you use to add your own keywords and expressions.
+
+---
+
 ## When to use it
 
-- **You build expression trees**, and would rather write them as code.
-- **You need `async`, `yield`, `foreach` or `using`** in an expression tree.
-- **You want a language of your own** for rules, formulas or another domain, with your own keywords.
-- **Your application runs logic that it gets at runtime**, and Roslyn is too heavy for it.
+XS is a great fit when you want to:
 
-XS is not a sandbox, and a script can't declare a class. [Comparison](comparison.html) says when Roslyn scripting, DynamicExpresso or Dynamic LINQ fits better.
+- Generate expression trees without writing them by hand.
+- Let your application run logic that arrives at runtime, such as business rules, formulas or workflows.
+- Give your users a small language of their own, with keywords that match your domain.
+- Use `async`, loops and exception handling in dynamic code, without bringing in a full compiler.
+
+---
+
+## XS and Roslyn
+
+Roslyn is a full C# compiler. If you need to compile or analyze whole C# programs, it's the right tool. If you only need to run some logic at runtime, it's a lot to carry. Your application has to load the compiler, wait for it to warm up, and keep it in memory. Roslyn scripting also loads a new assembly for every script, and those assemblies stay in memory until your application exits.
+
+XS is much lighter. It parses a script straight into an expression tree, and compiles the tree to a delegate. There's no C# compiler to start and no assembly for each script, and .NET can free a script's memory when you're done with it.
+
+You also get things that Roslyn scripting doesn't offer. You can examine and change the expression tree of a script before it runs, and you can add your own syntax to the language.
+
+See the [comparison page](comparison.html) for more, including DynamicExpresso and Dynamic LINQ.
 
 ---
 
