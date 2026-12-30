@@ -207,6 +207,7 @@ In a folder that you have not [trusted](https://code.visualstudio.com/docs/edito
 - Variables are known only in the function where the script stopped, and not in the functions that called it.
 - A variable that holds a `Span<T>` or `ReadOnlySpan<T>` isn't shown, and a watch can't use it. A watch can make its own span, as in `numbers.AsSpan()[1]`.
 - The values of a tuple in a collection without an index, such as a `HashSet<T>`, are `Item1` and so on.
+- A task from an `async` block shows internal fields, such as `__state`, when you open it.
 - A watch or a value that takes more than 5 seconds gives an error.
 
 **Running**
