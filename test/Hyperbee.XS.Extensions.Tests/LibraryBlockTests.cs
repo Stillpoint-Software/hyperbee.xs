@@ -12,7 +12,7 @@ using Hyperbee.XS.Tests.PackageRestore;
 namespace Hyperbee.XS.Extensions.Tests;
 
 /// <summary>
-/// Async and enumerable blocks that use a library of another load context than the default one.
+/// Scripts, and their async and enumerable blocks, that use a library of another load context than the default one.
 /// </summary>
 [TestClass]
 public class LibraryBlockTests
@@ -196,10 +196,24 @@ public class LibraryBlockTests
         Func<object> Create() => Compile( Load( source, "Tools", "1.0.0" ), compiler, "async { var item = Tools.Make( 10 ); await Task.Delay( 1 ); item; };" );
     }
 
+    // .NET's interpreter isn't here, because a library stays loaded after it runs a plain call
+
     [TestMethod]
-    [DataRow( Compiler.Hyperbee )]
-    [DataRow( Compiler.System )]
-    public void Library_ShouldUnload_AfterItsBlocksAreGone( Compiler compiler )
+    [DataRow( Compiler.Hyperbee, "Tools.Scale( 10 );" )]
+    [DataRow( Compiler.Hyperbee, "var item = Tools.Make( 10 ); item.Value;" )]
+    [DataRow( Compiler.Hyperbee, "Tools.Use( null );" )]
+    [DataRow( Compiler.Hyperbee, "Tools.UseSize( null );" )]
+    [DataRow( Compiler.Hyperbee, "async { await Task.Delay( 1 ); Tools.Scale( 10 ); };" )]
+    [DataRow( Compiler.Hyperbee, "async { (await Task.FromResult( Tools.Make( 10 ) )).Value; };" )]
+    [DataRow( Compiler.Hyperbee, "enumerable { yield Tools.Make( 10 ); };" )]
+    [DataRow( Compiler.System, "Tools.Scale( 10 );" )]
+    [DataRow( Compiler.System, "var item = Tools.Make( 10 ); item.Value;" )]
+    [DataRow( Compiler.System, "Tools.Use( null );" )]
+    [DataRow( Compiler.System, "Tools.UseSize( null );" )]
+    [DataRow( Compiler.System, "async { await Task.Delay( 1 ); Tools.Scale( 10 ); };" )]
+    [DataRow( Compiler.System, "async { (await Task.FromResult( Tools.Make( 10 ) )).Value; };" )]
+    [DataRow( Compiler.System, "enumerable { yield Tools.Make( 10 ); };" )]
+    public void Library_ShouldUnload_AfterItsScriptIsGone( Compiler compiler, string script )
     {
         var library = RunOnce();
 
@@ -213,8 +227,43 @@ public class LibraryBlockTests
         {
             var assembly = LoadInHost( "Tools", "1.0.0", collectible: true );
 
-            Assert.AreEqual( 20, Run( new ReferenceManager().AddReference( assembly ), compiler, "async { await Task.Delay( 1 ); Tools.Scale( 10 ); };" ) );
+            Assert.AreEqual( 20, Run( new ReferenceManager().AddReference( assembly ), compiler, script ) );
             return new WeakReference( assembly );
+        }
+    }
+
+    [TestMethod]
+    public void TupleNames_ShouldStay_AfterACollection()
+    {
+        var manager = Load( Source.CollectibleHost, "Tools", "1.0.0" );
+        var parser = CreateParser( manager );
+        var scope = new ParseScope();
+        var state = new Dictionary<string, object>();
+
+        scope.EnterScope( FrameType.Method );
+
+        RunNext( "var pair = ( item: Tools.Make( 10 ), count: 2 );" );
+        RunNext( "var pairs = new System.Collections.Generic.List<( Item item, int count )>(); pairs.Add( pair );" );
+
+        Assert.AreEqual( 20, RunNext( "pair.item.Value;" ) );
+        Assert.AreEqual( 22, RunNext( "pairs[0].item.Value + pairs[0].count;" ) );
+
+        // A delegate that was compiled before, and one from a tree that was parsed before
+
+        const string script = "var pair = ( item: Tools.Make( 10 ), count: 2 ); var f = () => pair; f().item.Value + f().count;";
+
+        var run = Compile( manager, Compiler.Hyperbee, script );
+        var expression = Parse( manager, script );
+
+        Collect();
+        Assert.AreEqual( 22, run() );
+        Assert.Contains( "count: 2", expression.ToXS( XsText ) );
+        Assert.AreEqual( 22, Expression.Lambda<Func<int>>( expression ).Compile()() );
+
+        object RunNext( string next )
+        {
+            Collect();
+            return parser.ParseWithState( next, scope, state ).InvokeWithState( scope );
         }
     }
 
@@ -227,7 +276,7 @@ public class LibraryBlockTests
 
         var manager = Load( Source.File, "Tools", "1.0.0" );
         var expression = Parse( manager, script );
-        var text = expression.ToXS( new XsVisitorConfig( "\t", [.. XsExtensions.Extensions().OfType<IXsWriter>()] ) );
+        var text = expression.ToXS( XsText );
         var code = expression.ToExpressionString( new ExpressionVisitorConfig( "Expression.", "\t", "expression", null, [.. XsExtensions.Extensions().OfType<IExpressionWriter>()] ) );
 
         Assert.AreEqual( 20, Run( manager, Compiler.Hyperbee, text ) );
@@ -237,14 +286,20 @@ public class LibraryBlockTests
 
     // Helpers
 
+    private static XsVisitorConfig XsText => new( "\t", [.. XsExtensions.Extensions().OfType<IXsWriter>()] );
+
     private static string GetToolsSource( int factor ) =>
         $$"""
-        public class Item { public int Value { get; set; } }
+        public interface IItem { }
+        public struct Size { }
+        public class Item : IItem { public int Value { get; set; } }
 
         public static class Tools
         {
             public static int Scale( int x ) => x * {{factor}};
             public static Item Make( int x ) => new Item { Value = Scale( x ) };
+            public static int Use( IItem item ) => Scale( 10 );
+            public static int UseSize( Size? size ) => Scale( 10 );
         }
         """;
 
@@ -299,8 +354,11 @@ public class LibraryBlockTests
         }
     }
 
+    private static XsParser CreateParser( ReferenceManager manager ) =>
+        new( new XsConfig( TypeResolver.Create( manager ) ) { Extensions = [.. XsExtensions.Extensions()] } );
+
     private static Expression Parse( ReferenceManager manager, string script ) =>
-        new XsParser( new XsConfig( TypeResolver.Create( manager ) ) { Extensions = [.. XsExtensions.Extensions()] } )
+        CreateParser( manager )
             .Parse( script.Contains( "using " ) ? script : $"using System.Threading.Tasks; using System.Collections.Generic; {script}" );
 
     private static Func<object> Compile( ReferenceManager manager, Compiler compiler, string script )

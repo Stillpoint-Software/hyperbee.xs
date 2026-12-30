@@ -1,5 +1,4 @@
-﻿using System.Collections.Concurrent;
-using System.Linq.Expressions;
+﻿using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Hyperbee.XS.Internal;
@@ -18,7 +17,7 @@ public static class TupleNames
     private static readonly ConditionalWeakTable<Expression, TupleShape[]> TypeArguments = new();
     private static readonly ConditionalWeakTable<Expression, TupleLiteral> Literals = new();
     private static readonly ConditionalWeakTable<Expression, CallSite> Sites = new(); // of the arguments that have a type
-    private static readonly ConcurrentDictionary<Type, bool> Holders = new();
+    private static readonly ConditionalWeakTable<Type, StrongBox<bool>> Holders = new(); // weak, so that a library can unload
 
     /// <summary>
     /// Gives an expression that an extension made the names of the value that it comes from. Either
@@ -426,8 +425,8 @@ public static class TupleNames
     /// <summary>
     /// Whether a type is, or mentions, a tuple that can have names.
     /// </summary>
-    internal static bool HoldsTuple( Type type ) => Holders.GetOrAdd( type, static type =>
-        type.HasElementType ? HoldsTuple( type.GetElementType()! ) : type.IsGenericType && (TupleValue.IsTuple( type ) || type.GetGenericArguments().Any( HoldsTuple )) );
+    internal static bool HoldsTuple( Type type ) => Holders.GetValue( type, static type => new(
+        type.HasElementType ? HoldsTuple( type.GetElementType()! ) : type.IsGenericType && (TupleValue.IsTuple( type ) || type.GetGenericArguments().Any( HoldsTuple )) ) ).Value;
 
     // The names of a value when it is seen as another type: a List<T> as an IEnumerable<T>, or a T as a T?
 

@@ -30,8 +30,6 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
     private readonly ConcurrentDictionary<string, ConcurrentSet<MethodInfo>> _extensionMethodCache = [];
     private readonly ConcurrentSet<Assembly> _extensionAssemblyCache = [];
 
-    private static readonly ConcurrentDictionary<Type, bool> __nullableTypeCache = [];
-
     private static readonly Dictionary<Type, HashSet<Type>> WideningConversions = new()
     {
         { typeof(byte), [typeof(short), typeof(ushort), typeof(int), typeof(uint), typeof(long), typeof(ulong), typeof(float), typeof(double), typeof(decimal)] },
@@ -981,7 +979,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
             if ( argType == null )
             {
-                if ( !paramType.IsClass && !__nullableTypeCache.GetOrAdd( paramType, x => Nullable.GetUnderlyingType( x ) != null ) )
+                if ( !paramType.IsClass && Nullable.GetUnderlyingType( paramType ) == null )
                     return false;
             }
             else if ( IsBoxedSpan( argType, paramType ) || !paramType.IsAssignableFrom( argType ) && !IsWideningConversion( argType, paramType ) )
