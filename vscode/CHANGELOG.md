@@ -9,6 +9,7 @@ The versions below are the builds before the first release with the extension.
 - A breakpoint isn't removed by mistake when another one was removed right before
 - The message says why NuGet refuses the signature of a package
 - A task shows its status, and its result or its exception, instead of the internals of .NET. An `enumerable` block has a readable name.
+- A function that calls itself without end gives an error with its name and place, and no longer ends the debugger without a word
 - Looking at a `ValueTask` no longer takes a result that can be read only once
 
 ## 0.4.0

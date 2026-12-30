@@ -55,7 +55,7 @@ A script has the extensions of `XsExtensions.Extensions()`, which include `debug
 - **Tasks:** a task shows its status, and its result or its exception when it has ended. A `ValueTask` whose result can be read only once doesn't show it. An `enumerable` block shows no items, because reading them runs it.
 - **Expressions of variables:** a client can add a variable, a member or an item to the watches. There is none for an item without an index, or below a variable whose declared type is not the type of its value.
 - **Output:** what the script writes goes to the debug console, also from native code and from programs that it starts. It never gets into the protocol.
-- **Errors:** a script that can't be read is refused with the file, the line and the column. An error while it runs shows where it was thrown, and the calls.
+- **Errors:** a script that can't be read is refused with the file, the line and the column. An error while it runs shows where it was thrown, and the calls. A function that calls itself without end gets one too, before the stack is full.
 
 ## Limits
 
@@ -71,7 +71,6 @@ A script has the extensions of `XsExtensions.Extensions()`, which include `debug
 - `AppContext.BaseDirectory` and `Assembly.GetEntryAssembly()` are those of the adapter.
 - A package in `packages` that the application uses too comes from the application. When the application has an older version, it is loaded a second time, with types of its own.
 - `Console.ReadLine()` gives `null`, because the script has no input.
-- A script that calls itself without end stops the process. The editor's log for the adapter has the message, and the debug console does not.
 - There are no conditions on breakpoints, no log points and no stops at exceptions.
 
 ## Tests

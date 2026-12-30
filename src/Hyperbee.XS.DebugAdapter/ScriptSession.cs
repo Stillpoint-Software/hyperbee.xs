@@ -43,6 +43,9 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
     // Room for a script that calls itself often, because the checks for the debugger take some
     private const int StackSize = 16 * 1024 * 1024;
 
+    // An error shows this many calls, and the script that made the first one
+    private const int MaxCalls = 20;
+
     // VS Code waits 2 seconds for the end of a session, and then ends the process
     private static readonly TimeSpan LeaveTime = TimeSpan.FromSeconds( 1.5 );
 
@@ -103,7 +106,8 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
                 Breakpoints = [],
                 TrackCalls = true,
                 Locations = _locations,
-                Handler = Stop
+                Handler = Stop,
+                FunctionHandler = CheckStack
             };
         }
 
@@ -293,6 +297,14 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
             return _disposal ??= Task.Factory.StartNew( _services.Dispose, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default );
     }
 
+    // .NET ends the process when the stack is full, and nobody can say why any more
+
+    private static void CheckStack( FunctionCall call )
+    {
+        if ( call.Kind == FunctionCallKind.Enter && !RuntimeHelpers.TryEnsureSufficientExecutionStack() )
+            throw new InsufficientExecutionStackException( $"{(call.Name == null ? "A function" : $"The function '{call.Name}'")} was called too deep, inside {call.Depth - 1} other calls. A function that calls itself needs an end." );
+    }
+
     // The place of an error is known only when it is thrown, before the calls end
 
     private void KeepPlace( Exception exception )
@@ -310,8 +322,18 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
 
         if ( _thrown.TryGetValue( exception, out var frame ) )
         {
-            for ( ; frame != null; frame = frame.Caller )
+            for ( var count = 0; frame != null; frame = frame.Caller, count++ )
+            {
+                if ( count == MaxCalls && frame.Depth > 1 )
+                {
+                    text.Append( $"   ... {frame.Depth} more calls\n" );
+
+                    while ( frame.Depth > 0 )
+                        frame = frame.Caller;
+                }
+
                 text.Append( $"   at {NameOf( frame )} in {Place( frame.Line, frame.Column )}\n" );
+            }
         }
 
         connection.SendOutput( "stderr", text.ToString() );

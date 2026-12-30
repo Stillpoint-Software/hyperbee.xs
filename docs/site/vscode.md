@@ -246,5 +246,4 @@ In a folder that you have not [trusted](https://code.visualstudio.com/docs/edito
 - When you stop the script before its end, the services get 1.5 seconds to be disposed. They aren't disposed when the debugger's process is ended from outside, or when the script calls `Environment.Exit`.
 - A package in `packages` that your application uses too comes from your application. When your application has an older version than the script gets, the script has a copy of its own, and the types of the two differ.
 - `Console.ReadLine()` gives `null`, because the script has no input.
-- A script that calls itself without end stops the debugger, and the debug console doesn't say why.
 - On Linux, when NuGet's signature check is on, a package with an old certificate can be refused. `Humanizer.Core` 2.14.1 is one. The message says why.
