@@ -85,7 +85,6 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                 ?? types.FirstOrDefault( found => found.IsVisible && !found.IsNested )
                 ?? types.FirstOrDefault( found => found.IsVisible )
                 ?? types.FirstOrDefault()
-
                 // A lambda can always go to a method that reads it, also when the host doesn't reference the type
                 ?? (typeName == typeof( Expression<> ).Name || typeName == typeof( Expression<> ).FullName ? typeof( Expression<> ) : null);
         } );
@@ -325,11 +324,15 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                 .Zip( indexes, ( param, index ) => ImplicitConversion.TryConvert( index, param.ParameterType, out _ ) )
                 .All( converts => converts );
 
-        // C# takes any integer as the index of an array
-        static Expression ToArrayIndex( Expression index ) =>
-            index.Type != typeof( int ) && !index.Type.IsEnum && Type.GetTypeCode( index.Type ) is >= TypeCode.Char and <= TypeCode.UInt64
-                ? ImplicitConversion.ConvertNumber( index, typeof( int ) )
-                : index;
+        // Any whole number can be the index of an array. One that is too large for an int is an error, and not
+        // another item.
+        static Expression ToArrayIndex( Expression index ) => Type.GetTypeCode( index.Type ) switch
+        {
+            _ when index.Type.IsEnum => index,
+            TypeCode.Int64 or TypeCode.UInt64 when index is not ConstantExpression => Expression.ConvertChecked( index, typeof( int ) ),
+            >= TypeCode.Char and <= TypeCode.UInt64 when index.Type != typeof( int ) => ImplicitConversion.ConvertNumber( index, typeof( int ) ),
+            _ => index
+        };
     }
 
     public virtual Expression RewriteMemberExpression( Expression targetExpression, string name, IReadOnlyList<Type> typeArgs, IReadOnlyList<Expression> args )
