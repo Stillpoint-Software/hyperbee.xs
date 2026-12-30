@@ -204,6 +204,34 @@ internal static class CSharpNewerCases
         ("var t = 0; foreach ( int x in new uint[] { 1, 2, 3 } ) { foreach ( long y in new[] { x, 10 } ) t += (int) y; }", "t"),
     ];
 
+    // .NET lets an array of int go where one of uint is asked for. Its items are still int.
+
+    public static readonly (string Setup, string Result)[] ForEachOtherArrays =
+    [
+        ("var a = (uint[]) (object) new[] { 1, -1 }; var l = new List<uint>(); foreach ( uint x in a ) { l.Add( x ); }", "l"),
+        ("var a = (uint[]) (object) new[] { 1, -1 }; var l = new List<uint>(); foreach ( var x in a ) { l.Add( x ); }", "l"),
+        ("var a = (uint[]) (object) new[] { 1, -1 }; var l = new List<int>(); foreach ( int x in a ) { l.Add( x ); }", "l"),
+        ("var a = (uint[]) (object) new[] { 1, -1 }; var l = new List<long>(); foreach ( long x in a ) { l.Add( x ); }", "l"),
+        ("var a = (uint[]) (object) new[] { 1, -1 }; var l = new List<object>(); foreach ( object x in a ) { l.Add( x ); }", "l"),
+        ("var a = (uint[]) (object) new[] { 1, -1 }; var l = new List<uint?>(); foreach ( uint? x in a ) { l.Add( x ); }", "l"),
+        ("var a = (int[]) (object) new uint[] { 1, 4000000000 }; var l = new List<int>(); foreach ( int x in a ) { l.Add( x ); }", "l"),
+        ("var a = (sbyte[]) (object) new byte[] { 1, 200 }; var l = new List<sbyte>(); foreach ( sbyte x in a ) { l.Add( x ); }", "l"),
+        ("var a = (byte[]) (object) new sbyte[] { 1, -1 }; var l = new List<byte>(); foreach ( byte x in a ) { l.Add( x ); }", "l"),
+        ("var a = (IEnumerable<uint>) (object) new[] { 1, -1 }; var l = new List<uint>(); foreach ( uint x in a ) { l.Add( x ); }", "l"),
+        ("var a = (IList<uint>) (object) new[] { 1, -1 }; var l = new List<uint>(); foreach ( var x in a ) { l.Add( x ); }", "l"),
+        ("var a = (IReadOnlyList<uint>) (object) new[] { 1, -1 }; var l = new List<int>(); foreach ( int x in a ) { l.Add( x ); }", "l"),
+        ("var a = (int[]) (object) new[] { DayOfWeek.Monday, DayOfWeek.Friday }; var l = new List<int>(); foreach ( int x in a ) { l.Add( x ); }", "l"),
+        ("var a = (DayOfWeek[]) (object) new[] { 1, 5 }; var l = new List<DayOfWeek>(); foreach ( var x in a ) { l.Add( x ); }", "l"),
+        ("var a = (IEnumerable<int>) (object) new[] { DayOfWeek.Friday }; var l = new List<int>(); foreach ( int x in a ) { l.Add( x ); }", "l"),
+        ("var a = (uint[]) (object) new int[0]; var l = new List<uint>(); foreach ( uint x in a ) { l.Add( x ); }", "l"),
+        ("IEnumerable<uint> a = new List<uint> { 1, 2 }; var l = new List<uint>(); foreach ( uint x in a ) { l.Add( x ); }", "l"),
+        ("IEnumerable<int> a = new[] { 1, 2, 3 }.Where( n => n > 1 ); var l = new List<long>(); foreach ( long x in a ) { l.Add( x ); }", "l"),
+        ("var a = (uint[,]) (object) new int[2, 2]; var n = 0; foreach ( uint x in a ) { n++; }", "n"),
+        ("var a = new int[2, 2]; a[1, 0] = 5; var l = new List<long>(); foreach ( long x in a ) { l.Add( x ); }", "l"),
+        ("var a = new int[2, 2]; a[1, 0] = 5; var l = new List<int>(); foreach ( var x in a ) { l.Add( x ); }", "l"),
+        ("var a = (uint[]) (object) new[] { 1, 2, 3, 4 }; var l = new List<uint>(); foreach ( var x in a ) { if ( x == 2 ) continue; if ( x == 4 ) break; l.Add( x ); }", "l"),
+    ];
+
     public static readonly (string Setup, string Result)[] ForParts =
     [
         ("var i = 0; for ( ; ; ) { i++; if ( i == 5 ) break; }", "i"), ("var i = 0; for (;;) { i++; if ( i == 5 ) break; }", "i"), ("var i = 0; for ( ; i < 5; ) { i++; }", "i"), ("var i = 0; for ( ; i < 5; i++ ) { }", "i"), ("var t = 0; for ( var i = 0; i < 5; ) { t += i; i++; }", "t"),
