@@ -428,6 +428,31 @@ public class CliTests
     }
 
     [TestMethod]
+    [DataRow( "int total = \"a\";", 1 )]
+    [DataRow( "Math.Max( 1, 2 ) is \"a\";", 21 )]
+    [DataRow( "int F( int a ) => a; F( 1, 2 );", 28 )]
+    [DataRow( "foreach ( var x in 1 ) { }", 20 )]
+    [DataRow( "new List<Foo>();", 10 )]
+    [DataRow( "1 ? 2 : 3;", 1 )]
+    public void AnError_ShouldShowThePlaceOfTheMistake( string script, int column )
+    {
+        var place = $"(1 {column})\n{script}\n{new string( ' ', column - 1 )}^";
+
+        Assert.AreEqual( 1, Run( script ) );
+        Assert.Contains( place, Shown() );
+
+        var length = Shown().Length;
+
+        foreach ( var line in new[] { script, "run", "exit" } )
+            _console.Input.PushTextWithEnter( line );
+
+        Assert.AreEqual( 0, new ReplCommand().Execute( null, new ReplCommand.Settings(), default ) );
+        Assert.Contains( place, Shown()[length..] );
+
+        string Shown() => string.Join( "\n", _console.Output.Replace( "\r", "" ).Split( '\n' ).Select( line => line.TrimEnd() ) );
+    }
+
+    [TestMethod]
     public void Repl_ShouldCarryOn_AfterAnErrorWithBrackets()
     {
         foreach ( var line in new[] { "var a = [/x];", "run", "1 + 2;", "run", "exit" } )

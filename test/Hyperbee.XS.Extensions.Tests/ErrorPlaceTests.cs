@@ -31,6 +31,17 @@ public class ErrorPlaceTests
     [DataRow( "new int[«-1»];" )]
     public void AStatement_ShouldBeMarked_WhereItIs( string marked ) => AssertPlace( marked );
 
+    // A host can read it
+
+    [TestMethod]
+    [DataRow( "throw «1»;" )]
+    [DataRow( "object o = null;\no ?? throw «1»;" )]
+    [DataRow( "foreach ( var x in «1» ) { }" )]
+    [DataRow( "var a = new int[2];\na[«\"x\"»];" )]
+    [DataRow( "var d = new Dictionary<string, int>();\nd[«1»];" )]
+    [DataRow( "int F( int a ) => a;\n«F»( \"x\" );" )]
+    public void AMistake_ShouldKeepItsInnerException( string marked ) => Assert.IsInstanceOfType<InvalidOperationException>( AssertPlace( marked ).InnerException );
+
     [TestMethod]
     [DataRow( "1 is «\"a\"»;" )]
     [DataRow( "1 is «null»;" )]
@@ -174,6 +185,38 @@ public class ErrorPlaceTests
     [DataRow( "«foo»( 1 );" )]
     [DataRow( "«yield» 1;" )]
     public void AnotherMistake_ShouldStay_WhereItWas( string marked ) => AssertPlace( marked );
+
+    // White space, comments and lines before it, and code inside other code
+
+    [TestMethod]
+    [DataRow( "foreach ( var x in\n    «1» ) { }" )]
+    [DataRow( "int F()\n{\n    return\n        «\"a\"»;\n}\nF();" )]
+    [DataRow( "int F( int a ) => a;\nF( 1, /* why */ «\"a\"», 3 );" )]
+    [DataRow( "int F( int a ) => a;\nvar x = 1 + «F»( \"x\" );" )]
+    [DataRow( "int F( int a ) => a;\nvar x = -«F»( \"x\" );" )]
+    [DataRow( "int F( int a, int b = 2 ) => a;\nF( 1, 2, «3» );" )]
+    [DataRow( "var l = [1];\nl.Select( x => { throw «1»; } );" )]
+    [DataRow( "var l = [1];\nl.Where( x => { return x.«Foo»( \"a\" ); } );" )]
+    [DataRow( "int.TryParse( \"1\", out   «1» );" )]
+    [DataRow( "throw\n    «1»;" )]
+    [DataRow( "object o = null;\no ?? throw «1»;" )]
+    [DataRow( "new int[2, «-1»];" )]
+    [DataRow( "using var x = «1»;" )]
+    [DataRow( "1 is not «\"a\"»;" )]
+    [DataRow( "1 is 1 or «\"a\"»;" )]
+    [DataRow( "1 is > 0 and < «\"a\"»;" )]
+    [DataRow( "\"a\" is { Length: «\"b\"» };" )]
+    [DataRow( "\"a\" is { Length.«Foo»: 1 };" )]
+    [DataRow( "( 1, 2 ) is ( 1, «\"a\"» );" )]
+    [DataRow( "1 is «string s»;" )]
+    [DataRow( "new Dictionary<int, «Foo»>();" )]
+    [DataRow( "new List<List<«Foo»>>();" )]
+    [DataRow( "var a = new int[2];\na[ /* why */ «\"x\"» ];" )]
+    [DataRow( "var a = new int[2, 2];\na«[»\"x\", 0];" )]
+    [DataRow( "var a = new int[2];\na«[»1, 2];" )]
+    [DataRow( "«1 + 2» ? 3 : 4;" )]
+    [DataRow( "true && (\n    «1» ? 2 : 3 );" )]
+    public void AMistake_ShouldBeMarked_InsideOtherCode( string marked ) => AssertPlace( marked );
 
     internal static SyntaxException AssertPlace( string marked )
     {
