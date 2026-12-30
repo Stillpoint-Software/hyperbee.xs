@@ -57,8 +57,9 @@ var root = Math.Sqrt( 4 );   // and so does a parameter
 - **A call that works without this extra step never uses it.** With `Pay( double )` and `Pay( Money )`, `Pay( 1 )` is
   for the `double`.
 - **`nint` and `nuint`** are the names of `IntPtr` and `UIntPtr`. An `int` goes to a `nint`, and a `nint` to a `long`,
-  without a cast. They calculate as a `long` and a `ulong`, and `n * 2` is a `nint` again. In a 32-bit process, a result
-  that doesn't fit is an error. A type of your application with one of these names comes before the built-in one.
+  without a cast. They calculate as a `long` and a `ulong`, and `n * 2` is a `nint` again. They have the size of the
+  process: in a 32-bit one, they calculate as an `int` and a `uint`. A file from `xs compile` keeps the size of the process
+  that made it. A type of your application with one of these names comes before the built-in one.
 - **`decimal` does not mix** with `float` or `double`. Convert one side.
 - **A nullable operand** makes the result nullable. `null` on either side of an arithmetic operator
   gives `null`.

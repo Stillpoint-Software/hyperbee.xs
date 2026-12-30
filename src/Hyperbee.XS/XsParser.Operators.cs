@@ -262,9 +262,8 @@ public partial class XsParser
         return type == ExpressionType.Equal ? result : Not( result );
     }
 
-    // The tree has no operators for a nint and a nuint, so they count as a long and a ulong. The result is a nint
-    // again when the other side is one, or goes to one without a cast. In a process of 32 bits, one that doesn't fit
-    // is an error.
+    // The tree has no operators for a nint and a nuint, so they count as a long and a ulong, or as an int and a uint
+    // in a process of 32 bits. The result is a nint again when the other side is one, or goes to one without a cast.
 
     private static Expression OperateOnNative( ExpressionType type, Expression left, Expression right )
     {
@@ -274,6 +273,13 @@ public partial class XsParser
             throw NoOperator( type, left, right );
 
         var native = Underlying( IsNative( left.Type ) ? left.Type : right.Type );
+        var other = Underlying( IsNative( left.Type ) ? right.Type : left.Type );
+
+        // Nothing holds both a nuint and a negative number. A uint and an int would find a long in 32 bits.
+
+        if ( !isShift && (native == typeof( UIntPtr ) ? other == typeof( IntPtr ) || IsSigned( other ) && !(IsOne( left ) && IsOne( right )) : other == typeof( UIntPtr )) )
+            throw NoOperator( type, left, right );
+
         var result = Operate( type, FromNative( left ), isShift ? right : FromNative( right ) );
 
         return !IsComparison( type ) && (isShift || IsOne( left ) && IsOne( right )) ? ToNative( result, native ) : result;
@@ -287,7 +293,13 @@ public partial class XsParser
         ? Convert( value, SameNullable( NumberOfNative( Underlying( value.Type ) ), value.Type ) )
         : value;
 
-    private static Type NumberOfNative( Type native ) => native == typeof( IntPtr ) ? typeof( long ) : typeof( ulong );
+    private static Type NumberOfNative( Type native ) => (IntPtr.Size, native == typeof( IntPtr )) switch
+    {
+        (4, true ) => typeof( int ),
+        (4, false ) => typeof( uint ),
+        (_, true ) => typeof( long ),
+        _ => typeof( ulong )
+    };
 
     private static Expression ToNative( Expression number, Type native ) => Convert( number, SameNullable( Underlying( native ), number.Type ) );
 
@@ -827,6 +839,9 @@ public partial class XsParser
 
     private static Expression NegateValue( Expression value )
     {
+        if ( Underlying( value.Type ) == typeof( UIntPtr ) )
+            throw NoOperator( ExpressionType.Negate, value, value );
+
         if ( IsNative( value.Type ) )
             return ToNative( NegateValue( FromNative( value ) ), value.Type );
 
