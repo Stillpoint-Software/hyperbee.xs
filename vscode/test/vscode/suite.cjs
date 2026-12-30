@@ -64,6 +64,22 @@ const tests = {
             await until( () => problems( document ).length === 0, 'the error to go' );
         },
 
+        'a script is formatted on request, and not when it is saved': async () => {
+            const uri = vscode.Uri.joinPath( vscode.workspace.workspaceFolders[ 0 ].uri, 'format.xs' );
+            await vscode.workspace.fs.writeFile( uri, Buffer.from( 'if ( true )\n{\n1;  \n}\n' ) );
+
+            const document = await vscode.workspace.openTextDocument( uri );
+            const editor = await vscode.window.showTextDocument( document );
+            await editor.edit( edit => edit.insert( new vscode.Position( 4, 0 ), '2;\n' ) );
+            await document.save();
+            assert.equal( document.getText(), 'if ( true )\n{\n1;  \n}\n2;\n' );
+
+            await until( async () => {
+                await vscode.commands.executeCommand( 'editor.action.formatDocument' );
+                return document.getText() === 'if ( true )\n{\n    1;\n}\n2;\n';
+            }, 'the new text' );
+        },
+
         'a hover shows the type of a name': async () => {
             const { document } = await open( 'var names = new List<string>();\nnames;\n' );
 

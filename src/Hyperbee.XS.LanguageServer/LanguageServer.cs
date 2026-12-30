@@ -113,6 +113,10 @@ internal sealed class LanguageServer( Stream input, Stream output )
                     StartHover( id, parameters! );
                     break;
 
+                case "textDocument/formatting" or "textDocument/rangeFormatting":
+                    StartFormatting( id, parameters! );
+                    break;
+
                 case "xs/breakpointLines":
                     StartBreakpointLines( id, parameters! );
                     break;
@@ -135,7 +139,9 @@ internal sealed class LanguageServer( Stream input, Stream output )
             ["positionEncoding"] = "utf-16",
             ["textDocumentSync"] = new JsonObject { ["openClose"] = true, ["change"] = 1 }, // the whole text
             ["completionProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray( "." ) },
-            ["hoverProvider"] = true
+            ["hoverProvider"] = true,
+            ["documentFormattingProvider"] = true,
+            ["documentRangeFormattingProvider"] = true
         },
         ["serverInfo"] = new JsonObject { ["name"] = "Hyperbee XS" }
     };
@@ -183,6 +189,28 @@ internal sealed class LanguageServer( Stream input, Stream output )
                 ["contents"] = new JsonObject { ["kind"] = "markdown", ["value"] = $"```xs\n{hover.Text}\n```" },
                 ["range"] = map.ToRange( hover.Start, hover.End )
             };
+        } );
+    }
+
+    // For a part of the script, the lines above it say how far it goes in
+
+    private void StartFormatting( JsonNode id, JsonNode parameters )
+    {
+        var text = _files.GetValueOrDefault( (string) parameters["textDocument"]!["uri"]! )?.Text ?? "";
+        var size = (int?) parameters["options"]?["tabSize"] ?? 4;
+        var usesSpaces = (bool?) parameters["options"]?["insertSpaces"] ?? true;
+        var range = parameters["range"];
+
+        Start( id, _ =>
+        {
+            var map = new LineMap( text );
+            var (start, end) = range == null ? (0, text.Length) : (Offset( "start" ), Offset( "end" ));
+
+            return new JsonArray( [.. Formatting.ScriptFormatter.Format( text, size, usesSpaces )
+                .Where( edit => edit.End >= start && edit.Start <= end )
+                .Select( edit => new JsonObject { ["range"] = map.ToRange( edit.Start, edit.End ), ["newText"] = edit.Text } )] );
+
+            int Offset( string name ) => map.ToOffset( (int) range![name]!["line"]!, (int) range[name]!["character"]! );
         } );
     }
 
