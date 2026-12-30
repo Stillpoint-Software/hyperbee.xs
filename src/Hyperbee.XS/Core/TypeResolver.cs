@@ -85,6 +85,10 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                 ?? types.FirstOrDefault( found => found.IsVisible && !found.IsNested )
                 ?? types.FirstOrDefault( found => found.IsVisible )
                 ?? types.FirstOrDefault()
+
+                // These names are newer than the others, so a type that the host calls so comes first
+                ?? typeName switch { "nint" => typeof( nint ), "nuint" => typeof( nuint ), _ => null }
+
                 // A lambda can always go to a method that reads it, also when the host doesn't reference the type
                 ?? (typeName == typeof( Expression<> ).Name || typeName == typeof( Expression<> ).FullName ? typeof( Expression<> ) : null);
         } );
@@ -109,8 +113,6 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                 "ushort" => typeof( ushort ),
                 "ulong" => typeof( ulong ),
                 "sbyte" => typeof( sbyte ),
-                "nint" => typeof( nint ),
-                "nuint" => typeof( nuint ),
                 "void" => typeof( void ),
                 _ => null, // Return null for unknown types
             };
@@ -289,7 +291,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                 throw new InvalidOperationException( $"This array has {rank} dimension{(rank == 1 ? "" : "s")}, but was given {indexes.Count} indexes." );
 
             return ScriptError.Build<Expression>(
-                () => Expression.ArrayAccess( targetExpression, indexes.Select( ToArrayIndex ) ),
+                () => Expression.ArrayAccess( targetExpression, indexes.Select( XsParser.FromNative ).Select( ToArrayIndex ) ),
                 () => $"The index of an array has to be a whole number, but this is {Describe( indexes.Select( index => index.Type ) )}." );
         }
 

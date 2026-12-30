@@ -20,7 +20,10 @@ internal static class NameGenerator
 
         var uniqueName = baseName;
 
-        for ( var counter = 1; isTaken( uniqueName ) || Keywords.IsKeyword( uniqueName ); counter++ )
+        // A variable called IntPtr would hide the type, which a cast beside it can need
+        var typeName = string.IsNullOrEmpty( name ) ? type?.Name.Split( '`' )[0] : null;
+
+        for ( var counter = 1; uniqueName == typeName || isTaken( uniqueName ) || Keywords.IsKeyword( uniqueName ); counter++ )
             uniqueName = $"{baseName}{counter}";
 
         return uniqueName;

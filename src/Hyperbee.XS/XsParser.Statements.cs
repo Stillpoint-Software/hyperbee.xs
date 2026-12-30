@@ -1048,7 +1048,7 @@ public partial class XsParser
                     throw new SyntaxException( "The size of an array can't be negative." );
 
                 return TupleNames.Set( ScriptError.Build(
-                    () => NewArrayBounds( type, arguments.Select( bound => ImplicitConversion.ConvertOrKeep( bound, typeof( int ) ) ) ),
+                    () => NewArrayBounds( type, arguments.Select( bound => ImplicitConversion.ConvertOrKeep( FromNative( bound ), typeof( int ) ) ) ),
                     () => $"The size of an array has to be a whole number, but this is {TypeResolver.Describe( arguments.Select( bound => bound.Type ) )}." ), TupleShape.Create( null, [shape] ) );
             } );
 

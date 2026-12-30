@@ -853,7 +853,7 @@ public partial class XsParser
         ThrowIfConstant( target );
 
         var type = Underlying( target.Type );
-        var needsCast = type.IsEnum || IsSmall( type ) || type == typeof( char );
+        var needsCast = type.IsEnum || IsSmall( type ) || type == typeof( char ) || IsNative( type );
 
         if ( InOperator.Unary( increment ? "op_Increment" : "op_Decrement", target ) != null )
             return AssignOnce( target, value => InOperator.Unary( increment ? "op_Increment" : "op_Decrement", value ), givePrevious: !prefix );
@@ -975,6 +975,12 @@ public partial class XsParser
             left = TypedNull( ExpressionType.Power, right, left );
         else if ( ImplicitConversion.IsNull( right ) )
             right = TypedNull( ExpressionType.Power, left, right );
+
+        if ( IsNative( left.Type ) || IsNative( right.Type ) )
+        {
+            var power = SafePower( FromNative( left ), FromNative( right ) );
+            return IsNative( left.Type ) && Underlying( power.Type ) == Underlying( FromNative( left ).Type ) ? ToNative( power, left.Type ) : power;
+        }
 
         var leftType = Underlying( left.Type );
         var rightType = Underlying( right.Type );

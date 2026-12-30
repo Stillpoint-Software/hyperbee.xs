@@ -1,5 +1,8 @@
 ﻿using System.Linq.Expressions;
+using System.Reflection;
+using System.Reflection.Emit;
 using Hyperbee.Expressions.Compiler;
+using Hyperbee.XS.Core;
 
 namespace Hyperbee.XS.Extensions.Tests;
 
@@ -105,11 +108,74 @@ public class NumberStepTests
     [DataRow( "int? i = 5; nint n = i;", "'nint' can't be set to a value of type 'int?'" )]
     [DataRow( "nint? n = 5; long x = n;", "'long' can't be set to a value of type 'nint?'" )]
     [DataRow( "nint n = 5; int i = n;", "'int' can't be set to a value of type 'nint'" )]
-    [DataRow( "nint n = 5; n * 2;", "'*' can't be used with a value of type 'nint'" )]
+    [DataRow( "nint n = 5; n * true;", "'*' can't be used with" )]
+    [DataRow( "nint n = 5; nuint u = 5; n + u;", "'+' can't be used with" )]
+    [DataRow( "nint n = 5; n + 5UL;", "'+' can't be used with" )]
+    [DataRow( "nuint n = 5; var i = 1; n + i;", "'+' can't be used with" )]
+    [DataRow( "nuint n = 5; -n;", "'-' can't be used with" )]
+    [DataRow( "nint n = 5; 1 << n;", "'<<' can't be used with" )]
+    [DataRow( "nint n = 5; !n;", "'!' needs a bool, but found 'nint'" )]
+    [DataRow( "nint n = 5; n += 5L;", "'+=' can't be used with" )]
+    [DataRow( "nint n = 5; int? i = 1; n += i;", "'+=' can't be used with" )]
+    [DataRow( "int i = 5; nint n = 5; i += n;", "'+=' can't be used with" )]
+    [DataRow( "const nint n = 5; n++;", "The constant 'n' cannot be changed" )]
     public void NativeNumber_ShouldBeRefused( string script, string message )
     {
         var exception = Assert.ThrowsExactly<SyntaxException>( () => Xs.Parse( script ) );
         StringAssert.Contains( exception.Message, message );
+    }
+
+    [TestMethod]
+    [DataRow( "nint n = 3; n ** 2 == 9;" )]
+    [DataRow( "nint n = 3; ( n ** 2 ).GetType() == typeof( nint );" )]
+    [DataRow( "nint n = 3; n **= 2; n == 9;" )]
+    [DataRow( "nint n = 3; 2 ** n == 8;" )]
+    [DataRow( "nint? n = null; ( n ** 2 ) == null;" )]
+    [DataRow( "nint n = 3; n ** 0.5 > 1.7;" )]
+    public void NativeNumber_ShouldHaveAPower( string script ) => Assert.AreEqual( true, Run( script ) );
+
+    [TestMethod]
+    [DataRow( "var n = nint.MaxValue; checked( n + 1 );" )]
+    [DataRow( "var n = nint.MaxValue; checked( n * 2 );" )]
+    [DataRow( "var n = nint.MinValue; checked( -n );" )]
+    [DataRow( "var n = nint.MaxValue; checked { n++; } n;" )]
+    [DataRow( "var n = nint.MaxValue; checked { n += 1; } n;" )]
+    [DataRow( "nuint n = 1; checked( n - 2 );" )]
+    public void NativeNumber_ShouldOverflow_WhenChecked( string script ) => Assert.ThrowsExactly<OverflowException>( () => Run( script ) );
+
+    // A host's own type comes before the built-in name
+
+    [TestMethod]
+    [DataRow( "new nint( 5 ).Value;", 6 )]
+    [DataRow( "nint n = new nint( 5 ); n.Value;", 6 )]
+    [DataRow( "nint.Name;", "host" )]
+    [DataRow( "typeof( nint ).Name;", "nint" )]
+    [DataRow( "typeof( List<nint> ).GetGenericArguments()[0].Name;", "nint" )]
+    [DataRow( "typeof( nuint ).Name;", "UIntPtr" )]
+    [DataRow( "IntPtr n = (IntPtr) 5; (long) ( n * 2 );", 10L )]
+    public void NativeName_ShouldBeTheHostsOwnType( string script, object expected )
+    {
+        var assembly = AssemblyBuilder.DefineDynamicAssembly( new( "HostNames" ), AssemblyBuilderAccess.Run );
+        var type = assembly.DefineDynamicModule( "HostNames" ).DefineType( "Host.nint", TypeAttributes.Public );
+        var value = type.DefineField( "Value", typeof( int ), FieldAttributes.Public );
+        var name = type.DefineField( "Name", typeof( string ), FieldAttributes.Public | FieldAttributes.Static );
+
+        var create = type.DefineConstructor( MethodAttributes.Public, CallingConventions.Standard, [typeof( int )] ).GetILGenerator();
+        create.Emit( OpCodes.Ldarg_0 );
+        create.Emit( OpCodes.Call, typeof( object ).GetConstructor( Type.EmptyTypes )! );
+        create.Emit( OpCodes.Ldarg_0 );
+        create.Emit( OpCodes.Ldarg_1 );
+        create.Emit( OpCodes.Ldc_I4_1 );
+        create.Emit( OpCodes.Add );
+        create.Emit( OpCodes.Stfld, value );
+        create.Emit( OpCodes.Ret );
+
+        type.CreateType()!.GetField( name.Name )!.SetValue( null, "host" );
+
+        var parser = new XsParser( new XsConfig( TypeResolver.Create( typeof( object ).Assembly, typeof( List<> ).Assembly, assembly ) ) );
+        var body = Expression.Convert( parser.Parse( "using System.Collections.Generic; " + script ), typeof( object ) );
+
+        Assert.AreEqual( expected, HyperbeeCompiler.Compile( Expression.Lambda<Func<object>>( body ) )() );
     }
 
     private static object Run( string script ) =>

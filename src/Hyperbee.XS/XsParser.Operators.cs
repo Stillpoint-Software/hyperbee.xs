@@ -78,6 +78,9 @@ public partial class XsParser
         if ( leftType.IsEnum || rightType.IsEnum )
             return OperateOnEnum( type, left, right );
 
+        if ( IsNative( leftType ) && (IsNative( rightType ) || IsNumber( rightType )) || IsNative( rightType ) && IsNumber( leftType ) )
+            return OperateOnNative( type, left, right );
+
         if ( type is ExpressionType.LeftShift or ExpressionType.RightShift )
         {
             var isLifted = IsNullable( left.Type ) || IsNullable( right.Type );
@@ -195,6 +198,37 @@ public partial class XsParser
         result = type == ExpressionType.Equal ? Not( hasValue ) : hasValue;
         return true;
     }
+
+    // The tree has no operators for a nint and a nuint, so they count as a long and a ulong. The result is a nint
+    // again when the other side is one, or goes to one without a cast. In a process of 32 bits, one that doesn't fit
+    // is an error.
+
+    private static Expression OperateOnNative( ExpressionType type, Expression left, Expression right )
+    {
+        var isShift = type is ExpressionType.LeftShift or ExpressionType.RightShift;
+
+        if ( isShift && !IsNative( left.Type ) )
+            throw NoOperator( type, left, right );
+
+        var native = Underlying( IsNative( left.Type ) ? left.Type : right.Type );
+        var result = Operate( type, FromNative( left ), isShift ? right : FromNative( right ) );
+
+        return !IsComparison( type ) && (isShift || IsOne( left ) && IsOne( right )) ? ToNative( result, native ) : result;
+
+        bool IsOne( Expression value ) => Underlying( value.Type ) == native || TryConvertNative( value, SameNullable( native, value.Type ), out _ );
+    }
+
+    private static bool IsNative( Type type ) => Underlying( type ) is var native && (native == typeof( IntPtr ) || native == typeof( UIntPtr ));
+
+    internal static Expression FromNative( Expression value ) => IsNative( value.Type )
+        ? Convert( value, SameNullable( NumberOfNative( Underlying( value.Type ) ), value.Type ) )
+        : value;
+
+    private static Type NumberOfNative( Type native ) => native == typeof( IntPtr ) ? typeof( long ) : typeof( ulong );
+
+    private static Expression ToNative( Expression number, Type native ) => Convert( number, SameNullable( Underlying( native ), number.Type ) );
+
+    private static Type SameNullable( Type type, Type other ) => IsNullable( other ) ? typeof( Nullable<> ).MakeGenericType( type ) : type;
 
     // Beside a value, null is a value of the same type that is missing: 5 + null is an int? with none
 
@@ -550,6 +584,14 @@ public partial class XsParser
             var target = Underlying( left.Type );
             var isShift = type is ExpressionType.LeftShift or ExpressionType.RightShift;
 
+            if ( IsNative( target ) )
+            {
+                if ( !isShift && !IsNull( right ) && !TryConvertInSteps( right, left.Type, out right ) )
+                    throw NoOperator( type, left, right );
+
+                return AssignOnce( left, value => Cast( Operate( type, value, right ), left.Type ) );
+            }
+
             if ( isShift && IsNullable( right.Type ) )
                 return AssignOnce( left, value => Cast( Operate( type, value, right ), left.Type ) );
 
@@ -643,6 +685,17 @@ public partial class XsParser
         if ( from != to && (from == typeof( bool ) && IsNumberOrEnum( to ) || to == typeof( bool ) && IsNumberOrEnum( from )) )
             throw new SyntaxException( $"Cannot convert type '{value.Type}' to '{type}'." );
 
+        // A nint goes to and from other numbers and enums as the long that it counts as
+
+        if ( from != to && IsNative( from ) && (IsNative( to ) || IsNumberOrEnum( to )) )
+            return CastValue( type, FromNative( value ) );
+
+        if ( IsNative( to ) && IsNumberOrEnum( from ) )
+        {
+            var number = SameNullable( NumberOfNative( to ), value.Type );
+            return Convert( Cast( CastValue( number, value ), number ), type );
+        }
+
         // The tree has no conversion between a decimal and an enum
         if ( from == typeof( decimal ) && to.IsEnum || from.IsEnum && to == typeof( decimal ) )
         {
@@ -711,6 +764,9 @@ public partial class XsParser
 
     private static Expression NegateValue( Expression value )
     {
+        if ( IsNative( value.Type ) )
+            return ToNative( NegateValue( FromNative( value ) ), value.Type );
+
         // The negative of a number is a number too. The smallest int and long can only be written so,
         // because their digits alone are out of range.
 
@@ -746,6 +802,9 @@ public partial class XsParser
 
     private static Expression PlusValue( Expression value )
     {
+        if ( IsNative( value.Type ) )
+            return value;
+
         if ( InOperator.Unary( "op_UnaryPlus", value ) is { } plus )
             return plus;
 
@@ -759,6 +818,9 @@ public partial class XsParser
     {
         if ( IsNull( left ) )
             throw new InvalidOperationException( ScriptError.OfOperator( ">>>", left, right ) );
+
+        if ( IsNative( left.Type ) )
+            return ToNative( UnsignedShift( FromNative( left ), right ), left.Type );
 
         left = Widen( left );
 
@@ -795,8 +857,6 @@ public partial class XsParser
         return MakeBinary( ExpressionType.RightShift, Lift( left ), Lift( right ), liftToNull: false, method );
 
         Expression Lift( Expression value ) => isLifted && !IsNullable( value.Type ) ? Convert( value, typeof( Nullable<> ).MakeGenericType( value.Type ) ) : value;
-
-        static Type SameNullable( Type type, Type other ) => IsNullable( other ) ? typeof( Nullable<> ).MakeGenericType( type ) : type;
     }
 
     private static Expression UnsignedShiftAssign( Expression left, Expression right )
@@ -826,6 +886,9 @@ public partial class XsParser
 
     private static Expression Complement( Expression value )
     {
+        if ( IsNative( value.Type ) )
+            return ToNative( Complement( FromNative( value ) ), value.Type );
+
         var type = Underlying( value.Type );
 
         if ( !type.IsEnum )

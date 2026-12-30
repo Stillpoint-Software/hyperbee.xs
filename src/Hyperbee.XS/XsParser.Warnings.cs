@@ -206,6 +206,8 @@ public partial class XsParser
 
     private static bool AlwaysDividesByZero( Expression left, Expression right )
     {
+        (left, right) = (FromNative( left ), FromNative( right ));
+
         if ( !IsWhole( left.Type ) || !IsWhole( Underlying( right.Type ) ) || !IsConstant( right ) )
             return false;
 

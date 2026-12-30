@@ -61,7 +61,7 @@ internal static class ImplicitConversion
             if ( fromNullable != null )
             {
                 if ( !TypeResolver.IsWideningConversion( fromNullable, nullable ) )
-                    return NumberStep.IsOn && TryConvertMissing( value, type, out result );
+                    return NumberStep.IsOn ? TryConvertMissing( value, type, out result ) : !NumberStep.IsOff && TryConvertNative( value, type, out result );
 
                 result = Convert( value, type );
                 return true;
@@ -117,10 +117,12 @@ internal static class ImplicitConversion
 
         if ( FindImplicitOperator( from, type ) is not { } method )
         {
-            if ( !NumberStep.IsOn )
-                return false;
+            // Without a call to choose for, nothing else can want the number
 
-            return TryConvertNative( value, type, out result ) || NumberStep.Find( from, type, isCast: false ) is { } number &&
+            if ( !NumberStep.IsOff && TryConvertNative( value, type, out result ) )
+                return true;
+
+            return NumberStep.IsOn && NumberStep.Find( from, type, isCast: false ) is { } number &&
                 TryConvert( value, number, out var step ) && TryConvert( step, type, out result );
         }
 
@@ -150,7 +152,7 @@ internal static class ImplicitConversion
 
     // An int goes to a nint, and a nint to a long. .NET has only casts between them.
 
-    private static bool TryConvertNative( Expression value, Type type, out Expression result )
+    internal static bool TryConvertNative( Expression value, Type type, out Expression result )
     {
         result = value;
 
