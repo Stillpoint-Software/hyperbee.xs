@@ -2,13 +2,13 @@
 layout: default
 title: Conditionals
 parent: Language
-nav_order: 5
+nav_order: 15
 description: "Use if and else in XS, as a statement and as an expression with a value."
 ---
 
 # Conditionals
 
-The `if` statement is used to perform different actions based on different test conditions.
+`if` runs one of two branches, and has the value of the branch that ran. `if` and `? :` both become an `Expression.Condition`.
 
 ## Usage
 

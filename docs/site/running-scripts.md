@@ -1,7 +1,7 @@
 ---
 layout: default
 title: Running Scripts
-nav_order: 4
+nav_order: 2
 description: "Compile an XS script to a .NET delegate: inputs, your own types, LINQ, syntax errors, interrupting a script, and choosing a compiler."
 ---
 
@@ -36,7 +36,7 @@ var ownTypes = new XsParser( new XsConfig( resolver ) { Extensions = [.. XsExten
 ```
 
 - **An input needs no reference.** A script can use the members of the values that it gets. It needs the reference to name their type, as in `new Order()`.
-- **A script can load a NuGet package** with the [`package`](language/package-directive.md) directive.
+- **A script can load a NuGet package** with the [`package`](language/package-directive.html) directive.
 - **XS is not a sandbox.** A script can use every type in these assemblies, so don't run scripts from people you don't trust.
 
 `XsExtensions.Extensions()` adds `for`, `foreach`, `while`, `using`, `async`, `await`, `enumerable`, `yield`, backtick strings, `package`, `inject`, `config` and `debug`. Without the extensions, a script has the core language only.
@@ -53,6 +53,24 @@ var amount = total( order, 1 );
 ```
 
 A script can assign to an input, but the caller does not see the change.
+
+## Scripts that wait
+
+To run a script without blocking a thread, put it in an `async` block, and compile it to a delegate that returns a `Task<T>`:
+
+```csharp
+var load = parser.Compile<Func<int, Task<int>>>(
+    """
+    async {
+        await Task.Delay( 10 );
+        id * 2;
+    }
+    """, "id" );
+
+var loaded = await load( 21 ); // 42
+```
+
+An `await` outside an `async` block blocks the thread until the task is done. See [Async and await](language/async-await.html).
 
 ## Mistakes in a script
 
@@ -79,7 +97,7 @@ When .NET refuses an expression, such as `"a" - 1`, `InnerException` holds its e
 
 ## Probable mistakes
 
-Code that runs but looks wrong gives a warning, when you ask for them with `XsCompileOptions.Warnings`. See [Warnings](warnings.md).
+Code that runs but looks wrong gives a warning, when you ask for them with `XsCompileOptions.Warnings`. See [Warnings](warnings.html).
 
 ## Interrupting a script
 

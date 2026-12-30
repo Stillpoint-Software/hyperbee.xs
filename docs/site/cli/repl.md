@@ -1,20 +1,22 @@
 ---
 layout: default
-title: Repl
-parent: Cli
+title: xs repl
+parent: Command line tool
 nav_order: 3
 description: "Start an interactive XS prompt with xs repl, with references, packages and extensions."
 ---
 
-# Repl
+# xs repl
 
-The `repl` (Read, Eval, Print, and Loop) command is used to start the interactive shell.
+`xs repl` starts a prompt where you type XS, run it, and see the result.
 
-The shell also shows the [warnings](../warnings.md) of each script that it runs.
+The shell also shows the [warnings](../warnings.html) of each script that it runs.
 
 ## Usage
 
-```xs repl [OPTIONS]```
+```
+xs repl [OPTIONS]
+```
 
 ### Options
 

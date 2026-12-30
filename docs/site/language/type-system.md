@@ -1,14 +1,16 @@
 ---
 layout: default
-title: Type System
+title: Type system
 parent: Language
-nav_order: 29
+nav_order: 2
 description: "The built-in types of XS, their literal suffixes, nullable types, and implicit conversions."
 ---
 
 # Type System
 
-## **Primitive Types**
+XS uses the types of .NET, and every expression has one. Expression trees need each conversion written out. XS adds the safe ones, such as `int` to `long`, for you.
+
+## Primitive Types
 
 | Type | Suffix | Example |
 |---|---|---|
@@ -29,7 +31,7 @@ Add `?` for the nullable form of a value type: `int? x = null;`.
 `null` takes the type its place asks for, so `string s = null;` is a `string`. On its own it is an
 `object`, and `var value = null` declares an `object`.
 
-## **Implicit Conversion**
+## Implicit Conversion
 
 XS converts values where C# does, by the same rules:
 
@@ -53,4 +55,4 @@ var root = Math.Sqrt( 4 );   // and so does a parameter
   sides.
 - **Text** joins with anything. When either side of `+` is a `string`, the other can be any value.
 
-As in C#, `!` needs a `bool`. Write `~` for the bitwise complement of a number.
+`!` needs a `bool`. Write `~` for the bitwise complement of a number.

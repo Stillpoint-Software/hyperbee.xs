@@ -1,18 +1,18 @@
 ---
 layout: default
 title: Debugging
-nav_order: 3
+nav_order: 7
 description: "Debug XS scripts from the host: breakpoints and the places for them, stepping by statement, changing variables, and following function calls."
 ---
 
 # Debugging
 
-This page is about debugging from your own application. To debug an `.xs` file in an editor, see [VS Code](vscode.md).
+This page is about debugging from your own application. To debug an `.xs` file in an editor, see [VS Code](vscode.html).
 
-XS supports debug expressions (breakpoints), and statement debugging.
+Give the parser an `XsDebugger` with a `Handler`. The script calls the handler where it stops, and waits until it returns. A script can stop in two places:
 
-Debug expressions are used to set breakpoints directly into your scripts. They can be used to conditionally or unconditionally debug your code.
-With `BreakMode.Statements`, the debugger is called for every statement in the script.
+- **At a `debug()` call** in the script, which can have a condition.
+- **At its statements**, with `BreakMode.Statements`: at every one, or only at the lines that the host chooses.
 
 The line and column that the debugger receives are where the statement, or the `debug()` call, starts. Statements include `return`, `throw`, `break`, `continue`, and `goto`. A label is not a statement of its own.
 
@@ -158,11 +158,12 @@ var run = parser.Compile<Func<int>>( script, [], new XsCompileOptions
 } );
 ```
 
-## Example Usage 1
+## Example: stop at `debug()` calls
 
-This example sets up the debugger to break on every `debug()` call in the script. In both examples, `parser` is an `XsParser` with the extensions, and `script` is the text of the script.
+This example stops at every `debug()` call in the script. In both examples, `parser` is an `XsParser` with the extensions, and `script` is the text of the script.
 
-### Debug Breakpoint Calls
+The script:
+
 ```xs
 var x = 42;
 debug( x == 42 ); // Conditional debug breakpoint
@@ -170,12 +171,12 @@ debug();          // Unconditional debug breakpoint
 x;
 ```
 
-### `XsDebugger` Setup
+The host:
 
 ```csharp
 var debugger = new XsDebugger()
 {
-    BreakMode = BreakMode.Call,  // DEBUG ON `debug()` CALLS
+    BreakMode = BreakMode.Call,
     Handler = x =>
     {
         Console.WriteLine( $"Debugging at Line: {x.Line}, Column: {x.Column} - {x.SourceLine}" );
@@ -194,11 +195,12 @@ var compiled = lambda.Compile();
 var result = compiled();
 ```
 
-## Example Usage 2
+## Example: stop at every statement
 
-This example sets up the debugger to break on every statement in the script.
+This example stops at every statement in the script.
 
-### Debug Statement Stepping
+The script:
+
 ```xs
 var results = new List<int>( 5 );
 
@@ -217,12 +219,12 @@ results.Add( c );
 results;
 ```
 
-### `XsDebugger` Setup
+The host:
 
 ```csharp
 var debugger = new XsDebugger()
 {
-    BreakMode = BreakMode.Statements, // DEBUG STATEMENTS
+    BreakMode = BreakMode.Statements,
     Handler = x =>
     {
         Console.WriteLine( $"Debugging at Line: {x.Line}, Column: {x.Column} - {x.SourceLine}" );

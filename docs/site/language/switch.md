@@ -2,13 +2,13 @@
 layout: default
 title: Switch
 parent: Language
-nav_order: 26
+nav_order: 16
 description: "Choose between cases in XS with switch statements and switch expressions, with patterns and when."
 ---
 
 # Switch
 
-The `switch` statement evaluates an expression and executes the corresponding case block based on the value of the expression.
+`switch` chooses between cases, by value or by [pattern](pattern-matching.html). There are two forms: `switch ( x ) { ... }` with cases, and the shorter `x switch { ... }`. Both have a value.
 
 ## Usage
 
@@ -24,7 +24,7 @@ result;
 
 A `switch` has a value when it has a `default` and every case ends with a value of the same type. A case that throws needs no value.
 
-A case can also end with `break`, as in C#. Labels can share a case, and `continue` goes on with the loop around the `switch`.
+A case can also end with `break`. Labels can share a case, and `continue` goes on with the loop around the `switch`.
 
 ```xs
 var x = 2;
@@ -67,7 +67,7 @@ result; // "big"
 
 ## Switch expressions
 
-`x switch { ... }` chooses a value, as in C#:
+`x switch { ... }` chooses a value:
 
 ```xs
 var x = 12;
@@ -81,4 +81,4 @@ var size = x switch {
 size; // "even"
 ```
 
-When no arm matches, it throws a `SwitchExpressionException`. See [Pattern Matching](pattern-matching.md) for every pattern.
+When no arm matches, it throws a `SwitchExpressionException`. See [Pattern Matching](pattern-matching.html) for every pattern.

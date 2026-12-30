@@ -1,8 +1,8 @@
 # Hyperbee.XS.Extensions: the standard extensions of XS
 
-[XS](https://github.com/Stillpoint-Software/hyperbee.xs) is a C#-like scripting language for .NET. It compiles scripts to delegates at runtime,
-and each script becomes a standard expression tree (`System.Linq.Expressions`).
-This package adds the parts of the language that expression trees don't have themselves.
+[XS](https://github.com/Stillpoint-Software/hyperbee.xs) is a scripting language for .NET expression trees. You write a script, and get a standard
+expression tree (`System.Linq.Expressions`) that you can inspect, transform, compile to a delegate or save as an assembly.
+This package adds what .NET's expression trees don't have: `async` and `await`, `yield`, `foreach`, `for`, `while`, `using` and more.
 
 ```
 dotnet add package Hyperbee.XS

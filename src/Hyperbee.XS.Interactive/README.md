@@ -1,7 +1,7 @@
 # Hyperbee.XS.Interactive: XS in Polyglot Notebooks
 
-[XS](https://github.com/Stillpoint-Software/hyperbee.xs) is a C#-like scripting language for .NET. It compiles scripts to delegates at runtime,
-and each script becomes a standard expression tree (`System.Linq.Expressions`).
+[XS](https://github.com/Stillpoint-Software/hyperbee.xs) is a scripting language for .NET expression trees. You write a script, and get a standard
+expression tree (`System.Linq.Expressions`) that you can inspect, transform, compile to a delegate or save as an assembly.
 This package runs XS cells in [Polyglot Notebooks](https://code.visualstudio.com/docs/languages/polyglot) and other .NET Interactive hosts.
 
 Install it in a C# cell:

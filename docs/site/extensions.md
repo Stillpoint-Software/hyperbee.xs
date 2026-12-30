@@ -6,20 +6,22 @@ description: "Add your own keywords and expressions to XS with a parser extensio
 ---
 # Extensions
 
-XS supports extensibility by allowing developers to integrate **custom expressions** and syntax directly into the parser.
+An extension adds your own syntax to XS, such as a keyword, an operator or a literal. It is a class that implements `IParseExtension`: it reads the new syntax, and returns the expression that the script runs.
 
-## **Steps to Extend XS**
+## Steps
 
 1. Create a custom Expression.
 2. Create a parser Extension that defines the syntax for the custom Expression.
 3. Register the Extension with the parser.
 4. Use the Extension in your scripts.
 
-## **Example: A Custom `RepeatExpression`**
+The samples on this page use the namespaces `System.Linq.Expressions`, `Hyperbee.XS`, `Hyperbee.XS.Core` and `Parlot.Fluent`, and `using static Parlot.Fluent.Parsers;` for `Between` and `Terms`.
+
+## Example: a `repeat` loop
 
 The `RepeatExpression` executes a block of code a specified number of times, similar to a `for` loop.
 
-### **1. Create a Custom Expression**
+### 1. Create a Custom Expression
 
 ```csharp
 public class RepeatExpression : Expression
@@ -62,7 +64,7 @@ public class RepeatExpression : Expression
 
 An expression that waits or yields in an `async` or `enumerable` block has to say so, because it changes where `goto` and `break` can go. Its parser returns it with `ctx.WithWait( expression, WaitKind.Await )`, or with `WaitKind.Yield`.
 
-An expression that always ends its block, as `break` does in an `enumerable` block, is returned with `ctx.WithExit( expression )`. A statement after it then gets a [warning](warnings.md), and a script with a `return` can end there. For a loop, `ctx.WithExit( loop, condition, body, breakLabel )` does this only when the condition is the constant `true` and the body has no `break`. `ctx.AlwaysLeaves( expression )` says whether an expression, such as the body of a statement, always leaves.
+An expression that always ends its block, as `break` does in an `enumerable` block, is returned with `ctx.WithExit( expression )`. A statement after it then gets a [warning](warnings.html), and a script with a `return` can end there. For a loop, `ctx.WithExit( loop, condition, body, breakLabel )` does this only when the condition is the constant `true` and the body has no `break`. `ctx.AlwaysLeaves( expression )` says whether an expression, such as the body of a statement, always leaves.
 
 An extension that is an operator, as `await` is, reads its operand with `binder.OperandParser`. `binder.ExpressionParser` also takes the operators after it. To write such an expression as XS text, use `writer.WriteOperand( expression )`, which adds the parentheses that it needs.
 
@@ -77,7 +79,7 @@ A script can give the values of a tuple names, as in `( id: 1, name: "a" )`. .NE
 - `writer.WriteTypeOf( expression )` writes the type of an expression with its names, where `writer.WriteType( type )` leaves them out.
 - `variable.HasTupleNamesOf( source )` says whether `var` would give a variable its names, so that a writer knows when to write the type.
 
-### **2. Create a Parser Extension**
+### 2. Create a Parser Extension
 
 An extension class includes logic to parse the `repeat` syntax and instantiate the custom `RepeatExpression`.
 
@@ -110,14 +112,14 @@ public class RepeatParseExtension : IParseExtension
 
 A block is a statement, so `statement` reads `{ ... }` with everything in it.
 
-### **3. Register the Extension**
+### 3. Register the Extension
 
 ```csharp
 var config = new XsConfig { Extensions = [new RepeatParseExtension()] };
 var parser = new XsParser( config );
 ```
 
-### **4. Use the Extension**
+### 4. Use the Extension
 
 You can now use the `repeat` keyword in your scripts:
 
@@ -128,12 +130,3 @@ repeat ( 5 ) {
 }
 x; // 5
 ```
-
-## **Summary**
-
-By using extensions, developers can:
-
-* Introduce new syntax into XS.
-* Implement custom expressions like `RepeatExpression`.
-* Keep the parser modular and extensible.
-* Integrate the custom expressions into the generated expression tree pipeline.

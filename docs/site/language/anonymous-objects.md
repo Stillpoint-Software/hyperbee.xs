@@ -2,7 +2,7 @@
 layout: default
 title: Anonymous objects
 parent: Language
-nav_order: 1
+nav_order: 7
 description: "Make objects with named values and no declared type in XS with new { ... }, and copy them with other values using with."
 ---
 
@@ -51,7 +51,7 @@ It works on anonymous objects only. A new value has to fit the type that the old
 ## Rules
 
 - **The values can't be changed** after the object is made.
-- **`Equals` compares the values**, so `Distinct` and `GroupBy` work on them. `==` compares the objects themselves, as in C#.
+- **`Equals` compares the values**, so `Distinct` and `GroupBy` work on them. `==` compares the objects themselves.
 - **`ToString()` shows the names and values**: `{ Id = 7, Total = 12.5 }`.
 - **Two objects have the same type** when their names and the types of their values are the same, in the same order. Then one can be assigned to the variable of the other.
 - **`null` needs a type**, as in `new { Name = null as string }`.
@@ -66,7 +66,7 @@ a.Equals( b ); // true
 
 The type has no name that a script can write. Use `var` for a variable, and leave out the type of a lambda's parameter. This also means:
 
-- A [local function](local-functions.md) can give or take one only as an `object`. Use a [tuple with names](tuples.md) instead.
+- A [local function](local-functions.html) can give or take one only as an `object`. Use a [tuple with names](tuples.html) instead.
 - `ToXS()` throws a `NotSupportedException` where the text would need the type's name and there is no other way to write it. That takes a type that only a host can make, such as a `Queue` of these objects.
 
 ## Hosts

@@ -21,7 +21,7 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <Copyright>Stillpoint Software, Inc.</Copyright>
     <Title>Hyperbee Expression Script [XS] .NET Interactive Kernels</Title>
-    <Description>XS cells for Polyglot Notebooks and .NET Interactive. XS is a C#-like scripting language for .NET that compiles to expression trees.</Description>
+    <Description>XS cells for Polyglot Notebooks and .NET Interactive. XS is a lightweight, extensible scripting language for .NET expression trees.</Description>
     <RepositoryUrl>https://github.com/Stillpoint-Software/Hyperbee.XS</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReleaseNotes>https://github.com/Stillpoint-Software/Hyperbee.XS/releases/latest</PackageReleaseNotes>

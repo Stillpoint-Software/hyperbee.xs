@@ -1,7 +1,7 @@
 ---
 layout: default
 title: Warnings
-nav_order: 5
+nav_order: 9
 description: "Warnings for XS code that runs but is probably a mistake, such as code that never runs, and how a host reads them."
 ---
 
@@ -70,7 +70,7 @@ switch ( ready ) {
 }
 ```
 
-A `case` that never runs is a syntax error, and not a warning. See [Pattern Matching](language/pattern-matching.md).
+A `case` that never runs is a syntax error, and not a warning. See [Pattern Matching](language/pattern-matching.html).
 
 ### A name in a tuple that is ignored
 
@@ -88,7 +88,7 @@ int Area( ( int width, int height ) size ) => size.width * size.height;
 Area( ( height: 2, width: 3 ) ); // The name 'height' is ignored, because this value is 'width' where the tuple goes. The values go by their place.
 ```
 
-Only the first such name in a tuple gets a warning. See [Tuples](language/tuples.md#names).
+Only the first such name in a tuple gets a warning. See [Tuples](language/tuples.html#names).
 
 ### Dividing a variable by zero
 

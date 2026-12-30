@@ -1,12 +1,14 @@
 ---
 layout: default
-title: Typeof, Nameof, Sizeof and Default
+title: Typeof, nameof, sizeof and default
 parent: Language
-nav_order: 30
+nav_order: 13
 description: "Use typeof, nameof, sizeof and default in XS."
 ---
 
 # Typeof, Nameof, Sizeof and Default
+
+`typeof` gives a type, `nameof` the name of something as text, `sizeof` the size of a type in bytes, and `default` the default value of a type.
 
 ## Typeof
 
@@ -40,7 +42,7 @@ nameof( List<int> ); // "List"
 sizeof( int ) + sizeof( decimal ); // 20
 ```
 
-It takes a number, a `bool`, a `char`, an enum, and any other struct that holds only such values. C# takes other structs only in `unsafe` code.
+It takes a number, a `bool`, a `char`, an enum, and any other struct that holds only such values. It needs no `unsafe`.
 
 ## Default
 

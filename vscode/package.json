@@ -1,7 +1,7 @@
 {
   "name": "hyperbee-xs",
   "displayName": "Hyperbee XS",
-  "description": "Highlighting, errors as you type, completion and debugging for XS scripts.",
+  "description": "Edit and debug XS, the scripting language for .NET expression trees: highlighting, errors as you type, completion and breakpoints.",
   "version": "0.5.0",
   "publisher": "stillpoint-software",
   "license": "MIT",

@@ -2,7 +2,7 @@
 layout: default
 title: Local functions
 parent: Language
-nav_order: 15
+nav_order: 27
 description: "Declare named functions in XS, with ref, out and in parameters, default values, and recursion."
 ---
 
@@ -69,7 +69,7 @@ var start = 41;
 int Next() => start + 1;
 ```
 
-The same goes for the variable of a [`using` declaration](using-statement.md).
+The same goes for the variable of a [`using` declaration](using-statement.html).
 
 ## Functions as values
 
@@ -86,7 +86,7 @@ The function is a variable that holds a delegate, such as a `Func<int, bool>`, a
 
 ## Parameters that give a value back
 
-`ref`, `out` and `in` work as in C#, and are written in the call too:
+A parameter can be `ref`, `out` or `in`. Write the word in the call too:
 
 ```xs
 bool TryHalf( int x, out int half )
@@ -125,7 +125,7 @@ Total( 45, discount: 3 ); // 42
 - **The value has to be a constant**, such as a number, a text, `null`, `default` or an enum value.
 - **A function is read before the statements of its block.** So a `const` can be a default value only when a block around that one declares it.
 - **Every parameter after it** needs a default value too. `ref`, `out` and `in` parameters can't have one.
-- **Only a call by the function's name** can leave a parameter out. A delegate that holds the function needs every value, as in C#.
+- **Only a call by the function's name** can leave a parameter out. A delegate that holds the function needs every value.
 
 A lambda can't have default values.
 
@@ -154,7 +154,7 @@ These are refused:
 - type parameters, as in `T First<T>( List<T> list )`
 - `params` parameters
 - two functions with the same name in one block
-- `async` before the function. Return an [`async` block](async-await.md) instead:
+- `async` before the function. Return an [`async` block](async-await.html) instead:
 
 ```xs
 Task<int> Load( int id ) => async {

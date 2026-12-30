@@ -2,11 +2,13 @@
 layout: default
 title: Operators
 parent: Language
-nav_order: 21
+nav_order: 10
 description: "Every XS operator: arithmetic, checked and unchecked overflow, comparison, bitwise, null checks, assignment and precedence."
 ---
 
 # Operators
+
+An operator becomes the expression of the same meaning, such as `Expression.Add` for `+` and `Expression.Power` for `**`. `?` and `!?` test for true and false. [Precedence](#precedence) is at the end of this page.
 
 ## Unary Operators
 
@@ -49,7 +51,7 @@ The error is a syntax error when both sides are constants. With a variable, the 
 
 ### Results that don't fit
 
-A whole number that gets too large or too small for its type wraps around without an error, as in C#. This applies to `+`, `-`, `*`, `++`, `--` and the compound assignments such as `+=`, also when both sides are constants:
+A whole number that gets too large or too small for its type wraps around without an error. This applies to `+`, `-`, `*`, `++`, `--` and the compound assignments such as `+=`, also when both sides are constants:
 
 ```xs
 100000 * 100000;          // 1410065408, because 10000000000 doesn't fit an int
@@ -159,11 +161,11 @@ var last = numbers[^1];        // 4
 var part = numbers[1..3];      // 2, 3
 ```
 
-See [Members and Indexers](members-and-indexers.md).
+See [Members and Indexers](members-and-indexers.html).
 
 ## Not null
 
-`s!` says that `s` is not `null`, as in C#. XS doesn't warn about `null`, so it changes nothing. It lets you paste C# that has it.
+`s!` says that `s` is not `null`. XS doesn't warn about `null`, so it changes nothing.
 
 ```xs
 string s = "text";
@@ -219,11 +221,11 @@ var y = if ( x > 1 ) { 10; } else { 20; } + 100;
 y; // 110
 ```
 
-See [Blocks and Scope](blocks-and-scope.md#where-a-statement-ends).
+See [Blocks and Scope](blocks-and-scope.html#where-a-statement-ends).
 
 ## Precedence
 
-Binary operators follow C# precedence. Tightest first:
+From the tightest to the loosest:
 
 | Level | Operators | Associativity |
 |---|---|---|
@@ -247,5 +249,5 @@ Binary operators follow C# precedence. Tightest first:
 
 So `x == 1 + 2` is `x == (1 + 2)`, and `a < b && b < c` is `(a < b) && (b < c)`.
 
-Two levels differ from C#. `**` has no C# counterpart. `as` binds tighter than the unary
+Watch two levels if you know C#. `**` binds tighter than `*`. `as` binds tighter than the unary
 operators, so `-x as int` is `-(x as int)`.

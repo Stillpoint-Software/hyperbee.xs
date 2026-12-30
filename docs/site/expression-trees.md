@@ -1,7 +1,7 @@
 ---
 layout: default
 title: Expression Trees
-nav_order: 4.5
+nav_order: 5
 description: "Turn an XS script into a .NET expression tree, and a tree into XS or C# text with ToXS() and ToExpressionString()."
 ---
 
@@ -68,7 +68,7 @@ The output compiles, and builds an expression that gives the same result. These 
 
 - a constant that is an object with no C# literal, such as an open stream
 - a dynamic expression
-- an [anonymous object](language/anonymous-objects.md), because C# can't name its type
+- an [anonymous object](language/anonymous-objects.html), because C# can't name its type
 
 ## From a tree to XS
 
@@ -83,4 +83,4 @@ The script does the same as the tree, but white space, variable names and blocks
 
 ## An assembly from a script
 
-`xs compile` saves a script as a .NET assembly. See [Compile](cli/compile.md).
+`xs compile` saves a script as a .NET assembly. See [Compile](cli/compile.html).

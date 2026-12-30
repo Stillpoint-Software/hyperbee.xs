@@ -2,13 +2,13 @@
 layout: default
 title: While
 parent: Language
-nav_order: 34
+nav_order: 20
 description: "Repeat a block in XS while a condition is true."
 ---
 
 # While Loop
 
-The `while` loop is used to repeat a block of code while a specified condition is true.
+`while` repeats a block as long as its condition is true. It checks the condition before each pass. .NET's expression trees have no `while`, so XS makes an expression that reduces to an `Expression.Loop`.
 
 This construct requires the `Hyperbee.XS.Extensions` package.
 

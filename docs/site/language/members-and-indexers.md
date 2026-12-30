@@ -1,12 +1,14 @@
 ---
 layout: default
-title: Members and Indexers
+title: Members and indexers
 parent: Language
-nav_order: 18
+nav_order: 11
 description: "Read and set members and items in XS, with null checks, a[^1] from the end, and ranges such as a[1..3]."
 ---
 
 # Members and Indexers
+
+A script reads and sets the fields, properties and items of any .NET object. It can check for `null` with `a?.b`, count from the end with `a[^1]`, and take a part with `a[1..3]`.
 
 ## Members
 
@@ -68,7 +70,7 @@ last + middle.Length + tail.Length + word.Length; // 12
 ```
 
 - **It works on** arrays, text, lists and every type that C# takes: one with `Length` or `Count` and an indexer for an `int`, or with a `Slice` method for a part.
-- **A part of a [span](lists.md#spans) is a span**, so it copies nothing.
+- **A part of a [span](lists.html#spans) is a span**, so it copies nothing.
 - **A part of an array is a new array.** A part of a `List` is a new list.
 - **They are values too.** `var end = ^1;` is a `System.Index`, and `var part = 1..3;` a `System.Range`.
 - **`ref` and `out`** take an item from the end, as in `ref a[^1]`. What comes before the `[`, and the number after `^`, have to be a variable or a constant.

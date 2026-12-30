@@ -1,12 +1,14 @@
 ---
 layout: default
-title: Literals
+title: Literals and comments
 parent: Language
-nav_order: 14
+nav_order: 3
 description: "Number, character, string and other literals in XS, and comments."
 ---
 
 # Literals and Comments
+
+A literal is a value written in the script, such as `42`, `'x'` or `"text"`. It becomes an `Expression.Constant`. Comments leave nothing in the tree.
 
 ## Numbers
 
@@ -20,7 +22,7 @@ var tiny = 1e-3;
 var price = 12.50m;
 ```
 
-A suffix chooses the type. [Type System](type-system.md) lists them. Without one, a number with a decimal point or an exponent is a `double`, and a whole number is an `int`, or a larger type when it doesn't fit.
+A suffix chooses the type. [Type System](type-system.html) lists them. Without one, a number with a decimal point or an exponent is a `double`, and a whole number is an `int`, or a larger type when it doesn't fit.
 
 ## Characters and strings
 
@@ -34,7 +36,7 @@ var raw = """He said "hello".""";
 - **`"..."`** takes escapes, such as `\n`, `\t`, `\"` and `\u0041`.
 - **`@"..."`** takes no escapes. Write `""` for a quote.
 - **`"""..."""`** takes no escapes, and can hold quotes. Use more quotes around it to hold three in a row.
-- **`$"..."`** and backtick strings hold values. See [String Interpolation](string-interpolation.md).
+- **`$"..."`** and backtick strings hold values. See [String Interpolation](string-interpolation.html).
 
 ## Other literals
 

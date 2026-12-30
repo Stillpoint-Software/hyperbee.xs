@@ -1,22 +1,24 @@
 ﻿---
 layout: default
 title: VS Code
-nav_order: 3.5
+nav_order: 8
 description: "Write and debug XS scripts in Visual Studio Code: install the extension, errors as you type, completion, breakpoints, stepping, watches and launch settings."
 ---
 
 # Visual Studio Code
 
-The Hyperbee XS extension edits and debugs `.xs` files in Visual Studio Code. It runs a script by itself, so you need no application around it.
+The Hyperbee XS extension edits and debugs `.xs` files in Visual Studio Code. XS is a scripting language for .NET expression trees. The extension runs a script by itself, so you need no application around it.
 
-To debug scripts inside your own application, see [Debugging](debugging.md).
+To debug scripts inside your own application, see [Debugging](debugging.html).
 
 ## Install
 
 You need:
 
-- Visual Studio Code 1.90 or later
+- Visual Studio Code 1.90 or later. The extension is tested only with 1.151.1.
 - The .NET 10 runtime or later
+
+The extension is tested on Windows 11 and Ubuntu. macOS and remote windows are untested.
 
 The extension is a file in the [GitHub releases](https://github.com/Stillpoint-Software/hyperbee.xs/releases) of XS. Releases up to 1.13.0 don't have it.
 
@@ -44,10 +46,10 @@ An extension can't have a suffix such as `-alpha` in its version. So the one in 
 ## Edit
 
 - **Highlighting and snippets:** type `foreach`, `switch`, `tuple` or another keyword, and choose the snippet.
-- **Errors and [warnings](warnings.md):** they appear as you type, and come from the parser of XS. It stops at the first error, so you see one error at a time.
+- **Errors and [warnings](warnings.html):** they appear as you type, and come from the parser of XS. It stops at the first error, so you see one error at a time.
 - **Completion:** variables, functions, members, types and keywords. It also knows the names of tuple values and arguments, and the members in `new T { }`, `x with { }` and `x is { }`.
 
-Typing never downloads anything. When a [`package`](language/package-directive.md) line names a package that is not on your computer, the editor marks the line with a warning and doesn't check the rest. Run the script once to download the package.
+Typing never downloads anything. When a [`package`](language/package-directive.html) line names a package that is not on your computer, the editor marks the line with a warning and doesn't check the rest. Run the script once to download the package.
 
 If the editor stops answering, run **XS: Restart Language Server** from the command palette.
 
@@ -185,10 +187,11 @@ In a folder that you have not [trusted](https://code.visualstudio.com/docs/edito
 
 **Editing**
 
-- The editor knows the extensions of the `Hyperbee.XS.Extensions` package. The [`xs` tool](cli/cli.md) leaves some of them out, such as `inject` and `config`, so a script without errors here can have one there.
+- The editor knows the extensions of the `Hyperbee.XS.Extensions` package. The [`xs` tool](cli/cli.html) leaves some of them out, such as `inject` and `config`, so a script without errors here can have one there.
 - The editor doesn't know the types and extensions that your application adds to XS.
 - It doesn't read `launch.json` either. A type from its `references`, `packages` or `services` gets an error in the editor, and the script still runs.
 - There is no hover text, no going to a definition, no renaming and no formatting.
+- Completion doesn't offer the parameter names of a delegate, as in `f( first: 1 )`.
 
 **Breakpoints and steps**
 
@@ -197,12 +200,14 @@ In a folder that you have not [trusted](https://code.visualstudio.com/docs/edito
 - *Pause* doesn't work during a call into other .NET code, or in a loop without statements.
 - `async` blocks in the same function count as the same call. A step in one can end in the other.
 - After a step over an `await`, the script can stop in the function that called, when that goes on first.
+- If the text above a breakpoint changes at the moment you set it, the breakpoint can stay on its old line.
 
 **Variables**
 
 - Variables are known only in the function where the script stopped, and not in the functions that called it.
 - A variable that holds a `Span<T>` or `ReadOnlySpan<T>` isn't shown, and a watch can't use it. A watch can make its own span, as in `numbers.AsSpan()[1]`.
 - The values of a tuple in a collection without an index, such as a `HashSet<T>`, are `Item1` and so on.
+- A watch or a value that takes more than 5 seconds gives an error.
 
 **Running**
 
@@ -214,3 +219,4 @@ In a folder that you have not [trusted](https://code.visualstudio.com/docs/edito
 - A package in `packages` that your application uses too comes from your application. When your application has an older version than the script gets, the script has a copy of its own, and the types of the two differ.
 - `Console.ReadLine()` gives `null`, because the script has no input.
 - A script that calls itself without end stops the debugger, and the debug console doesn't say why.
+- On Linux, when NuGet's signature check is on, a package with an old certificate can be refused. `Humanizer.Core` 2.14.1 is one. The message says why.

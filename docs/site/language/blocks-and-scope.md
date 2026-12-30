@@ -1,12 +1,14 @@
 ---
 layout: default
-title: Blocks and Scope
+title: Blocks and scope
 parent: Language
-nav_order: 3
+nav_order: 14
 description: "How XS statements end, how blocks give a value, how variables are scoped, and what a script returns."
 ---
 
 # Blocks and Scope
+
+A block in braces is an expression, and its value is that of its last statement. So is the whole script, which becomes an `Expression.Block` when it has several statements. Statements end with `;`.
 
 ## Statements
 
@@ -84,4 +86,4 @@ while ( true )
 
 A script that can end without a value is refused when a `return` gives one. `if ( x > 10 ) return "big";` can't be the last statement, because nothing says what the script gives when `x` is 10.
 
-In a [lambda](lambdas.md) or an [`async` block](async-await.md), `return` ends only that.
+In a [lambda](lambdas.html) or an [`async` block](async-await.html), `return` ends only that.

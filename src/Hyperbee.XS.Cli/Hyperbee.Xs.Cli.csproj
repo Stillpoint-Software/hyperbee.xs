@@ -16,14 +16,14 @@
     <Authors>Stillpoint Software, Inc.</Authors>
     <PackageId>Hyperbee.XS.Cli</PackageId>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageTags>scripting;script;csharp-script;expression-tree;expressions;cli;tool;dotnet-tool;repl;xs</PackageTags>
+    <PackageTags>scripting;script;expression-tree;expressions;cli;tool;dotnet-tool;repl;xs</PackageTags>
 
     <PackageIcon>icon.png</PackageIcon>
     <PackageProjectUrl>https://stillpoint-software.github.io/hyperbee.xs/</PackageProjectUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <Copyright>Stillpoint Software, Inc.</Copyright>
     <Title>Hyperbee Expression Script [XS] Cli</Title>
-    <Description>The xs command line tool for XS, the C#-like scripting language for .NET. Run a script or a file, show its expression tree, compile it to a .NET assembly, or use the interactive prompt.</Description>
+    <Description>The xs command line tool for XS, the scripting language for .NET expression trees. Run a script or a file, show its expression tree, compile it to a .NET assembly, or use the interactive prompt.</Description>
     <RepositoryUrl>https://github.com/Stillpoint-Software/Hyperbee.XS</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReleaseNotes>https://github.com/Stillpoint-Software/Hyperbee.XS/releases/latest</PackageReleaseNotes>

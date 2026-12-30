@@ -2,13 +2,13 @@
 layout: default
 title: Inject
 parent: Language
-nav_order: 11
+nav_order: 34
 description: "Get a service from an IServiceProvider in an XS script with inject."
 ---
 
 # Inject (dependency injection)
 
-The `inject` construct is used to retrieve a service from the service provider by type with an optional key.
+`inject` gets a service from the `IServiceProvider` of the host application, by its type and an optional key.
 
 This construct requires the `Hyperbee.XS.Extensions` package.
 The `xs` command line tool and the notebook kernel do not include it.

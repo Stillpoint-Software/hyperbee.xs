@@ -1,11 +1,17 @@
 ---
 layout: default
 title: Examples
-nav_order: 2
+nav_order: 3
 description: "Longer XS scripts that combine tuples, lists, patterns, LINQ, local functions, async blocks and exceptions."
 ---
 
 # Examples
+
+Each script on this page runs as it is, with the `Hyperbee.XS.Extensions` package. A comment shows its result.
+
+## Control flow
+
+This one uses `if` as a value, `switch`, `goto`, `try`, `loop` and a lambda:
 
 ```xs
 var results = new List<int>( 5 );
@@ -65,6 +71,8 @@ results.Add( calc( 6, 7 ) );
 results; // 42, 42, 42, 42, 42
 ```
 
+## Order totals
+
 This one uses tuples, lists, a local function and anonymous objects:
 
 ```xs
@@ -85,6 +93,8 @@ var ( top, rest ) = ( totals[0], totals[1..] );
 `{top.name} is {top.Total}, then {rest.Count} more`; // "lamp is 70, then 2 more"
 ```
 
+## Several tasks at once
+
 This one waits for several tasks. Each pass of the `foreach` has its own `id`, so each lambda keeps the right one:
 
 ```xs
@@ -102,6 +112,8 @@ var results = await Task.WhenAll( loads.Select( load => load() ) );
 results.Sum(); // 60
 ```
 
+## A small command parser
+
 This one takes a command apart with list patterns, and adds up what it finds:
 
 ```xs
@@ -114,6 +126,8 @@ int Run( string text ) => text.Split( ' ' ) switch {
 
 Run( "add 1 2 3" ) + Run( "double 18" ); // 42
 ```
+
+## Values of mixed types
 
 This one uses patterns, `out var` and lambdas without types:
 

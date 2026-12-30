@@ -2,7 +2,7 @@
 layout: default
 title: Goto
 parent: Language
-nav_order: 10
+nav_order: 22
 description: "Jump to a label with goto in XS, and where a jump can go."
 ---
 

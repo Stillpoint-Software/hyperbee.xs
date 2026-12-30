@@ -1,14 +1,14 @@
 ---
 layout: default
-title: Run
-parent: Cli
+title: xs run
+parent: Command line tool
 nav_order: 4
 description: "Run an XS file or script from the command line with xs run, or show its expression tree."
 ---
 
-# Run
+# xs run
 
-The `run` command is used to execute a file or script.
+`xs run` runs a script from a file or from the command line, and shows its result. With `-s`, it shows the expression tree instead.
 
 ## Usage
 
@@ -33,7 +33,7 @@ The `run` command is used to execute a file or script.
 
 The standard extensions are available, except `debug`, `inject` and `config`.
 
-`xs run` also shows the [warnings](../warnings.md) of a script, such as `Warning: (1 12) This statement does nothing, because its value isn't used.`
+`xs run` also shows the [warnings](../warnings.html) of a script, such as `Warning: (1 12) This statement does nothing, because its value isn't used.`
 
 ## Examples
 

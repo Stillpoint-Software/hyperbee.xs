@@ -2,13 +2,13 @@
 layout: default
 title: For
 parent: Language
-nav_order: 7
+nav_order: 18
 description: "Loop with for in XS, with several variables, break and continue, and lambdas that use the loop variable."
 ---
 
 # For Loop
 
-The `for` loop is used to repeat a block of code a specific number of times.
+`for` repeats a block with a variable, a condition and a step. .NET's expression trees have no `for`, so XS makes an expression that reduces to an `Expression.Loop`.
 
 This construct requires the `Hyperbee.XS.Extensions` package.
 
@@ -47,7 +47,7 @@ i; // 42
 
 ## Lambdas in the loop
 
-All passes of a `for` loop share its variable, as in C#. A lambda that uses the variable sees the value it has when the lambda runs. Give the lambda a variable of the body to keep the value of a pass:
+All passes of a `for` loop share its variable. A lambda that uses the variable sees the value it has when the lambda runs. Give the lambda a variable of the body to keep the value of a pass:
 
 ```xs
 var shared = new List<Func<int>>();
@@ -60,4 +60,4 @@ for ( var i = 0; i < 3; i++ ) {
 shared[0]() * 10 + kept[0](); // 30
 ```
 
-Each pass of a [`foreach`](foreach.md) loop has a variable of its own.
+Each pass of a [`foreach`](foreach.html) loop has a variable of its own.

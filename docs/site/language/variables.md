@@ -2,14 +2,13 @@
 layout: default
 title: Variables
 parent: Language
-nav_order: 33
+nav_order: 1
 description: "Declare variables and constants in XS with var, a type or const, and how null and conversions work."
 ---
 
 # Variables
 
-Variables in XS are used to store data that can be referenced and manipulated in a program.
-Declare a variable with `var` or with its type.
+Declare a variable with `var` or with its type. It becomes an `Expression.Parameter` in the tree. `const` declares one that can't change.
 
 ## Usage
 
@@ -23,7 +22,7 @@ result; // XS returns the last evaluated expression
 
 ```xs
 int count = 5;
-long total = count;            // converted, as in C#
+long total = count;            // converted
 int? missing = null;
 int[] primes = { 2, 3, 5 };
 int x = 1, y = 2;

@@ -1,14 +1,14 @@
 ---
 layout: default
-title: Loop
+title: Loop and do
 parent: Language
-nav_order: 17
+nav_order: 21
 description: "Repeat with loop until break, or with do and while, in XS."
 ---
 
 # Loop
 
-The `loop` construct is used to create an infinite loop that can be terminated using a `break` statement.
+`loop` repeats a block until something leaves it, such as `break`. It is the `Expression.Loop` of an expression tree. This page also covers `do`, which becomes one too.
 
 ## Usage
 

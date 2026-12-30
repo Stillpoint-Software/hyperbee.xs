@@ -2,13 +2,13 @@
 layout: default
 title: Lambdas
 parent: Language
-nav_order: 12
+nav_order: 26
 description: "Write lambdas in XS: parameter types, return types, ref parameters, and lambdas that become expression trees for IQueryable."
 ---
 
 # Lambdas
 
-Lambdas are anonymous functions that can be used to create inline functions. They are useful for short, simple functions.
+A lambda is a function without a name, such as `( int x ) => x + 1`. A script can keep one in a variable, or give it to a method such as `Where`.
 
 ## Usage
 
@@ -54,7 +54,7 @@ Func<int, object> describe = x => {
 describe( 5 ); // 5
 ```
 
-Without a delegate, the lambda returns the one type among its values that all the others convert to, as in C#. The value at the end of the body counts too:
+Without a delegate, the lambda returns the one type among its values that all the others convert to. The value at the end of the body counts too:
 
 ```xs
 var half = ( int x ) => {
@@ -81,7 +81,7 @@ addOne( ref count );
 count; // 42
 ```
 
-To give a function a name, and to call it above its declaration, use a [local function](local-functions.md).
+To give a function a name, and to call it above its declaration, use a [local function](local-functions.html).
 
 ## Lambdas that are read and not run
 
