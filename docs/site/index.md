@@ -65,6 +65,14 @@ The [language reference](language/language.html) has a page for each feature.
 
 ---
 
+## Write and debug in VS Code
+
+The [VS Code extension](vscode.html) completes your code, shows errors as you type, and runs a script when you press F5. You can set breakpoints, step through the script, and watch any expression.
+
+[![A script stopped at a breakpoint in VS Code, with its variables and watches](images/vscode-debug.png)](vscode.html)
+
+---
+
 ## Why XS
 
 Expression trees let your application build code while it runs. The trouble is writing them. Microsoft's own [documentation](https://learn.microsoft.com/en-us/dotnet/csharp/advanced-topics/expression-trees/expression-trees-building) says that "the more complicated expression tree that you want to build, the more difficult the code is to manage and to read." A loop, a `switch` or a `try` soon becomes a page of nested factory calls.
@@ -108,9 +116,9 @@ See the [comparison page](comparison.html) for more, including DynamicExpresso a
 | [Language](language/language.html) | Every feature of the language, with samples |
 | [Grammar](language/grammar.html) | The exact syntax, precedence, keywords and limits |
 | [Examples](examples.html) | Longer scripts |
+| [VS Code](vscode.html) | Installing the extension, and writing and debugging `.xs` files |
 | [Running Scripts](running-scripts.html) | Inputs, your own types, `async` scripts, errors, interrupts and compilers |
 | [Expression Trees](expression-trees.html) | `Parse`, `ToExpressionString()` and `ToXS()` |
-| [VS Code](vscode.html) | Writing and debugging `.xs` files in the editor |
 | [Debugging](debugging.html) | Debugging from your application: breakpoints, stepping, changing variables and following calls |
 | [Warnings](warnings.html) | Code that runs but is probably a mistake |
 | [Extensions](extensions.html) | Adding your own syntax |
