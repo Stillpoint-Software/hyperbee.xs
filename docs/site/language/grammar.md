@@ -761,7 +761,7 @@ XS uses version 1.7.20 of Hyperbee.Expressions and version 1.7.16 of the Hyperbe
 those versions is known that a script can reach. The packages bring them, so only a host that forces an older
 version has the defects below.
 
-Five limits remain:
+Six limits remain:
 
 - Expressions and blocks can be 800 levels deep, and functions, lambdas and `async` blocks 100. An `if` with
   a block takes two levels, so a chain of 390 `else if` fits. A deeper script is refused with a syntax error.
@@ -777,6 +777,8 @@ Five limits remain:
   `try`. Give the result of the call a variable first, or test the condition inside the `catch`.
 - With .NET's interpreter, a library or package stays loaded after a script uses it, also when the host drops the
   script. A host that loads many of them should compile its scripts.
+- With the .NET Standard build, XS can't load two different libraries with the same assembly name in one process.
+  The second one gives the error "Assembly with same name is already loaded".
 
 With version 1.7.19 of Hyperbee.Expressions or older, a `foreach` over an `int[]` that is used as a `uint[]`, as in
 `(uint[]) (object) numbers`, fails with an `InvalidCastException`. The same goes for other pairs of integers of one size.
