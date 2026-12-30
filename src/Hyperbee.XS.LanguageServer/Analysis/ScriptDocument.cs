@@ -227,7 +227,12 @@ internal sealed class ScriptDocument
 
         public Workbench( LaunchTypes? types, LaunchAssemblies? assemblies )
         {
-            Resolver = new ScriptResolver( new ReferenceManager().AddReference( assemblies?.Assemblies ?? [] ) );
+            var references = new ReferenceManager().AddReference( assemblies?.Assemblies ?? [] );
+
+            if ( assemblies != null )
+                references.ShareWithPackages( assemblies.FindForPackage );
+
+            Resolver = new ScriptResolver( references );
 
             Problems =
             [

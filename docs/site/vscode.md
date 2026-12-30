@@ -240,7 +240,6 @@ In a folder that you have not [trusted](https://code.visualstudio.com/docs/edito
 
 - The editor knows the extensions of the `Hyperbee.XS.Extensions` package. The [`xs` tool](cli/cli.html) leaves some of them out, such as `inject` and `config`, so a script without errors here can have one there.
 - The editor doesn't know the types and extensions that your application adds to XS.
-- A package in `packages`, or in a `package` line, that your application uses too has types of its own in the editor. The two don't fit together there, and they do when the script runs.
 - There is no going to a definition, no renaming and no formatting.
 - For a variable with a lambda, completion offers the names of its delegate type, such as `arg1` and `arg2`. XS takes no other names there. For a function, as in `int Area( int width, int height )`, it offers the names of the function.
 
@@ -267,6 +266,6 @@ In a folder that you have not [trusted](https://code.visualstudio.com/docs/edito
 - In your method, `AppContext.BaseDirectory` and `Assembly.GetEntryAssembly()` are those of the debugger, and not of your application.
 - An application that uses a newer version of XS or of a `Microsoft.Extensions` package than the debugger is refused, with both versions in the message.
 - When you stop the script before its end, the services get 1.5 seconds to be disposed. They aren't disposed when the debugger's process is ended from outside, or when the script calls `Environment.Exit`.
-- A package in `packages` that your application uses too comes from your application. When your application has an older version than the script gets, the script has a copy of its own, and the types of the two differ.
+- A package in `packages` that your application uses too comes from your application. When your application has an older version than the script gets, the script has a copy of its own, and the types of the two differ. The editor does the same.
 - `Console.ReadLine()` gives `null`, because the script has no input.
 - On Linux, when NuGet's signature check is on, a package with an old certificate can be refused. `Humanizer.Core` 2.14.1 is one. The message says why.

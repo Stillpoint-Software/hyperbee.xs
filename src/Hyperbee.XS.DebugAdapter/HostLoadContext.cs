@@ -88,14 +88,19 @@ internal sealed class HostLoadContext( string path, string name = "XS applicatio
     /// Gives the packages of the script the assemblies of the application, so that both use the same types. XS takes an
     /// assembly from the adapter when that has it in the same or a newer version, and .NET asks here when it does not.
     /// </summary>
-    public void ShareWithPackages() => Default.Resolving += ( _, name ) =>
+    public void ShareWithPackages() => Default.Resolving += ( _, name ) => FindForPackage( name );
+
+    /// <summary>
+    /// The assembly of the application with a name, or null when it has none.
+    /// </summary>
+    public Assembly FindForPackage( AssemblyName name )
     {
         if ( !string.IsNullOrEmpty( name.CultureName ) )
             return null;
 
         return Assemblies.FirstOrDefault( assembly => assembly.GetName().Name == name.Name )
             ?? LoadFile( _resolver?.ResolveAssemblyToPath( name ) );
-    };
+    }
 
     protected override Assembly Load( AssemblyName name )
     {

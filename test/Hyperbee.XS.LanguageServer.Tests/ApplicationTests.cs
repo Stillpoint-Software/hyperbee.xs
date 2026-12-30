@@ -69,6 +69,46 @@ public class ApplicationTests
         Assert.IsEmpty( document.Analyze( Code ) );
     }
 
+    // As in the debugger, the package and the application have the same types
+
+    [TestMethod]
+    [DataRow( "package Humanizer.Core:\"3.0.10\";\n", null )]
+    [DataRow( "", "Humanizer.Core:3.0.10" )]
+    public void Package_ShouldHaveTheTypesOfTheApplication_WhenBothUseIt( string line, string? package )
+    {
+        CopySample();
+
+        var code = $"{line}using Humanizer;\n{Orders}var casing = ( (SampleHost.Orders) orders ).Casing;\n\"a\".Humanize( casing );\nLetterCasing same = casing;\nsame == LetterCasing.Title;";
+        var old = Use( code );
+
+        for ( var i = 0; i < 20 && old.IsAlive; i++ )
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.IsFalse( old.IsAlive );
+
+        [MethodImpl( MethodImplOptions.NoInlining )]
+        WeakReference Use( string code )
+        {
+            var before = AssemblyLoadContext.All.ToHashSet();
+            var document = Open( new LaunchTypes { Application = "Hyperbee.XS.DebugAdapter.SampleHost.dll", Packages = package == null ? [] : [package] } );
+
+            Assert.AreEqual( "", string.Join( "\n", document.Analyze( code ).Select( problem => problem.Message ) ) );
+
+            // Another package that uses this one would give the script the types of a second copy
+
+            var copies = AssemblyLoadContext.All.Except( before ).SelectMany( context => context.Assemblies ).Where( assembly => assembly.GetName().Name == "Humanizer" );
+            Assert.HasCount( 1, copies.Distinct() );
+
+            Assert.HasCount( 1, Members( document, $"{code}\nLetterCasing." ).Where( name => name == "Title" ) );
+            Assert.HasCount( 1, Members( document, $"{code}\nLetterCas" ).Where( name => name == "LetterCasing" ) );
+
+            return new WeakReference( AssemblyLoadContext.All.Single( context => context.Name == document.ContextName ) );
+        }
+    }
+
     // What is missing matters only when the script has an error
 
     [TestMethod]

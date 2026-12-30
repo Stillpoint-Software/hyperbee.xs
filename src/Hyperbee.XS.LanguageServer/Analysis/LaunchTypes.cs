@@ -145,6 +145,21 @@ internal sealed class LaunchAssemblies
         return isStill && now.Any( item => _stamps.GetValueOrDefault( item.Key ) != item.Value );
     }
 
+    /// <summary>
+    /// The assembly of the application that a package can use too, so that both have the same types.
+    /// </summary>
+    public Assembly? FindForPackage( AssemblyName name )
+    {
+        try
+        {
+            return _context.FindForPackage( name );
+        }
+        catch ( Exception exception ) when ( exception is IOException or BadImageFormatException or UnauthorizedAccessException )
+        {
+            return null; // It is being built
+        }
+    }
+
     public void Unload() => _context.Unload();
 
     // All that a build writes beside the application, because the types of a project that it uses can change alone

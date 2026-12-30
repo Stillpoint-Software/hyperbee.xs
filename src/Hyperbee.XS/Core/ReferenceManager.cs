@@ -147,6 +147,16 @@ public class ReferenceManager
 #if !NETSTANDARD
 
     /// <summary>
+    /// Gives packages the assemblies that the host does not have itself, but knows of. A package takes one when
+    /// it is new enough, as it does with those of the host.
+    /// </summary>
+    internal ReferenceManager ShareWithPackages( Func<AssemblyName, Assembly> find )
+    {
+        _assemblyLoadContext.FindAssembly = find;
+        return this;
+    }
+
+    /// <summary>
     /// Restores a package with everything it depends on, and loads their assemblies.
     /// </summary>
     /// <param name="packageId">The package id.</param>
