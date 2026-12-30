@@ -91,6 +91,8 @@ catch ( SyntaxException ex )
 }
 ```
 
+The place is where the mistake is. In `new List<Foo>()`, it is the `Foo`, and in `area( 2, 3, 4 )`, it is the `4` when `area` takes two values. When you can fix a mistake in two places, it is usually the first of them. In `int size = "a";`, it is the `int`.
+
 The message has types as a script writes them, such as `int?` or `Dictionary<string, int>`. When a name comes close to one that exists, the message suggests it: `"abc".Lenght` gives "Did you mean 'Length'?". The words can change between versions, so read the place from the properties and not from the text.
 
 When .NET refuses an expression, such as `"a" - 1`, `InnerException` holds its error.

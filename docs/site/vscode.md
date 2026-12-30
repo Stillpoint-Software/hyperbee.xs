@@ -85,7 +85,7 @@ You didn't need any settings for this. **Ctrl+F5** runs a script without stoppin
 - **Completion:** variables, functions, members, types and keywords, also from the packages that a script loads. It knows the names of tuple values and arguments, and the members in `new T { }`, `x with { }` and `x is { }`.
 - **Hover:** point at a name to see its type, or the parameters of a function or a method. A number after a method, as in `(+3 overloads)`, says how many more there are. No code of the script runs for it.
 
-An error says what is wrong, and suggests a name when one comes close:
+An error marks the place of the mistake, such as the `Foo` in `new List<Foo>();`. When there are two places to fix it, as in `int size = "a";`, it usually marks the first, and the message says what doesn't fit. It suggests a name when one comes close:
 
 ![The Problems view with the message: The name 'totl' does not exist. Did you mean 'total'?](images/vscode-errors.png)
 

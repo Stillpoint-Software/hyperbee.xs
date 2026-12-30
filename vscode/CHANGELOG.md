@@ -11,6 +11,7 @@ The versions below are the builds before the first release with the extension.
 - A task shows its status, and its result or its exception, instead of the internals of .NET. An `enumerable` block has a readable name.
 - A function that calls itself without end gives an error with its name and place, and no longer ends the debugger without a word
 - The editor knows the types of the `references`, `packages` and `services` in `launch.json`. A package that the application uses too has the same types in both.
+- An error marks the wrong value or name where it marked a keyword, a bracket or a `;` before: the `"a"` in `1 is "a";`, and the `Foo` in `new List<Foo>();`
 - Hover over a name to see its type, or the parameters of a function
 - Breakpoints with a condition, a hit count or a log message
 - The debug console waits for an expression that takes long, with a message to cancel it
