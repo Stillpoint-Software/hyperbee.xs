@@ -109,6 +109,10 @@ internal sealed class LanguageServer( Stream input, Stream output )
                     StartCompletion( id, parameters! );
                     break;
 
+                case "textDocument/hover":
+                    StartHover( id, parameters! );
+                    break;
+
                 case "xs/breakpointLines":
                     StartBreakpointLines( id, parameters! );
                     break;
@@ -130,7 +134,8 @@ internal sealed class LanguageServer( Stream input, Stream output )
         {
             ["positionEncoding"] = "utf-16",
             ["textDocumentSync"] = new JsonObject { ["openClose"] = true, ["change"] = 1 }, // the whole text
-            ["completionProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray( "." ) }
+            ["completionProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray( "." ) },
+            ["hoverProvider"] = true
         },
         ["serverInfo"] = new JsonObject { ["name"] = "Hyperbee XS" }
     };
@@ -160,6 +165,27 @@ internal sealed class LanguageServer( Stream input, Stream output )
         } );
     }
 
+    private void StartHover( JsonNode id, JsonNode parameters )
+    {
+        var line = (int) parameters["position"]!["line"]!;
+        var character = (int) parameters["position"]!["character"]!;
+
+        var file = _files.GetValueOrDefault( (string) parameters["textDocument"]!["uri"]! );
+        var text = file?.Text ?? "";
+
+        Start( id, cancellation =>
+        {
+            var map = new LineMap( text );
+            var hover = file?.Document.Describe( text, map.ToOffset( line, character ), cancellation );
+
+            return hover == null ? null : new JsonObject
+            {
+                ["contents"] = new JsonObject { ["kind"] = "markdown", ["value"] = $"```xs\n{hover.Text}\n```" },
+                ["range"] = map.ToRange( hover.Start, hover.End )
+            };
+        } );
+    }
+
     // Says for each line where a breakpoint on it belongs. The answer has no lines when that can't be told:
     // the script has an error, or is not the text that the editor asks about.
 
@@ -182,7 +208,7 @@ internal sealed class LanguageServer( Stream input, Stream output )
 
     // Works on an answer while the next messages are read
 
-    private void Start( JsonNode id, Func<CancellationToken, JsonNode> work )
+    private void Start( JsonNode id, Func<CancellationToken, JsonNode?> work )
     {
         var key = id.ToJsonString();
         var cancellation = _requests[key] = new CancellationTokenSource();

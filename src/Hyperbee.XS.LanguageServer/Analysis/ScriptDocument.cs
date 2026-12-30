@@ -131,9 +131,18 @@ internal sealed class ScriptDocument
     /// <summary>
     /// Finds what can be written at a place in a script.
     /// </summary>
-    public CompletionList Complete( string text, int offset, CancellationToken cancellation = default )
+    public CompletionList Complete( string text, int offset, CancellationToken cancellation = default ) =>
+        Run( () => FindCompletion( text, offset, cancellation ) );
+
+    /// <summary>
+    /// Says what the word at a place in a script is, or null when there is nothing to say. Nothing of the script runs.
+    /// </summary>
+    public Hover? Describe( string text, int offset, CancellationToken cancellation = default ) =>
+        Run( () => HoverFinder.Find( text, offset, place => FindCompletion( text, place, cancellation ) ) );
+
+    private CompletionList FindCompletion( string text, int offset, CancellationToken cancellation )
     {
-        return Run( () => CompletionFinder.Find( text, offset, Probe, () => Bench.Types ) );
+        return CompletionFinder.Find( text, offset, Probe, () => Bench.Types );
 
         (CaretWatch Watch, Exception? Error) Probe( string script )
         {

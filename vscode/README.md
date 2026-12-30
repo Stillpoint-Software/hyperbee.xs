@@ -8,6 +8,7 @@ The [documentation](https://stillpoint-software.github.io/hyperbee.xs/vscode.htm
 - **Errors and warnings as you type**, from the parser of XS itself. It stops at the first error, so you see one at a time.
 - **Completion** of variables, functions, members, types and keywords, also from the packages that a script loads.
   It knows the names of tuple values, of arguments, and of the members in `new T { }`, `x with { }` and `x is { }`.
+- **Hover** over a name to see its type, or the parameters of a function.
 - **Debugging** with breakpoints, steps, the call stack, variables and watches.
 
 ## What it needs

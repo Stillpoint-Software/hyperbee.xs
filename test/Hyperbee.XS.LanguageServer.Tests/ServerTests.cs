@@ -67,6 +67,21 @@ public class ServerTests
 
     [TestMethod]
     [Timeout( 60_000, CooperativeCancellation = true )]
+    public async Task Server_ShouldAnswerAHover()
+    {
+        await using var client = await Client.Start( TestContext.CancellationToken );
+        await client.Open( "var x = 1;\n  x;" );
+
+        var answer = await client.Request( "textDocument/hover", At( 1, 2 ) );
+
+        Assert.AreEqual( """{"contents":{"kind":"markdown","value":"```xs\nint x\n```"},"range":{"start":{"line":1,"character":2},"end":{"line":1,"character":3}}}""", answer.ToJsonString().Replace( "\\u0060", "`" ) );
+        Assert.IsNull( (await client.Send( "textDocument/hover", At( 1, 0 ) ))["result"] );
+
+        static JsonObject At( int line, int character ) => new() { ["textDocument"] = new JsonObject { ["uri"] = Uri }, ["position"] = new JsonObject { ["line"] = line, ["character"] = character } };
+    }
+
+    [TestMethod]
+    [Timeout( 60_000, CooperativeCancellation = true )]
     public async Task Server_ShouldUseTheTypesOfALaunchConfiguration()
     {
         const string Code = "Microsoft.VisualStudio.TestTools.UnitTesting.Assert.IsTrue( true );";

@@ -159,6 +159,7 @@ public class ApplicationTests
 
         Assert.IsEmpty( document.Analyze( "var a = Shop.Item.First + Shop.Item.First;\nnew Shop.Item();" ) );
         Assert.Contains( "First", Members( document, "Shop.Item." ) );
+        Assert.AreEqual( "int Item.First", document.Describe( "Shop.Item.First;", 12 )?.Text );
         Assert.IsNull( Environment.GetEnvironmentVariable( $"XS_RAN_{Path.GetFileName( _folder )}" ) );
     }
 

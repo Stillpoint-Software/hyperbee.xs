@@ -64,6 +64,18 @@ const tests = {
             await until( () => problems( document ).length === 0, 'the error to go' );
         },
 
+        'a hover shows the type of a name': async () => {
+            const { document } = await open( 'var names = new List<string>();\nnames;\n' );
+
+            const [ hover ] = await until( async () => {
+                const found = await vscode.commands.executeCommand( 'vscode.executeHoverProvider', document.uri, new vscode.Position( 1, 2 ) );
+                return found.length && found;
+            }, 'the hover' );
+
+            assert.match( hover.contents.map( item => item.value ).join(), /List<string> names/ );
+            assert.equal( document.getText( hover.range ), 'names' );
+        },
+
         'a dot offers the members': async () => {
             const { document, editor } = await open( 'var list = new List<int>();\n' );
 

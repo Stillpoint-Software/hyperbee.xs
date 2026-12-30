@@ -83,6 +83,7 @@ You didn't need any settings for this. **Ctrl+F5** runs a script without stoppin
 - **Highlighting and snippets:** type `foreach`, `switch`, `tuple` or another keyword, and choose the snippet.
 - **Errors and [warnings](warnings.html):** they appear as you type, and come from the parser of XS. It stops at the first error, so you see one error at a time.
 - **Completion:** variables, functions, members, types and keywords, also from the packages that a script loads. It knows the names of tuple values and arguments, and the members in `new T { }`, `x with { }` and `x is { }`.
+- **Hover:** point at a name to see its type, or the parameters of a function or a method. A number after a method, as in `(+3 overloads)`, says how many more there are. No code of the script runs for it.
 
 An error says what is wrong, and suggests a name when one comes close:
 
@@ -240,7 +241,7 @@ In a folder that you have not [trusted](https://code.visualstudio.com/docs/edito
 - The editor knows the extensions of the `Hyperbee.XS.Extensions` package. The [`xs` tool](cli/cli.html) leaves some of them out, such as `inject` and `config`, so a script without errors here can have one there.
 - The editor doesn't know the types and extensions that your application adds to XS.
 - A package in `packages`, or in a `package` line, that your application uses too has types of its own in the editor. The two don't fit together there, and they do when the script runs.
-- There is no hover text, no going to a definition, no renaming and no formatting.
+- There is no going to a definition, no renaming and no formatting.
 - For a variable with a lambda, completion offers the names of its delegate type, such as `arg1` and `arg2`. XS takes no other names there. For a function, as in `int Area( int width, int height )`, it offers the names of the function.
 
 **Breakpoints and steps**
