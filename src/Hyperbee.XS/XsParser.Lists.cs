@@ -101,7 +101,7 @@ public partial class XsParser
 
     // [1, .., var last]. The items after the ".." count from the end.
 
-    private sealed record ListPattern( IReadOnlyList<Pattern> First, IReadOnlyList<Pattern> Last, string Name, int Offset ) : Pattern
+    private sealed record ListPattern( IReadOnlyList<Pattern> First, IReadOnlyList<Pattern> Last, string Name ) : Pattern
     {
         public int Count => First.Count + (Last?.Count ?? 0);
         public bool TakesAnyLength => Last != null && Count == 0;

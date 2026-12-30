@@ -688,7 +688,7 @@ public partial class XsParser
             return WithBreakLabel( ctx, result );
 
             Expression Test( CaseLabel label ) => label.IsPattern ? label.Test
-                : ImplicitConversion.IsNull( label.Test ) ? new NullPattern().Build( ctx, held ).Test
+                : ImplicitConversion.IsNull( label.Test ) ? new NullPattern { Offset = label.Offset }.Build( ctx, held ).Test
                 : Operate( ExpressionType.Equal, held, ImplicitConversion.ConvertOrKeep( label.Test, held.Type ) );
         }
     }

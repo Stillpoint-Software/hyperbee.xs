@@ -78,7 +78,7 @@ public partial class XsParser
                 TargetTypedExpression.ThrowIfNoTarget( targetExpression );
 
                 if ( targetExpression.Type == typeof( void ) )
-                    throw new SyntaxException( $"The expression before '.{name}' has no value.", ctx.Scanner.Cursor );
+                    throw new SyntaxException( $"The expression before '.{name}' has no value.", ctx.Scanner.Cursor, memberName.Offset );
 
                 if ( args == null && ctx.StartsWith( "(" ) )
                     throw FindInvalidArgument( ctx, $"The arguments of '{name}' are not valid." );
