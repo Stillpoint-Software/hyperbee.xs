@@ -221,6 +221,10 @@ public class LaunchTests
 
         Assert.AreEqual( 1, await client.WaitForEnd() );
         Assert.Contains( "System.InvalidOperationException: On a thread.", client.Output( "stderr" ) );
+
+        // The process crashes. Linux can write a dump of all its memory first, which takes long on a busy machine.
+
+        Assert.AreNotEqual( 0, await client.WaitForExit() );
     }
 
     // Output
