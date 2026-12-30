@@ -55,7 +55,7 @@ internal class CompileCommand : Command<CompileCommand.Settings>
         }
         catch ( Exception ex )
         {
-            AnsiConsole.MarkupInterpolated( $"[red]Error executing script: {ex.Message}[/]\n" );
+            ErrorText.Show( "Error executing script", ex );
             return 1;
         }
 
