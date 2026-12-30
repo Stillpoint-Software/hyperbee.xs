@@ -762,6 +762,12 @@ public partial class XsParser
                     : Hold( left, held => pattern.Build( context, held ).Test );
 
                 WarnAboutPattern( context, left.Type, pattern, offset );
+
+                // F() is _ calls F
+
+                if ( test == True && left is not (ParameterExpression or ConstantExpression or DefaultExpression) )
+                    test = Block( left, True );
+
                 result.Set( start, end, test );
             }
 

@@ -46,6 +46,10 @@ internal static class CSharpNewerCases
 
     public static readonly (string Setup, string Result)[] Patterns =
     [
+        // A pattern that takes everything still works its value out, once
+
+        ("var n = 0; Func<int> f = () => ++n; var a = f() is var _;", "n"), ("var n = 0; var a = ( n = 5 ) is var _ && n > 4;", "a"), ("var n = 0; Func<string> f = () => { n++; return null; }; var a = f() is var x && x == null;", "n"),
+
         (Value, "o is string s ? s.Length : 0"), (Value, "n is string s ? s.Length : 0"), (Value, "n is int i ? i + 1 : 0"), (Value, "n is long i ? i : 0"), (Value, "z is string s ? s : \"none\""), (Value, "n is int i && i > 3"), (Value, "n is int i && i > 9"), (Value, "!( n is int i ) ? 0 : 1"),
         (Value, "z is null"), (Value, "o is null"), (Value, "o is not null"), (Value, "z is not null"), (Value, "o is not string"), (Value, "o is not int"), (Value, "n is 5"), (Value, "n is 6"), (Value, "n is 5L"), (Value, "o is \"abc\""), (Value, "z is 5"), (Value, "z is \"abc\""), (Value, "n is not 5"),
         ("int x = 5;", "x is 5"), ("int x = 5;", "x is > 3"), ("int x = 5;", "x is > 3 and < 5"), ("int x = 5;", "x is >= 5 and <= 5"), ("int x = 5;", "x is < 3 or > 4"), ("int x = 5;", "x is 1 or 2 or 5"), ("int x = 5;", "x is not ( 1 or 5 )"), ("int x = 5;", "x is not 1 and not 2"), ("int x = 5;", "x is ( > 1 and < 3 ) or 5"), ("int x = 5;", "x is 1 or > 3 and < 6"),
