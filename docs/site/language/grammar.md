@@ -759,7 +759,7 @@ XS does not have this syntax yet. It is an error today.
 
 ## 9. Known defects
 
-XS uses version 1.7.20 of Hyperbee.Expressions and version 1.7.16 of the Hyperbee expression compiler. No defect of
+XS uses version 1.7.21 of Hyperbee.Expressions and version 1.7.17 of the Hyperbee expression compiler. No defect of
 those versions is known that a script can reach. The packages bring them, so only a host that forces an older
 version has the defects below.
 
@@ -782,6 +782,10 @@ with `ref`, has a `catch` with a `when`, uses `Delegate.Combine` or a member of 
 when it first runs, because the interpreter would give a wrong result. The same goes for a member of an `object`,
 which can hold a delegate. That took 1 to 2 milliseconds for short scripts, once for each delegate. Other scripts run in
 the interpreter.
+
+With version 1.7.20 of Hyperbee.Expressions or older, an `async` block that ends without a value fails after an
+`await` that gives one, as in `async { var x = await Task.FromResult( 1 ); Console.Write( x ); }`. The error is an
+`InvalidCastException` or an `ArgumentException`. Let the block give a value, such as `true;` as its last statement.
 
 With version 1.7.19 of Hyperbee.Expressions or older, a `foreach` over an `int[]` that is used as a `uint[]`, as in
 `(uint[]) (object) numbers`, fails with an `InvalidCastException`. The same goes for other pairs of integers of one size.
