@@ -11,8 +11,9 @@ namespace Hyperbee.XS.LanguageServer.Analysis;
 /// </summary>
 internal sealed class ScriptDocument
 {
-    // Deeply nested code takes a lot of stack, and running out of it would end the server
-    private const int StackSize = 256 * 1024 * 1024;
+    // Deeply nested code takes a lot of stack, and running out of it would end the server. A 32-bit process has about 2 GB
+    // for everything, and each script that is read at the same time has a stack.
+    private static readonly int StackSize = (IntPtr.Size == 8 ? 256 : 64) * 1024 * 1024;
 
     private readonly Lock _sync = new();
     private LaunchTypes? _types;
