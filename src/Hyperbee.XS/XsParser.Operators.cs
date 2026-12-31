@@ -87,8 +87,11 @@ public partial class XsParser
 
             left = Widen( left );
 
+            if ( !IsNumber( leftType ) && FindOperator( type, left, right ) is { } shift && InOperator.TakesIn( shift ) )
+                return OperateWith( shift, left, right );
+
             return MakeBinary( type,
-                isLifted && IsNumber( leftType ) ? ConvertOrKeep( left, typeof( Nullable<> ).MakeGenericType( Underlying( left.Type ) ) ) : left,
+                isLifted && leftType.IsValueType ? ConvertOrKeep( left, typeof( Nullable<> ).MakeGenericType( Underlying( left.Type ) ) ) : left,
                 ConvertOrKeep( right, isLifted ? typeof( int? ) : typeof( int ) ) );
         }
 
@@ -467,6 +470,8 @@ public partial class XsParser
             ExpressionType.And => "op_BitwiseAnd",
             ExpressionType.Or => "op_BitwiseOr",
             ExpressionType.ExclusiveOr => "op_ExclusiveOr",
+            ExpressionType.LeftShift => "op_LeftShift",
+            ExpressionType.RightShift => "op_RightShift",
             ExpressionType.Equal => "op_Equality",
             ExpressionType.NotEqual => "op_Inequality",
             ExpressionType.LessThan => "op_LessThan",
@@ -667,7 +672,7 @@ public partial class XsParser
                 return AssignOnce( left, value => Cast( Operate( type, value, right ), left.Type ) );
             }
 
-            if ( isShift && IsNullable( right.Type ) )
+            if ( isShift && (IsNullable( right.Type ) || !IsNumber( target ) && (IsNullable( left.Type ) || InOperator.TakesIn( FindOperator( type, left, right ) ))) )
                 return AssignOnce( left, value => Cast( Operate( type, value, right ), left.Type ) );
 
             if ( isShift )

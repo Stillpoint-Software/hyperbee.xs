@@ -77,3 +77,19 @@ public class RefHost
         return read();
     }
 }
+
+/// <summary>
+/// An amount whose operators take it with "in", and that has its own ones for "checked".
+/// </summary>
+public readonly record struct InMoney( int Value )
+{
+    public static InMoney operator <<( in InMoney a, int b ) => new( a.Value << b );
+    public static InMoney operator >>( in InMoney a, int b ) => new( a.Value >> b );
+    public static InMoney operator +( in InMoney a, in InMoney b ) => new( a.Value + b.Value );
+    public static InMoney operator checked +( in InMoney a, in InMoney b ) => new( checked(a.Value + b.Value) );
+    public static InMoney operator -( in InMoney a ) => new( -a.Value );
+    public static InMoney operator checked -( in InMoney a ) => new( checked(-a.Value) );
+    public static InMoney operator ++( in InMoney a ) => new( a.Value + 1 );
+    public static InMoney operator checked ++( in InMoney a ) => new( checked(a.Value + 1) );
+    public override string ToString() => $"{Value}";
+}

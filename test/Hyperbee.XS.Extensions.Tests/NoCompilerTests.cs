@@ -146,6 +146,22 @@ public class NoCompilerTests
         Assert.StartsWith( "FormatException", RunWithoutCompiler( script ) );
     }
 
+    // Operators that take their value with "in"
+
+    [TestMethod]
+    [DataRow( "var m = new InMoney( 2 ); m << 3;", "16" )]
+    [DataRow( "InMoney? m = new InMoney( 8 ); m >> 1;", "4" )]
+    [DataRow( "InMoney? m = null; ( m << 1 ) == null;", "True" )]
+    [DataRow( "var m = new InMoney( 2 ); m <<= 3; m;", "16" )]
+    [DataRow( "InMoney? m = new InMoney( 2 ); m <<= 3; m;", "16" )]
+    [DataRow( "var m = new InMoney( int.MaxValue ); try { checked( m + m ); 0; } catch ( OverflowException ) { 7; }", "7" )]
+    [DataRow( "var m = new InMoney( int.MinValue ); try { checked( -m ); 0; } catch ( OverflowException ) { 7; }", "7" )]
+    [DataRow( "var m = new InMoney( int.MaxValue ); try { checked( ++m ); 0; } catch ( OverflowException ) { 7; }", "7" )]
+    [DataRow( "InMoney? m = new InMoney( int.MinValue ); try { checked( -m ); 0; } catch ( OverflowException ) { 7; }", "7" )]
+    [DataRow( "InMoney? m = new InMoney( int.MaxValue ); try { checked( m++ ); 0; } catch ( OverflowException ) { 7; }", "7" )]
+    [DataRow( "var m = new InMoney( int.MinValue ); -m;", "-2147483648" )]
+    public void Operators_ShouldTakeAValueWithIn( string script, string expected ) => Check( script, expected );
+
     // Delegates
 
     [TestMethod]

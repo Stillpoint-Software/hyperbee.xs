@@ -24,9 +24,13 @@ internal static class InOperator
     {
         var type = Nullable.GetUnderlyingType( value.Type ) ?? value.Type;
 
-        return HasOperators( type ) && Find( type, name, method => TypeOf( method.GetParameters()[0] ) == type ) is { } found
-            ? Call( ExpressionType.Extension, found, value )
-            : null;
+        if ( !HasOperators( type ) )
+            return null;
+
+        var found = CheckedMath.IsOn ? Search( $"op_Checked{name[3..]}" ) ?? Search( name ) : Search( name );
+        return found != null ? Call( ExpressionType.Extension, found, value ) : null;
+
+        MethodInfo Search( string name ) => Find( type, name, method => TakesIn( method ) && TypeOf( method.GetParameters()[0] ) == type );
     }
 
     /// <summary>
@@ -52,7 +56,7 @@ internal static class InOperator
             ? Find( owner, "op_Explicit", Fits ) ?? Find( owner, "op_Implicit", Fits )
             : null;
 
-        bool Fits( MethodInfo method ) => method.ReturnType == to && TypeOf( method.GetParameters()[0] ).IsAssignableFrom( from );
+        bool Fits( MethodInfo method ) => TakesIn( method ) && method.ReturnType == to && TypeOf( method.GetParameters()[0] ).IsAssignableFrom( from );
     }
 
     // The types that the tree knows need no search
@@ -61,7 +65,7 @@ internal static class InOperator
 
     private static MethodInfo Find( Type type, string name, Func<MethodInfo, bool> fits ) =>
         type.GetMethods( BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy )
-            .FirstOrDefault( method => method.Name == name && method.GetParameters().Length == 1 && TakesIn( method ) && fits( method ) );
+            .FirstOrDefault( method => method.Name == name && method.GetParameters().Length == 1 && fits( method ) );
 
     /// <summary>
     /// Calls an operator. Beside a nullable value it gives nothing when one is missing, and a comparison gives a bool.
