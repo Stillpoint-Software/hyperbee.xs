@@ -1,5 +1,6 @@
 ﻿using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using static System.Linq.Expressions.Expression;
 
 namespace Hyperbee.XS.Core;
@@ -18,7 +19,15 @@ internal static class InOperator
     public static bool TakesIn( MethodInfo method ) => method != null && Array.Exists( method.GetParameters(), parameter => parameter.ParameterType.IsByRef );
 
     /// <summary>
-    /// The operator of a type for one value, such as "-", when it takes the value with "in".
+    /// Whether the tree has no operator for these values. Where .NET can't compile code, it also has none that gives
+    /// a nullable value of a type that it doesn't know itself, such as Int128.
+    /// </summary>
+    public static bool NeedsCall( MethodInfo method, params Expression[] values ) => TakesIn( method ) ||
+        !RuntimeFeature.IsDynamicCodeSupported && method is { ReturnType: { IsValueType: true, IsPrimitive: false } result } && result != typeof( decimal ) &&
+        Array.Exists( values, value => Nullable.GetUnderlyingType( value.Type ) != null );
+
+    /// <summary>
+    /// The operator of a type for one value, such as "-", when the tree has none for it.
     /// </summary>
     public static Expression Unary( string name, Expression value )
     {
@@ -30,7 +39,7 @@ internal static class InOperator
         var found = CheckedMath.IsOn ? Search( $"op_Checked{name[3..]}" ) ?? Search( name ) : Search( name );
         return found != null ? Call( ExpressionType.Extension, found, value ) : null;
 
-        MethodInfo Search( string name ) => Find( type, name, method => TakesIn( method ) && TypeOf( method.GetParameters()[0] ) == type );
+        MethodInfo Search( string name ) => Find( type, name, method => NeedsCall( method, value ) && TypeOf( method.GetParameters()[0] ) == type );
     }
 
     /// <summary>

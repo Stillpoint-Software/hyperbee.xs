@@ -79,6 +79,21 @@ public class RefHost
 }
 
 /// <summary>
+/// An amount with operators of its own, which .NET can't use for a nullable value without a compiler.
+/// </summary>
+public readonly record struct RefMoney( int Value )
+{
+    public static RefMoney operator +( RefMoney a, RefMoney b ) => new( a.Value + b.Value );
+    public static RefMoney operator *( RefMoney a, int b ) => new( a.Value * b );
+    public static RefMoney operator -( RefMoney a ) => new( -a.Value );
+    public static RefMoney operator ++( RefMoney a ) => new( a.Value + 1 );
+    public static bool operator <( RefMoney a, RefMoney b ) => a.Value < b.Value;
+    public static bool operator >( RefMoney a, RefMoney b ) => a.Value > b.Value;
+    public static implicit operator RefMoney( int value ) => new( value );
+    public override string ToString() => $"{Value}";
+}
+
+/// <summary>
 /// An amount whose operators take it with "in", and that has its own ones for "checked".
 /// </summary>
 public readonly record struct InMoney( int Value )

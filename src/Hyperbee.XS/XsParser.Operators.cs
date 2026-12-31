@@ -87,7 +87,7 @@ public partial class XsParser
 
             left = Widen( left );
 
-            if ( !IsNumber( leftType ) && FindOperator( type, left, right ) is { } shift && InOperator.TakesIn( shift ) )
+            if ( !IsNumber( leftType ) && FindOperator( type, left, right ) is { } shift && InOperator.NeedsCall( shift, left, right ) )
                 return OperateWith( shift, left, right );
 
             return MakeBinary( type,
@@ -109,7 +109,7 @@ public partial class XsParser
             return CheckedMath.MakeBinary( type, left, right );
         }
 
-        if ( FindOperator( type, left, right ) is { } method && (left.Type != right.Type || InOperator.TakesIn( method ) || CheckedMath.IsOn) )
+        if ( FindOperator( type, left, right ) is { } method && (left.Type != right.Type || InOperator.NeedsCall( method, left, right ) || CheckedMath.IsOn) )
             return OperateWith( method, left, right );
 
         if ( TryCompareToNone( type, left, right, out var hasNone ) )
@@ -150,7 +150,7 @@ public partial class XsParser
             var parameters = method.GetParameters();
             var isLifted = IsNullable( left.Type ) || IsNullable( right.Type );
 
-            if ( InOperator.TakesIn( method ) )
+            if ( InOperator.NeedsCall( method, left, right ) )
             {
                 return InOperator.Call( type, method,
                     Pass( left, InOperator.TypeOf( parameters[0] ), isLifted ),
@@ -672,7 +672,7 @@ public partial class XsParser
                 return AssignOnce( left, value => Cast( Operate( type, value, right ), left.Type ) );
             }
 
-            if ( isShift && (IsNullable( right.Type ) || !IsNumber( target ) && (IsNullable( left.Type ) || InOperator.TakesIn( FindOperator( type, left, right ) ))) )
+            if ( isShift && (IsNullable( right.Type ) || !IsNumber( target ) && (IsNullable( left.Type ) || InOperator.NeedsCall( FindOperator( type, left, right ), left, right ))) )
                 return AssignOnce( left, value => Cast( Operate( type, value, right ), left.Type ) );
 
             if ( isShift )
@@ -690,7 +690,7 @@ public partial class XsParser
             if ( needsCast && (isShift || TryConvert( right, left.Type, out _ ) || target.IsEnum) )
                 return AssignOnce( left, value => Cast( Operate( type, value, right ), left.Type ) );
 
-            if ( !isShift && !IsNumber( target ) && (left.Type != right.Type || InOperator.TakesIn( FindOperator( type, left, right ) )) )
+            if ( !isShift && !IsNumber( target ) && (left.Type != right.Type || InOperator.NeedsCall( FindOperator( type, left, right ), left, right )) )
             {
                 // TimeSpan *= 2
                 var result = Operate( type, left, right );
@@ -932,7 +932,7 @@ public partial class XsParser
         if ( !IsNullable( right.Type ) )
             right = ConvertOrKeep( right, InOperator.TypeOf( method.GetParameters()[1] ) );
 
-        if ( InOperator.TakesIn( method ) )
+        if ( InOperator.NeedsCall( method, left, right ) )
             return InOperator.Call( ExpressionType.RightShift, method, left, right );
 
         var isLifted = IsNullable( left.Type ) || IsNullable( right.Type );
