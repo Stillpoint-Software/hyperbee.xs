@@ -19,15 +19,15 @@ namespace Hyperbee.XS.Extensions.Tests;
 [TestClass]
 public class InterpreterTests
 {
-    private static readonly XsParser Xs = new( new XsConfig( TypeResolver.Create( typeof( Enumerable ).Assembly, typeof( List<> ).Assembly, typeof( Interlocked ).Assembly, typeof( InterpreterTests ).Assembly ) )
+    private static readonly XsParser Xs = new( new XsConfig( TypeResolver.Create( [.. RefHost.Assemblies] ) )
     {
         Extensions = [.. XsExtensions.Extensions()]
     } );
 
     private static readonly XsVisitorConfig WriterConfig = new( "  ", [.. XsExtensions.Extensions().OfType<IXsWriter>()] );
 
-    private const int Threads = 8;
-    private const int Times = 2000;
+    private const int Threads = RefHost.Threads;
+    private const int Times = RefHost.Times;
 
     [TestMethod]
     [DataRow( "var r = 0;", "Interlocked.Increment( ref r );", "r;", 1 )]
@@ -339,50 +339,5 @@ public class InterpreterTests
         yield return lambda.Compile()();
         yield return lambda.Compile( preferInterpretation: true )();
         yield return Xs.ParseLambda<Func<T>>( Xs.Parse( script ).ToXS( WriterConfig ) ).Compile( preferInterpretation: true )();
-    }
-
-    public struct RefInner
-    {
-        public int Z;
-    }
-
-    public static void Many( Action step )
-    {
-        var threads = Enumerable.Range( 0, Threads ).Select( _ => new Thread( () =>
-        {
-            for ( var i = 0; i < Times; i++ )
-                step();
-        } ) ).ToArray();
-
-        Array.ForEach( threads, thread => thread.Start() );
-        Array.ForEach( threads, thread => thread.Join() );
-    }
-}
-
-public struct RefPair
-{
-    public int X;
-    public InterpreterTests.RefInner Inner;
-}
-
-public class RefHost
-{
-    public int Count;
-    public RefPair Pair;
-
-    public RefHost()
-    {
-    }
-
-    public RefHost( ref int count ) => count++;
-
-    public static void Many( Action step ) => InterpreterTests.Many( step );
-    public static void Bump( ref int n ) => n++;
-    public static void Set( out int n ) => n = 9;
-
-    public static int AddAndRead( ref int n, Func<int> read )
-    {
-        n += 5;
-        return read();
     }
 }

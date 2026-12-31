@@ -768,18 +768,18 @@ Four limits remain:
 - Expressions and blocks can be 800 levels deep, and functions, lambdas and `async` blocks 100. An `if` with
   a block takes two levels, so a chain of 390 `else if` fits. A deeper script is refused with a syntax error.
 - Where .NET can't compile code while it runs, such as in an app with ahead-of-time compilation, there is only
-  .NET's interpreter. It gives a `ref` parameter a copy of the variable. So `Interlocked` isn't atomic there, and
-  the change of `F( ref a[0].Item2 )` is lost. A `catch` with a `when` misses an exception from the middle of an
-  expression, as in `t += int.Parse( s )`. A combined delegate runs only its last lambda, and `f.GetType()` on a
-  lambda runs it. Everywhere else these work, see below.
+  .NET's interpreter. It can't give a method the variable itself, so `Interlocked` and `Volatile` are refused there
+  with a syntax error. `async` and `enumerable` blocks, anonymous objects and spans don't work there either.
+  [Where .NET can't compile code](../running-scripts.html#where-net-cant-compile-code) lists the limits and says what
+  to use instead.
 - With .NET's interpreter, a library or package stays loaded after a script uses it, also when the host drops the
   script. A host that loads many of them should compile its scripts.
 - With the .NET Standard build, XS can't load two different libraries with the same assembly name in one process.
   The second one gives the error "Assembly with same name is already loaded".
 
 A host can choose .NET's interpreter with `Compile( preferInterpretation: true )`. A script that passes a variable
-with `ref`, has a `catch` with a `when`, uses `Delegate.Combine` or a member of a delegate, then compiles itself
-when it first runs, because the interpreter would give a wrong result. The same goes for a member of an `object`,
+with `ref`, has a `catch` with a `when`, uses `Delegate.Combine` or a member of a delegate, or calls a method that
+changes a struct inside another one, then compiles itself when it first runs, because the interpreter would give a wrong result. The same goes for a member of an `object`,
 which can hold a delegate. That took 1 to 2 milliseconds for short scripts, once for each delegate. Other scripts run in
 the interpreter.
 

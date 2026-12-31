@@ -9,9 +9,11 @@ namespace Hyperbee.XS.Core;
 
 // The interpreter of .NET gives a "ref" parameter a copy, and writes it back after the call. So
 // Interlocked.Increment( ref n ) isn't atomic there, and the change of F( ref a[0].Item2 ) is lost. A "catch"
-// with a "when" there misses an exception from the middle of an expression. A call to any member of a delegate
-// there runs the lambda that it was made from, and only the last one of a combined delegate. A script that needs one
+// with a "when" there can miss an exception. A call to any member of a delegate
+// there runs the lambda that it was made from, and only the last one of a combined delegate. A method that changes a
+// struct inside another one there changes a copy. A script that needs one
 // of these is compiled when it runs, also when the host asked for the interpreter. Compiled code runs the script as it is.
+// Where .NET can't compile, InterpretedScript writes it in another way.
 
 internal sealed class CompiledScript : Expression
 {
@@ -72,8 +74,11 @@ internal sealed class CompiledScript : Expression
             : new CompiledScript( body, inputs ).WithTupleNames( body );
     }
 
-    private ConditionalExpression Create()
+    private Expression Create()
     {
+        if ( !RuntimeFeature.IsDynamicCodeSupported )
+            return InterpretedScript.Create( Body );
+
         // The script is found by the text itself, and not by its characters. The interpreter keeps the text
         // for as long as the delegate lives, and a text can be saved to a file, which an object can't.
 
@@ -124,22 +129,18 @@ internal sealed class CompiledScript : Expression
             if ( node.Method.DeclaringType != typeof( Monitor ) )
                 Check( node.Method, node.Arguments );
 
-            IsNeeded |= node.Method.Name == nameof( Delegate.Combine ) && node.Method.DeclaringType == typeof( Delegate ) ||
-                node.Method.Name != "Invoke" && CanBeDelegate( node.Object );
+            IsNeeded |= InterpretedScript.IsCombine( node.Method ) ||
+                node.Method.Name != "Invoke" && InterpretedScript.CanBeDelegate( node.Object ) ||
+                InterpretedScript.IsInStruct( node.Object ) && InterpretedScript.ChangesStruct( node );
 
             return base.VisitMethodCall( node );
         }
 
         protected override Expression VisitMember( MemberExpression node )
         {
-            IsNeeded |= CanBeDelegate( node.Expression );
+            IsNeeded |= InterpretedScript.CanBeDelegate( node.Expression );
             return base.VisitMember( node );
         }
-
-        // Also a value of a type that a delegate converts to, such as object
-
-        private static bool CanBeDelegate( Expression value ) =>
-            value != null && (typeof( Delegate ).IsAssignableFrom( value.Type ) || value.Type.IsAssignableFrom( typeof( MulticastDelegate ) ));
 
         protected override Expression VisitInvocation( InvocationExpression node )
         {
@@ -211,6 +212,29 @@ public static class CompiledScripts
             ? source.Run( values )
             : throw new InvalidOperationException( "The script is no longer there." );
 
+    /// <summary>
+    /// Calls a method of an object that can be a delegate. The interpreter would run the lambda of the delegate.
+    /// </summary>
+    public static object CallOnObject( object target, MethodInfo method, object[] arguments ) =>
+        target == null
+            ? throw new NullReferenceException()
+            : method.Invoke( target, BindingFlags.DoNotWrapExceptions, null, arguments, null );
+
+    /// <summary>
+    /// Runs the condition of a "when". An exception in it counts as false.
+    /// </summary>
+    public static bool IsTrue( Func<bool> condition )
+    {
+        try
+        {
+            return condition();
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     internal sealed class Source( Expression body, Expression[] inputs )
     {
         private readonly Lazy<Func<object[], object>> _run = new( () => Compile( body, inputs ) );
@@ -246,9 +270,7 @@ public static class CompiledScripts
 
             var lambda = Lambda<Func<object[], object>>( run, values );
 
-            // Where nothing can be compiled, the interpreter is all there is
-
-            return RuntimeFeature.IsDynamicCodeCompiled ? HyperbeeCompiler.Compile( lambda ) : lambda.Compile( preferInterpretation: true );
+            return HyperbeeCompiler.Compile( lambda );
         }
     }
 

@@ -1,0 +1,79 @@
+﻿using System.Collections.Concurrent;
+
+namespace Hyperbee.XS.Extensions.Tests;
+
+// What the scripts of the interpreter's tests use. The app Hyperbee.XS.InterpreterHost has them too.
+
+public struct RefInner
+{
+    public int Z;
+
+    public int Move( int by ) => Z += by;
+}
+
+public struct RefPair
+{
+    public int X;
+    public RefInner Inner;
+
+    public readonly int Sum => X + Inner.Z;
+}
+
+public class RefCounter
+{
+    private int _value;
+
+    public int Increment() => Interlocked.Increment( ref _value );
+    public int Value => Volatile.Read( ref _value );
+}
+
+public class RefHost
+{
+    public const int Threads = 8;
+    public const int Times = 2000;
+
+    public static IEnumerable<System.Reflection.Assembly> Assemblies =>
+    [
+        typeof( Enumerable ).Assembly, typeof( List<> ).Assembly, typeof( Interlocked ).Assembly, typeof( ConcurrentQueue<> ).Assembly,
+        typeof( ConcurrentBag<> ).Assembly, typeof( RefHost ).Assembly
+    ];
+
+    public static RefPair Shared;
+
+    public int Count;
+    public RefPair Pair;
+    public readonly RefPair Fixed;
+
+    public RefHost()
+    {
+    }
+
+    public RefHost( ref int count ) => count++;
+
+    public static void Many( Action step )
+    {
+        var threads = Enumerable.Range( 0, Threads ).Select( _ => new Thread( () =>
+        {
+            for ( var i = 0; i < Times; i++ )
+                step();
+        } ) ).ToArray();
+
+        Array.ForEach( threads, thread => thread.Start() );
+        Array.ForEach( threads, thread => thread.Join() );
+    }
+
+    public static void Bump( ref int n ) => n++;
+    public static void Set( out int n ) => n = 9;
+
+    public static string Order( int one, ref int n, int other )
+    {
+        n = n * 10 + 1;
+        return $"{one}{other}";
+    }
+
+    public static int AddAndRead( ref int n, Func<int> read )
+    {
+        n += 5;
+        return read();
+    }
+}

@@ -133,9 +133,51 @@ var run = HyperbeeCompiler.Compile( lambda ); // Hyperbee.Expressions.Compiler
 
 The `Hyperbee.XS` package brings `Hyperbee.Expressions.Compiler` with it.
 
-.NET can also run the lambda in its interpreter, with `lambda.Compile( preferInterpretation: true )`. A script that runs once starts faster there. The interpreter passes a copy to a `ref` parameter, which breaks `Interlocked`, and it can miss an exception in a `catch` with a `when`. It also runs a lambda when a script uses a member of its delegate, such as `f.GetType()`, and runs only the last lambda of a combined delegate. So a script that uses one of these compiles itself when it first runs, also in the interpreter, and gives the right result. The interpreter can't run most scripts with a span, or with a `goto` into a loop.
+.NET can also run the lambda in its interpreter, with `lambda.Compile( preferInterpretation: true )`. A script that runs once starts faster there. The interpreter passes a copy to a `ref` parameter, which breaks `Interlocked`, and it can miss an exception in a `catch` with a `when`. A method that changes a struct inside another one, as in `order.Price.Round()`, changes a copy. It also runs a lambda when a script uses a member of its delegate, such as `f.GetType()`, and runs only the last lambda of a combined delegate. So a script that uses one of these compiles itself when it first runs, also in the interpreter, and gives the right result. The interpreter can't run most scripts with a span, or with a `goto` into a loop.
 
 In the tree, such a script is one expression that reduces to the rest. A visitor sees everything in it as usual.
+
+## Where .NET can't compile code
+
+Some apps can't compile code while they run, such as one that is published with Native AOT. `parser.Compile` then uses .NET's interpreter. `HyperbeeCompiler` throws a `PlatformNotSupportedException` there.
+
+The limits below come from .NET's interpreter and from what .NET allows in such an app, not from XS. In an app that can compile, all of this works.
+
+**`Interlocked` and `Volatile` are refused** with a syntax error. They have to change the variable itself, and the interpreter gives a method with a `ref` parameter only a copy. The change would come back after the call, so the changes of other threads would be lost. `LazyInitializer`, `ImmutableInterlocked` and the methods of `Thread` that take a `ref` are refused for the same reason. Three ways work there instead:
+
+- **A class of the app** that holds the value. It is compiled with the app, so it can use `Interlocked`, and the script only gets the object:
+
+  ```csharp
+  public class Counter
+  {
+      private int _value;
+
+      public int Increment() => Interlocked.Increment( ref _value );
+      public int Value => Volatile.Read( ref _value );
+  }
+  ```
+
+  The script calls `counter.Increment();`. It has to be a class, because a struct can be copied again.
+- **`lock` in the script.** Put it around every read and every write of the shared value:
+
+  ```xs
+  var gate = new object();
+  var total = 0;
+  var tasks = Enumerable.Range( 0, 100 ).Select( i => Task.Run( () => { lock ( gate ) { total += i; } } ) );
+  Task.WaitAll( tasks.ToArray() );
+  total; // 4950
+  ```
+
+- **.NET's thread-safe collections**, such as `ConcurrentQueue<T>` and `ConcurrentDictionary<TKey, TValue>`.
+
+**A method of your own with a `ref` parameter** gets a copy too. The script sees the change after the call. It doesn't see it while the method runs, or when the method throws an exception. Don't use `Interlocked` on that parameter in the method, because it would change the copy.
+
+**These need a compiler**, and end with an error, mostly "Dynamic code generation is not supported on this platform.":
+
+- `async` and `enumerable` blocks
+- anonymous objects
+- functions of the script with a `ref`, `out` or `in` parameter, and functions or lambdas with more than 16 parameters
+- most scripts with a span, and a `goto` into a loop
 
 ## Cancelling a parse
 

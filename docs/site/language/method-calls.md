@@ -51,6 +51,8 @@ System.Threading.Interlocked.Increment( ref number );
 number; // 43
 ```
 
+In an app that can't compile code while it runs, .NET's interpreter can't give `Interlocked` the variable itself, so the script is refused. See [what to use instead](../running-scripts.html#where-net-cant-compile-code).
+
 Your own functions can have `ref`, `out` and `in` parameters too. See [Local functions](local-functions.html#parameters-that-give-a-value-back).
 
 The type arguments of a generic method are inferred from its arguments. See [Generics](generics.html).

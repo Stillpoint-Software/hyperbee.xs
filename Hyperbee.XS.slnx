@@ -30,6 +30,7 @@
     <Project Path="test/Hyperbee.XS.DebugAdapter.SampleWebHost/Hyperbee.XS.DebugAdapter.SampleWebHost.csproj" />
     <Project Path="test/Hyperbee.XS.Extensions.Tests/Hyperbee.XS.Extensions.Tests.csproj" />
     <Project Path="test/Hyperbee.XS.Interactive.Tests/Hyperbee.XS.Interactive.Tests.csproj" />
+    <Project Path="test/Hyperbee.XS.InterpreterHost/Hyperbee.XS.InterpreterHost.csproj" />
     <Project Path="test/Hyperbee.XS.LanguageServer.Tests/Hyperbee.XS.LanguageServer.Tests.csproj" />
     <Project Path="test/Hyperbee.XS.Tests/Hyperbee.XS.Tests.csproj" />
   </Folder>

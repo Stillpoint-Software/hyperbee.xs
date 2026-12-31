@@ -112,6 +112,9 @@ public partial class XsParser
 
                     var result = resolver.RewriteMemberExpression( targetExpression, name, typeArgs, args );
 
+                    if ( result is MethodCallExpression { Method: var called } && InterpretedScript.FindMistake( called ) is { } mistake )
+                        throw new SyntaxException( mistake, ctx.Scanner.Cursor, memberName.Offset );
+
                     if ( args is OrderedArguments && result is MethodCallExpression { Object: null } made && targetExpression is not ConstantExpression { Value: Type } )
                         ExtensionCalls.AddOrUpdate( made, null );
 
