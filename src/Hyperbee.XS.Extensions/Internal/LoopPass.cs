@@ -26,7 +26,7 @@ internal static class LoopPass
     /// </summary>
     public static bool TryRead( Expression test, Expression pass, LabelTarget breakLabel, out ConditionalExpression parts, out IReadOnlyCollection<ParameterExpression> variables )
     {
-        variables = (pass as BlockExpression)?.Variables ?? [];
+        variables = pass is BlockExpression block ? block.Variables : [];
 
         parts = test is ConstantExpression { Value: true } && pass is BlockExpression { Variables.Count: > 0, Expressions: [ConditionalExpression only] } &&
                 only.IfFalse is GotoExpression { Kind: GotoExpressionKind.Break } exit && exit.Target == breakLabel

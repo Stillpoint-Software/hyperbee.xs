@@ -370,8 +370,10 @@ public partial class XsParser
 
                 var parameters = types.Select( ( type, i ) => TupleNames.Set( Parameter( type, names[i] ), shapes[i] ) ).ToArray();
 
-                foreach ( var (i, parameter) in parameters.Index() )
+                for ( var i = 0; i < parameters.Length; i++ )
                 {
+                    var parameter = parameters[i];
+
                     // ( _, _ ) => 1 ignores both
                     if ( parameter.Name != "_" || parameters.Length == 1 )
                     {
