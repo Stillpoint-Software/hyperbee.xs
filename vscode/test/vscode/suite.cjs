@@ -76,6 +76,7 @@ const tests = {
 
             try {
             await until( async () => {
+                await vscode.commands.executeCommand( 'workbench.action.focusActiveEditorGroup' );
                 await vscode.commands.executeCommand( 'editor.action.formatDocument' );
                 return document.getText() === 'if ( true )\n{\n    1;\n}\n2;\n';
             }, 'the new text' );
