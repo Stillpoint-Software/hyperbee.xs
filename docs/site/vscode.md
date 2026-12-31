@@ -85,6 +85,7 @@ You didn't need any settings for this. **Ctrl+F5** runs a script without stoppin
 - **Errors and [warnings](warnings.html):** they appear as you type, and come from the parser of XS. It stops at the first error, so you see one error at a time.
 - **Completion:** variables, functions, members, types and keywords, also from the packages that a script loads. It knows the names of tuple values and arguments, and the members in `new T { }`, `x with { }` and `x is { }`.
 - **Hover:** point at a name to see its type, or the parameters of a function or a method. A number after a method, as in `(+3 overloads)`, says how many more there are. No code of the script runs for it.
+- **Go to definition:** `F12` goes from a variable, a function, a parameter or a label to the place that declares it.
 - **Formatting:** **Format Document** and **Format Selection**, in the menu of the editor, correct the indentation and remove spaces at the end of lines.
 
 Formatting keeps your line breaks and the spaces inside a line, and changes nothing in text and comments. It uses the tabs or spaces that the editor is set to. A script with a bracket or a text that isn't closed stays as it is. VS Code formats when you save only if you turn on `editor.formatOnSave`.
@@ -257,7 +258,8 @@ In a folder that you have not [trusted](https://code.visualstudio.com/docs/edito
 
 - The editor knows the extensions of the `Hyperbee.XS.Extensions` package. The [`xs` tool](cli/cli.html) leaves some of them out, such as `inject` and `config`, so a script without errors here can have one there.
 - The editor doesn't know the types and extensions that your application adds to XS.
-- There is no going to a definition and no renaming.
+- Go to definition finds only names that the script declares, and only above the first error. It doesn't open .NET code.
+- There is no renaming.
 - Formatting doesn't break lines, or change the spaces inside a line.
 - For a variable with a lambda, completion offers the names of its delegate type, such as `arg1` and `arg2`. XS takes no other names there. For a function, as in `int Area( int width, int height )`, it offers the names of the function.
 

@@ -106,6 +106,26 @@ public class ServerTests
         static string Place( JsonNode position ) => $"{position["line"]},{position["character"]}";
     }
 
+    private static JsonObject Position( int line, int character ) => new()
+    {
+        ["textDocument"] = new JsonObject { ["uri"] = Uri },
+        ["position"] = new JsonObject { ["line"] = line, ["character"] = character }
+    };
+
+    [TestMethod]
+    [Timeout( 60_000, CooperativeCancellation = true )]
+    public async Task Server_ShouldFindADefinition()
+    {
+        await using var client = await Client.Start( TestContext.CancellationToken );
+        await client.Open( "var x = 1;\nx + Math.PI;" );
+
+        var found = await client.Request( "textDocument/definition", Position( 1, 0 ) );
+
+        Assert.AreEqual( Uri, (string?) found["uri"] );
+        Assert.AreEqual( """{"start":{"line":0,"character":4},"end":{"line":0,"character":5}}""", found["range"]!.ToJsonString() );
+        Assert.IsNull( (await client.Send( "textDocument/definition", Position( 1, 6 ) ))["result"] );
+    }
+
     [TestMethod]
     [Timeout( 60_000, CooperativeCancellation = true )]
     public async Task Server_ShouldUseTheTypesOfALaunchConfiguration()

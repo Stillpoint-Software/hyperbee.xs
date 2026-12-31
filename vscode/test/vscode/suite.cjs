@@ -92,6 +92,21 @@ const tests = {
             assert.equal( document.getText( hover.range ), 'names' );
         },
 
+        'a name goes to its declaration, and a name of .NET goes nowhere': async () => {
+            const { document } = await open( 'var x = 1;\n{ var x = 2; x; }\nx + Math.PI;\n' );
+            const find = ( line, character ) => vscode.commands.executeCommand( 'vscode.executeDefinitionProvider', document.uri, new vscode.Position( line, character ) );
+
+            const [ inner ] = await until( async () => {
+                const found = await find( 1, 13 );
+                return found.length && found;
+            }, 'the declaration' );
+
+            const start = place => ( place.range ?? place.targetRange ).start;
+            assert.deepEqual( [ start( inner ).line, start( inner ).character ], [ 1, 6 ] );
+            assert.equal( start( ( await find( 2, 0 ) )[ 0 ] ).line, 0 );
+            assert.equal( ( await find( 2, 10 ) ).length, 0 );
+        },
+
         'a dot offers the members': async () => {
             const { document, editor } = await open( 'var list = new List<int>();\n' );
 
