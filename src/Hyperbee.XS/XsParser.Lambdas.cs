@@ -73,11 +73,28 @@ public partial class XsParser
 
                         ctx.ThrowIfDeclared( name, paramName.Offset + name.Length );
                         scope.Variables.Add( name, parameter );
+                        ctx.AddDeclaration( name, parameter, paramName.Offset + name.Length );
 
                         return parameter;
 
                     } ).ToArray();
                 } );
+        }
+    }
+
+    // F( b: 1 ) uses the name of a parameter
+
+    private static void AddArgumentNames( ParseContext context, Expression target, IReadOnlyList<Expression> args )
+    {
+        if ( context is not XsContext { Names: { } places } || args is not NamedArguments named || target is not ParameterExpression variable || !Functions.TryGetValue( variable, out var function ) )
+            return;
+
+        for ( var i = 0; i < named.Count; i++ )
+        {
+            var parameter = named.Names[i] == null ? -1 : Array.FindIndex( function.Parameters, known => known.Name == named.Names[i] );
+
+            if ( parameter >= 0 )
+                places.UseArgument( named.Offsets[i], named.Names[i], function.ParameterOffsets[parameter] );
         }
     }
 
@@ -94,6 +111,8 @@ public partial class XsParser
             .Named( "invoke" )
             .Then<Expression>( ( ctx, parts ) =>
             {
+                AddArgumentNames( ctx, targetExpression, parts.Args );
+
                 try
                 {
                     return InvokeFunction( targetExpression, parts.Args );

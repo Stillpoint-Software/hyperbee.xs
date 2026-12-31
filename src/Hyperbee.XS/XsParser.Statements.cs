@@ -69,6 +69,7 @@ public partial class XsParser
 
                 var jump = Goto( frame.GetOrCreateLabel( name ) );
                 frame.AddGoto( name, labelName.Offset, jump );
+                (ctx as XsContext)?.Names?.Use( labelName.Offset, name, jump.Target, ScriptNameKind.Label );
 
                 return ctx.WithInterruptCheck( jump );
             } )
@@ -94,7 +95,10 @@ public partial class XsParser
                 var label = frame.GetOrCreateLabel( name );
 
                 if ( ctx is XsContext xsContext )
+                {
                     xsContext.Labels.Add( label );
+                    xsContext.Names?.Declare( labelName.Offset, name, label, ScriptNameKind.Label );
+                }
 
                 return Label( label );
             }
@@ -334,6 +338,7 @@ public partial class XsParser
 
                 ctx.ThrowIfDeclared( left, ident.Offset + left.Length );
                 ctx.Scope().AddFromExpression( left, variable );
+                ctx.AddDeclaration( left, variable, ident.Offset + left.Length );
 
                 ScriptLambda.SetName( right, left );
                 return Assign( variable, right );
@@ -846,6 +851,7 @@ public partial class XsParser
                 var parameter = Parameter( type, name );
 
                 ctx.Scope().Variables.Add( name, parameter );
+                ctx.AddDeclaration( name, parameter, variableName.Offset + name.Length );
 
                 return (Type: type, Variable: parameter);
             } )

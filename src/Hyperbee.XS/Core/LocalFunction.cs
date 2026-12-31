@@ -28,6 +28,16 @@ internal sealed record LocalFunction( string Name, ParameterExpression Variable,
     }
 
     /// <summary>
+    /// Where the script writes the name of the function.
+    /// </summary>
+    public int NameOffset { get; init; }
+
+    /// <summary>
+    /// Where the script writes the name of each parameter.
+    /// </summary>
+    public int[] ParameterOffsets { get; init; } = [];
+
+    /// <summary>
     /// Where the script first uses the function outside the functions of its block, or null.
     /// </summary>
     public int? FirstUse { get; set; }

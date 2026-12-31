@@ -138,6 +138,9 @@ public partial class XsParser
 
                 var value = XsParsers.RequireValue( context, parsed.Value, offset );
 
+                if ( name == null && value is ParameterExpression )
+                    (context as XsContext)?.Names?.NameValue( offset, ScriptNameKind.ObjectValue );
+
                 name ??= InferName( value, cursor.Buffer.AsSpan( offset, cursor.Offset - offset ) ) ??
                     throw new SyntaxException( "This value of an anonymous object needs a name, as in 'Name = value'.", cursor, place );
 

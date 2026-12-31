@@ -35,12 +35,13 @@ public class ForEachParseExtension : IParseExtension, IExpressionWriter, IXsWrit
                                 XsParsers.TupleParts().Then( static parts => (Declared: (ParameterExpression) null, Name: (string) null, Parts: parts) ),
                                 Terms.Text( "var" ).SkipAnd( Terms.Identifier() ).Then( static name => (Declared: (ParameterExpression) null, Name: name.ToString(), Parts: (TupleParts) null) )
                             )
+                            .Then( static ( ctx, element ) => (Element: element, End: ctx.Scanner.Cursor.Offset) )
                             .AndSkip( Terms.Text( "in" ) )
                             .And( XsParsers.Located( XsParsers.Value( expression ) ) ),
                     Terms.Char( ')' )
                 ).Then( static ( ctx, parts ) =>
                 {
-                    var ((declared, elementName, tuple), (collection, offset)) = parts;
+                    var (((declared, elementName, tuple), end), (collection, offset)) = parts;
 
                     XsParsers.RequireType( collection );
 
@@ -67,6 +68,8 @@ public class ForEachParseExtension : IParseExtension, IExpressionWriter, IXsWrit
 
                     ctx.Scope().Variables
                         .Add( elementName, elementVariable );
+
+                    ctx.AddDeclaration( elementName, elementVariable, end );
 
                     // foreach ( long x in ints ) converts each item
 

@@ -81,6 +81,9 @@ public class XsContext : ParseContext
     // Null when nobody asked for warnings
     internal WarningCollector Warnings { get; init; }
 
+    // Null when nobody asked for the names
+    internal NameCollector Names { get; init; }
+
     // The labels that the script has
     internal HashSet<LabelTarget> Labels { get; } = [];
 
@@ -249,6 +252,16 @@ public static class XsContextExtensions
         var cursor = context.Scanner.Cursor;
 
         throw new SyntaxException( $"The name '{name}' is already declared.", cursor, FindWord( cursor, name, before ?? cursor.Offset ) );
+    }
+
+    /// <summary>
+    /// Says that a variable was declared, so that an editor can find it. The name is the last one before
+    /// the offset, or before the cursor.
+    /// </summary>
+    public static void AddDeclaration( this ParseContext context, string name, ParameterExpression variable, int? before = null )
+    {
+        if ( context is XsContext { Names: { } names } )
+            names.Declare( FindWord( context.Scanner.Cursor, name, before ?? context.Scanner.Cursor.Offset ), name, variable );
     }
 
     /// <summary>
