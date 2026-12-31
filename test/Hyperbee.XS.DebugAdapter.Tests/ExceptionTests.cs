@@ -1,4 +1,8 @@
-﻿using System.Text.Json.Nodes;
+﻿using System.Linq.Expressions;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Hyperbee.Xs.Extensions;
+using Hyperbee.XS.Core;
 
 namespace Hyperbee.XS.DebugAdapter.Tests;
 
@@ -189,6 +193,66 @@ public class ExceptionTests
         await client.Continue();
         Assert.AreEqual( 1, await client.WaitForEnd() );
     }
+
+    // The JIT of .NET takes very long for this when each statement is watched. It is quick again with more loops, because it
+    // does not optimize code of that size.
+
+    [TestMethod]
+    public void ErrorStops_ShouldNotWatchAllStatements_WhenManyAreInsideEachOther()
+    {
+        Assert.AreEqual( 10, WatchesInside( Nested( 9, "n += 5;" ) ) ); // all of them
+        Assert.IsLessThan( 8, WatchesInside( Nested( 30, "n += 5;" ) ) );
+        Assert.IsLessThan( 8, WatchesInside( $"{string.Concat( Enumerable.Repeat( "new Func<int>( () => ", 30 ) )}5{string.Concat( Enumerable.Repeat( " )()", 30 ) )};" ) );
+    }
+
+    private static int WatchesInside( string script )
+    {
+        var config = new XsConfig( TypeResolver.Create( typeof( Enumerable ).Assembly ) ) { Extensions = [.. XsExtensions.Extensions()] };
+        var options = new XsCompileOptions { Debugger = new XsDebugger { BreakMode = BreakMode.Statements, Breakpoints = [], TrackCalls = true, Handler = _ => { } } };
+        var counter = new WatchCounter();
+
+        counter.Visit( ErrorStops.AddTo( new XsParser( config ).Parse( script, null, options ), null ) );
+        return counter.Most;
+    }
+
+    private sealed class WatchCounter : ExpressionVisitor
+    {
+        private int _count;
+
+        public int Most { get; private set; }
+
+        protected override Expression VisitTry( TryExpression node )
+        {
+            var isWatch = node.Handlers is [{ Filter: not null }];
+
+            _count += isWatch ? 1 : 0;
+            Most = Math.Max( Most, _count );
+            base.VisitTry( node );
+            _count -= isWatch ? 1 : 0;
+            return node;
+        }
+    }
+
+    // Only the outer statements are watched there, and none of the stops may get lost
+
+    [TestMethod]
+    [DataRow( "var last = 0;\nn = 1 / last;", 18, "last" )]
+    [DataRow( "try {\nwhile ( 1 / n > 0 ) { n++; }\n} catch ( DivideByZeroException e ) { n = 1; }", 18, "i0" )]
+    [DataRow( "try {\nif ( n == 0 ) {\nif ( 1 / n > 0 ) { n++; }\n}\n} catch ( DivideByZeroException e ) { n = 1; }", 19, "i0" )]
+    [DataRow( "var f = () => {\nif ( n == 0 ) {\nif ( 1 / n > 0 ) { n++; }\n}\n};\ntry { f(); } catch ( DivideByZeroException e ) { n = 1; }", 19, "i0" )]
+    [DataRow( "var f = new Lazy<int>( () => {\nif ( n == 0 ) {\nif ( 1 / n > 0 ) { n++; }\n}\nn;\n} );\ntry { f.Value; } catch ( DivideByZeroException e ) { n = 1; }", 19, "n" )]
+    [DataRow( "var e = enumerable {\nif ( n == 0 ) {\nif ( 1 / n > 0 ) { n++; }\n}\nyield n;\n};\ntry { e.Count(); } catch ( DivideByZeroException e ) { n = 1; }", 19, "i0" )]
+    [DataRow( "var t = async {\nif ( n == 0 ) {\nif ( 1 / n > 0 ) { n++; }\n}\nawait Task.Yield();\n};\ntry { t.Wait(); } catch ( AggregateException e ) { n = 1; }", 19, "i0" )]
+    public async Task All_ShouldStop_WhenManyStatementsAreInsideEachOther( string code, int line, string variable )
+    {
+        await using var client = await Start( Nested( 15, code ), "all" );
+
+        Assert.AreEqual( $" {line}", Regex.Match( await client.WaitForStop( "exception" ), " \\d+" ).Value );
+        Assert.AreEqual( "0", (string) (await client.Variable( variable ))["value"] );
+    }
+
+    private static string Nested( int count, string code ) =>
+        $"var n = 0;\n{string.Concat( Enumerable.Range( 0, count ).Select( i => $"for ( var i{i} = 0; i{i} < 1; i{i}++ ) {{\n" ) )}{code}\n{string.Concat( Enumerable.Repeat( "}", count ) )}\nn;";
 
     [TestMethod]
     public async Task Watch_ShouldNotStop_WhenItThrows()

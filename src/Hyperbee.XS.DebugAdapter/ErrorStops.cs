@@ -1,6 +1,7 @@
 ﻿using System.Collections.ObjectModel;
 using System.Linq.Expressions;
 using System.Reflection;
+using Hyperbee.Expressions;
 using Hyperbee.XS.Core;
 
 namespace Hyperbee.XS.DebugAdapter;
@@ -50,12 +51,24 @@ internal sealed class ErrorStops : DeepVisitor
     private static readonly MethodInfo StopMethod = typeof( IErrorListener ).GetMethod( nameof( IErrorListener.Stop ) );
     private static readonly MethodInfo AddMethod = typeof( Dictionary<string, object> ).GetMethod( nameof( Dictionary<string, object>.Add ) );
 
+    // The JIT of .NET takes much longer for each try inside another one: 20 loops inside each other took seconds. So a
+    // script with more levels than people write has only its outer statements watched, and those that something else would miss.
+    private const int ManyLevels = 10;
+    private const int OuterLevels = 4;
+
     private readonly IErrorListener _listener;
+    private readonly int _mostLevels;
     private readonly HashSet<Expression> _entered;
     private readonly Stack<LambdaExpression> _lambdas = new();
 
-    private ErrorStops( IErrorListener listener, HashSet<Expression> entered )
+    private int _levels; // the statements around this one
+    private bool _hasStatements; // whether the code that was visited last has any
+    private bool _isInCatch; // whether a catch is nearer than any watched statement
+    private Expression _called; // a function that is called right where it is
+
+    private ErrorStops( IErrorListener listener, HashSet<Expression> entered, int mostLevels )
     {
+        _mostLevels = mostLevels;
         _listener = listener;
         _entered = entered;
     }
@@ -65,7 +78,7 @@ internal sealed class ErrorStops : DeepVisitor
         var jumps = new JumpFinder();
         jumps.Visit( script );
 
-        return new ErrorStops( listener, jumps.FindEntered() ).Visit( script );
+        return new ErrorStops( listener, jumps.FindEntered(), jumps.Levels > ManyLevels ? OuterLevels : int.MaxValue ).Visit( script );
     }
 
     protected override Expression VisitLambda<T>( Expression<T> node )
@@ -74,12 +87,49 @@ internal sealed class ErrorStops : DeepVisitor
 
         try
         {
-            return base.VisitLambda( node );
+            return node == _called ? base.VisitLambda( node ) : VisitApart( () => base.VisitLambda( node ) );
         }
         finally
         {
             _lambdas.Pop();
         }
+    }
+
+    protected override Expression VisitInvocation( InvocationExpression node )
+    {
+        _called = node.Expression;
+        return base.VisitInvocation( node );
+    }
+
+    // A task keeps the exception of its code
+
+    protected override Expression VisitExtension( Expression node ) =>
+        node is AsyncBlockExpression or EnumerableBlockExpression ? VisitApart( () => base.VisitExtension( node ) ) : base.VisitExtension( node );
+
+    // The JIT compiles this code apart from the code around it
+
+    private T VisitApart<T>( Func<T> visit )
+    {
+        var levels = _levels;
+        _levels = 0;
+
+        var result = VisitInCatch( visit );
+
+        _levels = levels;
+        return result;
+    }
+
+    // A catch ends an exception before a statement around it can see it. Code that runs from elsewhere can have one there.
+
+    private T VisitInCatch<T>( Func<T> visit )
+    {
+        var wasInCatch = _isInCatch;
+        _isInCatch = true;
+
+        var result = visit();
+
+        _isInCatch = wasInCatch;
+        return result;
     }
 
     // A stop, and the statement after it
@@ -89,25 +139,50 @@ internal sealed class ErrorStops : DeepVisitor
         if ( !IsStatement( node, out var stop ) )
             return base.VisitBlock( node );
 
-        var statement = Visit( node.Expressions[1] );
-
-        if ( !_entered.Contains( node ) )
-            statement = Watch( statement, VariablesOf( stop ) );
+        var statement = VisitWatched( node.Expressions[1], () => VariablesOf( stop ), canWatch: !_entered.Contains( node ) );
 
         return Expression.Block( node.Type, node.Variables, stop, statement );
+    }
+
+    // A statement with others inside is left out when there are many around it. An error in it, such as in the condition
+    // of a loop, then has the variables of a statement around it. Its line stays right.
+
+    private Expression VisitWatched( Expression code, Func<Dictionary<string, ParameterExpression>> findVariables, bool canWatch = true, bool isFunction = false )
+    {
+        // The first statement in a function knows more variables than the function
+
+        var isNeeded = _levels < _mostLevels || _isInCatch && !isFunction;
+        var wasInCatch = _isInCatch;
+
+        _levels++;
+        _hasStatements = false;
+        _isInCatch = wasInCatch && (!canWatch || isFunction);
+
+        var result = Visit( code );
+        var isWatched = canWatch && (isNeeded || !_hasStatements);
+
+        _levels--;
+        _hasStatements = true;
+        _isInCatch = wasInCatch;
+
+        return isWatched ? Watch( result, findVariables() ) : result;
     }
 
     // A function without a block has no statement, but its parameters say what went wrong
 
     protected override Expression VisitTry( TryExpression node )
     {
-        if ( node is not { Handlers.Count: 0, Finally: MethodCallExpression { Method: var method } } || method.DeclaringType != typeof( FunctionPoint ) || _lambdas.Count == 0 )
-            return base.VisitTry( node );
+        if ( !IsFunction( node ) || _lambdas.Count == 0 )
+            return VisitOwnTry( node );
 
-        var variables = _lambdas.Peek().Parameters.Where( parameter => parameter.Name != null && !parameter.Type.IsByRefLike ).DistinctBy( parameter => parameter.Name ).ToDictionary( parameter => parameter.Name );
+        var parameters = _lambdas.Peek().Parameters.Where( parameter => parameter.Name != null && !parameter.Type.IsByRefLike ).DistinctBy( parameter => parameter.Name ).ToDictionary( parameter => parameter.Name );
 
-        return node.Update( Watch( Visit( node.Body ), variables ), null, node.Finally, null );
+        return node.Update( VisitWatched( node.Body, () => parameters, isFunction: true ), null, node.Finally, null );
     }
+
+    private Expression VisitOwnTry( TryExpression node ) => node.Handlers.Count == 0
+        ? base.VisitTry( node )
+        : node.Update( VisitInCatch( () => Visit( node.Body ) ), Visit( node.Handlers, VisitCatchBlock ), Visit( node.Finally ), Visit( node.Fault ) );
 
     private TryExpression Watch( Expression statement, Dictionary<string, ParameterExpression> variables )
     {
@@ -137,6 +212,8 @@ internal sealed class ErrorStops : DeepVisitor
         stop = node.Expressions is [ConditionalExpression { Test: MethodCallExpression { Method: { Name: nameof( StopPoint.Stops ) } method } } first, _] && method.DeclaringType == typeof( StopPoint ) ? first : null;
         return stop != null;
     }
+
+    private static bool IsFunction( TryExpression node ) => node is { Handlers.Count: 0, Finally: MethodCallExpression { Method: var method } } && method.DeclaringType == typeof( FunctionPoint );
 
     private static Dictionary<string, ParameterExpression> VariablesOf( ConditionalExpression stop )
     {
@@ -168,6 +245,11 @@ internal sealed class ErrorStops : DeepVisitor
         private readonly Dictionary<LabelTarget, Expression[]> _labels = [];
         private readonly List<(LabelTarget Target, Expression[] Path)> _jumps = [];
 
+        /// <summary>
+        /// The most statements and functions inside each other.
+        /// </summary>
+        public int Levels { get; private set; }
+
         public HashSet<Expression> FindEntered()
         {
             var entered = new HashSet<Expression>();
@@ -186,10 +268,25 @@ internal sealed class ErrorStops : DeepVisitor
             if ( !IsStatement( node, out _ ) )
                 return base.VisitBlock( node );
 
-            _path.Add( node );
-            Visit( node.Expressions[1] );
-            _path.RemoveAt( _path.Count - 1 );
+            VisitInside( node, node.Expressions[1] );
             return node;
+        }
+
+        protected override Expression VisitTry( TryExpression node )
+        {
+            if ( !IsFunction( node ) )
+                return base.VisitTry( node );
+
+            VisitInside( node, node.Body );
+            return node;
+        }
+
+        private void VisitInside( Expression node, Expression code )
+        {
+            _path.Add( node );
+            Levels = Math.Max( Levels, _path.Count );
+            Visit( code );
+            _path.RemoveAt( _path.Count - 1 );
         }
 
         protected override Expression VisitLabel( LabelExpression node )

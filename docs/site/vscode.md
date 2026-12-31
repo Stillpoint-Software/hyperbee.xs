@@ -283,6 +283,10 @@ In a folder that you have not [trusted](https://code.visualstudio.com/docs/edito
 - A variable that holds a `Span<T>` or `ReadOnlySpan<T>` isn't shown, and a watch can't use it. A watch can make its own span, as in `numbers.AsSpan()[1]`.
 - A watch or a value that takes more than 5 seconds gives an error. The debug console waits, and shows a message with **Cancel** after a second. A cancel can't stop a call into other .NET code, or into a function of the script. Such a call goes on unseen.
 
+**Exceptions**
+
+- In a script with more than 10 statements inside each other, a stop at an exception can miss the variables of the inner ones, for example when the condition of an inner loop throws. The line is right.
+
 **Running**
 
 - The debugger runs the script itself. It can't attach to an application that uses XS.
