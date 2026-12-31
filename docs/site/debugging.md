@@ -123,6 +123,25 @@ next( 5 );
 
 `Name` is the variable that the function was assigned to first, and `null` for a function without one, such as an argument. An `async` function ends when it returns its task, so what it does after an `await` comes after its `Exit`.
 
+### Stop an Endless Recursion
+
+When a function calls itself without end, .NET ends the process. The [debugger in VS Code](vscode.html) gives an error instead. An application with its own `XsDebugger` can do so in the handler:
+
+```csharp
+using System.Runtime.CompilerServices;
+
+var debugger = new XsDebugger
+{
+    FunctionHandler = call =>
+    {
+        if ( call.Kind == FunctionCallKind.Enter )
+            RuntimeHelpers.EnsureSufficientExecutionStack();
+    }
+};
+```
+
+This throws an `InsufficientExecutionStackException` before the stack is full.
+
 ## Show the Call Stack
 
 With `TrackCalls`, a stop has a `Frame`. It says which function the script is in, and `Caller` is the function that made the call, at the statement with the call. `Id` stays the same during one call.

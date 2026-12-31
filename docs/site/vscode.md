@@ -263,6 +263,7 @@ In a folder that you have not [trusted](https://code.visualstudio.com/docs/edito
 - The editor doesn't know the types and extensions that your application adds to XS.
 - Go to definition finds only names that the script declares, and only above the first error. It doesn't open .NET code.
 - Rename changes only the open script.
+- `nameof( x )` follows a rename, so the text that it gives changes too.
 - Formatting doesn't break lines, or change the spaces inside a line.
 - For a variable with a lambda, completion offers the names of its delegate type, such as `arg1` and `arg2`. XS takes no other names there. For a function, as in `int Area( int width, int height )`, it offers the names of the function.
 
