@@ -434,13 +434,21 @@ internal sealed partial class Adapter
     {
         var threadId = Number( arguments, "threadId" ) ?? 1;
         var stop = _session.FindStop( threadId );
-        var frames = new List<JsonObject>();
+        var start = Number( arguments, "startFrame" ) ?? 0;
+        var levels = Number( arguments, "levels" ) is > 0 and { } count ? count : int.MaxValue;
+        var frames = new JsonArray();
+        var place = 0;
 
-        for ( var frame = stop.Frame; frame != null; frame = frame.Caller )
+        // A function that calls itself without end has more than 100,000 calls, and the client asks for a few of them
+
+        for ( var frame = stop.Frame; frame != null; frame = frame.Caller, place++ )
         {
+            if ( place < start || frames.Count >= levels )
+                continue;
+
             frames.Add( new JsonObject
             {
-                ["id"] = (threadId * FramesPerThread) + frames.Count,
+                ["id"] = (threadId * FramesPerThread) + place,
                 ["name"] = ScriptSession.NameOf( frame ),
                 ["source"] = Source(),
                 ["line"] = ToClientLine( frame.Line ),
@@ -448,13 +456,10 @@ internal sealed partial class Adapter
             } );
         }
 
-        var start = Number( arguments, "startFrame" ) ?? 0;
-        var levels = Number( arguments, "levels" ) is > 0 and { } count ? count : frames.Count;
-
         return new JsonObject
         {
-            ["stackFrames"] = new JsonArray( [.. frames.Skip( start ).Take( levels )] ),
-            ["totalFrames"] = frames.Count
+            ["stackFrames"] = frames,
+            ["totalFrames"] = place
         };
     }
 

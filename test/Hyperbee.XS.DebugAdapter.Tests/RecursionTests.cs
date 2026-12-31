@@ -34,6 +34,36 @@ public class RecursionTests
     }
 
     [TestMethod]
+    public async Task Calls_ShouldBeShownInParts_WhenThereAreMany()
+    {
+        await using var client = new DebugClient( "int f( int n )\n{\n    return f( n + 1 ) + 1;\n}\nf( 1 );" );
+        await client.Launch();
+        await client.Request( "setExceptionBreakpoints", new JsonObject { ["filters"] = new JsonArray( "uncaught" ) } );
+        await client.Request( "configurationDone" );
+        var thread = (int) (await client.Wait( "stopped" ))["threadId"];
+
+        var first = await client.Request( "stackTrace", new JsonObject { ["threadId"] = thread, ["startFrame"] = 0, ["levels"] = 20 } );
+        var total = (int) first["totalFrames"];
+        var last = await client.Request( "stackTrace", new JsonObject { ["threadId"] = thread, ["startFrame"] = total - 2, ["levels"] = 20 } );
+
+        Assert.HasCount( 20, first["stackFrames"]!.AsArray() );
+        Assert.IsGreaterThan( 5_000, total );
+        Assert.AreEqual( "f 3 < (script) 5", string.Join( " < ", last["stackFrames"]!.AsArray().Select( frame => $"{frame["name"]} {frame["line"]}" ) ) );
+        Assert.AreEqual( (int) first["stackFrames"]![0]!["id"] + total - 1, (int) last["stackFrames"]![1]!["id"] );
+    }
+
+    [TestMethod]
+    public async Task Debugger_ShouldCollectGarbageWithoutASecondThread()
+    {
+        // The other way reads a deep stack more often, which is slow when a function calls itself without end
+
+        await using var client = await DebugClient.Start( "using System.Runtime;\nGCSettings.LatencyMode;" );
+
+        Assert.AreEqual( 0, await client.WaitForEnd() );
+        Assert.AreEqual( "Result: Batch\n", client.Output( "console" ) );
+    }
+
+    [TestMethod]
     public async Task Recursion_ShouldBeAnErrorThatAScriptCanCatch()
     {
         await using var client = await DebugClient.Start( "int f( int n ) { return f( n + 1 ) + 1; }\nvar r = 0;\ntry { r = f( 1 ); } catch ( InsufficientExecutionStackException e ) { r = 5; }\nr;" );
