@@ -133,7 +133,7 @@ var run = HyperbeeCompiler.Compile( lambda ); // Hyperbee.Expressions.Compiler
 
 The `Hyperbee.XS` package brings `Hyperbee.Expressions.Compiler` with it.
 
-.NET can also run the lambda in its interpreter, with `lambda.Compile( preferInterpretation: true )`. A script that runs once starts faster there. The interpreter passes a copy to a `ref` parameter, which breaks `Interlocked`, and it can miss an exception in a `catch` with a `when`. It also runs a lambda when a script uses a member of its delegate, such as `f.GetType()`, and runs only the last lambda of a combined delegate. So a script that uses one of these compiles itself when it first runs, also in the interpreter, and gives the right result.
+.NET can also run the lambda in its interpreter, with `lambda.Compile( preferInterpretation: true )`. A script that runs once starts faster there. The interpreter passes a copy to a `ref` parameter, which breaks `Interlocked`, and it can miss an exception in a `catch` with a `when`. It also runs a lambda when a script uses a member of its delegate, such as `f.GetType()`, and runs only the last lambda of a combined delegate. So a script that uses one of these compiles itself when it first runs, also in the interpreter, and gives the right result. The interpreter can't run most scripts with a span, or with a `goto` into a loop.
 
 In the tree, such a script is one expression that reduces to the rest. A visitor sees everything in it as usual.
 
