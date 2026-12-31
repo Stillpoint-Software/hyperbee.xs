@@ -95,12 +95,17 @@ internal sealed class InterpretedScript : DeepVisitor
 
         var block = base.VisitCatchBlock( node );
 
-        // In 32-bit, an exception of a method in the "when" makes the interpreter skip the next "catch" of the same
-        // "try". Compiled code can catch it.
+        if ( Environment.Is64BitProcess )
+            return block;
 
-        return block.Filter == null || Environment.Is64BitProcess || new VariableCounter().HasSpan( block.Filter )
-            ? block
-            : block.Update( block.Variable, Call( FilterMethod, Lambda<Func<bool>>( block.Filter ) ), block.Body );
+        // In 32-bit, an exception of a method in the "when" makes the interpreter skip the next "catch" of the same
+        // "try". Compiled code can catch it. The lambda can use the exception of this catch, or of one around it.
+
+        var filter = block.Filter == null || !VariableCounter.CanBeInLambda( block.Filter, block.Variable )
+            ? block.Filter
+            : Call( FilterMethod, Lambda<Func<bool>>( block.Filter ) );
+
+        return CapturedExceptions.MakeCatch( block.Test, block.Variable, block.Body, filter );
     }
 
     private static readonly MethodInfo FilterMethod = typeof( CompiledScripts ).GetMethod( nameof( CompiledScripts.IsTrue ) )!;
@@ -162,6 +167,7 @@ internal sealed class InterpretedScript : DeepVisitor
     private sealed class VariableCounter : DeepVisitor
     {
         private readonly HashSet<ParameterExpression> _variables = [];
+        private readonly HashSet<Expression> _assigned = [];
 
         public int Count( Expression node )
         {
@@ -169,12 +175,22 @@ internal sealed class InterpretedScript : DeepVisitor
             return _variables.Count;
         }
 
-        // A lambda can't use a variable with a span
+        // A lambda can't use a variable with a span, and it changes only its own copy of the exception
 
-        public bool HasSpan( Expression node )
+        public static bool CanBeInLambda( Expression filter, ParameterExpression exception )
         {
-            Visit( node );
-            return _variables.Any( variable => variable.IsByRef || variable.Type.IsByRefLike );
+            var counter = new VariableCounter();
+            counter.Visit( filter );
+
+            return !counter._variables.Any( variable => variable.IsByRef || variable.Type.IsByRefLike ) && !counter._assigned.Contains( exception );
+        }
+
+        protected override Expression VisitBinary( BinaryExpression node )
+        {
+            if ( node.NodeType == ExpressionType.Assign )
+                _assigned.Add( node.Left );
+
+            return base.VisitBinary( node );
         }
 
         protected override Expression VisitParameter( ParameterExpression node )

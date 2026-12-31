@@ -128,6 +128,14 @@ public class NoCompilerTests
     [DataRow( "var t = 0; try { int.Parse( \"x\" ); } catch ( FormatException e ) when ( int.Parse( e.Message ) == 0 ) { t = 6; } catch { t += 7; } t;", "7" )]
     [DataRow( "var t = 0; try { int.Parse( \"x\" ); } catch ( FormatException e ) when ( ( t = 5 ) > 0 && int.Parse( \"1\" ) == 1 ) { t += e.Message.Length > 0 ? 2 : 0; } t;", "7" )]
     [DataRow( "int F( string s ) { try { return int.Parse( s ); } catch ( FormatException ) when ( int.Parse( s ) == 0 ) { return 6; } catch { return s.Length; } } F( \"x\" ) + F( \"6\" );", "7" )]
+    [DataRow( "var t = 0; try { int.Parse( \"x\" ); } catch ( FormatException e ) when ( new[] { 1 }.Any( x => e.Message.Length > x ) ) { t = 7; } t;", "7" )]
+    [DataRow( "var t = 0; try { int.Parse( \"x\" ); } catch ( FormatException e ) when ( new[] { 1 }.Any( x => e != null ) ) { t = e.Message.Length > 1 ? 7 : 1; } t;", "7" )]
+    [DataRow( "var t = 0; try { int.Parse( \"x\" ); } catch ( FormatException e ) when ( e != null ) { var f = () => e.Message.Length > 1 ? 7 : 1; t = f(); } t;", "7" )]
+    [DataRow( "var t = 0; try { int.Parse( \"x\" ); } catch ( FormatException e ) when ( e.Message.Length > 1 ) { var f = () => e.Message.Length > 1 ? 7 : 1; t = f(); } t;", "7" )]
+    [DataRow( "var t = 0; try { int.Parse( \"x\" ); } catch ( FormatException e ) when ( ( e = null ) == null ) { t = e == null ? 7 : 1; } t;", "7" )]
+    [DataRow( "var t = 0; try { int.Parse( \"x\" ); } catch ( FormatException e ) { var f = () => e.Message.Length > 1 ? 7 : 1; t = f(); } t;", "7" )]
+    [DataRow( "try { int.Parse( \"x\" ); } catch ( FormatException e ) when ( e != null ) { try { int.Parse( \"yy\" ); } catch ( FormatException g ) when ( e.Message != g.Message ) { try { int.Parse( \"z\" ); } catch when ( e.Message.Length + 1 == g.Message.Length ) { e.Message.Length + 1 == g.Message.Length ? 7 : 1; } } }", "7" )]
+    [DataRow( "try { int.Parse( \"x\" ); } catch ( FormatException e ) { try { int.Parse( \"y\" ); } catch ( FormatException ) when ( new[] { 1 }.Any( x => int.Parse( e.Message ) == x ) ) { 6; } catch { e.Message.Contains( \"'x'\" ) ? 7 : 1; } }", "7" )]
     public void When_ShouldCatch( string script, string expected ) => Check( script, expected );
 
     [TestMethod]
