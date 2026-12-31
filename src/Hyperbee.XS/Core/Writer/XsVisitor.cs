@@ -492,7 +492,7 @@ internal class XsVisitor( XsWriterContext context ) : DeepVisitor
             }
         }
 
-        Visit( node.Reduce() );
+        Visit( node is CompiledScript script ? script.Body : node.Reduce() );
 
         return node;
     }

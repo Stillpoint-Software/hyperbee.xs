@@ -1,6 +1,7 @@
 ﻿using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using Hyperbee.Collections;
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
 using Parlot;
@@ -109,6 +110,8 @@ public partial class XsParser
 
         using var _ = CheckedMath.Set( false );
 
+        var inputs = scope?.Variables.EnumerateItems( LinkedNode.All ).Select( item => item.Value ).ToArray() ?? [];
+
         try
         {
             var result = _xs.Parse( context );
@@ -116,7 +119,7 @@ public partial class XsParser
             foreach ( var warning in context.Warnings?.Finish( script, result ) ?? [] )
                 options.Warnings!.Add( warning );
 
-            return result;
+            return options.AssemblyName == null ? CompiledScript.Wrap( result, inputs ) : result;
         }
         catch ( ParseException ex )
         {

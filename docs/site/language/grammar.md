@@ -763,24 +763,23 @@ XS uses version 1.7.20 of Hyperbee.Expressions and version 1.7.16 of the Hyperbe
 those versions is known that a script can reach. The packages bring them, so only a host that forces an older
 version has the defects below.
 
-Six limits remain:
+Four limits remain:
 
 - Expressions and blocks can be 800 levels deep, and functions, lambdas and `async` blocks 100. An `if` with
   a block takes two levels, so a chain of 390 `else if` fits. A deeper script is refused with a syntax error.
-- With .NET's interpreter, which a host gets with `Compile( preferInterpretation: true )`, a function can't
-  change a field of a struct that is itself in an array or another struct, as in `F( ref a[0].Item2 )`. The
-  change is lost. `xs run`, the prompt and notebooks don't use the interpreter, and do it right.
-- With .NET's interpreter, `Interlocked.Add( ref r, 1 )` and `Interlocked.Increment( ref r )` aren't atomic, because
-  the interpreter gives the method a copy of the variable. Changes from several threads can get lost. The other
-  methods of `Interlocked` that take a `ref` probably have the same limit, but only these two were measured. Use a
-  `lock`, or compile the script.
-- With .NET's interpreter, a `catch` with a `when` can miss an exception that comes from the middle of an expression,
-  as in `try { t += int.Parse( s ); } catch ( FormatException ) when ( t > 0 ) { t = 0; }`. The exception leaves the
-  `try`. Give the result of the call a variable first, or test the condition inside the `catch`.
+- Where .NET can't compile code while it runs, such as in an app with ahead-of-time compilation, there is only
+  .NET's interpreter. It gives a `ref` parameter a copy of the variable. So `Interlocked` isn't atomic there, and
+  the change of `F( ref a[0].Item2 )` is lost. A `catch` with a `when` misses an exception from the middle of an
+  expression, as in `t += int.Parse( s )`. Everywhere else these work, see below.
 - With .NET's interpreter, a library or package stays loaded after a script uses it, also when the host drops the
   script. A host that loads many of them should compile its scripts.
 - With the .NET Standard build, XS can't load two different libraries with the same assembly name in one process.
   The second one gives the error "Assembly with same name is already loaded".
+
+A host can choose .NET's interpreter with `Compile( preferInterpretation: true )`. A script that passes a variable
+with `ref`, or has a `catch` with a `when`, then compiles itself when it first runs, because the interpreter would
+give a wrong result. That took 1 to 2 milliseconds for short scripts, once for each delegate. Other scripts run in
+the interpreter.
 
 With version 1.7.19 of Hyperbee.Expressions or older, a `foreach` over an `int[]` that is used as a `uint[]`, as in
 `(uint[]) (object) numbers`, fails with an `InvalidCastException`. The same goes for other pairs of integers of one size.

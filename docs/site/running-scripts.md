@@ -132,6 +132,10 @@ var run = HyperbeeCompiler.Compile( lambda ); // Hyperbee.Expressions.Compiler
 
 The `Hyperbee.XS` package brings `Hyperbee.Expressions.Compiler` with it.
 
+.NET can also run the lambda in its interpreter, with `lambda.Compile( preferInterpretation: true )`. A script that runs once starts faster there. The interpreter passes a copy to a `ref` parameter, which breaks `Interlocked`, and it can miss an exception in a `catch` with a `when`. So a script that uses one of these compiles itself when it first runs, also in the interpreter, and gives the right result.
+
+In the tree, such a script is one expression that reduces to the rest. A visitor sees everything in it as usual.
+
 ## Cancelling a parse
 
 `Parse` accepts a `CancellationToken`, and `XsCompileOptions.ParseCancellation` does the same for `Compile`. It also cancels a package download that the script asked for.

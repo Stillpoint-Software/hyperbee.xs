@@ -17,11 +17,9 @@ public static class StateExtensions
 
         try
         {
-            var parsed = parser.Parse( script, scope, options );
+            var parsed = CompiledScript.Unwrap( parser.Parse( script, scope, options ) );
 
-            return parsed
-                .WithState( scope, state )
-                .WithTupleNames( parsed );
+            return CompiledScript.Wrap( parsed.WithState( scope, state ).WithTupleNames( parsed ), [] );
         }
         catch
         {

@@ -66,6 +66,21 @@ public class PromptSessionTests
         CollectionAssert.AreEqual( new object[] { 42, 42, 42 }, results[2..] );
     }
 
+    public static void Many( Action step ) => Parallel.For( 0, 20000, _ => step() );
+
+    [TestMethod]
+    [DataRow( "var r = 0;", "Interlocked.Increment( ref r );", "r;" )]
+    [DataRow( "var t = ( 0, 0 );", "Interlocked.Increment( ref t.Item2 );", "t.Item2;" )]
+    [DataRow( "var t = ( 0, ( 0, 0 ) );", "Interlocked.Increment( ref t.Item2.Item1 );", "t.Item2.Item1;" )]
+    [DataRow( "var a = new ( int, int )[1];", "Interlocked.Increment( ref a[0].Item2 );", "a[0].Item2;" )]
+    [DataRow( "var t = ( 0, 0 ); void Add( ref int x ) { Interlocked.Increment( ref x ); }", "Add( ref t.Item2 );", "t.Item2;" )]
+    public void Interlocked_ShouldLoseNoChange( string first, string step, string last )
+    {
+        var results = Session( $"using System.Threading; {first}", $"using System.Threading; using Hyperbee.XS.Tests; PromptSessionTests.Many( () => {{ {step} }} );", last );
+
+        Assert.AreEqual( 20000, results[2], $"{results[1]}" );
+    }
+
     [TestMethod]
     public void AScriptThatThrows_ShouldKeepTheVariables()
     {

@@ -38,6 +38,8 @@ public class LibraryBlockTests
     private static readonly string[] Scripts =
     [
         "Tools.Scale( 10 );",
+        "var a = new int[1]; System.Threading.Interlocked.Add( ref a[0], Tools.Scale( 10 ) ); a[0];",
+        "var t = 1; try { t += int.Parse( \"x\" ); } catch when ( t > 0 ) { t = Tools.Make( 10 ).Value; } t;",
         "async { Tools.Scale( 10 ); };",
         "async { await Task.Delay( 1 ); Tools.Scale( 10 ); };",
         "async { var item = Tools.Make( 10 ); await Task.Delay( 1 ); item.Value; };",
@@ -201,6 +203,7 @@ public class LibraryBlockTests
     [TestMethod]
     [DataRow( Compiler.Hyperbee, "Tools.Scale( 10 );" )]
     [DataRow( Compiler.Hyperbee, "var item = Tools.Make( 10 ); item.Value;" )]
+    [DataRow( Compiler.Hyperbee, "var a = new int[1]; System.Threading.Interlocked.Add( ref a[0], Tools.Scale( 10 ) ); a[0];" )]
     [DataRow( Compiler.Hyperbee, "Tools.Use( null );" )]
     [DataRow( Compiler.Hyperbee, "Tools.UseSize( null );" )]
     [DataRow( Compiler.Hyperbee, "async { await Task.Delay( 1 ); Tools.Scale( 10 ); };" )]
@@ -208,6 +211,7 @@ public class LibraryBlockTests
     [DataRow( Compiler.Hyperbee, "enumerable { yield Tools.Make( 10 ); };" )]
     [DataRow( Compiler.System, "Tools.Scale( 10 );" )]
     [DataRow( Compiler.System, "var item = Tools.Make( 10 ); item.Value;" )]
+    [DataRow( Compiler.System, "var a = new int[1]; System.Threading.Interlocked.Add( ref a[0], Tools.Scale( 10 ) ); a[0];" )]
     [DataRow( Compiler.System, "Tools.Use( null );" )]
     [DataRow( Compiler.System, "Tools.UseSize( null );" )]
     [DataRow( Compiler.System, "async { await Task.Delay( 1 ); Tools.Scale( 10 ); };" )]
