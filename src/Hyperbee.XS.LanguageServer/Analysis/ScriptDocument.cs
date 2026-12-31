@@ -147,7 +147,23 @@ internal sealed class ScriptDocument
     public ScriptName? FindDeclaration( string text, int offset, CancellationToken cancellation = default ) =>
         IsTooDeep( text ) ? null : Run( () => ReadNames( text, cancellation ).FindDeclaration( offset ) );
 
+    /// <summary>
+    /// Finds the name at a place that can get another name, or says why there is none.
+    /// </summary>
+    public (ScriptName? Name, string? Refusal) FindName( string text, int offset, CancellationToken cancellation = default ) =>
+        IsTooDeep( text ) ? (null, TooDeep) : Run( () => CreateRenamer( cancellation ).Find( text, offset ) );
+
+    /// <summary>
+    /// Gives the name at a place another name, everywhere in the script.
+    /// </summary>
+    public Renaming Rename( string text, int offset, string newName, CancellationToken cancellation = default ) =>
+        IsTooDeep( text ) ? new Renaming( [], TooDeep ) : Run( () => CreateRenamer( cancellation ).Rename( text, offset, newName ) );
+
+    private static readonly string TooDeep = $"The script has more than {ScriptLexer.MaxDepth} brackets inside each other, so the editor doesn't read it.";
+
     private static bool IsTooDeep( string text ) => ScriptLexer.Read( text ).TooDeep != null;
+
+    private Renamer CreateRenamer( CancellationToken cancellation ) => new( Bench.Config, text => ReadNames( text, cancellation ) );
 
     /// <summary>
     /// Finds the names of a script, and where each is declared.
@@ -232,6 +248,8 @@ internal sealed class ScriptDocument
     private sealed class Workbench
     {
         private readonly XsParser _parser;
+
+        public XsConfig Config { get; }
         private TypeCatalog? _types;
 
         public ScriptResolver Resolver { get; }
@@ -260,10 +278,12 @@ internal sealed class ScriptDocument
                 .. (types?.Packages ?? []).Where( package => !Packages.TryLoad( Resolver, package ) ).Select( package => $"The package '{package}' is not on this computer. Run the script once to download it." )
             ];
 
-            _parser = new XsParser( new XsConfig( Resolver )
+            Config = new XsConfig( Resolver )
             {
                 Extensions = [.. XsExtensions.Extensions().Where( extension => extension is not PackageParseExtension ), Packages]
-            } );
+            };
+
+            _parser = new XsParser( Config );
         }
 
         public Exception? Parse( string text, ParseScope? scope, List<XsWarning>? warnings, CancellationToken cancellation, XsDebugger? debugger, NameCollector? names )
