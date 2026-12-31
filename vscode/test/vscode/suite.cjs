@@ -74,10 +74,15 @@ const tests = {
             await document.save();
             assert.equal( document.getText(), 'if ( true )\n{\n1;  \n}\n2;\n' );
 
+            try {
             await until( async () => {
                 await vscode.commands.executeCommand( 'editor.action.formatDocument' );
                 return document.getText() === 'if ( true )\n{\n    1;\n}\n2;\n';
             }, 'the new text' );
+            } catch ( error ) {
+                const edits = await vscode.commands.executeCommand( 'vscode.executeFormatDocumentProvider', document.uri, { tabSize: 4, insertSpaces: true } );
+                throw new Error( `${error.message}: ${JSON.stringify( { text: document.getText(), active: vscode.window.activeTextEditor?.document.uri.toString(), options: vscode.window.activeTextEditor?.options, tab: vscode.window.tabGroups.activeTabGroup.activeTab?.label, tabs: vscode.window.tabGroups.all.flatMap( group => group.tabs.map( tab => tab.label ) ), language: document.languageId, edits } )}` );
+            }
         },
 
         'a hover shows the type of a name': async () => {
