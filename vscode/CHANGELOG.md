@@ -19,6 +19,7 @@ The versions below are the builds before the first release with the extension.
 - An error marks the wrong value or name where it marked a keyword, a bracket or a `;` before: the `"a"` in `1 is "a";`, and the `Foo` in `new List<Foo>();`
 - Hover over a name to see its type, or the parameters of a function
 - Breakpoints with a condition, a hit count or a log message
+- A watch, the debug console and the condition of a breakpoint can use a `ref` parameter
 - The debug console waits for an expression that takes long, with a message to cancel it
 - Tuples in a `HashSet<T>`, and in other collections without an index, show the names of their values
 - Completion offers the parameter names of a delegate, such as `x` and `y` for a `Comparison<int>`

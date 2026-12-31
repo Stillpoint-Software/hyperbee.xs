@@ -57,7 +57,7 @@ internal sealed class ScriptEvaluator( XsConfig config, ScriptServices services 
         var scope = new ParseScope();
         scope.EnterScope( FrameType.Method );
 
-        foreach ( var (name, definition) in stop.Definitions )
+        foreach ( var (name, definition) in ToVariables( stop.Definitions ) )
             scope.Variables.Add( name, definition );
 
         if ( targetType != null )
@@ -104,6 +104,8 @@ internal sealed class ScriptEvaluator( XsConfig config, ScriptServices services 
     /// <exception cref="RequestException">The code is wrong.</exception>
     public CompiledCode Compile( IReadOnlyDictionary<string, ParameterExpression> definitions, string text, Type type )
     {
+        definitions = ToVariables( definitions );
+
         var scope = new ParseScope();
         scope.EnterScope( FrameType.Method );
 
@@ -141,6 +143,12 @@ internal sealed class ScriptEvaluator( XsConfig config, ScriptServices services 
 
         return (CompiledCode) services.Compile( Expression.Lambda<CompiledCode>( body, values ) ).DynamicInvoke();
     }
+
+    // The code works on copies of the variables, so a "ref" parameter is a variable like any other there. As a
+    // parameter, only its own function could use it.
+
+    private static Dictionary<string, ParameterExpression> ToVariables( IReadOnlyDictionary<string, ParameterExpression> definitions ) =>
+        definitions.ToDictionary( item => item.Key, item => item.Value.IsByRef ? Expression.Variable( item.Value.Type, item.Value.Name ).WithTupleNames( item.Value ) : item.Value );
 
     private static readonly MethodInfo ReadMethod = typeof( ScriptEvaluator ).GetMethod( nameof( Read ), BindingFlags.NonPublic | BindingFlags.Static );
 
