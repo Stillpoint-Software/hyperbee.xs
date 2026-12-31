@@ -111,6 +111,30 @@ public class PromptSessionTests
         Assert.AreEqual( expected, Expression.Lambda( new XsParser( TestInitializer.XsConfig ).Parse( script ) ).Compile().DynamicInvoke() );
 
     [TestMethod]
+    public void Span_ShouldLiveForItsCommand() =>
+        CollectionAssert.AreEqual(
+            new object[] { 2, 7, 7, 3, nameof( SyntaxException ), 4 },
+            Session( "var n = new int[] { 1, 2 }; n.Length;", "Span<int> s = n; s[0] = 7; var first = s[0]; first;", "n[0];", "var s = 3; s;", "ReadOnlySpan<char> t = \"abcd\"; u;", "ReadOnlySpan<char> t = \"abcd\"; t.Length;" ) );
+
+    [TestMethod]
+    [DataRow( "Span<int> s = n; s;" )]
+    [DataRow( "\"abc\".AsSpan();" )]
+    public void SpanResult_ShouldSayWhatToDo_AndLeaveTheSession( string script )
+    {
+        var parser = new XsParser( TestInitializer.XsConfig );
+        var scope = new ParseScope();
+        var state = new Dictionary<string, object>();
+        scope.EnterScope( FrameType.Method );
+
+        parser.ParseWithState( "var n = new int[] { 1, 2 };", scope, state ).InvokeWithState( scope );
+
+        var error = Assert.ThrowsExactly<NotSupportedException>( () => parser.ParseWithState( script, scope, state ).InvokeWithState( scope ) );
+
+        Assert.AreEqual( "The result of the script is a span, which can't be shown. Copy its items first, as in 'ToArray()'.", error.Message );
+        Assert.AreEqual( 2, parser.ParseWithState( "n.Length;", scope, state ).InvokeWithState( scope ) );
+    }
+
+    [TestMethod]
     public void ToXS_ShouldWriteNotOnANumberAsAComplement() =>
         Assert.Contains( "~5", Expression.Not( Expression.Constant( 5 ) ).ToXS() );
 

@@ -158,6 +158,18 @@ public class OutputTests
         Assert.AreEqual( code == 1, error.Contains( "Error executing script: " ), error );
     }
 
+    [TestMethod]
+    [DataRow( "Span<int> s = [1, 2]; s;" )]
+    [DataRow( "\"abc\".AsSpan();" )]
+    public void SpanResult_ShouldSayWhatToDo( string script )
+    {
+        var (output, error, exitCode) = RunTool( script );
+
+        Assert.AreEqual( 1, exitCode );
+        Assert.AreEqual( "", output );
+        Assert.Contains( "Error executing script: The result of the script is a span, which can't be shown. Copy its items first, as in 'ToArray()'.", error );
+    }
+
     private static (string Output, string Error, int ExitCode) RunTool( string script )
     {
         var start = new ProcessStartInfo( "dotnet", [typeof( RunFileCommand ).Assembly.Location, "run", "script", script] )

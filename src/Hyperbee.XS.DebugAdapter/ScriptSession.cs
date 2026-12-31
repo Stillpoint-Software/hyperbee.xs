@@ -140,6 +140,9 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
             var options = new XsCompileOptions { Debugger = _debugger, ScriptName = settings.Program, Warnings = warnings };
             var script = new XsParser( config ).Parse( File.ReadAllText( settings.Program ), null, options );
 
+            if ( script.Type.IsByRefLike )
+                throw new RequestException( "The result of the script is a span, which can't be shown. Copy its items first, as in 'ToArray()'." );
+
             _run = _services.Compile( _debugger == null ? script : ErrorStops.AddTo( script, this ) );
         }
         catch ( SyntaxException exception )

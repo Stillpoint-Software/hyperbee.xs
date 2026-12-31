@@ -218,6 +218,9 @@ internal static class Script
     {
         var expression = Parse( script, config );
 
+        if ( expression.Type.IsByRefLike )
+            throw new NotSupportedException( "The result of the script is a span, which can't be shown. Copy its items first, as in 'ToArray()'." );
+
         var lambda = Expression.Lambda( expression );
         var compiled = HyperbeeCompiler.Compile( lambda );
         var result = StateExtensions.WaitForResultAsync( compiled.DynamicInvoke() ).GetAwaiter().GetResult();

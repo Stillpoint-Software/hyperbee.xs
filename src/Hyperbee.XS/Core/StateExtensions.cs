@@ -35,12 +35,15 @@ public static class StateExtensions
 
     public static object InvokeWithState( this Expression expression, ParseScope scope )
     {
-        var delegateType = expression.Type == typeof( void )
-            ? typeof( Action )
-            : typeof( Func<> ).MakeGenericType( expression.Type );
-
         try
         {
+            if ( expression.Type.IsByRefLike )
+                throw new NotSupportedException( "The result of the script is a span, which can't be shown. Copy its items first, as in 'ToArray()'." );
+
+            var delegateType = expression.Type == typeof( void )
+                ? typeof( Action )
+                : typeof( Func<> ).MakeGenericType( expression.Type );
+
             return Expression
                 .Lambda( delegateType, expression )
                 .Compile()
@@ -151,10 +154,11 @@ public static class StateExtensions
         var indexerProperty = typeof( Dictionary<string, object> ).GetProperty( "Item" )!;
 
         // The nearest variable of a name comes first. One that it hides can still be read: var x = x + 1
+        // Nothing can keep a span, so it stays a variable of its command
 
         foreach ( var (name, parameter) in scope.Variables.EnumerateItems( LinkedNode.All ) )
         {
-            if ( scope.IsDeclared( parameter ) || localVariables.ContainsKey( parameter ) )
+            if ( scope.IsDeclared( parameter ) || localVariables.ContainsKey( parameter ) || parameter.Type.IsByRefLike )
                 continue;
 
             if ( SharedVariable.Find( state, parameter, create: finder.Found.Contains( parameter ) ) is { } shared )
@@ -220,7 +224,7 @@ public static class StateExtensions
         var newVariables = scope.Variables.Pop().Dictionary;
         foreach ( var variable in newVariables )
         {
-            if ( !scope.IsDeclared( variable.Value ) )
+            if ( !scope.IsDeclared( variable.Value ) && !variable.Value.Type.IsByRefLike )
                 scope.Variables[variable.Key] = variable.Value;
         }
     }

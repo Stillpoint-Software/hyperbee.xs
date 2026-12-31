@@ -63,6 +63,19 @@ public class LaunchTests
     }
 
     [TestMethod]
+    [DataRow( false )]
+    [DataRow( true )]
+    public async Task Launch_ShouldSayWhatToDo_WhenTheResultIsASpan( bool noDebug )
+    {
+        await using var client = new DebugClient( "Span<int> s = [1, 2];\ns;" );
+
+        await client.Request( "initialize" );
+        var error = await client.RequestError( "launch", new JsonObject { ["program"] = client.Program, ["noDebug"] = noDebug } );
+
+        Assert.AreEqual( "The result of the script is a span, which can't be shown. Copy its items first, as in 'ToArray()'.", error );
+    }
+
+    [TestMethod]
     [DataRow( "async { await Task.Delay( 1 ); TestLibrary.Twice( 21 ); };" )]
     [DataRow( "async { var tuple = TestLibrary.Tuple( 42, \"a\" ); await Task.Delay( 1 ); tuple[0]; };" )]
     [DataRow( "async { var library = new TestLibrary(); await Task.Delay( 1 ); library.Number + 37; };" )]
