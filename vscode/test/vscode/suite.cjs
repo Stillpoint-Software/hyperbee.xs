@@ -107,6 +107,18 @@ const tests = {
             assert.equal( ( await find( 2, 10 ) ).length, 0 );
         },
 
+        'a rename changes each use, or says why it cannot': async () => {
+            const { document } = await open( 'var x = 1;\nvar z = 2;\n`{x} x`;\n' );
+            const rename = name => vscode.commands.executeCommand( 'vscode.executeDocumentRenameProvider', document.uri, new vscode.Position( 0, 4 ), name );
+
+            const edit = await until( () => rename( 'total' ), 'the changes' );
+            assert.ok( await vscode.workspace.applyEdit( edit ) );
+            assert.equal( document.getText().replace( /\r/g, '' ), 'var total = 1;\nvar z = 2;\n`{total} x`;\n' );
+
+            await assert.rejects( async () => await rename( 'z' ), /already has the name 'z' in line 2/ );
+            assert.match( document.getText(), /var total = 1;/ );
+        },
+
         'a dot offers the members': async () => {
             const { document, editor } = await open( 'var list = new List<int>();\n' );
 

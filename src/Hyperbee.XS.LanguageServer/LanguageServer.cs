@@ -13,6 +13,11 @@ internal sealed class LanguageServer( Stream input, Stream output )
     private const int MethodNotFound = -32601;
     private const int InternalError = -32603;
     private const int RequestCancelled = -32800;
+    private const int RequestFailed = -32803;
+
+    // The message is for the user, and nothing is wrong with the server
+    private sealed class RequestRefusedException( string message ) : Exception( message );
+
     private sealed class OpenFile( string text, JsonNode? version )
     {
         public ScriptDocument Document { get; } = new();
@@ -120,6 +125,14 @@ internal sealed class LanguageServer( Stream input, Stream output )
                     StartDefinition( id, parameters! );
                     break;
 
+                case "textDocument/prepareRename":
+                    StartPrepareRename( id, parameters! );
+                    break;
+
+                case "textDocument/rename":
+                    StartRename( id, parameters! );
+                    break;
+
                 case "xs/breakpointLines":
                     StartBreakpointLines( id, parameters! );
                     break;
@@ -144,6 +157,7 @@ internal sealed class LanguageServer( Stream input, Stream output )
             ["completionProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray( "." ) },
             ["hoverProvider"] = true,
             ["definitionProvider"] = true,
+            ["renameProvider"] = new JsonObject { ["prepareProvider"] = true },
             ["documentFormattingProvider"] = true,
             ["documentRangeFormattingProvider"] = true
         },
@@ -203,6 +217,52 @@ internal sealed class LanguageServer( Stream input, Stream output )
         Start( id, cancellation => file?.Document.FindDeclaration( text, offset, cancellation ) is { } name
             ? new JsonObject { ["uri"] = uri, ["range"] = ToRange( text, name ) }
             : null );
+    }
+
+    // The editor asks this before it lets the user write the new name
+
+    private void StartPrepareRename( JsonNode id, JsonNode parameters )
+    {
+        var (_, file, text, offset) = ReadPlace( parameters );
+
+        Start( id, cancellation =>
+        {
+            if ( file == null )
+                return null;
+
+            var (name, refusal) = file.Document.FindName( text, offset, cancellation );
+
+            return name == null
+                ? throw new RequestRefusedException( refusal! )
+                : new JsonObject { ["range"] = ToRange( text, name ), ["placeholder"] = name.Name };
+        } );
+    }
+
+    private void StartRename( JsonNode id, JsonNode parameters )
+    {
+        var (uri, file, text, offset) = ReadPlace( parameters );
+        var newName = ((string) parameters["newName"]!).Trim();
+
+        Start( id, cancellation =>
+        {
+            if ( file == null )
+                return null;
+
+            var renaming = file.Document.Rename( text, offset, newName, cancellation );
+
+            if ( renaming.Refusal != null )
+                throw new RequestRefusedException( renaming.Refusal );
+
+            var map = new LineMap( text );
+
+            return new JsonObject
+            {
+                ["changes"] = new JsonObject
+                {
+                    [uri] = new JsonArray( [.. renaming.Edits.Select( edit => new JsonObject { ["range"] = map.ToRange( edit.Start, edit.End ), ["newText"] = edit.Text } )] )
+                }
+            };
+        } );
     }
 
     // The text is taken before the next message is read, so that it is the one the editor asked about
@@ -276,6 +336,10 @@ internal sealed class LanguageServer( Stream input, Stream output )
             catch ( OperationCanceledException )
             {
                 await FailAsync( id, RequestCancelled, "The request was cancelled." ).ConfigureAwait( false );
+            }
+            catch ( RequestRefusedException refused )
+            {
+                await FailAsync( id, RequestFailed, refused.Message ).ConfigureAwait( false );
             }
             catch ( Exception exception )
             {

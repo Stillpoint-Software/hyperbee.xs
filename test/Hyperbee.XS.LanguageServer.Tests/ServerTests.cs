@@ -128,6 +128,33 @@ public class ServerTests
 
     [TestMethod]
     [Timeout( 60_000, CooperativeCancellation = true )]
+    public async Task Server_ShouldRename_OrSayWhyNot()
+    {
+        await using var client = await Client.Start( TestContext.CancellationToken );
+        await client.Open( "var x = 1;\nx + Math.PI;" );
+
+        Assert.AreEqual( "x", (string?) (await client.Request( "textDocument/prepareRename", Position( 1, 1 ) ))["placeholder"] );
+
+        var edits = (await client.Request( "textDocument/rename", Rename( " total " ) ))["changes"]![Uri]!.AsArray();
+        Assert.AreEqual( "0,4 total 1,0 total", string.Join( " ", edits.Select( edit => $"{edit!["range"]!["start"]!["line"]},{edit["range"]!["start"]!["character"]} {edit["newText"]}" ) ) );
+
+        var error = (await client.Send( "textDocument/rename", Rename( "if" ) ))["error"]!;
+        Assert.AreEqual( -32803, (int) error["code"]! );
+        Assert.AreEqual( "'if' can't be a name.", (string?) error["message"] );
+
+        error = (await client.Send( "textDocument/prepareRename", Position( 1, 6 ) ))["error"]!;
+        Assert.AreEqual( "Only a variable, a function, a parameter or a label of the script can get another name.", (string?) error["message"] );
+
+        static JsonObject Rename( string name )
+        {
+            var parameters = Position( 1, 0 );
+            parameters["newName"] = name;
+            return parameters;
+        }
+    }
+
+    [TestMethod]
+    [Timeout( 60_000, CooperativeCancellation = true )]
     public async Task Server_ShouldUseTheTypesOfALaunchConfiguration()
     {
         const string Code = "Microsoft.VisualStudio.TestTools.UnitTesting.Assert.IsTrue( true );";
