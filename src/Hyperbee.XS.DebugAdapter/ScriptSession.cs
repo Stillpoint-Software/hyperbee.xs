@@ -55,8 +55,10 @@ internal sealed record PlacedBreakpoint( int Id, BreakpointRequest Request, Debu
 /// </summary>
 internal sealed class ScriptSession( ProtocolConnection connection, StandardStreams streams ) : IErrorListener
 {
-    // Room for a script that calls itself often, because the checks for the debugger take some
-    private const int StackSize = 16 * 1024 * 1024;
+    // Room for a script that calls itself often, because the checks for the debugger take some. In a 32-bit process a call
+    // takes about a third of it. With the same size there, calls without end take very long, because each garbage
+    // collection reads the whole stack.
+    private static readonly int StackSize = (IntPtr.Size == 8 ? 16 : 4) * 1024 * 1024;
 
     // An error shows this many calls, and the script that made the first one
     private const int MaxCalls = 20;
@@ -331,7 +333,7 @@ internal sealed class ScriptSession( ProtocolConnection connection, StandardStre
 
     private static void CheckStack( FunctionCall call )
     {
-        if ( call.Kind == FunctionCallKind.Enter && !RuntimeHelpers.TryEnsureSufficientExecutionStack() )
+        if ( call.Kind == FunctionCallKind.Enter && !ScriptEvaluator.HasStack )
             throw new InsufficientExecutionStackException( $"{(call.Name == null ? "A function" : $"The function '{call.Name}'")} was called too deep, inside {call.Depth - 1} other calls. A function that calls itself needs an end." );
     }
 

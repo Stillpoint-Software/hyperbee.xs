@@ -1,5 +1,6 @@
 ﻿using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using Hyperbee.XS.Core;
 
@@ -16,6 +17,15 @@ internal sealed class ScriptEvaluator( XsConfig config, ScriptServices services 
     /// How long code of the debugger can take when the script waits for it.
     /// </summary>
     public static readonly TimeSpan MaxTime = TimeSpan.FromSeconds( 5 );
+
+    // The stack that code of the debugger can use. It is what .NET gives a thread on Windows, while one on Linux has more,
+    // and the thread of the script has much more. Calls without end take too long there: each garbage collection reads the
+    // whole stack.
+    private const int MaxStack = 1536 * 1024;
+
+    // Where the stack was when the code of the debugger began, or 0
+    [ThreadStatic]
+    private static nint _stackStart;
 
     // When the code that the script waits for has to end, or 0
     [ThreadStatic]
@@ -34,7 +44,23 @@ internal sealed class ScriptEvaluator( XsConfig config, ScriptServices services 
     public static bool IsInspecting
     {
         get => Inspecting.Value;
-        set => Inspecting.Value = value;
+        set
+        {
+            Inspecting.Value = value;
+            _stackStart = value ? StackPlace() : 0;
+        }
+    }
+
+    /// <summary>
+    /// Whether there is room on the stack for another call.
+    /// </summary>
+    public static bool HasStack => RuntimeHelpers.TryEnsureSufficientExecutionStack() && (_stackStart == 0 || _stackStart - StackPlace() < MaxStack);
+
+    [MethodImpl( MethodImplOptions.NoInlining )]
+    private static unsafe nint StackPlace()
+    {
+        byte here;
+        return (nint) (&here);
     }
 
     /// <summary>

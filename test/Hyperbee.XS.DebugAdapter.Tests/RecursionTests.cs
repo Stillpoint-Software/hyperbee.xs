@@ -1,4 +1,7 @@
-﻿namespace Hyperbee.XS.DebugAdapter.Tests;
+﻿using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace Hyperbee.XS.DebugAdapter.Tests;
 
 /// <summary>
 /// Functions that call themselves often, or without end.
@@ -6,6 +9,13 @@
 [TestClass]
 public class RecursionTests
 {
+    // A garbage collection reads the whole stack, so the time grows with the square of the calls
+
+    private const int MostCalls = 200_000;
+    private const int MostCallsForTheDebugger = 50_000;
+
+    private static int CallsIn( string message ) => int.Parse( Regex.Match( message, @"was called too deep, inside (\d+) other calls" ).Groups[1].Value );
+
     [TestMethod]
     public async Task Recursion_ShouldSayWhatIsWrong_WhenItHasNoEnd()
     {
@@ -20,6 +30,7 @@ public class RecursionTests
         Assert.MatchesRegex( @"^   \.\.\. \d+ more calls$", lines[^2] );
         Assert.AreEqual( $"   at (script) in {client.Program}:5:1", lines[^1] );
         Assert.IsLessThan( 30, lines.Length );
+        Assert.IsLessThan( MostCalls, CallsIn( lines[0] ) );
     }
 
     [TestMethod]
@@ -37,8 +48,23 @@ public class RecursionTests
         await using var client = await DebugClient.Start( "int f( int n ) { return f( n + 1 ) + 1; }\nvar x = 1;\nx;", [3] );
         await client.WaitForStop();
 
-        Assert.Contains( "The function 'f' was called too deep", await client.EvaluateError( "f( 1 )" ) );
+        Assert.IsLessThan( MostCallsForTheDebugger, CallsIn( await client.EvaluateError( "f( 1 )" ) ) );
         Assert.AreEqual( "2", await client.Evaluate( "x + 1" ) );
+
+        await client.Continue();
+        Assert.AreEqual( 0, await client.WaitForEnd() );
+    }
+
+    [TestMethod]
+    public async Task Recursion_ShouldEndACondition_AndNotTheScript()
+    {
+        await using var client = new DebugClient( "int f( int n ) { return f( n + 1 ) + 1; }\nvar x = 1;\nx;" );
+        await client.Launch();
+        await client.SetBreakpoints( client.Program, [new JsonObject { ["line"] = 3, ["condition"] = "f( 1 ) == 1" }] );
+        await client.Request( "configurationDone" );
+        await client.WaitForStop();
+
+        Assert.IsLessThan( MostCallsForTheDebugger, CallsIn( client.Output( "stderr" ) ) );
 
         await client.Continue();
         Assert.AreEqual( 0, await client.WaitForEnd() );
