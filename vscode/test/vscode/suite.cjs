@@ -107,10 +107,18 @@ const tests = {
                         tried[ name ] = String( problem );
                     }
                 };
+                const all = () => vscode.workspace.textDocuments.map( item => [ item.uri.toString().slice( -20 ), item.getText().slice( 0, 60 ) ] );
+                tried.before = all();
                 await attempt( 'typed', [ 'type', { text: 'Z' } ] );
+                tried.after = all();
                 await attempt( 'undone', [ 'undo' ] );
-                await attempt( 'sideBarClosed', [ 'workbench.action.closeAuxiliaryBar' ], [ 'workbench.action.focusActiveEditorGroup' ], [ 'editor.action.formatDocument' ] );
-                await attempt( 'shownAgain', [ 'workbench.action.focusSideBar' ], [ 'workbench.action.focusFirstEditorGroup' ], [ 'editor.action.formatDocument' ] );
+                await attempt( 'otherTab', [ 'workbench.action.nextEditor' ] );
+                await attempt( 'backAndFormat', [ 'workbench.action.nextEditor' ], [ 'editor.action.formatDocument' ] );
+                tried.activeThen = vscode.window.activeTextEditor?.document.uri.toString().slice( -20 );
+                await attempt( 'closed', [ 'workbench.action.closeAllEditors' ] );
+                await vscode.window.showTextDocument( document );
+                await attempt( 'reopenedAndFormat', [ 'editor.action.formatDocument' ] );
+                tried.end = all();
                 console.log( JSON.stringify( tried ) );
                 error.message += ' WINDOW ' + await look();
                 error.message += ' TRIED ' + JSON.stringify( tried ) + ' FOCUSED ' + vscode.window.state.focused;
