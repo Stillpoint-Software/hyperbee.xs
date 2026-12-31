@@ -100,6 +100,25 @@ public class DiagnosticTests
         Assert.AreEqual( "=", "var x =   \n\n"[problem.Start..problem.End] );
     }
 
+    // Such a script compiles itself, so its tree has one more node
+
+    [TestMethod]
+    [DataRow( "var n = 1;\nInterlocked.Increment( ref n );\n«n == 1»;\nn;", "n", "int n" )]
+    [DataRow( "var n = 1;\ntry { n++; } catch ( Exception e ) when ( n > 1 ) { n = 0; }\n«n == 1»;\nn;", "n", "int n" )]
+    public void Analyze_ShouldWork_WhenAScriptCompilesItself( string marked, string name, string hover )
+    {
+        var (text, start, _) = Script.Read( marked );
+        var plain = Script.Analyze( "var n = 1;\nn == 1;\nn;" ).Single();
+        var problem = Script.Analyze( text ).Single();
+
+        Assert.AreEqual( ProblemSeverity.Warning, problem.Severity );
+        Assert.AreEqual( plain.Message, problem.Message );
+
+        Assert.AreEqual( hover, new ScriptDocument().Describe( text, start )?.Text );
+        Assert.AreEqual( text.IndexOf( name + " =", StringComparison.Ordinal ), new ScriptDocument().FindDeclaration( text, start )?.Offset );
+        Assert.IsNotEmpty( new ScriptDocument().FindStops( text )! );
+    }
+
     [TestMethod]
     public void Analyze_ShouldGiveWarnings()
     {
