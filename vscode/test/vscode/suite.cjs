@@ -81,6 +81,23 @@ const tests = {
                 return document.getText() === 'if ( true )\n{\n    1;\n}\n2;\n';
             }, 'the new text' );
             } catch ( error ) {
+                const tried = {};
+                const attempt = async ( name, ...commands ) => {
+                    try {
+                        for ( const command of commands )
+                            await vscode.commands.executeCommand( ...command );
+                        await sleep( 500 );
+                        tried[ name ] = document.getText();
+                    } catch ( problem ) {
+                        tried[ name ] = String( problem );
+                    }
+                };
+                await attempt( 'typed', [ 'type', { text: 'Z' } ] );
+                await attempt( 'undone', [ 'undo' ] );
+                await attempt( 'sideBarClosed', [ 'workbench.action.closeAuxiliaryBar' ], [ 'workbench.action.focusActiveEditorGroup' ], [ 'editor.action.formatDocument' ] );
+                await attempt( 'shownAgain', [ 'workbench.action.focusSideBar' ], [ 'workbench.action.focusFirstEditorGroup' ], [ 'editor.action.formatDocument' ] );
+                console.log( JSON.stringify( tried ) );
+                error.message += ' TRIED ' + JSON.stringify( tried ) + ' FOCUSED ' + vscode.window.state.focused;
                 const edits = await vscode.commands.executeCommand( 'vscode.executeFormatDocumentProvider', document.uri, { tabSize: 4, insertSpaces: true } );
                 throw new Error( `${error.message}: ${JSON.stringify( { text: document.getText(), active: vscode.window.activeTextEditor?.document.uri.toString(), options: vscode.window.activeTextEditor?.options, tab: vscode.window.tabGroups.activeTabGroup.activeTab?.label, tabs: vscode.window.tabGroups.all.flatMap( group => group.tabs.map( tab => tab.label ) ), language: document.languageId, edits } )}` );
             }
