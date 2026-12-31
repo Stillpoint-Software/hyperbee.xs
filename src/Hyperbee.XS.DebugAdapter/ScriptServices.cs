@@ -132,7 +132,7 @@ internal sealed class ScriptServices : IServiceProvider, IKeyedServiceProvider, 
         return lambda.Compile( this, HyperbeeExpressionCompiler.Instance );
     }
 
-    private sealed class Finder : ExpressionVisitor
+    private sealed class Finder : DeepVisitor
     {
         public List<Type> Services { get; } = [];
         public bool UsesConfiguration { get; private set; }

@@ -45,6 +45,17 @@ public class RecursionTests
     }
 
     [TestMethod]
+    [DataRow( "var s = \"a\";\n@;", "s", ".Trim()", "a" )]
+    [DataRow( "var n = 1;\nvar f = () => @;\nf();", "n", " + n", "10001" )]
+    public async Task Script_ShouldRun_WhenAnExpressionIsLong( string script, string first, string more, string result )
+    {
+        await using var client = await DebugClient.Start( script.Replace( "@", first + string.Concat( Enumerable.Repeat( more, 10_000 ) ) ) );
+
+        Assert.AreEqual( 0, await client.WaitForEnd() );
+        Assert.AreEqual( $"Result: {result}\n", client.Output( "console" ) );
+    }
+
+    [TestMethod]
     public async Task Recursion_ShouldWork_WhenItIsDeepAndEnds()
     {
         await using var client = await DebugClient.Start( "int f( int n )\n{\n    if ( n == 0 ) { return 0; }\n    return f( n - 1 ) + 1;\n}\nf( 20000 );" );

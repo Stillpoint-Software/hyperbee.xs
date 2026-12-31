@@ -44,7 +44,7 @@ internal interface IErrorListener
 /// knows its variables, so this needs nothing else from the parser:
 /// <c>try { statement } catch ( Exception e ) when ( listener.Wants( e ) &amp;&amp; listener.Stop( e, ... ) ) { throw; }</c>
 /// </summary>
-internal sealed class ErrorStops : ExpressionVisitor
+internal sealed class ErrorStops : DeepVisitor
 {
     private static readonly MethodInfo WantsMethod = typeof( IErrorListener ).GetMethod( nameof( IErrorListener.Wants ) );
     private static readonly MethodInfo StopMethod = typeof( IErrorListener ).GetMethod( nameof( IErrorListener.Stop ) );
@@ -147,7 +147,7 @@ internal sealed class ErrorStops : ExpressionVisitor
 
     // new Dictionary<string, object> { { "x", (object) x } }
 
-    private sealed class VariableFinder : ExpressionVisitor
+    private sealed class VariableFinder : DeepVisitor
     {
         public Dictionary<string, ParameterExpression> Variables { get; } = [];
 
@@ -162,7 +162,7 @@ internal sealed class ErrorStops : ExpressionVisitor
 
     // A goto can enter a statement from outside, but .NET lets none enter a try
 
-    private sealed class JumpFinder : ExpressionVisitor
+    private sealed class JumpFinder : DeepVisitor
     {
         private readonly List<Expression> _path = [];
         private readonly Dictionary<LabelTarget, Expression[]> _labels = [];
