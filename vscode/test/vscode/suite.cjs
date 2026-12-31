@@ -43,7 +43,15 @@ const tests = {
     'snippets are there': async () => {
         const { document } = await open( '' );
 
-        // A window that has just started reads the snippets a moment later
+        // VS Code reads the snippets of all languages when something needs them, or some time after its start.
+        // A request for completion alone doesn't make it read them, but this command does.
+
+        await until( async () => {
+            await vscode.commands.executeCommand( 'editor.action.insertSnippet', { langId: 'xs', name: 'while' } );
+            return document.getText();
+        }, 'the command that inserts a snippet' );
+
+        assert.match( document.getText(), /^while \( true \) \{/ );
 
         await until( async () => {
             const list = await vscode.commands.executeCommand( 'vscode.executeCompletionItemProvider', document.uri, new vscode.Position( 0, 0 ) );
