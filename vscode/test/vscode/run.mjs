@@ -38,7 +38,10 @@ async function run( trust ) {
     writeFileSync( results, '' );
     mkdirSync( workspace );
     mkdirSync( settings, { recursive: true } );
+    // VS Code can send a command for the editor to the input of its chat, also when the chat is closed
     writeFileSync( path.join( settings, 'settings.json' ), JSON.stringify( {
+        'chat.disableAIFeatures': true,
+        'workbench.secondarySideBar.defaultVisibility': 'hidden',
         'security.workspace.trust.startupPrompt': 'never',
         'telemetry.telemetryLevel': 'off',
         'update.mode': 'none',
