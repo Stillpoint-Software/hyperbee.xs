@@ -212,6 +212,18 @@ public class ExceptionTests
     }
 
     [TestMethod]
+    [DataRow( "enumerable { for ( var i = 1; i < 4; i++ ) { Span<int> s = [i, 2]; yield s[0]; } }.Sum();", "6" )]
+    [DataRow( "enumerable { foreach ( var i in [1, 2] ) { Span<int> s = [i, 2]; yield s[0]; } }.Sum();", "3" )]
+    [DataRow( "async { var n = 0; for ( var i = 1; i < 4; i++ ) { Span<int> s = [i, 2]; n += await Task.FromResult( s[0] ); } n; }.Result;", "6" )]
+    public async Task Script_ShouldRun_WithASpanInALoopThatWaits( string script, string result )
+    {
+        await using var client = await Start( script, "uncaught" );
+
+        Assert.AreEqual( 0, await client.WaitForEnd() );
+        Assert.Contains( $"Result: {result}", client.Output( "console" ) );
+    }
+
+    [TestMethod]
     public async Task ExceptionInfo_ShouldHaveTheInnerErrors()
     {
         await using var client = await Start( "throw new Exception( \"outer\", new ArgumentException( \"inner\" ) );", "uncaught" );

@@ -42,7 +42,7 @@ internal interface IErrorListener
 /// <summary>
 /// Lets the debugger look at an exception where it leaves a statement. The stop before a statement already
 /// knows its variables, so this needs nothing else from the parser:
-/// <c>try { statement } catch ( Exception e ) when ( listener.Wants( e ) &amp;&amp; listener.Stop( e, ... ) ) { }</c>
+/// <c>try { statement } catch ( Exception e ) when ( listener.Wants( e ) &amp;&amp; listener.Stop( e, ... ) ) { throw; }</c>
 /// </summary>
 internal sealed class ErrorStops : ExpressionVisitor
 {
@@ -123,7 +123,13 @@ internal sealed class ErrorStops : ExpressionVisitor
             Expression.Call( listener, WantsMethod, error ),
             Expression.Call( listener, StopMethod, error, Expression.Constant( variables, typeof( IReadOnlyDictionary<string, ParameterExpression> ) ), collected ) );
 
-        return Expression.MakeTry( statement.Type, statement, null, null, [Expression.Catch( error, Expression.Default( statement.Type ), filter )] );
+        // The catch never runs. It must not look as if the script goes on after it, because a span that the statement
+        // sets would then have an older value there, and none can live across an await or a yield. Hyperbee.Expressions
+        // sees that for a loop without an end, and not for a "throw" alone.
+
+        var never = Expression.Loop( Expression.Throw( error ), Expression.Label( statement.Type ) );
+
+        return Expression.MakeTry( statement.Type, statement, null, null, [Expression.Catch( error, never, filter )] );
     }
 
     private static bool IsStatement( BlockExpression node, out ConditionalExpression stop )
