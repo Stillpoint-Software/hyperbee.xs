@@ -142,6 +142,14 @@ internal sealed class ScriptDocument
         Run( () => HoverFinder.Find( text, offset, place => FindCompletion( text, place, cancellation ) ) );
 
     /// <summary>
+    /// Finds where the script declares the name at a place, or null when it doesn't. Below an error, no name is known.
+    /// </summary>
+    public ScriptName? FindDeclaration( string text, int offset, CancellationToken cancellation = default ) =>
+        IsTooDeep( text ) ? null : Run( () => ReadNames( text, cancellation ).FindDeclaration( offset ) );
+
+    private static bool IsTooDeep( string text ) => ScriptLexer.Read( text ).TooDeep != null;
+
+    /// <summary>
     /// Finds the names of a script, and where each is declared.
     /// </summary>
     internal NameTable ReadNames( string text, CancellationToken cancellation = default )

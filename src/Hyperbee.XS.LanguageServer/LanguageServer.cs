@@ -13,7 +13,6 @@ internal sealed class LanguageServer( Stream input, Stream output )
     private const int MethodNotFound = -32601;
     private const int InternalError = -32603;
     private const int RequestCancelled = -32800;
-
     private sealed class OpenFile( string text, JsonNode? version )
     {
         public ScriptDocument Document { get; } = new();
@@ -117,6 +116,10 @@ internal sealed class LanguageServer( Stream input, Stream output )
                     StartFormatting( id, parameters! );
                     break;
 
+                case "textDocument/definition":
+                    StartDefinition( id, parameters! );
+                    break;
+
                 case "xs/breakpointLines":
                     StartBreakpointLines( id, parameters! );
                     break;
@@ -140,6 +143,7 @@ internal sealed class LanguageServer( Stream input, Stream output )
             ["textDocumentSync"] = new JsonObject { ["openClose"] = true, ["change"] = 1 }, // the whole text
             ["completionProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray( "." ) },
             ["hoverProvider"] = true,
+            ["definitionProvider"] = true,
             ["documentFormattingProvider"] = true,
             ["documentRangeFormattingProvider"] = true
         },
@@ -191,6 +195,28 @@ internal sealed class LanguageServer( Stream input, Stream output )
             };
         } );
     }
+
+    private void StartDefinition( JsonNode id, JsonNode parameters )
+    {
+        var (uri, file, text, offset) = ReadPlace( parameters );
+
+        Start( id, cancellation => file?.Document.FindDeclaration( text, offset, cancellation ) is { } name
+            ? new JsonObject { ["uri"] = uri, ["range"] = ToRange( text, name ) }
+            : null );
+    }
+
+    // The text is taken before the next message is read, so that it is the one the editor asked about
+
+    private (string Uri, OpenFile? File, string Text, int Offset) ReadPlace( JsonNode parameters )
+    {
+        var uri = (string) parameters["textDocument"]!["uri"]!;
+        var file = _files.GetValueOrDefault( uri );
+        var text = file?.Text ?? "";
+
+        return (uri, file, text, new LineMap( text ).ToOffset( (int) parameters["position"]!["line"]!, (int) parameters["position"]!["character"]! ));
+    }
+
+    private static JsonNode ToRange( string text, Core.ScriptName name ) => new LineMap( text ).ToRange( name.Offset, name.Offset + name.Name.Length );
 
     // For a part of the script, the lines above it say how far it goes in
 

@@ -5,6 +5,7 @@ The versions below are the builds before the first release with the extension.
 
 ## 0.5.0
 
+- *Go to Definition* finds where a script declares a variable, a function, a parameter or a label.
 - *Format Document* and *Format Selection* correct the indentation, and remove spaces at the end of lines. Text and comments stay as they are.
 - The script stops at an exception that nothing catches, with the variables of the statement that threw it. *All Exceptions* also stops at the ones that are caught.
 - The value of an exception is its type and message, without the calls inside .NET
