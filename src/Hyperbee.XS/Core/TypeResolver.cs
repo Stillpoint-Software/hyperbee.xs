@@ -31,8 +31,8 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
     private readonly ConcurrentDictionary<string, Type> _typeCache = [];
     private readonly ConcurrentDictionary<GenericMethodKey, MethodInfo> _genericResolutionCache = [];
 
-    private readonly ConcurrentDictionary<string, ConcurrentSet<MethodInfo>> _extensionMethodCache = [];
-    private readonly ConcurrentSet<Assembly> _extensionAssemblyCache = [];
+    private readonly ConcurrentDictionary<string, OrderedSet<MethodInfo>> _extensionMethodCache = [];
+    private readonly OrderedSet<Assembly> _extensionAssemblyCache = [];
 
     private static readonly Dictionary<Type, HashSet<Type>> WideningConversions = new()
     {
@@ -865,13 +865,22 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
     public void RegisterExtensionMethods( IEnumerable<Assembly> assemblies )
     {
-        Parallel.ForEach( assemblies, assembly =>
-        {
-            if ( !_extensionAssemblyCache.TryAdd( assembly ) )
-            {
-                return; // Already processed
-            }
+        // An assembly that was added before has its methods already
 
+        var found = assemblies
+            .Where( _extensionAssemblyCache.Add )
+            .ToArray()
+            .AsParallel()
+            .AsOrdered()
+            .Select( assembly => FindMethods( assembly ).ToArray() );
+
+        // The methods keep the order of the assemblies
+
+        foreach ( var method in found.AsEnumerable().SelectMany( methods => methods ) )
+            _extensionMethodCache.GetOrAdd( method.Name, _ => [] ).Add( method );
+
+        static IEnumerable<MethodInfo> FindMethods( Assembly assembly )
+        {
             foreach ( var type in GetLoadableTypes( assembly ) )
             {
                 if ( !type.IsPublic || !type.IsSealed || !type.IsAbstract ) // Only static classes
@@ -879,14 +888,11 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
                 foreach ( var method in type.GetMethods( BindingFlags.Static | BindingFlags.Public ) )
                 {
-                    if ( !IsLoadableExtension( method ) )
-                        continue;
-
-                    var methods = _extensionMethodCache.GetOrAdd( method.Name, _ => [] );
-                    methods.TryAdd( method );
+                    if ( IsLoadableExtension( method ) )
+                        yield return method;
                 }
             }
-        } );
+        }
 
         static bool IsLoadableExtension( MethodInfo method )
         {

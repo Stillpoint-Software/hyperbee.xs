@@ -36,6 +36,7 @@ var ownTypes = new XsParser( new XsConfig( resolver ) { Extensions = [.. XsExten
 ```
 
 - **An input needs no reference.** A script can use the members of the values that it gets. It needs the reference to name their type, as in `new Order()`.
+- **The first assembly with a type wins.** When two have a type with the same name, the script gets the one from the assembly that was added first. The core library, LINQ and `Console` come before the others, and packages come last. A namespace says which one is meant, as in `new Shop.Order()` or `using Shop;`.
 - **A script can load a NuGet package** with the [`package`](language/package-directive.html) directive.
 - **XS is not a sandbox.** A script can use every type in these assemblies, so don't run scripts from people you don't trust.
 
