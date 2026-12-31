@@ -13,6 +13,21 @@ async function open( content ) {
     return { document, editor };
 }
 
+async function look() {
+    try {
+        const pages = await ( await fetch( `http://127.0.0.1:${process.env.XS_PORT}/json` ) ).json();
+        const page = pages.find( item => item.type === 'page' );
+        const socket = new WebSocket( page.webSocketDebuggerUrl );
+        await new Promise( ( resolve, reject ) => { socket.onopen = resolve; socket.onerror = () => reject( new Error( 'no socket' ) ); } );
+        const answer = new Promise( resolve => socket.onmessage = message => resolve( message.data ) );
+        const expression = `( () => { const path = []; for ( let e = document.activeElement; e; e = e.parentElement ) path.push( e.tagName + '.' + ( typeof e.className === 'string' ? e.className : '' ) + '#' + e.id ); return JSON.stringify( { focus: document.hasFocus(), path, label: document.activeElement?.getAttribute( 'aria-label' ), text: document.body.innerText.slice( 0, 2500 ) } ); } )()`;
+        socket.send( JSON.stringify( { id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true } } ) );
+        return await answer;
+    } catch ( problem ) {
+        return String( problem?.stack ?? problem );
+    }
+}
+
 async function until( find, what ) {
     for ( let i = 0; i < 150; i++ ) {
         const found = await find();
@@ -97,6 +112,7 @@ const tests = {
                 await attempt( 'sideBarClosed', [ 'workbench.action.closeAuxiliaryBar' ], [ 'workbench.action.focusActiveEditorGroup' ], [ 'editor.action.formatDocument' ] );
                 await attempt( 'shownAgain', [ 'workbench.action.focusSideBar' ], [ 'workbench.action.focusFirstEditorGroup' ], [ 'editor.action.formatDocument' ] );
                 console.log( JSON.stringify( tried ) );
+                error.message += ' WINDOW ' + await look();
                 error.message += ' TRIED ' + JSON.stringify( tried ) + ' FOCUSED ' + vscode.window.state.focused;
                 const edits = await vscode.commands.executeCommand( 'vscode.executeFormatDocumentProvider', document.uri, { tabSize: 4, insertSpaces: true } );
                 throw new Error( `${error.message}: ${JSON.stringify( { text: document.getText(), active: vscode.window.activeTextEditor?.document.uri.toString(), options: vscode.window.activeTextEditor?.options, tab: vscode.window.tabGroups.activeTabGroup.activeTab?.label, tabs: vscode.window.tabGroups.all.flatMap( group => group.tabs.map( tab => tab.label ) ), language: document.languageId, edits } )}` );

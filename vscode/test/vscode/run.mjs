@@ -55,9 +55,10 @@ async function run( trust ) {
         `--extensionTestsPath=${path.join( here, 'suite.cjs' )}`,
         `--user-data-dir=${path.join( root, 'data' )}`,
         `--extensions-dir=${path.join( root, 'extensions' )}`,
+        `--remote-debugging-port=${trust ? 9333 : 9334}`,
         '--skip-welcome', '--skip-release-notes', '--disable-gpu', '--no-sandbox',
         ...( trust ? [ '--disable-workspace-trust' ] : [] )
-    ], { env: { ...env, XS_TRUST: String( trust ), XS_RESULTS: results, XS_APPLICATION: path.join( application, 'bin', 'Release' ) }, stdio: [ 'ignore', 'pipe', 'pipe' ] } );
+    ], { env: { ...env, XS_TRUST: String( trust ), XS_PORT: String( trust ? 9333 : 9334 ), XS_RESULTS: results, XS_APPLICATION: path.join( application, 'bin', 'Release' ) }, stdio: [ 'ignore', 'pipe', 'pipe' ] } );
 
     const stop = setTimeout( () => child.kill(), 240_000 );
 
