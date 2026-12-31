@@ -31,6 +31,7 @@ internal sealed class MissingArgumentExpression : Expression
 internal sealed class NamedArguments( IReadOnlyList<Expression> values, string[] names, int[] offsets ) : IReadOnlyList<Expression>
 {
     public string[] Names => names;
+    public int[] Offsets => offsets;
 
     /// <summary>
     /// Where the first name is that is unknown, or that is there twice.

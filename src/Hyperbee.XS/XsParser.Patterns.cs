@@ -121,12 +121,12 @@ public partial class XsParser
         }
     }
 
-    private sealed record VarPattern( string Name ) : Pattern
+    private sealed record VarPattern( string Name, int End ) : Pattern
     {
         public override bool Declares => Name != "_";
 
         protected override Match Create( ParseContext context, Expression input ) =>
-            new( Name == "_" ? True : Declare( context, Name, input ), input );
+            new( Name == "_" ? True : Declare( context, Name, End, input ), input );
     }
 
     // One value of ( 1, y: var y ). The name says which value it is meant to be, and is only checked.
@@ -138,6 +138,11 @@ public partial class XsParser
     private sealed record TypePattern( Type Type, TupleShape Shape, IReadOnlyList<(string[] Path, int[] Offsets, Pattern Pattern)> Members, string Name ) : Pattern
     {
         public IReadOnlyList<PatternPart> Parts { get; init; }
+
+        /// <summary>
+        /// Where the name ends in the script.
+        /// </summary>
+        public int NameEnd { get; init; }
 
         /// <summary>
         /// The types that a Deconstruct method gives, once the pattern is built. A tuple has none.
@@ -185,7 +190,7 @@ public partial class XsParser
                 test = Both( test, BuildMember( context, value, path, offsets, pattern ) );
 
             if ( Name is not (null or "_") )
-                test = Both( test, Declare( context, Name, value ) );
+                test = Both( test, Declare( context, Name, NameEnd, value ) );
 
             return new( test, value );
         }
@@ -290,12 +295,13 @@ public partial class XsParser
         ? Property( value, "HasValue" )
         : ReferenceNotEqual( value, Constant( null, value.Type ) );
 
-    private static Expression Declare( ParseContext context, string name, Expression value )
+    private static Expression Declare( ParseContext context, string name, int end, Expression value )
     {
         context.ThrowIfDeclared( name );
 
         var variable = TupleNames.Variable( value, name );
         context.Scope().AddFromExpression( name, variable );
+        context.AddDeclaration( name, variable, end );
         return Block( Assign( variable, value ), True );
     }
 
@@ -428,7 +434,7 @@ public partial class XsParser
                 return ReadRelational( context );
 
             if ( !cursor.Eof && cursor.Current == '{' )
-                return new TypePattern( null, null, ReadMembers( context ), ReadName( context ) ) { Offset = start.Offset };
+                return new TypePattern( null, null, ReadMembers( context ), ReadName( context ) ) { Offset = start.Offset, NameEnd = cursor.Offset };
 
             if ( !cursor.Eof && cursor.Current == '[' )
                 return ReadList( context );
@@ -448,7 +454,7 @@ public partial class XsParser
                 return new DiscardPattern();
 
             if ( TryReadWord( context, "var" ) )
-                return TryPeekChar( context, '(' ) ? ReadNames( context ) : new VarPattern( ReadName( context ) ?? throw new SyntaxException( "Invalid pattern: expected a name after 'var'.", cursor ) );
+                return TryPeekChar( context, '(' ) ? ReadNames( context ) : new VarPattern( ReadName( context ) ?? throw new SyntaxException( "Invalid pattern: expected a name after 'var'.", cursor ), cursor.Offset );
 
             // "int.MaxValue" starts like a type
 
@@ -487,7 +493,7 @@ public partial class XsParser
         private TypePattern ReadRest( ParseContext context, NamedType type, List<PatternPart> parts, int offset )
         {
             var members = TryPeekChar( context, '{' ) ? ReadMembers( context ) : null;
-            return new TypePattern( type.Type, type.Shape, members, ReadName( context ) ) { Parts = parts, Offset = offset };
+            return new TypePattern( type.Type, type.Shape, members, ReadName( context ) ) { Parts = parts, Offset = offset, NameEnd = context.Scanner.Cursor.Offset };
         }
 
         // ( 1, y: var y ), from after the '(' or after its first value
@@ -561,6 +567,7 @@ public partial class XsParser
             return new ListPattern( first, last, ReadName( context ) )
             {
                 Offset = offset,
+                NameEnd = cursor.Offset,
                 Rest = rest is DiscardPattern or VarPattern { Name: "_" } ? null : rest
             };
         }
@@ -599,7 +606,7 @@ public partial class XsParser
 
                 parts.Add( new( null, TryPeekChar( context, '(' )
                     ? ReadNames( context )
-                    : new VarPattern( ReadName( context ) ?? throw new SyntaxException( "Invalid pattern: expected a name.", cursor ) ), offset ) );
+                    : new VarPattern( ReadName( context ) ?? throw new SyntaxException( "Invalid pattern: expected a name.", cursor ), cursor.Offset ), offset ) );
             } while ( TryReadChar( context, ',' ) );
 
             if ( !TryReadChar( context, ')' ) )

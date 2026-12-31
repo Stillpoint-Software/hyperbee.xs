@@ -1,6 +1,7 @@
 ﻿using Hyperbee.Xs.Extensions;
 using Hyperbee.XS.Core;
 using Hyperbee.XS.LanguageServer.Completion;
+using Hyperbee.XS.LanguageServer.Names;
 
 namespace Hyperbee.XS.LanguageServer.Analysis;
 
@@ -140,6 +141,17 @@ internal sealed class ScriptDocument
     public Hover? Describe( string text, int offset, CancellationToken cancellation = default ) =>
         Run( () => HoverFinder.Find( text, offset, place => FindCompletion( text, place, cancellation ) ) );
 
+    /// <summary>
+    /// Finds the names of a script, and where each is declared.
+    /// </summary>
+    internal NameTable ReadNames( string text, CancellationToken cancellation = default )
+    {
+        NameCollector names = null!;
+        var error = Parse( text, null, null, cancellation, createNames: () => names = new NameCollector() );
+
+        return new NameTable( names.GetNames(), error );
+    }
+
     private CompletionList FindCompletion( string text, int offset, CancellationToken cancellation )
     {
         return CompletionFinder.Find( text, offset, Probe, () => Bench.Types );
@@ -161,12 +173,12 @@ internal sealed class ScriptDocument
         }
     }
 
-    private Exception? Parse( string text, Func<ParseScope>? createScope, List<XsWarning>? warnings, CancellationToken cancellation, Func<XsDebugger>? createDebugger = null )
+    private Exception? Parse( string text, Func<ParseScope>? createScope, List<XsWarning>? warnings, CancellationToken cancellation, Func<XsDebugger>? createDebugger = null, Func<NameCollector>? createNames = null )
     {
         while ( true )
         {
             var isNew = !Bench.IsUsed;
-            var error = Bench.Parse( text, createScope?.Invoke(), warnings, cancellation, createDebugger?.Invoke() );
+            var error = Bench.Parse( text, createScope?.Invoke(), warnings, cancellation, createDebugger?.Invoke(), createNames?.Invoke() );
 
             // Types that were looked up stay as they were found, so other packages need a new start.
             // With an error, the script may not have got to all its packages.
@@ -246,13 +258,13 @@ internal sealed class ScriptDocument
             } );
         }
 
-        public Exception? Parse( string text, ParseScope? scope, List<XsWarning>? warnings, CancellationToken cancellation, XsDebugger? debugger )
+        public Exception? Parse( string text, ParseScope? scope, List<XsWarning>? warnings, CancellationToken cancellation, XsDebugger? debugger, NameCollector? names )
         {
             Packages.Start();
 
             try
             {
-                _parser.Parse( text, scope, new XsCompileOptions { Warnings = warnings, ParseCancellation = cancellation, Debugger = debugger } );
+                _parser.Parse( text, scope, new XsCompileOptions { Warnings = warnings, ParseCancellation = cancellation, Debugger = debugger, Names = names } );
                 return null;
             }
             catch ( Exception exception ) when ( exception is not OperationCanceledException )

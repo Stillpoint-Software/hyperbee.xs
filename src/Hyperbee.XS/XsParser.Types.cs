@@ -42,6 +42,7 @@ public partial class XsParser
                     var variable = TupleNames.Set( Variable( type, name ), shape );
                     ctx.ThrowIfDeclared( name );
                     ctx.Scope().AddFromExpression( name, variable );
+                    ctx.AddDeclaration( name, variable );
 
                     var initial = ParseValue( ctx, type, shape );
                     ScriptLambda.SetName( initial, name );
@@ -198,6 +199,9 @@ public partial class XsParser
 
                     if ( !Exists( ctx, names ) )
                         throw new SyntaxException( ctx.DescribeName( string.Join( ".", names ), ctx.Scanner.Cursor.Offset ), ctx.Scanner.Cursor );
+
+                    if ( ctx is XsContext { Names: { } places } && ctx.Scope().Variables.TryGetValue( names[0], out var variable ) )
+                        places.Use( first.Offset, names[0], variable );
 
                     return Constant( names[^1] );
                 } ) ),

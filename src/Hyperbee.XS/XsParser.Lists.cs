@@ -113,6 +113,11 @@ public partial class XsParser
         public Type RestType { get; private set; }
 
         /// <summary>
+        /// Where the name ends in the script.
+        /// </summary>
+        public int NameEnd { get; init; }
+
+        /// <summary>
         /// The type of the items, and the name of the length, once the pattern is built.
         /// </summary>
         public Type ItemType { get; private set; }
@@ -131,7 +136,7 @@ public partial class XsParser
             test = Both( test, Hold( value, held => BuildItems( context, held ) ) );
 
             if ( Name is not (null or "_") )
-                test = Both( test, Declare( context, Name, value ) );
+                test = Both( test, Declare( context, Name, NameEnd, value ) );
 
             return new( test, value );
         }

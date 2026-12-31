@@ -104,7 +104,8 @@ public partial class XsParser
             Interrupt = interrupt,
             ScriptName = options.ScriptName,
             AssemblyName = options.AssemblyName,
-            Warnings = options.Warnings == null ? null : new WarningCollector()
+            Warnings = options.Warnings == null ? null : new WarningCollector(),
+            Names = options.Names
         };
 
         using var _ = CheckedMath.Set( false );

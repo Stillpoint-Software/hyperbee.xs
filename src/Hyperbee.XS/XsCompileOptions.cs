@@ -41,6 +41,9 @@ public sealed record XsCompileOptions
     /// </summary>
     public ICollection<XsWarning> Warnings { get; init; }
 
+    // Gets the places of the names, for an editor. Null for none.
+    internal Core.NameCollector Names { get; init; }
+
     /// <summary>
     /// Stops the parse. To stop the script itself, use <see cref="Interruptible"/>.
     /// </summary>

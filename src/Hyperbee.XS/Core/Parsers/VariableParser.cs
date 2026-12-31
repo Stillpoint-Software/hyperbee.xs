@@ -36,6 +36,7 @@ internal class VariableParser : Parser<Expression>, ISeekable
             if ( variables.TryGetValue( identifier.ToString(), out var variable ) )
             {
                 XsParser.AddUse( scope, variable, cursor.Offset - identifier.Length );
+                (context as XsContext)?.Names?.Use( cursor.Offset - identifier.Length, variable.Name, variable );
                 XsParser.ThrowIfKept( context, variable, cursor.Offset - identifier.Length );
                 result.Set( start.Offset, cursor.Position.Offset, variable );
                 context.ExitParser( this );

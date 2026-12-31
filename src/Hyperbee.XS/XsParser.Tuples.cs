@@ -107,6 +107,12 @@ public partial class XsParser
 
             var all = names.Select( ( name, i ) => name ?? (IsFree( inferred[i], i ) ? inferred[i] : null) ).ToArray();
 
+            for ( var i = 0; i < all.Length && context is XsContext { Names: { } places }; i++ )
+            {
+                if ( names[i] == null && all[i] != null && values[i] is ParameterExpression )
+                    places.NameValue( offsets[i], ScriptNameKind.TupleValue );
+            }
+
             try
             {
                 return TupleValue.Literal( values, all, new( context as XsContext, [.. names], [.. offsets] ) );
@@ -537,6 +543,7 @@ public partial class XsParser
         private void Declare( ParameterExpression variable, TuplePart part, Work work )
         {
             context.ThrowIfDeclared( part.Name, part.End );
+            context.AddDeclaration( part.Name, variable, part.End );
 
             if ( work.Declared == null )
             {
