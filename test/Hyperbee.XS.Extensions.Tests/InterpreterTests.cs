@@ -12,7 +12,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Hyperbee.XS.Extensions.Tests;
 
 /// <summary>
-/// The interpreter of .NET gives a "ref" parameter a copy, and misses exceptions in a "catch" with a "when".
+/// The interpreter of .NET gives a "ref" parameter a copy, misses exceptions in a "catch" with a "when", and runs
+/// a lambda for each call to its delegate.
 /// A script gives the same result there as in a compiler.
 /// </summary>
 [TestClass]
@@ -95,6 +96,23 @@ public class InterpreterTests
         var lambda = Xs.ParseLambda<Func<int>>( "var t = 0; try { t += int.Parse( \"x\" ); } catch ( FormatException ) when ( t > 0 ) { t = 7; } t;" );
 
         Assert.ThrowsExactly<FormatException>( () => lambda.Compile( preferInterpretation: true )() );
+    }
+
+    [TestMethod]
+    [DataRow( "var l = new List<int>(); Action a = () => l.Add( 1 ); Action b = () => l.Add( 2 ); var both = (Action) Delegate.Combine( a, b ); both(); string.Join( \",\", l );", "1,2" )]
+    [DataRow( "var l = new List<int>(); Action a = () => l.Add( 1 ); Action b = () => l.Add( 2 ); var all = (Action) Delegate.Combine( new Delegate[] { a, b, a } ); all = (Action) Delegate.Remove( all, b ); all.Invoke(); string.Join( \",\", l );", "1,1" )]
+    [DataRow( "var f = () => { }; f(); f.GetType().Name;", "Action" )]
+    [DataRow( "object f = (Predicate<int>) ( x => x > 1 ); f.GetType().Name;", "Predicate`1" )]
+    [DataRow( "Delegate f = (Predicate<int>) ( x => x > 1 ); f.DynamicInvoke( new object[] { 2 } ).ToString();", "True" )]
+    [DataRow( "var f = (Predicate<int>) ( x => x > 1 ); f.Method.ReturnType.Name;", "Boolean" )]
+    [DataRow( "var f = ( (Predicate<int>) ( x => x > 1 ), 2 ); f.Item1.ToString();", "System.Predicate`1[System.Int32]" )]
+    [DataRow( "var n = 0; Func<int> f = () => ++n; var same = f.Equals( f ); $\"{same} {n}\";", "True 0" )]
+    [DataRow( "var n = 0; Func<int> f = () => ++n; f.GetHashCode(); f.GetInvocationList().Length + n + \"\";", "1" )]
+    [DataRow( "int F( int n ) => n + 1; Func<int, int> f = F; f.GetType().Name + f( 1 );", "Func`22" )]
+    public void Delegate_ShouldBeItself_AndNotRunItsLambda( string script, string expected )
+    {
+        foreach ( var result in RunAll<string>( script ) )
+            Assert.AreEqual( expected, result );
     }
 
     public delegate int RefDelegate( ref int count, string text );
@@ -311,14 +329,16 @@ public class InterpreterTests
         }
     }
 
-    private static IEnumerable<int> RunAll( string script )
+    private static IEnumerable<int> RunAll( string script ) => RunAll<int>( script );
+
+    private static IEnumerable<T> RunAll<T>( string script )
     {
-        var lambda = Xs.ParseLambda<Func<int>>( script );
+        var lambda = Xs.ParseLambda<Func<T>>( script );
 
         yield return HyperbeeCompiler.Compile( lambda )();
         yield return lambda.Compile()();
         yield return lambda.Compile( preferInterpretation: true )();
-        yield return Xs.ParseLambda<Func<int>>( Xs.Parse( script ).ToXS( WriterConfig ) ).Compile( preferInterpretation: true )();
+        yield return Xs.ParseLambda<Func<T>>( Xs.Parse( script ).ToXS( WriterConfig ) ).Compile( preferInterpretation: true )();
     }
 
     public struct RefInner

@@ -9,8 +9,9 @@ namespace Hyperbee.XS.Core;
 
 // The interpreter of .NET gives a "ref" parameter a copy, and writes it back after the call. So
 // Interlocked.Increment( ref n ) isn't atomic there, and the change of F( ref a[0].Item2 ) is lost. A "catch"
-// with a "when" there misses an exception from the middle of an expression. A script that needs one of these
-// is compiled when it runs, also when the host asked for the interpreter. Compiled code runs the script as it is.
+// with a "when" there misses an exception from the middle of an expression. A call to any member of a delegate
+// there runs the lambda that it was made from, and only the last one of a combined delegate. A script that needs one
+// of these is compiled when it runs, also when the host asked for the interpreter. Compiled code runs the script as it is.
 
 internal sealed class CompiledScript : Expression
 {
@@ -123,8 +124,22 @@ internal sealed class CompiledScript : Expression
             if ( node.Method.DeclaringType != typeof( Monitor ) )
                 Check( node.Method, node.Arguments );
 
+            IsNeeded |= node.Method.Name == nameof( Delegate.Combine ) && node.Method.DeclaringType == typeof( Delegate ) ||
+                node.Method.Name != "Invoke" && CanBeDelegate( node.Object );
+
             return base.VisitMethodCall( node );
         }
+
+        protected override Expression VisitMember( MemberExpression node )
+        {
+            IsNeeded |= CanBeDelegate( node.Expression );
+            return base.VisitMember( node );
+        }
+
+        // Also a value of a type that a delegate converts to, such as object
+
+        private static bool CanBeDelegate( Expression value ) =>
+            value != null && (typeof( Delegate ).IsAssignableFrom( value.Type ) || value.Type.IsAssignableFrom( typeof( MulticastDelegate ) ));
 
         protected override Expression VisitInvocation( InvocationExpression node )
         {
