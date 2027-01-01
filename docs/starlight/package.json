@@ -15,5 +15,12 @@
     "@fontsource-variable/jetbrains-mono": "6.0.1",
     "@fontsource-variable/outfit": "6.0.0",
     "astro": "7.5.4"
+  },
+  "overrides": {
+    "domutils": "^4.1.0",
+    "svgo": {
+      "css-select": "^7.0.0",
+      "css-what": "^8.1.0"
+    }
   }
 }
