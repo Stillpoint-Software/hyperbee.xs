@@ -1,5 +1,6 @@
 ﻿using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using static System.Linq.Expressions.Expression;
 
 namespace Hyperbee.XS.Core;
@@ -18,15 +19,27 @@ internal static class InOperator
     public static bool TakesIn( MethodInfo method ) => method != null && Array.Exists( method.GetParameters(), parameter => parameter.ParameterType.IsByRef );
 
     /// <summary>
-    /// The operator of a type for one value, such as "-", when it takes the value with "in".
+    /// Whether the tree has no operator for these values. Where .NET can't compile code, it also has none that gives
+    /// a nullable value of a type that it doesn't know itself, such as Int128.
+    /// </summary>
+    public static bool NeedsCall( MethodInfo method, params Expression[] values ) => TakesIn( method ) ||
+        !RuntimeFeature.IsDynamicCodeSupported && method is { ReturnType: { IsValueType: true, IsPrimitive: false } result } && result != typeof( decimal ) &&
+        Array.Exists( values, value => Nullable.GetUnderlyingType( value.Type ) != null );
+
+    /// <summary>
+    /// The operator of a type for one value, such as "-", when the tree has none for it.
     /// </summary>
     public static Expression Unary( string name, Expression value )
     {
         var type = Nullable.GetUnderlyingType( value.Type ) ?? value.Type;
 
-        return HasOperators( type ) && Find( type, name, method => TypeOf( method.GetParameters()[0] ) == type ) is { } found
-            ? Call( ExpressionType.Extension, found, value )
-            : null;
+        if ( !HasOperators( type ) )
+            return null;
+
+        var found = CheckedMath.IsOn ? Search( $"op_Checked{name[3..]}" ) ?? Search( name ) : Search( name );
+        return found != null ? Call( ExpressionType.Extension, found, value ) : null;
+
+        MethodInfo Search( string name ) => Find( type, name, method => NeedsCall( method, value ) && TypeOf( method.GetParameters()[0] ) == type );
     }
 
     /// <summary>
@@ -52,7 +65,7 @@ internal static class InOperator
             ? Find( owner, "op_Explicit", Fits ) ?? Find( owner, "op_Implicit", Fits )
             : null;
 
-        bool Fits( MethodInfo method ) => method.ReturnType == to && TypeOf( method.GetParameters()[0] ).IsAssignableFrom( from );
+        bool Fits( MethodInfo method ) => TakesIn( method ) && method.ReturnType == to && TypeOf( method.GetParameters()[0] ).IsAssignableFrom( from );
     }
 
     // The types that the tree knows need no search
@@ -61,7 +74,7 @@ internal static class InOperator
 
     private static MethodInfo Find( Type type, string name, Func<MethodInfo, bool> fits ) =>
         type.GetMethods( BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy )
-            .FirstOrDefault( method => method.Name == name && method.GetParameters().Length == 1 && TakesIn( method ) && fits( method ) );
+            .FirstOrDefault( method => method.Name == name && method.GetParameters().Length == 1 && fits( method ) );
 
     /// <summary>
     /// Calls an operator. Beside a nullable value it gives nothing when one is missing, and a comparison gives a bool.

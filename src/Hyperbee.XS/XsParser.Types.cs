@@ -21,13 +21,15 @@ public partial class XsParser
 
     private static Parser<Expression> TypedDeclarationParser( Parser<Expression> expression, bool constant = false )
     {
-        var value = Terms.Char( '=' ).SkipAnd( expression.ElseInvalidExpression() );
+        var value = EqualSign.SkipAnd( expression.ElseInvalidExpression() );
         var elements = Terms.Char( '=' ).SkipAnd( ArrayElementsParser( expression ) );
 
-        return NamedTypeAndName( constant ? ["="] : ["=", ";", ","] )
+        return Located( NamedTypeAndName( constant ? ["="] : ["=", ";", ","] ) )
             .Then( ( ctx, declared ) =>
             {
-                var ((type, shape), name) = declared;
+                var (((type, shape), name), start) = declared;
+
+                ctx.ThrowIfAfterOperator( constant ? XsContextExtensions.FindWord( ctx.Scanner.Cursor, "const", start ) : start );
 
                 if ( type == typeof( void ) )
                     throw new SyntaxException( $"The variable '{name}' cannot be void.", ctx.Scanner.Cursor );
@@ -39,7 +41,8 @@ public partial class XsParser
                     // Declared before its value, so that a lambda can call itself
                     var variable = TupleNames.Set( Variable( type, name ), shape );
                     ctx.ThrowIfDeclared( name );
-                    ctx.Scope().Variables.Add( name, variable );
+                    ctx.Scope().AddFromExpression( name, variable );
+                    ctx.AddDeclaration( name, variable );
 
                     var initial = ParseValue( ctx, type, shape );
                     ScriptLambda.SetName( initial, name );
@@ -73,7 +76,7 @@ public partial class XsParser
                 return Default( type );
 
             TupleNames.Expect( result.Value, type, shape );
-            return ImplicitConversion.ConvertOrKeep( result.Value, type );
+            return ImplicitConversion.ConvertInStepsOrKeep( result.Value, type );
         }
 
         static bool TryReadNext( ParseContext ctx, bool constant, out string name )
@@ -197,6 +200,9 @@ public partial class XsParser
                     if ( !Exists( ctx, names ) )
                         throw new SyntaxException( ctx.DescribeName( string.Join( ".", names ), ctx.Scanner.Cursor.Offset ), ctx.Scanner.Cursor );
 
+                    if ( ctx is XsContext { Names: { } places } && ctx.Scope().Variables.TryGetValue( names[0], out var variable ) )
+                        places.Use( first.Offset, names[0], variable );
+
                     return Constant( names[^1] );
                 } ) ),
                 Terms.Char( ')' )
@@ -271,7 +277,11 @@ public partial class XsParser
         return Terms.Char( '(' )
             .SkipAnd( If( static ctx => !IsVariable( ctx ), NamedType( TypeSuffix.Declared ) ) )
             .AndSkip( Terms.Char( ')' ) )
-            .When( static ( ctx, _ ) => StartsOperand( ctx ) )
+            .When( static ( ctx, _ ) =>
+            {
+                ctx.SetOperand( ")" );
+                return StartsOperand( ctx );
+            } )
             .And( unary.ElseInvalidExpression() )
             .Then<Expression>( static parts =>
             {
@@ -378,13 +388,13 @@ public partial class XsParser
         }
     }
 
-    private static Func<Expression, Parser<Expression>>[] Accessors( Parser<Expression> expression ) =>
+    private static Func<Expression, int, Parser<Expression>>[] Accessors( Parser<Expression> expression ) =>
     [
-        left => MemberAccessParser( left, expression ),
-        left => LambdaInvokeParser( left, expression ),
-        left => IndexerAccessParser( left, expression ),
-        left => NullConditionalParser( left, expression ),
-        NotNullParser
+        ( left, _ ) => MemberAccessParser( left, expression ),
+        ( left, start ) => LambdaInvokeParser( left, start, expression ),
+        ( left, _ ) => IndexerAccessParser( left, expression ),
+        ( left, _ ) => NullConditionalParser( left, expression ),
+        ( left, _ ) => NotNullParser( left )
     ];
 
     // x! says that x is not null, which XS doesn't ask for. "x != y" and "x ! = y" are something else.
@@ -437,7 +447,7 @@ public partial class XsParser
     {
         SpanItems.ThrowIfHeld( elementType, "An array" );
 
-        return NewArrayInit( elementType, elements.Select( element => ImplicitConversion.TryConvertTo( element, elementType, out var converted )
+        return NewArrayInit( elementType, elements.Select( element => ImplicitConversion.TryConvertInSteps( element, elementType, out var converted )
             ? converted
             : throw new SyntaxException( $"An array of '{elementType}' can't hold a '{XsParsers.RequireType( element ).Type}'." ) ) );
     }

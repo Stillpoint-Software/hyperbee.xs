@@ -13,6 +13,9 @@
     <AssemblyName>Hyperbee.XS.DebugAdapter</AssemblyName>
     <RootNamespace>Hyperbee.XS.DebugAdapter</RootNamespace>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Each garbage collection reads the whole stack, and a background one does so more than once. That is slow for a deep recursion. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
 
   <ItemGroup>

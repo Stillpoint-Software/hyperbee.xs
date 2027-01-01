@@ -56,6 +56,7 @@ public partial class XsParser
                 if ( names.Contains( name ) )
                     throw new SyntaxException( $"'{name}' has a value already.", cursor, place );
 
+                context.SetOperand( "=" );
                 context.SkipWhiteSpace();
 
                 var offset = cursor.Offset;
@@ -87,7 +88,7 @@ public partial class XsParser
 
             TupleNames.Expect( value, type, TupleNames.OfMember( property, TupleNames.Of( source ) ) );
 
-            if ( ImplicitConversion.TryConvert( value, type, out var converted ) )
+            if ( ImplicitConversion.TryConvertInSteps( value, type, out var converted ) )
                 return converted;
 
             throw value is TargetTypedExpression target
@@ -124,6 +125,9 @@ public partial class XsParser
                 var place = cursor.Offset;
                 var name = ReadName( cursor );
 
+                if ( name != null )
+                    context.SetOperand( "=" );
+
                 context.SkipWhiteSpace();
 
                 var offset = cursor.Offset;
@@ -133,6 +137,9 @@ public partial class XsParser
                     throw context.FindMistake( InvalidExpressionMessage );
 
                 var value = XsParsers.RequireValue( context, parsed.Value, offset );
+
+                if ( name == null && value is ParameterExpression )
+                    (context as XsContext)?.Names?.NameValue( offset, ScriptNameKind.ObjectValue );
 
                 name ??= InferName( value, cursor.Buffer.AsSpan( offset, cursor.Offset - offset ) ) ??
                     throw new SyntaxException( "This value of an anonymous object needs a name, as in 'Name = value'.", cursor, place );

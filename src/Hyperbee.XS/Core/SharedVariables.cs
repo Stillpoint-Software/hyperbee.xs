@@ -164,18 +164,13 @@ internal sealed class VariableReplacer( Dictionary<ParameterExpression, Expressi
 
     protected override Expression VisitMethodCall( MethodCallExpression node )
     {
-        var parameters = node.Method.GetParameters();
+        // A "ref" to a part of a struct needs none of this, because a script with one is never interpreted. A copy
+        // would lose changes from other threads.
 
-        var root = node.Object != null && !IsReadOnly( node.Object.Type ) ? FindStruct( node.Object, isValue: true ) : null;
-
-        for ( var i = 0; i < parameters.Length && root == null; i++ )
-        {
-            if ( parameters[i].ParameterType.IsByRef )
-                root = FindStruct( node.Arguments[i] );
-        }
-
-        if ( root == null )
+        if ( node.Object == null || IsReadOnly( node.Object.Type ) || FindStruct( node.Object, isValue: true ) is not { } root )
             return base.VisitMethodCall( node );
+
+        var parameters = node.Method.GetParameters();
 
         var variables = new List<ParameterExpression>();
         var steps = new List<Expression>();
@@ -195,21 +190,6 @@ internal sealed class VariableReplacer( Dictionary<ParameterExpression, Expressi
         }
 
         return Hold( root, variables, steps, held => node.Update( ReplaceRoot( node.Object, root, held ), arguments.Select( argument => ReplaceRoot( argument, root, held ) ) ) );
-    }
-
-    protected override Expression VisitInvocation( InvocationExpression node )
-    {
-        var parameters = node.Expression.Type.GetMethod( "Invoke" )?.GetParameters() ?? [];
-
-        for ( var i = 0; i < parameters.Length; i++ )
-        {
-            // A function is a delegate, so its call is one with a target
-
-            if ( parameters[i].ParameterType.IsByRef && FindStruct( node.Arguments[i] ) != null )
-                return VisitMethodCall( Expression.Call( node.Expression, "Invoke", null, [.. node.Arguments] ) );
-        }
-
-        return base.VisitInvocation( node );
     }
 
     private Expression Hold( ParameterExpression root, IEnumerable<ParameterExpression> variables, IEnumerable<Expression> steps, Func<ParameterExpression, Expression> change )

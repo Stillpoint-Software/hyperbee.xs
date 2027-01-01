@@ -22,6 +22,8 @@ internal static class TypeNames
         [typeof( float )] = "float",
         [typeof( double )] = "double",
         [typeof( decimal )] = "decimal",
+        [typeof( nint )] = "nint",
+        [typeof( nuint )] = "nuint",
         [typeof( bool )] = "bool",
         [typeof( char )] = "char",
         [typeof( string )] = "string",

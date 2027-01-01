@@ -71,8 +71,8 @@ public class SpanTests
     [DataRow( Chars + "^s[^1] = 'x';", "Only a variable" )]
     [DataRow( Chars + "s[0]^++;", "Only a variable" )]
     [DataRow( Chars + "void F( ref char c ) { } F( ref s[0]^ );", "'ref' can't take this element, because it can't be written." )]
-    [DataRow( Chars + "s^[0L];", "The indexer of 'ReadOnlySpan<char>' can't be used with 'long'" )]
-    [DataRow( Chars + "s^[\"a\"];", "The indexer of 'ReadOnlySpan<char>' can't be used with 'string'" )]
+    [DataRow( Chars + "s[^0L];", "The indexer of 'ReadOnlySpan<char>' can't be used with 'long'" )]
+    [DataRow( Chars + "s[^\"a\"];", "The indexer of 'ReadOnlySpan<char>' can't be used with 'string'" )]
     [DataRow( "new RefItems()^[0];", "The items of a 'RefItems' can't be used one by one" )]
     public void Item_ShouldBeRefused_WhenItCannotBeUsed( string marked, string message ) => AssertRefused( marked, message );
 

@@ -50,10 +50,17 @@ internal sealed class ScriptLexer
 
     private readonly string _text;
     private readonly List<Token> _tokens = [];
+    private readonly List<(int Start, int End)> _comments = [];
     private readonly Stack<Opening> _open = new();
     private int _at;
 
     public IReadOnlyList<Token> Tokens => _tokens;
+    public IReadOnlyList<(int Start, int End)> Comments => _comments;
+
+    /// <summary>
+    /// Whether each bracket and each text has its end.
+    /// </summary>
+    public bool IsClosed => _open.Count == 0 && Place == TextPlace.Code;
     public TextPlace Place { get; private set; } = TextPlace.Code;
 
     /// <summary>
@@ -191,7 +198,10 @@ internal sealed class ScriptLexer
         if ( end < 0 )
             Place = TextPlace.Comment;
 
+        var start = _at;
+
         _at = end < 0 ? _text.Length : end + closing;
+        _comments.Add( (start, _at) );
     }
 
     private string FindOpeningQuote()

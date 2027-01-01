@@ -1,6 +1,7 @@
 ﻿using System.Linq.Expressions;
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
+using Parlot;
 using Parlot.Fluent;
 using static System.Linq.Expressions.Expression;
 using static Hyperbee.XS.Core.Parsers.XsParsers;
@@ -72,6 +73,7 @@ public partial class XsParser
 
                         ctx.ThrowIfDeclared( name, paramName.Offset + name.Length );
                         scope.Variables.Add( name, parameter );
+                        ctx.AddDeclaration( name, parameter, paramName.Offset + name.Length );
 
                         return parameter;
 
@@ -80,18 +82,63 @@ public partial class XsParser
         }
     }
 
-    private static Parser<Expression> LambdaInvokeParser( Expression targetExpression, Parser<Expression> expression )
+    // F( b: 1 ) uses the name of a parameter
+
+    private static void AddArgumentNames( ParseContext context, Expression target, IReadOnlyList<Expression> args )
+    {
+        if ( context is not XsContext { Names: { } places } || args is not NamedArguments named || target is not ParameterExpression variable || !Functions.TryGetValue( variable, out var function ) )
+            return;
+
+        for ( var i = 0; i < named.Count; i++ )
+        {
+            var parameter = named.Names[i] == null ? -1 : Array.FindIndex( function.Parameters, known => known.Name == named.Names[i] );
+
+            if ( parameter >= 0 )
+                places.UseArgument( named.Offsets[i], named.Names[i], function.ParameterOffsets[parameter] );
+        }
+    }
+
+    private static Parser<Expression> LambdaInvokeParser( Expression targetExpression, int start, Parser<Expression> expression )
     {
         return If(
                 ctx => ctx.StartsWith( "(" ) && !ctx.IsAfterBody(),
                 Between(
                     Terms.Char( '(' ),
-                    ArgsParser( expression ),
+                    LocatedArgsParser( expression ),
                     Terms.Char( ')' )
                 )
             )
             .Named( "invoke" )
-            .Then<Expression>( args => InvokeFunction( targetExpression, args ) );
+            .Then<Expression>( ( ctx, parts ) =>
+            {
+                AddArgumentNames( ctx, targetExpression, parts.Args );
+
+                try
+                {
+                    return InvokeFunction( targetExpression, parts.Args );
+                }
+                catch ( Exception exception ) when ( ScriptError.IsMistake( exception ) && FindPlace( ctx, exception, parts.Args, parts.Offsets ) is { } place )
+                {
+                    throw ScriptError.At( ctx, place, exception );
+                }
+            } );
+
+        // The name that no parameter has, the first argument that is one too many, or else the name of the function
+
+        int? FindPlace( ParseContext ctx, Exception exception, IReadOnlyList<Expression> args, int[] offsets )
+        {
+            if ( exception is SyntaxException { Place: { } named } )
+                return named;
+
+            if ( args is not NamedArguments && targetExpression.Type.GetMethod( "Invoke" )?.GetParameters().Length is { } count && count < offsets.Length )
+                return offsets[count];
+
+            var text = ctx.Scanner.Cursor.Buffer;
+            var name = start;
+
+            SourceText.SkipSpace( text, ref name );
+            return targetExpression is ParameterExpression && Character.IsIdentifierStart( text[name] ) ? name : null;
+        }
     }
 
     private static Expression InvokeFunction( Expression targetExpression, IReadOnlyList<Expression> args )
@@ -107,7 +154,7 @@ public partial class XsParser
         {
             var names = own == null ? invoke.GetParameters().Select( parameter => parameter.Name ) : own.Parameters.Select( parameter => parameter.Name );
 
-            return CallInOrder( named, own?.Name ?? "The function", [[.. names]], ordered =>
+            return CallInOrder( named, (targetExpression as ParameterExpression)?.Name, [[.. names]], ordered =>
             {
                 var all = own?.Complete( ordered ) ?? ordered;
 
@@ -116,7 +163,7 @@ public partial class XsParser
 
                 var missing = names.Where( ( _, i ) => i < all.Count && all[i] is MissingArgumentExpression && own?.Defaults[i] == null );
                 throw new SyntaxException( $"The function needs a value for {string.Join( " and ", missing.Select( name => $"'{name}'" ) )}." );
-            } );
+            }, isDelegate: own == null );
         }
 
         args = own?.Complete( args ) ?? args;

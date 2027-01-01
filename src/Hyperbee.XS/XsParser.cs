@@ -1,6 +1,7 @@
 ﻿using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using Hyperbee.Collections;
 using Hyperbee.XS.Core;
 using Hyperbee.XS.Core.Parsers;
 using Parlot;
@@ -104,10 +105,13 @@ public partial class XsParser
             Interrupt = interrupt,
             ScriptName = options.ScriptName,
             AssemblyName = options.AssemblyName,
-            Warnings = options.Warnings == null ? null : new WarningCollector()
+            Warnings = options.Warnings == null ? null : new WarningCollector(),
+            Names = options.Names
         };
 
         using var _ = CheckedMath.Set( false );
+
+        var inputs = scope?.Variables.EnumerateItems( LinkedNode.All ).Select( item => item.Value ).ToArray() ?? [];
 
         try
         {
@@ -116,11 +120,16 @@ public partial class XsParser
             foreach ( var warning in context.Warnings?.Finish( script, result ) ?? [] )
                 options.Warnings!.Add( warning );
 
-            return result;
+            return options.AssemblyName == null ? CompiledScript.Wrap( result, inputs ) : result;
         }
         catch ( ParseException ex )
         {
-            throw context.FindMistake( ex.Message );
+            var mistake = context.FindMistake( ex.Message );
+            throw UnknownCharacter.Find( scanner.Cursor, mistake ) ?? mistake;
+        }
+        catch ( SyntaxException mistake ) when ( UnknownCharacter.Find( scanner.Cursor, mistake ) is { } unknown )
+        {
+            throw unknown;
         }
     }
 
@@ -259,9 +268,9 @@ public partial class XsParser
 
         // a ?? throw new Exception()
         var throwExpression = KeywordLookup<Expression>( "keyword-throw" )
-            .Add( "throw", Value( expression ).Then<Expression>( static exception => Throw( ThrowIfNoException( exception ) ) ) );
+            .Add( "throw", Located( Value( expression ) ).Then<Expression>( static ( ctx, exception ) => Throw( ThrowIfNoException( ctx, exception.Value, exception.Offset ) ) ) );
 
-        var accessorExpression = OneOf(
+        var accessorExpression = new LeftAssociativeParser<Expression>( OneOf(
             new UntypedLambdaParser( expression ),
             variable,
             literal,
@@ -274,16 +283,14 @@ public partial class XsParser
             throwExpression,
             lambdaExpression,
             new MissingNameParser( config )
-        )
-        .LeftAssociative( // accessors
-            [.. Accessors( expression ), PostfixParser]
-        )
+        ),
+        [.. Accessors( expression ), ( left, _ ) => PostfixParser( left )] )
         .Named( "accessor" );
 
         // A group can't be a type, so only here do parentheses with types hold one: o as ( int, string )
 
         var primaryExpression = accessorExpression.LeftOperators( // casting
-            OneOf( TupleTypeConstant(), accessorExpression ),
+            OneOf( TupleTypeConstant(), TypeConstantBeforeColon(), accessorExpression ),
             (Terms.Text( "as?" ), ( left, right ) => TupleNames.SetCast( AsOrNull( left, CastToType( right, nullable: true ) ), right )),
             (Terms.Text( "as" ), ( left, right ) => TupleNames.SetCast( ConvertAs( ThrowIfBoxed( left, CastToType( right ) ), CastToType( right ), right ), right ))
         )
@@ -315,13 +322,13 @@ public partial class XsParser
             CastParser( unary ),
             primaryExpression
         ).Unary(
-            (Terms.Text( "?" ), Unary( "?", IsTrue )),
-            (Terms.Text( "!?" ), Unary( "!?", IsFalse )),
-            (Terms.Text( "!" ), NotValue),
-            (Terms.Text( "-" ).AndSkip( Not( Literals.Char( '-' ) ) ), Unary( "-", NegateValue )), // "--" is the prefix operator
-            (Terms.Text( "+" ).AndSkip( Not( Literals.Char( '+' ) ) ), Unary( "+", PlusValue )),
-            (Terms.Text( "~" ), Unary( "~", Complement )),
-            (Terms.Text( "^" ), Unary( "^", FromEnd ))
+            (Mark( "?" ), Unary( "?", IsTrue )),
+            (Mark( "!?" ), Unary( "!?", IsFalse )),
+            (Mark( "!" ), NotValue),
+            (Mark( "-" ).AndSkip( Not( Literals.Char( '-' ) ) ), Unary( "-", NegateValue )), // "--" is the prefix operator
+            (Mark( "+" ).AndSkip( Not( Literals.Char( '+' ) ) ), Unary( "+", PlusValue )),
+            (Mark( "~" ), Unary( "~", Complement )),
+            (Mark( "^" ), Unary( "^", FromEnd ))
         ).WithScriptErrors().Named( "unary" );
 
         unary.Parser = unaryExpression;
@@ -398,16 +405,21 @@ public partial class XsParser
             )
             .And( // conditional
                 OneOrDefault(
-                    If( static ctx => !ctx.IsAfterBody(), Located( Terms.Char( '?' ) ) )
+                    If( static ctx => !ctx.IsAfterBody(), Mark( "?" ) )
                         .And( Choice( expression ) )
-                        .AndSkip( Terms.Char( ':' ) )
+                        .AndSkip( Mark( ":" ) )
                         .And( Choice( expression ) )
                 )
             )
-            .Then<Expression>( static ( ctx, parts ) =>
+            .Then<Expression>( static ( ctx, start, _, parts ) =>
             {
-                var (test, ((_, offset), left, right)) = parts;
-                return left == null ? test : Choose( ToCondition( ctx, test, offset ), left, right );
+                var (test, (_, left, right)) = parts;
+
+                if ( left == null )
+                    return test;
+
+                SourceText.SkipSpace( ctx.Scanner.Cursor.Buffer, ref start );
+                return Choose( ToCondition( ctx, test, start ), left, right );
             } )
             .Assignments(
                 (Terms.Text( "=" ), AssignValue),
@@ -433,6 +445,14 @@ public partial class XsParser
     }
 
     // Helper parsers
+
+    // An operator that isn't in an OperatorParser
+
+    private static Parser<string> Mark( string text ) => Terms.Text( text ).Then( static ( ctx, found ) =>
+    {
+        ctx.SetOperand( found );
+        return found;
+    } );
 
     private static bool StartsLambda( ParseContext context )
     {
@@ -690,7 +710,7 @@ public partial class XsParser
     private static Expression ConvertAs( Expression value, Type type, Expression named )
     {
         if ( !TupleValue.IsTuple( Nullable.GetUnderlyingType( type ) ?? type ) )
-            return InOperator.Conversion( value, type ) ?? ConvertByScript( value, type );
+            return InOperator.Conversion( value, type ) ?? ConvertByScriptInSteps( value, type );
 
         TupleNames.Expect( value, type, TupleNames.Of( named ) );
         return CastValue( type, value );
@@ -853,7 +873,7 @@ public partial class XsParser
         ThrowIfConstant( target );
 
         var type = Underlying( target.Type );
-        var needsCast = type.IsEnum || IsSmall( type ) || type == typeof( char );
+        var needsCast = type.IsEnum || IsSmall( type ) || type == typeof( char ) || IsNative( type );
 
         if ( InOperator.Unary( increment ? "op_Increment" : "op_Decrement", target ) != null )
             return AssignOnce( target, value => InOperator.Unary( increment ? "op_Increment" : "op_Decrement", value ), givePrevious: !prefix );
@@ -975,6 +995,12 @@ public partial class XsParser
             left = TypedNull( ExpressionType.Power, right, left );
         else if ( ImplicitConversion.IsNull( right ) )
             right = TypedNull( ExpressionType.Power, left, right );
+
+        if ( IsNative( left.Type ) || IsNative( right.Type ) )
+        {
+            var power = SafePower( FromNative( left ), FromNative( right ) );
+            return IsNative( left.Type ) && Underlying( power.Type ) == Underlying( FromNative( left ).Type ) ? ToNative( power, left.Type ) : power;
+        }
 
         var leftType = Underlying( left.Type );
         var rightType = Underlying( right.Type );

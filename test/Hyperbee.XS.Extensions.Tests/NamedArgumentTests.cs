@@ -19,6 +19,11 @@ public class NamedArgumentTests
     [DataRow( "int F( int a, int b ) => a; F( b: 1 );", "The function needs a value for 'a'." )]
     [DataRow( "int F( int a, int b ) => a; F( a: 1 );", "This function takes" )]
     [DataRow( "int F( int a, int b ) => a; F( 1, c: 1 );", "'F' has no parameter 'c'" )]
+    [DataRow( "var f = ( int a ) => a; f( a: 1 );", "'f' has no parameter 'a'. A delegate has names of its own: ( arg )." )]
+    [DataRow( "Func<int, int, int> f = ( a, b ) => a; f( 1, b: 2 );", "'f' has no parameter 'b'. A delegate has names of its own: ( arg1, arg2 )." )]
+    [DataRow( "var fs = new List<Func<int, int>> { a => a }; fs[0]( a: 1 );", "This function has no parameter 'a'. A delegate has names of its own: ( arg )." )]
+    [DataRow( "var f = ( int a ) => a; f( arg: 1, arg: 2 );", "The names of the arguments don't fit the parameters of 'f': ( arg )." )]
+    [DataRow( "( ( int a ) => a )( arg: 1, arg: 2 );", "The names of the arguments don't fit the parameters: ( arg )." )]
     [DataRow( "void F( ref int a, int b ) { } var x = 1; F( b: 1, a: x );", "'a' needs 'ref'" )]
     public void AWrongName_ShouldBeExplained( string script, string expected )
     {

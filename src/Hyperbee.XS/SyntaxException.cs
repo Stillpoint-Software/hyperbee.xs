@@ -36,6 +36,12 @@ public class SyntaxException : Exception
     }
 
     /// <summary>
+    /// Where the mistake is, for an error that is made without the script at hand. It still has no place, so
+    /// another way to read the code can be tried. The parser that shows the error can use this one.
+    /// </summary>
+    internal int? Place { get; init; }
+
+    /// <summary>
     /// The message without the place and the line of the script.
     /// </summary>
     internal string Text => base.Message;
@@ -47,7 +53,9 @@ public class SyntaxException : Exception
             // ToString(): netstandard2.1 has no interpolated-string handler, so the
             // compiler lowers interpolation to string.Format and a span cannot be boxed.
             var sourceLine = BufferHelper.GetLine( Buffer, Offset, out var caret ).ToString();
-            var caretLine = new string( ' ', caret ) + "^";
+
+            // A tab stays a tab, so that the ^ is under its character at any tab width
+            var caretLine = string.Concat( sourceLine.Take( caret ).Select( character => character == '\t' ? '\t' : ' ' ) ) + "^";
 
             return $"{base.Message}\n({Line} {Column})\n{sourceLine}\n{caretLine}";
         }

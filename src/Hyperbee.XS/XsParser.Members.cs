@@ -16,18 +16,38 @@ public partial class XsParser
                 ctx => ctx.StartsWith( "[" ) && !ctx.IsAfterBody(),
                 Between(
                     OpenBracket,
-                    Separated( Terms.Char( ',' ), Value( expression ) ),
+                    Separated( Terms.Char( ',' ), Located( Value( expression ) ) ),
                     CloseBracket
                 )
             )
-            .Then( ( ctx, indexes ) =>
+            .Then( ( ctx, located ) =>
             {
                 var (_, resolver) = ctx;
+                Expression[] indexes = [.. located.Select( index => index.Value )];
 
                 TargetTypedExpression.ThrowIfNoTarget( targetExpression );
-                return GetFromEnd( ctx, targetExpression, indexes ) ?? resolver.RewriteIndexerExpression( targetExpression, indexes );
+
+                try
+                {
+                    return GetFromEnd( ctx, targetExpression, indexes ) ?? resolver.RewriteIndexerExpression( targetExpression, indexes );
+                }
+                catch ( WrongIndexException exception ) when ( located.Count == 1 )
+                {
+                    throw ScriptError.At( ctx, located[0].Offset, exception );
+                }
             }
         );
+    }
+
+    // Names what is missing, or else shows the argument that can't be read, if it is known
+
+    private static SyntaxException FindInvalidArgument( ParseContext context, string message )
+    {
+        var mistake = context.FindMistake( message );
+
+        return context is XsContext { InvalidArgument: var place } && place > context.Scanner.Cursor.Offset && mistake.Text == message
+            ? new SyntaxException( message, context.Scanner.Cursor, place )
+            : mistake;
     }
 
     private static Parser<Expression> MemberAccessParser( Expression targetExpression, Parser<Expression> expression )
@@ -67,10 +87,10 @@ public partial class XsParser
                 TargetTypedExpression.ThrowIfNoTarget( targetExpression );
 
                 if ( targetExpression.Type == typeof( void ) )
-                    throw new SyntaxException( $"The expression before '.{name}' has no value.", ctx.Scanner.Cursor );
+                    throw new SyntaxException( $"The expression before '.{name}' has no value.", ctx.Scanner.Cursor, memberName.Offset );
 
                 if ( args == null && ctx.StartsWith( "(" ) )
-                    throw ctx.FindMistake( $"The arguments of '{name}' are not valid." );
+                    throw FindInvalidArgument( ctx, $"The arguments of '{name}' are not valid." );
 
                 var (_, resolver) = ctx;
 
@@ -91,6 +111,9 @@ public partial class XsParser
                     TupleNames.Prepare( targetExpression, args, shapes );
 
                     var result = resolver.RewriteMemberExpression( targetExpression, name, typeArgs, args );
+
+                    if ( result is MethodCallExpression { Method: var called } && InterpretedScript.FindMistake( called ) is { } mistake )
+                        throw new SyntaxException( mistake, ctx.Scanner.Cursor, memberName.Offset );
 
                     if ( args is OrderedArguments && result is MethodCallExpression { Object: null } made && targetExpression is not ConstantExpression { Value: Type } )
                         ExtensionCalls.AddOrUpdate( made, null );

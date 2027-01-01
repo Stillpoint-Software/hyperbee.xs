@@ -1,9 +1,13 @@
 ﻿using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using NuGet.Common;
 using NuGet.Frameworks;
 using NuGet.Packaging;
 using NuGet.Packaging.Core;
+using NuGet.Packaging.Signing;
 using NuGet.Versioning;
 
 namespace Hyperbee.XS.Tests.PackageRestore;
@@ -29,6 +33,28 @@ internal sealed class PackageFeed
     }
 
     public string GetArchivePath( string id, string version ) => System.IO.Path.Combine( Path, $"{id}.{version}.nupkg" );
+
+    /// <summary>
+    /// Signs a package of the feed with a certificate that is made for it.
+    /// </summary>
+    public async Task SignAsync( string id, string version, CancellationToken cancellation )
+    {
+        using var key = RSA.Create( 2048 );
+
+        var request = new CertificateRequest( "CN=tests", key, System.Security.Cryptography.HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1 );
+        request.CertificateExtensions.Add( new X509EnhancedKeyUsageExtension( [new Oid( "1.3.6.1.5.5.7.3.3" )], false ) ); // signs code
+
+        using var certificate = request.CreateSelfSigned( DateTimeOffset.UtcNow.AddDays( -1 ), DateTimeOffset.UtcNow.AddDays( 1 ) );
+
+        var archive = GetArchivePath( id, version );
+        var signed = archive + ".signed";
+
+        using ( var signing = new AuthorSignPackageRequest( new X509Certificate2( certificate ), NuGet.Common.HashAlgorithmName.SHA256 ) )
+        using ( var options = SigningOptions.CreateFromFilePaths( archive, signed, overwrite: true, new X509SignatureProvider( null ), NullLogger.Instance ) )
+            await SigningUtility.SignAsync( options, signing, cancellation );
+
+        File.Move( signed, archive, overwrite: true );
+    }
 
     /// <summary>
     /// Adds a package with one assembly, named for the package, in lib/netstandard2.0.

@@ -69,6 +69,7 @@ public partial class XsParser
 
                 var jump = Goto( frame.GetOrCreateLabel( name ) );
                 frame.AddGoto( name, labelName.Offset, jump );
+                (ctx as XsContext)?.Names?.Use( labelName.Offset, name, jump.Target, ScriptNameKind.Label );
 
                 return ctx.WithInterruptCheck( jump );
             } )
@@ -94,7 +95,10 @@ public partial class XsParser
                 var label = frame.GetOrCreateLabel( name );
 
                 if ( ctx is XsContext xsContext )
+                {
                     xsContext.Labels.Add( label );
+                    xsContext.Names?.Declare( labelName.Offset, name, label, ScriptNameKind.Label );
+                }
 
                 return Label( label );
             }
@@ -153,17 +157,17 @@ public partial class XsParser
     {
         return new( "return",
             Always().Then( static ( ctx, _ ) => KeywordOffset( ctx, "return" ) )
-            .And( OneOrDefault( expression ) )
+            .And( OneOrDefault( Located( expression ) ) )
             .Then<Expression>( static ( ctx, parts ) =>
             {
-                var (offset, returnValue) = parts;
+                var (offset, (returnValue, valueOffset)) = parts;
                 var (_, _, frame) = ctx;
 
                 if ( frame.InMethod().Any( outer => outer.IsEnumerable ) )
                     throw new SyntaxException( "An enumerable block gives its items with 'yield' and ends with 'break', so it can't have a 'return'." );
 
                 if ( frame.Method.Function is { } function )
-                    returnValue = ReturnFrom( function, returnValue, ctx, offset );
+                    returnValue = ReturnFrom( function, returnValue, ctx, offset, valueOffset );
 
                 var jump = (GotoExpression) frame.AddReturn( offset, returnValue );
                 TupleNames.AddReturn( jump.Target, returnValue );
@@ -184,13 +188,13 @@ public partial class XsParser
         );
     }
 
-    private static Expression ReturnFrom( LocalFunction function, Expression value, ParseContext context, int offset )
+    private static Expression ReturnFrom( LocalFunction function, Expression value, ParseContext context, int offset, int valueOffset )
     {
         if ( function.ReturnType != typeof( void ) )
         {
             return value == null
                 ? throw context.FindMissing() ?? new SyntaxException( $"This 'return' needs a value, because the function '{function.Name}' gives a '{function.ReturnType}'.", context.Scanner.Cursor, offset )
-                : ConvertResult( function, value, context, offset );
+                : ConvertResult( function, value, context, valueOffset );
         }
 
         return value == null
@@ -201,11 +205,13 @@ public partial class XsParser
     private static KeywordParserPair<Expression> ThrowParser( Parser<Expression> expression )
     {
         return new( "throw",
-            OneOrDefault( Value( expression ) )
-            .Then<Expression>( static ( ctx, exception ) =>
+            OneOrDefault( Located( Value( expression ) ) )
+            .Then<Expression>( static ( ctx, located ) =>
             {
+                var (exception, offset) = located;
+
                 if ( exception != null )
-                    return Throw( ThrowIfNoException( exception ) );
+                    return Throw( ThrowIfNoException( ctx, exception, offset ) );
 
                 if ( !ctx.StartsWith( ";" ) )
                     throw ctx.FindMistake( InvalidExpressionMessage );
@@ -307,6 +313,11 @@ public partial class XsParser
         return new( "var",
             TupleDeclarationParser( expression ).Or(
             Terms.Identifier()
+            .When( static ( ctx, name ) =>
+            {
+                ctx.ThrowIfAfterOperator( XsContextExtensions.FindWord( ctx.Scanner.Cursor, "var", name.Offset ) );
+                return true;
+            } )
             .AndSkip( Assignment )
             .When( static ( ctx, _ ) => StartsItems( ctx )
                 ? throw new SyntaxException( "'var' needs a list in brackets, as in 'var a = [1, 2];'.", ctx.Scanner.Cursor )
@@ -326,7 +337,8 @@ public partial class XsParser
                 var variable = TupleNames.Variable( right, left );
 
                 ctx.ThrowIfDeclared( left, ident.Offset + left.Length );
-                ctx.Scope().Variables.Add( left, variable );
+                ctx.Scope().AddFromExpression( left, variable );
+                ctx.AddDeclaration( left, variable, ident.Offset + left.Length );
 
                 ScriptLambda.SetName( right, left );
                 return Assign( variable, right );
@@ -380,32 +392,67 @@ public partial class XsParser
             static ctx => ctx.ExitScope()
         );
 
+        // Each pass has new variables for those of the condition
+
+        var condition = Bounded(
+            static ctx => ctx.EnterScope( FrameType.Block ),
+            Condition( expression ).Then( static ( ctx, test ) => (Test: test, Variables: ctx.Scope().TakeVariables()) ),
+            static ctx => ctx.ExitScope()
+        );
+
         return new( "do",
             body
             .AndSkip( Word( "while" ).ElseError( "Invalid do: expected 'while'." ) )
             .And(
-                Between( OpenParen, Condition( expression ), CloseParen )
+                Between( OpenParen, condition, CloseParen )
                     .ElseError( "Invalid do: expected a condition in parentheses." )
             )
             .Then<Expression>( static parts =>
             {
-                var ((body, breakLabel, continueLabel), test) = parts;
-                return DoWhile( body, test, breakLabel, continueLabel );
+                var ((body, breakLabel, continueLabel), (test, variables)) = parts;
+                return DoWhile( body, variables, test, breakLabel, continueLabel );
             } )
             .Named( "do" )
         );
     }
 
     // continue goes to the test, not past it. ToXS() looks for this shape.
-    private static LoopExpression DoWhile( Expression body, Expression test, LabelTarget breakLabel, LabelTarget continueLabel ) =>
-        Loop(
+    private static LoopExpression DoWhile( Expression body, IReadOnlyList<ParameterExpression> variables, Expression test, LabelTarget breakLabel, LabelTarget continueLabel )
+    {
+        Expression exit = IfThen( Not( test ), Break( breakLabel ) );
+
+        return Loop(
             Block(
                 body,
                 Label( continueLabel ),
-                IfThen( Not( test ), Break( breakLabel ) )
+                variables.Count == 0 ? exit : Block( variables, exit )
             ),
             breakLabel
         );
+    }
+
+    /// <summary>
+    /// Finds the parts of a loop that <see cref="DoWhile"/> made.
+    /// </summary>
+    internal static bool IsDoWhile( LoopExpression node, out Expression body, out Expression test )
+    {
+        (body, test) = (null, null);
+
+        if ( node.ContinueLabel != null || node.Body is not BlockExpression { Variables.Count: 0, Expressions: [var statement, LabelExpression, var last] } )
+            return false;
+
+        if ( last is BlockExpression { Variables.Count: > 0, Expressions: [var only] } )
+            last = only;
+
+        if ( last is not ConditionalExpression { Test: UnaryExpression { NodeType: ExpressionType.Not } not, IfTrue: GotoExpression { Kind: GotoExpressionKind.Break } exit } || exit.Target != node.BreakLabel )
+            return false;
+
+        (body, test) = (statement, not.Operand);
+        return true;
+    }
+
+    internal static IReadOnlyCollection<ParameterExpression> VariablesOfTest( LoopExpression node ) =>
+        node.Body is BlockExpression { Expressions: [_, _, BlockExpression last] } ? last.Variables : [];
 
     /// <summary>
     /// The name of the label that a break in a switch goes to. ToXS() writes the break, not the label.
@@ -478,7 +525,7 @@ public partial class XsParser
                 .Then( static ( ctx, parts ) =>
                 {
                     var ((_, offset), read, statements) = parts;
-                    var label = read with { Offset = offset };
+                    var label = read with { KeywordOffset = offset };
                     var body = statements.Count == 0 ? null : CaseBody( ctx, statements );
 
                     if ( label.Variables == null )
@@ -600,6 +647,10 @@ public partial class XsParser
                 {
                     Equal( value, test );
                 }
+                catch ( InvalidOperationException ) when ( CanCompareWithEquals( ExpressionType.Equal, value, test ) )
+                {
+                    return CreatePatternSwitch( ctx, value, parts, defaultBody );
+                }
                 catch ( Exception exception ) when ( ScriptError.IsMistake( exception ) )
                 {
                     throw new SyntaxException( $"A '{value.Type}' can't be compared with a '{test.Type}'.", ctx.Scanner.Cursor, label.Offset, exception );
@@ -682,7 +733,7 @@ public partial class XsParser
             return WithBreakLabel( ctx, result );
 
             Expression Test( CaseLabel label ) => label.IsPattern ? label.Test
-                : ImplicitConversion.IsNull( label.Test ) ? new NullPattern().Build( ctx, held ).Test
+                : ImplicitConversion.IsNull( label.Test ) ? new NullPattern { Offset = label.Offset }.Build( ctx, held ).Test
                 : Operate( ExpressionType.Equal, held, ImplicitConversion.ConvertOrKeep( label.Test, held.Type ) );
         }
     }
@@ -692,7 +743,8 @@ public partial class XsParser
     private sealed record CaseLabel( Expression Test, bool IsPattern, IReadOnlyList<ParameterExpression> Variables, Pattern Pattern, bool HasGuard )
     {
         public int Offset { get; init; }
-        public Reach Reach => new( Pattern, HasGuard, Offset );
+        public int KeywordOffset { get; init; }
+        public Reach Reach => new( Pattern, HasGuard, KeywordOffset );
     }
 
     private sealed record Section( CaseLabel Label, Expression Body );
@@ -706,7 +758,10 @@ public partial class XsParser
             var cursor = context.Scanner.Cursor;
             var start = cursor.Position;
 
-            result.Set( start.Offset, cursor.Offset, Read( context ) );
+            var offset = start.Offset;
+            SourceText.SkipSpace( cursor.Buffer, ref offset );
+
+            result.Set( start.Offset, cursor.Offset, Read( context ) with { Offset = offset } );
 
             context.ExitParser( this );
             return true;
@@ -796,6 +851,7 @@ public partial class XsParser
                 var parameter = Parameter( type, name );
 
                 ctx.Scope().Variables.Add( name, parameter );
+                ctx.AddDeclaration( name, parameter, variableName.Offset + name.Length );
 
                 return (Type: type, Variable: parameter);
             } )
@@ -954,13 +1010,13 @@ public partial class XsParser
                         OneOf(
                             // Name = value
                             Terms.Identifier()
-                                .AndSkip( Terms.Char( '=' ).AndSkip( Not( Literals.Char( '=' ) ) ) )
+                                .AndSkip( EqualSign.AndSkip( Not( Literals.Char( '=' ) ) ) )
                                 .And( content )
                                 .Then( static parts => new Initializer( parts.Item1.ToString(), null, [parts.Item2.Value], parts.Item2.Nested ) ),
 
                             // [key] = value, and not a list such as [.. a, 1]
                             If( StartsKey, Between( Terms.Char( '[' ), Separated( Terms.Char( ',' ), item ), Terms.Char( ']' ) ) )
-                                .AndSkip( Terms.Char( '=' ) )
+                                .AndSkip( EqualSign )
                                 .And( content )
                                 .Then( static parts => new Initializer( null, parts.Item1, [parts.Item2.Value], parts.Item2.Nested ) ),
 
@@ -982,22 +1038,24 @@ public partial class XsParser
                 .SkipAnd( ArgsParser( expression ) )
                 .AndSkip( closeParenWithError )
                 .And( OneOrDefault( initializers ) )
-                .Then( static parts => (IsArray: false, Ranks: 0, Arguments: parts.Item1 ?? [], Initial: parts.Item2) );
+                .Then( static parts => (IsArray: false, Ranks: 0, Arguments: parts.Item1 ?? [], Offsets: (int[]) null, Initial: parts.Item2) );
 
         // new List<int> { 1, 2 }
         var initializedObject = initializers
-            .Then( static initial => (IsArray: false, Ranks: 0, Arguments: (IReadOnlyList<Expression>) [], Initial: initial) );
+            .Then( static initial => (IsArray: false, Ranks: 0, Arguments: (IReadOnlyList<Expression>) [], Offsets: (int[]) null, Initial: initial) );
 
         var rankSpecifier =
             Terms.Char( '[' ).SkipAnd( Terms.Char( ']' ) );
 
         var arrayConstructor =
             Terms.Char( '[' )
-                .SkipAnd( Separated( Terms.Char( ',' ), item, 0, int.MaxValue ) )
+                .SkipAnd( Separated( Terms.Char( ',' ), Located( item ), 0, int.MaxValue ) )
                 .AndSkip( closeBracketWithError )
                 .And( ZeroOrMany( rankSpecifier ) )
                 .And( OneOrDefault( initializers ) )
-                .Then( static parts => (IsArray: true, Ranks: parts.Item2.Count, Arguments: parts.Item1 ?? [], Initial: parts.Item3) );
+                .Then( static parts => (IsArray: true, Ranks: parts.Item2.Count,
+                    Arguments: (IReadOnlyList<Expression>) [.. (parts.Item1 ?? []).Select( size => size.Value )],
+                    Offsets: (parts.Item1 ?? []).Select( size => size.Offset ).ToArray(), Initial: parts.Item3) );
 
         // new[] { 1, 2 }
         var inferredArray = rankSpecifier
@@ -1017,7 +1075,7 @@ public partial class XsParser
             )
             .Then<Expression>( static ( ctx, parts ) =>
             {
-                var ((type, shape), (isArray, ranks, arguments, initial)) = parts;
+                var ((type, shape), (isArray, ranks, arguments, offsets, initial)) = parts;
                 var (_, resolver) = ctx;
 
                 if ( !isArray )
@@ -1044,16 +1102,21 @@ public partial class XsParser
                 foreach ( var bound in arguments )
                     XsParsers.RequireType( bound );
 
-                if ( arguments.Any( IsNegative ) )
-                    throw new SyntaxException( "The size of an array can't be negative." );
+                if ( Array.FindIndex( [.. arguments], IsNegative ) is >= 0 and var negative )
+                    throw new SyntaxException( "The size of an array can't be negative.", ctx.Scanner.Cursor, offsets[negative] );
 
-                return TupleNames.Set( ScriptError.Build(
-                    () => NewArrayBounds( type, arguments.Select( bound => ImplicitConversion.ConvertOrKeep( bound, typeof( int ) ) ) ),
-                    () => $"The size of an array has to be a whole number, but this is {TypeResolver.Describe( arguments.Select( bound => bound.Type ) )}." ), TupleShape.Create( null, [shape] ) );
+                Expression[] sizes = [.. arguments.Select( bound => ImplicitConversion.ConvertOrKeep( FromNative( bound ), typeof( int ) ) )];
+
+                if ( Array.FindIndex( sizes, size => !IsWholeNumber( Underlying( size.Type ) ) ) is >= 0 and var wrong )
+                    throw ScriptError.At( ctx, offsets[wrong], new InvalidOperationException( $"The size of an array has to be a whole number, but this is {TypeResolver.Describe( arguments.Select( bound => bound.Type ) )}." ) );
+
+                return TupleNames.Set( NewArrayBounds( type, sizes ), TupleShape.Create( null, [shape] ) );
             } );
 
         return new( "new", OneOf( inferredArray, new AnonymousObjectParser( expression ), typedObject ).RequireTermination( require: true ) );
     }
+
+    private static bool IsWholeNumber( Type type ) => !type.IsEnum && Type.GetTypeCode( type ) is >= TypeCode.SByte and <= TypeCode.UInt64;
 
     private static bool IsNegative( Expression size ) =>
         ImplicitConversion.IsNumber( Underlying( size.Type ) ) && IsConstant( size ) && Evaluate( size ) is { } value and not char && System.Convert.ToDouble( value ) < 0;

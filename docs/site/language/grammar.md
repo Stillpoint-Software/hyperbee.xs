@@ -56,7 +56,7 @@ IdentPart    = IdentStart | '0' .. '9' ;
 QualifiedId  = Identifier { '.' Identifier } ;
 ```
 
-- **ASCII only.** An identifier such as `é` is rejected.
+- **ASCII only.** An identifier such as `é` is rejected. Text and comments can have any character.
 - **Case-sensitive.** `Value` and `value` are different names, and so are `if` and `IF`.
 - **No reserved words.** Keywords are recognised by position, not reserved. Section 10 lists
   where each keyword is recognised and what shadows it.
@@ -79,7 +79,7 @@ Digits         = '0' .. '9' { '0' .. '9' | '_' } ;   (* does not end with '_' *)
 - **`N` is XS's own** and marks an `int`.
 - **A `-` is an operator**, not part of the number, so `-5` is the constant -5.
 - **A `decimal` keeps its trailing zeros**, as in C#: `12.50M` prints as `12.50`.
-- **`byte`, `sbyte`, `short` and `ushort` have no literal.** Declare the variable with its type,
+- **`byte`, `sbyte`, `short`, `ushort`, `nint` and `nuint` have no literal.** Declare the variable with its type,
   or cast: `byte b = 5;`, `(short) 5`.
 
 ```xs
@@ -468,7 +468,8 @@ add( 1, 2 ) + twice( 3 ) + seven() + sum;
 ### 5.5 Keyword expressions
 
 Each of these starts with a keyword and yields a value, so it can stand anywhere an expression
-can.
+can. Only a `Declaration` can't come right after an operator or a `=`, unless it is in parentheses:
+`var x = 1 + var y = 2;` is refused, and `var x = 1 + ( var y = 2 );` works.
 
 ```ebnf
 KeywordExpr = Declaration | IfExpr | SwitchExpr | LoopExpr | DoExpr | TryExpr
@@ -571,7 +572,7 @@ TypeList = TypeName { ',' TypeName } ;
 ```
 
 - **Built-in names:** `int`, `long`, `short`, `byte`, `sbyte`, `uint`, `ulong`, `ushort`,
-  `float`, `double`, `decimal`, `bool`, `char`, `string`, `object` and `void`.
+  `nint`, `nuint`, `float`, `double`, `decimal`, `bool`, `char`, `string`, `object` and `void`.
 - **Other names resolve in a fixed order,** the way C# resolves them. For a name `N`, the
   parser tries, in order:
   1. `U.N` for each namespace `U` from a `using` directive, in directive order.
@@ -662,8 +663,9 @@ FormatLiteral  = '`' { FormatChar | Escape | '\`' | '{{' | '}}' | Hole } '`' ;  
 - **`using var x = ...;`** closes `x` when its block ends, whichever way that happens. Several close
   in reverse order. The variable can't be assigned again, and neither can the one of `using ( var x = ... )`. At the end of a script, or of a command in
   the interactive session, it closes too.
-- **Each pass of a `foreach` has a variable of its own**, and all passes of a `for` share one, as in
-  C#. A lambda that uses the variable of a `foreach` keeps the item of its pass.
+- **Each pass of a loop has its own variables**, from the condition of a `while`, `for` or `do`, from the
+  last part of a `for`, and for the item of a `foreach`. A lambda that uses one keeps the value of its
+  pass. All passes share only what the first part of a `for` declares. None of them exist after the loop.
 - **`break` and `continue` work in `while`, `for` and `foreach`** as in C#. A `continue` in a
   `for` still runs the iteration expression.
 - **`break` in an `enumerable` block** ends the enumeration, like C#'s `yield break`. Inside a
@@ -757,7 +759,7 @@ XS does not have this syntax yet. It is an error today.
 
 ## 9. Known defects
 
-XS uses version 1.7.19 of Hyperbee.Expressions and version 1.7.16 of the Hyperbee expression compiler. No defect of
+XS uses version 1.7.21 of Hyperbee.Expressions and version 1.7.17 of the Hyperbee expression compiler. No defect of
 those versions is known that a script can reach. The packages bring them, so only a host that forces an older
 version has the defects below.
 
@@ -765,16 +767,28 @@ Four limits remain:
 
 - Expressions and blocks can be 800 levels deep, and functions, lambdas and `async` blocks 100. An `if` with
   a block takes two levels, so a chain of 390 `else if` fits. A deeper script is refused with a syntax error.
-- With .NET's interpreter, which a host gets with `Compile( preferInterpretation: true )`, a function can't
-  change a field of a struct that is itself in an array or another struct, as in `F( ref a[0].Item2 )`. The
-  change is lost. `xs run`, the prompt and notebooks don't use the interpreter, and do it right.
-- With .NET's interpreter, `Interlocked.Add( ref r, 1 )` and `Interlocked.Increment( ref r )` aren't atomic, because
-  the interpreter gives the method a copy of the variable. Changes from several threads can get lost. The other
-  methods of `Interlocked` that take a `ref` probably have the same limit, but only these two were measured. Use a
-  `lock`, or compile the script.
-- With .NET's interpreter, a `catch` with a `when` can miss an exception that comes from the middle of an expression,
-  as in `try { t += int.Parse( s ); } catch ( FormatException ) when ( t > 0 ) { t = 0; }`. The exception leaves the
-  `try`. Give the result of the call a variable first, or test the condition inside the `catch`.
+- Where .NET can't compile code while it runs, such as in an app with ahead-of-time compilation, there is only
+  .NET's interpreter. It can't give a method the variable itself, so `Interlocked` and `Volatile` are refused there
+  with a syntax error. `async` and `enumerable` blocks, anonymous objects and spans don't work there either.
+  [Where .NET can't compile code](../running-scripts.html#where-net-cant-compile-code) lists the limits and says what
+  to use instead.
+- With .NET's interpreter, a library or package stays loaded after a script uses it, also when the host drops the
+  script. A host that loads many of them should compile its scripts.
+- With the .NET Standard build, XS can't load two different libraries with the same assembly name in one process.
+  The second one gives the error "Assembly with same name is already loaded".
+
+A host can choose .NET's interpreter with `Compile( preferInterpretation: true )`. A script that passes a variable
+with `ref`, has a `catch` with a `when`, uses `Delegate.Combine` or a member of a delegate, or calls a method that
+changes a struct inside another one, then compiles itself when it first runs, because the interpreter would give a wrong result. The same goes for a member of an `object`,
+which can hold a delegate. That took 1 to 2 milliseconds for short scripts, once for each delegate. Other scripts run in
+the interpreter.
+
+With version 1.7.20 of Hyperbee.Expressions or older, an `async` block that ends without a value fails after an
+`await` that gives one, as in `async { var x = await Task.FromResult( 1 ); Console.Write( x ); }`. The error is an
+`InvalidCastException` or an `ArgumentException`. Let the block give a value, such as `true;` as its last statement.
+
+With version 1.7.19 of Hyperbee.Expressions or older, a `foreach` over an `int[]` that is used as a `uint[]`, as in
+`(uint[]) (object) numbers`, fails with an `InvalidCastException`. The same goes for other pairs of integers of one size.
 
 With version 1.7.18 of Hyperbee.Expressions or older, `inject` and `fetch` in an `async` or `enumerable` block fail
 with a `TypeAccessException` when the script runs. That happens when the host uses the Hyperbee compiler and a service

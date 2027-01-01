@@ -164,7 +164,7 @@ internal class ExpressionVisitor( ExpressionWriterContext context ) : DeepVisito
             }
         }
 
-        Visit( node.Reduce() );
+        Visit( node is CompiledScript script ? script.Body : node.Reduce() );
 
         return node;
     }

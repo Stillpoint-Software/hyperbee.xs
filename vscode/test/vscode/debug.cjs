@@ -297,6 +297,27 @@ exports.create = ( { until, problems, complete } ) => {
             }
         } ),
 
+        'the editor knows the types that launch.json names': test( async () => {
+            const { document } = await write( 'types.xs', 'var orders = inject<SampleHost.Core.IOrders>;\norders.Count( 2 );\norders.\n' );
+            const file = vscode.Uri.joinPath( folder, '.vscode', 'launch.json' );
+            const messages = () => problems( document ).map( problem => problem.message ).join( '\n' );
+
+            await until( () => messages().includes( 'SampleHost' ), 'the error' );
+
+            // The second application is built for a newer .NET, so the server starts again for it
+
+            for ( const framework of [ 'net10.0', 'net11.0' ] ) {
+                const configurations = [ { type: 'xs', request: 'launch', name: 'types', program: '${file}', services: { assembly: path.join( process.env.XS_APPLICATION, framework, 'Hyperbee.XS.DebugAdapter.SampleHost.dll' ), method: 'SampleHost.XsServices.Configure' } } ];
+                await vscode.workspace.fs.writeFile( file, Buffer.from( JSON.stringify( { version: '0.2.0', configurations } ) ) );
+
+                await until( () => problems( document ).length === 1 && !messages().includes( 'SampleHost' ), `the types for ${framework}: ${messages()}` ); // the line without a member
+                await until( async () => ( await complete( document, new vscode.Position( 2, 7 ) ) ).includes( 'Count' ), `the members for ${framework}` );
+            }
+
+            await vscode.workspace.fs.delete( file );
+            await until( () => messages().includes( 'SampleHost' ), 'the error to come back' );
+        } ),
+
         'a breakpoint goes to a line that can stop, without a session': test( async () => {
             const { document } = await write( 'places.xs', places );
             const add = ( line, ...rest ) => vscode.debug.addBreakpoints( [ new vscode.SourceBreakpoint( new vscode.Location( document.uri, new vscode.Position( line - 1, 0 ) ), ...rest ) ] );
@@ -366,6 +387,25 @@ exports.create = ( { until, problems, complete } ) => {
             assert.equal( lines(), '2' );
         } ),
 
+        'a task and an enumerable block show no internals': test( async () => {
+            const { document } = await write( 'tasks.xs', 'var gate = new TaskCompletionSource<int>();\nvar open = async { await gate.Task; 5; };\nvar done = async { await Task.Delay( 1 ); 7; };\nawait done;\nvar items = enumerable { yield 1; };\ndone.Id;\n' );
+            breakAt( document, 6 );
+            await vscode.commands.executeCommand( 'workbench.action.debug.start' );
+            await until( () => events( 'stopped' ).length === 1, 'the breakpoint' );
+
+            const session = vscode.debug.activeDebugSession;
+            const [ frame ] = await calls();
+            const { scopes } = await session.customRequest( 'scopes', { frameId: frame.id } );
+            const { variables } = await session.customRequest( 'variables', { variablesReference: scopes[ 0 ].variablesReference } );
+            const show = name => variables.filter( item => item.name === name ).map( item => `${item.type}: ${item.value}` ).join();
+
+            assert.equal( show( 'open' ), 'Task<int>: Task<int> (WaitingForActivation)' );
+            assert.equal( show( 'done' ), 'Task<int>: Task<int> (RanToCompletion, Result = 7)' );
+            assert.equal( show( 'items' ), 'IEnumerable<int>: {enumerable block}' );
+
+            const inside = await session.customRequest( 'variables', { variablesReference: variables.find( item => item.name === 'done' ).variablesReference } );
+            assert.deepEqual( inside.variables.map( item => `${item.name}=${item.value}` ), [ 'Status=RanToCompletion', 'Result=7' ] );
+        } ),
         'a script with spans stops, steps and answers a watch': test( async () => {
             const { document } = await write( 'spans.xs', 'var a = new[] { 1, 2 };\nSpan<int> s = a;\n\nforeach ( var x in s )\n{\n    a[0] += x;\n}\ns[0];\n' );
             breakAt( document, 3, 6 );
@@ -409,16 +449,53 @@ exports.create = ( { until, problems, complete } ) => {
             assert.equal( await act( 'start' ), '(script) 2' );
         } ),
 
+        'an exception that nothing catches stops the script, without a setting': test( async () => {
+            await write( 'fails.xs', 'int half( int n ) {\n    return 10 / n;\n}\ntry { half( 0 ); } catch { }\nhalf( 0 );\n' );
+            assert.equal( await act( 'start' ), 'half 2 < (script) 5' );
+            assert.equal( events( 'stopped' )[ 0 ].body.reason, 'exception' );
+
+            // VS Code shows the message at the line
+
+            await until( () => answers( 'exceptionInfo' ).length, 'the question about the exception' );
+            assert.equal( answers( 'exceptionInfo' )[ 0 ].body.exceptionId, 'System.DivideByZeroException' );
+
+            await vscode.commands.executeCommand( 'workbench.action.debug.continue' );
+            await until( () => events( 'terminated' ).length, 'the end of the script' );
+            assert.equal( events( 'exited' )[ 0 ].body.exitCode, 1 );
+        } ),
+
         'a breakpoint on a blank line moves': test( async () => {
             const { document } = await write( 'moved.xs', 'var x = 1;\n\nx;\n' );
             breakAt( document, 2 );
             assert.equal( await act( 'start' ), '(script) 3' );
         } ),
 
+        'conditions, hit counts and log points': test( async () => {
+            const { document } = await write( 'conditions.xs', 'var sum = 0;\nforeach ( var i in new int[] { 1, 2, 3, 4 } ) {\n\n    sum += i;\n    sum += 0;\n    sum += 0;\n}\nsum;\n' );
+            const point = ( line, condition, hits, message ) => new vscode.SourceBreakpoint( new vscode.Location( document.uri, new vscode.Position( line - 1, 0 ) ), true, condition, hits, message );
+
+            // The first one moves from a blank line, and keeps its condition
+
+            vscode.debug.addBreakpoints( [ point( 3, 'i == 2' ), point( 5, undefined, '3' ), point( 6, undefined, undefined, 'i is {i}, {sum * 2}' ) ] );
+            await until( () => lines() === '4,5,6', 'the move' );
+
+            const value = async () => ( await vscode.debug.activeDebugSession.customRequest( 'evaluate', { expression: 'i', frameId: ( await calls() )[ 0 ].id, context: 'watch' } ) ).result;
+
+            assert.equal( await act( 'start' ), '(script) 4' );
+            assert.equal( await value(), '2' );
+            assert.equal( await act( 'continue' ), '(script) 5' );
+            assert.equal( await value(), '3' );
+
+            await vscode.commands.executeCommand( 'workbench.action.debug.continue' );
+            await until( () => events( 'terminated' ).length, 'the end of the script' );
+            assert.equal( output( 'console' ), 'i is 1, 2\ni is 2, 6\ni is 3, 12\ni is 4, 20\nResult: 10\n' );
+        } ),
+
         'a script that throws shows where': test( async () => {
             const { document } = await write( 'throws.xs', 'var x = 1;\nthrow new ArgumentException( "bad" );\n' );
 
-            await vscode.commands.executeCommand( 'workbench.action.debug.start' );
+            assert.equal( await act( 'start' ), '(script) 2' );
+            await vscode.commands.executeCommand( 'workbench.action.debug.continue' );
             await until( () => events( 'terminated' ).length, 'the end of the script' );
 
             assert.match( output( 'stderr' ), /ArgumentException: bad/ );

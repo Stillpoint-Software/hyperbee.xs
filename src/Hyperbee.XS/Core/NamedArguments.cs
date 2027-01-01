@@ -6,10 +6,11 @@ namespace Hyperbee.XS.Core;
 
 // f( 1, name: 2 )
 
-internal sealed class NamedArgumentExpression( string name, Expression value ) : Expression
+internal sealed class NamedArgumentExpression( string name, Expression value, int offset ) : Expression
 {
     public string Name => name;
     public Expression Value => value;
+    public int Offset => offset;
 
     public override ExpressionType NodeType => ExpressionType.Extension;
     public override Type Type => value.Type;
@@ -27,9 +28,27 @@ internal sealed class MissingArgumentExpression : Expression
 /// <summary>
 /// The arguments of a call as the script writes them, of which some have a name.
 /// </summary>
-internal sealed class NamedArguments( IReadOnlyList<Expression> values, string[] names ) : IReadOnlyList<Expression>
+internal sealed class NamedArguments( IReadOnlyList<Expression> values, string[] names, int[] offsets ) : IReadOnlyList<Expression>
 {
     public string[] Names => names;
+    public int[] Offsets => offsets;
+
+    /// <summary>
+    /// Where the first name is that is unknown, or that is there twice.
+    /// </summary>
+    public int? FindWrongName( string unknown )
+    {
+        var wrong = Array.FindIndex( names, name => name != null && name == unknown );
+
+        for ( var i = 0; wrong < 0 && i < names.Length; i++ )
+        {
+            if ( names[i] != null && Array.IndexOf( names, names[i] ) < i )
+                wrong = i;
+        }
+
+        return wrong < 0 ? null : offsets[wrong];
+    }
+
     public int Count => values.Count;
     public Expression this[int index] => values[index];
     public IEnumerator<Expression> GetEnumerator() => values.GetEnumerator();
@@ -38,7 +57,8 @@ internal sealed class NamedArguments( IReadOnlyList<Expression> values, string[]
     public static IReadOnlyList<Expression> Create( IReadOnlyList<Expression> args ) => args.Any( arg => arg is NamedArgumentExpression )
         ? new NamedArguments(
             [.. args.Select( arg => arg is NamedArgumentExpression named ? named.Value : arg )],
-            [.. args.Select( arg => (arg as NamedArgumentExpression)?.Name )] )
+            [.. args.Select( arg => (arg as NamedArgumentExpression)?.Name )],
+            [.. args.Select( arg => (arg as NamedArgumentExpression)?.Offset ?? -1 )] )
         : args;
 
     /// <summary>

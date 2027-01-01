@@ -2,7 +2,6 @@
 #if !NETSTANDARD
 using System.Runtime.Loader;
 #endif
-using Hyperbee.Collections;
 using Hyperbee.XS.Internal;
 #if !NETSTANDARD
 using NuGet.Common;
@@ -24,10 +23,12 @@ public class ReferenceManager
 #endif
     private readonly PackageLoadContext _assemblyLoadContext = new();
 
-    // Host assemblies that a package depends on.
-    private readonly ConcurrentSet<Assembly> _sharedAssemblies = [];
+    // The first assembly that has a type gives it to the script, so all of these keep their order
 
-    private readonly ConcurrentSet<Assembly> _assemblyReferences =
+    // Host assemblies that a package depends on.
+    private readonly OrderedSet<Assembly> _sharedAssemblies = [];
+
+    private readonly OrderedSet<Assembly> _assemblyReferences =
     [
         typeof(string).Assembly,
         typeof(Enumerable).Assembly,
@@ -145,6 +146,16 @@ public class ReferenceManager
     // acquisition. Downlevel consumers that need `package` directives can reference
     // the net10.0 or net11.0 asset instead.
 #if !NETSTANDARD
+
+    /// <summary>
+    /// Gives packages the assemblies that the host does not have itself, but knows of. A package takes one when
+    /// it is new enough, as it does with those of the host.
+    /// </summary>
+    internal ReferenceManager ShareWithPackages( Func<AssemblyName, Assembly> find )
+    {
+        _assemblyLoadContext.FindAssembly = find;
+        return this;
+    }
 
     /// <summary>
     /// Restores a package with everything it depends on, and loads their assemblies.

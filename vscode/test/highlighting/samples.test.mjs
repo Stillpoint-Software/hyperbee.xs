@@ -9,7 +9,7 @@ import { samples } from './samples.mjs';
 
 const always = new Set( `if else switch case default do while for foreach try catch finally break continue goto return throw
     using var const new typeof nameof sizeof checked unchecked lock is as true false null await yield
-    int long short byte sbyte uint ulong ushort float double decimal bool char string object void`.split( /\s+/ ) );
+    int long short byte sbyte uint ulong ushort nint nuint float double decimal bool char string object void`.split( /\s+/ ) );
 
 // These are also good names, so they are keywords only in their place
 const sometimes = new Set( 'loop async enumerable with in out ref when and or not config inject debug package source'.split( ' ' ) );

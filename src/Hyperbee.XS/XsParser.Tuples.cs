@@ -107,6 +107,12 @@ public partial class XsParser
 
             var all = names.Select( ( name, i ) => name ?? (IsFree( inferred[i], i ) ? inferred[i] : null) ).ToArray();
 
+            for ( var i = 0; i < all.Length && context is XsContext { Names: { } places }; i++ )
+            {
+                if ( names[i] == null && all[i] != null && values[i] is ParameterExpression )
+                    places.NameValue( offsets[i], ScriptNameKind.TupleValue );
+            }
+
             try
             {
                 return TupleValue.Literal( values, all, new( context as XsContext, [.. names], [.. offsets] ) );
@@ -177,15 +183,20 @@ public partial class XsParser
 
     private static Parser<Expression> TupleDeclarationParser( Parser<Expression> expression )
     {
-        var value = Parsers.Terms.Char( '=' ).SkipAnd( expression.ElseInvalidExpression() );
+        var value = EqualSign.SkipAnd( expression.ElseInvalidExpression() );
 
         return Parsers.Always()
             .Then( static ( ctx, _ ) => KeywordOffset( ctx, "var" ) )
             .And( new TupleNamesParser() )
+            .When( static ( ctx, parts ) =>
+            {
+                ctx.ThrowIfAfterOperator( parts.Item1 );
+                return true;
+            } )
             .And( value )
             .Then<Expression>( static ( ctx, parts ) =>
             {
-                var (offset, target, right) = parts;
+                var ((offset, target), right) = parts;
 
                 try
                 {
@@ -532,6 +543,7 @@ public partial class XsParser
         private void Declare( ParameterExpression variable, TuplePart part, Work work )
         {
             context.ThrowIfDeclared( part.Name, part.End );
+            context.AddDeclaration( part.Name, variable, part.End );
 
             if ( work.Declared == null )
             {
@@ -551,7 +563,7 @@ public partial class XsParser
             if ( type == typeof( void ) )
                 throw new SyntaxException( "A variable cannot be void." );
 
-            var converted = ImplicitConversion.ConvertOrKeep( value, type );
+            var converted = ImplicitConversion.ConvertInStepsOrKeep( value, type );
 
             if ( converted.Type == type )
                 return converted;

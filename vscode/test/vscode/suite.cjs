@@ -43,7 +43,15 @@ const tests = {
     'snippets are there': async () => {
         const { document } = await open( '' );
 
-        // A window that has just started reads the snippets a moment later
+        // VS Code reads the snippets of all languages when something needs them, or some time after its start.
+        // A request for completion alone doesn't make it read them, but this command does.
+
+        await until( async () => {
+            await vscode.commands.executeCommand( 'editor.action.insertSnippet', { langId: 'xs', name: 'while' } );
+            return document.getText();
+        }, 'the command that inserts a snippet' );
+
+        assert.match( document.getText(), /^while \( true \) \{/ );
 
         await until( async () => {
             const list = await vscode.commands.executeCommand( 'vscode.executeCompletionItemProvider', document.uri, new vscode.Position( 0, 0 ) );
@@ -62,6 +70,61 @@ const tests = {
 
             await editor.edit( edit => edit.replace( problem.range, 'ToString()' ) );
             await until( () => problems( document ).length === 0, 'the error to go' );
+        },
+
+        'a script is formatted on request, and not when it is saved': async () => {
+            const uri = vscode.Uri.joinPath( vscode.workspace.workspaceFolders[ 0 ].uri, 'format.xs' );
+            await vscode.workspace.fs.writeFile( uri, Buffer.from( 'if ( true )\n{\n1;  \n}\n' ) );
+
+            const document = await vscode.workspace.openTextDocument( uri );
+            const editor = await vscode.window.showTextDocument( document );
+            await editor.edit( edit => edit.insert( new vscode.Position( 4, 0 ), '2;\n' ) );
+            await document.save();
+            assert.equal( document.getText(), 'if ( true )\n{\n1;  \n}\n2;\n' );
+
+            await until( async () => {
+                await vscode.commands.executeCommand( 'editor.action.formatDocument' );
+                return document.getText() === 'if ( true )\n{\n    1;\n}\n2;\n';
+            }, 'the new text' );
+        },
+
+        'a hover shows the type of a name': async () => {
+            const { document } = await open( 'var names = new List<string>();\nnames;\n' );
+
+            const [ hover ] = await until( async () => {
+                const found = await vscode.commands.executeCommand( 'vscode.executeHoverProvider', document.uri, new vscode.Position( 1, 2 ) );
+                return found.length && found;
+            }, 'the hover' );
+
+            assert.match( hover.contents.map( item => item.value ).join(), /List<string> names/ );
+            assert.equal( document.getText( hover.range ), 'names' );
+        },
+
+        'a name goes to its declaration, and a name of .NET goes nowhere': async () => {
+            const { document } = await open( 'var x = 1;\n{ var x = 2; x; }\nx + Math.PI;\n' );
+            const find = ( line, character ) => vscode.commands.executeCommand( 'vscode.executeDefinitionProvider', document.uri, new vscode.Position( line, character ) );
+
+            const [ inner ] = await until( async () => {
+                const found = await find( 1, 13 );
+                return found.length && found;
+            }, 'the declaration' );
+
+            const start = place => ( place.range ?? place.targetRange ).start;
+            assert.deepEqual( [ start( inner ).line, start( inner ).character ], [ 1, 6 ] );
+            assert.equal( start( ( await find( 2, 0 ) )[ 0 ] ).line, 0 );
+            assert.equal( ( await find( 2, 10 ) ).length, 0 );
+        },
+
+        'a rename changes each use, or says why it cannot': async () => {
+            const { document } = await open( 'var x = 1;\nvar z = 2;\n`{x} x`;\n' );
+            const rename = name => vscode.commands.executeCommand( 'vscode.executeDocumentRenameProvider', document.uri, new vscode.Position( 0, 4 ), name );
+
+            const edit = await until( () => rename( 'total' ), 'the changes' );
+            assert.ok( await vscode.workspace.applyEdit( edit ) );
+            assert.equal( document.getText().replace( /\r/g, '' ), 'var total = 1;\nvar z = 2;\n`{total} x`;\n' );
+
+            await assert.rejects( async () => await rename( 'z' ), /already has the name 'z' in line 2/ );
+            assert.match( document.getText(), /var total = 1;/ );
         },
 
         'a dot offers the members': async () => {

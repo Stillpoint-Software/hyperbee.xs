@@ -35,6 +35,22 @@ The standard extensions are available, except `debug`, `inject` and `config`.
 
 `xs run` also shows the [warnings](../warnings.html) of a script, such as `Warning: (1 12) This statement does nothing, because its value isn't used.`
 
+## Output to a file or a pipe
+
+In a file or a pipe, the standard output has only the result, or the expression tree with `-s`, and what the script itself writes. Nothing is added to it: no `Result: `, no colors and no line breaks.
+
+- **Errors and warnings** go to the standard error. After an error, the exit code is 1.
+- **Lines about loading** go there too: `Loading Extensions...`, and with `-p` more lines about the packages.
+- **On Windows,** the output uses the code page of the console. A character that isn't in it becomes `?`, also in what the script writes with `Console.WriteLine`.
+
+This line sets PowerShell to UTF-8 until you close it, so that every character arrives:
+
+```powershell
+$OutputEncoding = [Console]::OutputEncoding = [Text.Encoding]::UTF8
+```
+
+It works in PowerShell 7 and in Windows PowerShell 5.1, for a variable, a file and a pipe.
+
 ## Examples
 
 ### Example Run File

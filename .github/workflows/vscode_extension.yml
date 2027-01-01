@@ -104,20 +104,27 @@ jobs:
           export XS_DEBUG_ADAPTER="$RUNNER_TEMP/vsix/extension/debugAdapter/Hyperbee.XS.DebugAdapter.dll"
           dotnet test test/Hyperbee.XS.DebugAdapter.Tests -c Release -f net10.0
 
-      # One fixed VS Code, so that a new one can't stop a release. For another version, take the
-      # hash from https://update.code.visualstudio.com/api/versions/<version>/linux-x64/stable
+      # The oldest VS Code that package.json allows, and one newer. Both are fixed, so that a new one
+      # can't stop a release. For another version, take the hash from
+      # https://update.code.visualstudio.com/api/versions/<version>/linux-x64/stable
       - name: Test the file in VS Code
         env:
-          CODE_VERSION: 1.151.1
-          CODE_SHA256: c1deb877948ed2fc6245ed022871e965c75111387ca7a379006008d5386e8255
+          CODE_VERSIONS: |
+            1.90.0 6d1607e770eb638e653510d927e9b6350a14f9826ca140d2339ba970c7fcfdfa
+            1.151.1 c1deb877948ed2fc6245ed022871e965c75111387ca7a379006008d5386e8255
         run: |
           set -euo pipefail
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/code.tar.gz" "https://update.code.visualstudio.com/$CODE_VERSION/linux-x64/stable"
-          echo "$CODE_SHA256  $RUNNER_TEMP/code.tar.gz" | sha256sum --check
-          tar -xzf "$RUNNER_TEMP/code.tar.gz" -C "$RUNNER_TEMP"
-          export VSCODE_PATH="$RUNNER_TEMP/VSCode-linux-x64/code"
+          test "$(node -p 'require( "./vscode/package.json" ).engines.vscode')" = "^${CODE_VERSIONS%% *}"
           export XS_EXTENSION="$RUNNER_TEMP/vsix/extension"
-          xvfb-run --auto-servernum node vscode/test/vscode/run.mjs
+          while read -r VERSION SHA256; do
+            [[ -n "$VERSION" ]] || continue
+            echo "VS Code $VERSION"
+            mkdir "$RUNNER_TEMP/code-$VERSION"
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/code.tar.gz" "https://update.code.visualstudio.com/$VERSION/linux-x64/stable"
+            echo "$SHA256  $RUNNER_TEMP/code.tar.gz" | sha256sum --check
+            tar -xzf "$RUNNER_TEMP/code.tar.gz" -C "$RUNNER_TEMP/code-$VERSION"
+            VSCODE_PATH="$RUNNER_TEMP/code-$VERSION/VSCode-linux-x64/code" xvfb-run --auto-servernum node vscode/test/vscode/run.mjs < /dev/null
+          done <<< "$CODE_VERSIONS"
 
       - uses: actions/upload-artifact@v6
         with:

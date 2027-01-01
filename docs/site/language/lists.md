@@ -72,6 +72,8 @@ total + numbers[1]; // 44
   An array, a list or an `object` can't hold one. Copy the items with `ToArray()` for that.
 - **An `await` or a `yield` can use a span in its value, but the span is gone after it.** `yield s[0];` works, and
   a second `yield s[1];` is an error. So is a `yield` inside a `foreach` over a span.
+- **A span can't be the result of a script** in `xs`, a notebook or the debugger. Copy its items first, as in `s.ToArray();`.
+- **At the prompt and in a notebook, a span lives only for its command.** The next command doesn't know its name.
 - **.NET's interpreter can't run a script with a span.** Both compilers can.
 
 ```xs

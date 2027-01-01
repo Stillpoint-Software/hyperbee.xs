@@ -78,14 +78,20 @@ public partial class XsParser
         if ( leftType.IsEnum || rightType.IsEnum )
             return OperateOnEnum( type, left, right );
 
+        if ( IsNative( leftType ) && (IsNative( rightType ) || IsNumber( rightType )) || IsNative( rightType ) && IsNumber( leftType ) )
+            return OperateOnNative( type, left, right );
+
         if ( type is ExpressionType.LeftShift or ExpressionType.RightShift )
         {
             var isLifted = IsNullable( left.Type ) || IsNullable( right.Type );
 
             left = Widen( left );
 
+            if ( !IsNumber( leftType ) && FindOperator( type, left, right ) is { } shift && InOperator.NeedsCall( shift, left, right ) )
+                return OperateWith( shift, left, right );
+
             return MakeBinary( type,
-                isLifted && IsNumber( leftType ) ? ConvertOrKeep( left, typeof( Nullable<> ).MakeGenericType( Underlying( left.Type ) ) ) : left,
+                isLifted && leftType.IsValueType ? ConvertOrKeep( left, typeof( Nullable<> ).MakeGenericType( Underlying( left.Type ) ) ) : left,
                 ConvertOrKeep( right, isLifted ? typeof( int? ) : typeof( int ) ) );
         }
 
@@ -103,12 +109,48 @@ public partial class XsParser
             return CheckedMath.MakeBinary( type, left, right );
         }
 
-        if ( FindOperator( type, left, right ) is { } method && (left.Type != right.Type || InOperator.TakesIn( method ) || CheckedMath.IsOn) )
+        if ( FindOperator( type, left, right ) is { } method && (left.Type != right.Type || InOperator.NeedsCall( method, left, right ) || CheckedMath.IsOn) )
+            return OperateWith( method, left, right );
+
+        if ( TryCompareToNone( type, left, right, out var hasNone ) )
+            return hasNone;
+
+        var (first, second) = (left, right);
+
+        // int? and null, or bool? and bool
+        if ( left.Type != right.Type && (left.Type.IsValueType || right.Type.IsValueType) && !IsPlainObject( left ) && !IsPlainObject( right ) )
+        {
+            if ( TryConvert( right, left.Type, out var converted ) )
+                right = converted;
+            else if ( TryConvert( left, right.Type, out converted ) )
+                left = converted;
+        }
+
+        try
+        {
+            return MakeBinary( type, left, right );
+        }
+        catch ( InvalidOperationException ) when ( FindOperatorInSteps( type, first, second ) != null )
+        {
+            return OperateWith( FindOperatorInSteps( type, first, second ), first, second );
+        }
+        catch ( InvalidOperationException ) when ( FindNumberBeside( first, second ) is { } number )
+        {
+            return IsNumber( Underlying( first.Type ) )
+                ? Operate( type, first, ConvertInStepsOrKeep( second, SameNullable( number, second.Type ) ) )
+                : Operate( type, ConvertInStepsOrKeep( first, SameNullable( number, first.Type ) ), second );
+        }
+        catch ( InvalidOperationException ) when ( CanCompareWithEquals( type, first, second ) && Underlying( left.Type ) == Underlying( right.Type ) )
+        {
+            return CompareWithEquals( type, left, right );
+        }
+
+        Expression OperateWith( MethodInfo method, Expression left, Expression right )
         {
             var parameters = method.GetParameters();
             var isLifted = IsNullable( left.Type ) || IsNullable( right.Type );
 
-            if ( InOperator.TakesIn( method ) )
+            if ( InOperator.NeedsCall( method, left, right ) )
             {
                 return InOperator.Call( type, method,
                     Pass( left, InOperator.TypeOf( parameters[0] ), isLifted ),
@@ -122,27 +164,16 @@ public partial class XsParser
                 method );
         }
 
-        // int? and null, or bool? and bool
-        if ( left.Type != right.Type && (left.Type.IsValueType || right.Type.IsValueType) && !IsPlainObject( left ) && !IsPlainObject( right ) )
-        {
-            if ( TryConvert( right, left.Type, out var converted ) )
-                right = converted;
-            else if ( TryConvert( left, right.Type, out converted ) )
-                left = converted;
-        }
-
-        return MakeBinary( type, left, right );
-
         // Beside a nullable, both sides are nullable: DateTime? + TimeSpan
         static Expression Pass( Expression value, Type type, bool isLifted )
         {
             if ( !isLifted )
-                return ConvertOrKeep( value, type );
+                return ConvertInStepsOrKeep( value, type );
 
             if ( !IsNullable( value.Type ) )
-                value = ConvertOrKeep( value, type );
+                value = ConvertInStepsOrKeep( value, type );
 
-            return ConvertOrKeep( value, typeof( Nullable<> ).MakeGenericType( type ) );
+            return ConvertInStepsOrKeep( value, typeof( Nullable<> ).MakeGenericType( type ) );
         }
 
         // C# has no "==" between an object and a value
@@ -161,6 +192,121 @@ public partial class XsParser
                 : Convert( ConvertNumber( value, Underlying( type ) ), type );
         }
     }
+
+    // pair == null asks whether a nullable has no value, also when its type has no "==" of its own
+
+    private static bool TryCompareToNone( ExpressionType type, Expression left, Expression right, out Expression result )
+    {
+        result = null;
+
+        if ( type is not (ExpressionType.Equal or ExpressionType.NotEqual) || left.Type != right.Type || !IsNullable( left.Type ) || Underlying( left.Type ).IsPrimitive )
+            return false;
+
+        var value = right is DefaultExpression ? left : left is DefaultExpression ? right : null;
+
+        if ( value == null || FindOperator( type, left, right ) != null )
+            return false;
+
+        var hasValue = Property( value, "HasValue" );
+        result = type == ExpressionType.Equal ? Not( hasValue ) : hasValue;
+        return true;
+    }
+
+    // weight + 1.5, when Weight goes to an int: the one number that the other side converts to without a cast
+
+    private static Type FindNumberBeside( Expression left, Expression right )
+    {
+        var leftType = Underlying( left.Type );
+        var rightType = Underlying( right.Type );
+
+        if ( NumberStep.IsOff || IsNumber( leftType ) == IsNumber( rightType ) )
+            return null;
+
+        var owner = IsNumber( leftType ) ? rightType : leftType;
+
+        if ( owner.IsPrimitive || owner.IsEnum || owner.IsInterface || owner == typeof( void ) || owner == typeof( object ) )
+            return null;
+
+        var numbers = owner.GetMethods( BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy )
+            .Where( method => method.Name == "op_Implicit" && IsNumber( method.ReturnType ) && InOperator.TypeOf( method.GetParameters()[0] ) == owner )
+            .Select( method => method.ReturnType )
+            .Distinct()
+            .ToArray();
+
+        return numbers is [var only] ? only : null;
+    }
+
+    // Two structs without an "==" of their own are equal when their Equals says so
+
+    private static bool CanCompareWithEquals( ExpressionType type, Expression left, Expression right )
+    {
+        // "null" beside a struct that always has a value is a mistake
+        var isNone = left.Type != right.Type && (left is DefaultExpression && IsNullable( left.Type ) || right is DefaultExpression && IsNullable( right.Type ));
+
+        return type is ExpressionType.Equal or ExpressionType.NotEqual && !isNone && Underlying( left.Type ) == Underlying( right.Type ) &&
+            Underlying( left.Type ) is { IsValueType: true, IsPrimitive: false, IsEnum: false, IsByRefLike: false } struc && struc != typeof( void );
+    }
+
+    private static Expression CompareWithEquals( ExpressionType type, Expression left, Expression right )
+    {
+        // An Equals that takes the struct itself needs no object. That of a nullable also knows a missing value.
+
+        var equals = IsNullable( left.Type ) || IsNullable( right.Type )
+            ? null
+            : left.Type.GetMethod( nameof( Equals ), BindingFlags.Public | BindingFlags.Instance, null, [left.Type], null );
+
+        if ( equals?.GetParameters()[0].ParameterType != left.Type || equals.ReturnType != typeof( bool ) )
+            equals = null;
+
+        var result = equals != null
+            ? Call( left, equals, right )
+            : Call( left, typeof( object ).GetMethod( nameof( Equals ), [typeof( object )] )!, Convert( right, typeof( object ) ) );
+
+        return type == ExpressionType.Equal ? result : Not( result );
+    }
+
+    // The tree has no operators for a nint and a nuint, so they count as a long and a ulong, or as an int and a uint
+    // in a process of 32 bits. The result is a nint again when the other side is one, or goes to one without a cast.
+
+    private static Expression OperateOnNative( ExpressionType type, Expression left, Expression right )
+    {
+        var isShift = type is ExpressionType.LeftShift or ExpressionType.RightShift;
+
+        if ( isShift && !IsNative( left.Type ) )
+            throw NoOperator( type, left, right );
+
+        var native = Underlying( IsNative( left.Type ) ? left.Type : right.Type );
+        var other = Underlying( IsNative( left.Type ) ? right.Type : left.Type );
+
+        // Nothing holds both a nuint and a negative number. A uint and an int would find a long in 32 bits.
+
+        if ( !isShift && (native == typeof( UIntPtr ) ? other == typeof( IntPtr ) || IsSigned( other ) && !(IsOne( left ) && IsOne( right )) : other == typeof( UIntPtr )) )
+            throw NoOperator( type, left, right );
+
+        var result = Operate( type, FromNative( left ), isShift ? right : FromNative( right ) );
+
+        return !IsComparison( type ) && (isShift || IsOne( left ) && IsOne( right )) ? ToNative( result, native ) : result;
+
+        bool IsOne( Expression value ) => Underlying( value.Type ) == native || TryConvertNative( value, SameNullable( native, value.Type ), out _ );
+    }
+
+    private static bool IsNative( Type type ) => Underlying( type ) is var native && (native == typeof( IntPtr ) || native == typeof( UIntPtr ));
+
+    internal static Expression FromNative( Expression value ) => IsNative( value.Type )
+        ? Convert( value, SameNullable( NumberOfNative( Underlying( value.Type ) ), value.Type ) )
+        : value;
+
+    private static Type NumberOfNative( Type native ) => (IntPtr.Size, native == typeof( IntPtr )) switch
+    {
+        (4, true ) => typeof( int ),
+        (4, false ) => typeof( uint ),
+        (_, true ) => typeof( long ),
+        _ => typeof( ulong )
+    };
+
+    private static Expression ToNative( Expression number, Type native ) => Convert( number, SameNullable( Underlying( native ), number.Type ) );
+
+    private static Type SameNullable( Type type, Type other ) => IsNullable( other ) ? typeof( Nullable<> ).MakeGenericType( type ) : type;
 
     // Beside a value, null is a value of the same type that is missing: 5 + null is an int? with none
 
@@ -291,6 +437,29 @@ public partial class XsParser
 
     private static MethodInfo FindOperator( ExpressionType type, Expression left, Expression right )
     {
+        using ( NumberStep.Set( NumberStep.Mode.Without ) )
+        {
+            return FindOperators( type, left, right ).FirstOrDefault();
+        }
+    }
+
+    // price + 1, when Money converts from a decimal. Two that fit are one too many.
+
+    private static MethodInfo FindOperatorInSteps( ExpressionType type, Expression left, Expression right )
+    {
+        if ( NumberStep.IsOff )
+            return null;
+
+        using ( NumberStep.Set( NumberStep.Mode.With ) )
+        {
+            return FindOperators( type, left, right ) is [var only] ? only : null;
+        }
+    }
+
+    // The ones that take the operands as they are, or else the ones that take them converted
+
+    private static MethodInfo[] FindOperators( ExpressionType type, Expression left, Expression right )
+    {
         var name = type switch
         {
             ExpressionType.Add => "op_Addition",
@@ -301,6 +470,8 @@ public partial class XsParser
             ExpressionType.And => "op_BitwiseAnd",
             ExpressionType.Or => "op_BitwiseOr",
             ExpressionType.ExclusiveOr => "op_ExclusiveOr",
+            ExpressionType.LeftShift => "op_LeftShift",
+            ExpressionType.RightShift => "op_RightShift",
             ExpressionType.Equal => "op_Equality",
             ExpressionType.NotEqual => "op_Inequality",
             ExpressionType.LessThan => "op_LessThan",
@@ -311,12 +482,12 @@ public partial class XsParser
         };
 
         if ( name == null || IsNull( left ) || IsNull( right ) || left.Type == typeof( void ) || right.Type == typeof( void ) )
-            return null;
+            return [];
 
         // The tree finds the operators of these itself
 
         if ( left.Type == right.Type && (Underlying( left.Type ).IsPrimitive || left.Type == typeof( string ) || left.Type == typeof( object )) )
-            return null;
+            return [];
 
         // Beside a nullable, the operators of the type itself count when they take and give values
 
@@ -327,12 +498,12 @@ public partial class XsParser
 
         // In "checked", a type can have another operator
 
-        if ( CheckedMath.IsOn && type is ExpressionType.Add or ExpressionType.Subtract or ExpressionType.Multiply or ExpressionType.Divide && Find( $"op_Checked{name[3..]}" ) is { } found )
+        if ( CheckedMath.IsOn && type is ExpressionType.Add or ExpressionType.Subtract or ExpressionType.Multiply or ExpressionType.Divide && Find( $"op_Checked{name[3..]}" ) is { Length: > 0 } found )
             return found;
 
         return Find( name );
 
-        MethodInfo Find( string name )
+        MethodInfo[] Find( string name )
         {
             var methods = left.Type.GetMethods( BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy )
                 .Concat( right.Type.GetMethods( BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy ) )
@@ -340,8 +511,8 @@ public partial class XsParser
                 .Distinct()
                 .ToArray();
 
-            return methods.FirstOrDefault( method => Matches( method, exactly: true ) )
-                ?? methods.FirstOrDefault( method => Matches( method, exactly: false ) );
+            var exact = Array.FindAll( methods, method => Matches( method, exactly: true ) );
+            return exact.Length > 0 ? exact : Array.FindAll( methods, method => Matches( method, exactly: false ) );
         }
 
         static Expression WithoutNullable( Expression value ) =>
@@ -422,7 +593,7 @@ public partial class XsParser
         ThrowIfConstant( target );
         TupleNames.Expect( value, target.Type, TupleNames.Of( target ) );
 
-        var converted = ConvertOrKeep( value, target.Type );
+        var converted = ConvertInStepsOrKeep( value, target.Type );
 
         if ( target is ParameterExpression variable )
             ScriptLambda.SetName( converted, variable.Name );
@@ -493,13 +664,21 @@ public partial class XsParser
             var target = Underlying( left.Type );
             var isShift = type is ExpressionType.LeftShift or ExpressionType.RightShift;
 
-            if ( isShift && IsNullable( right.Type ) )
+            if ( IsNative( target ) )
+            {
+                if ( !isShift && !IsNull( right ) && !TryConvertInSteps( right, left.Type, out right ) )
+                    throw NoOperator( type, left, right );
+
+                return AssignOnce( left, value => Cast( Operate( type, value, right ), left.Type ) );
+            }
+
+            if ( isShift && (IsNullable( right.Type ) || !IsNumber( target ) && (IsNullable( left.Type ) || InOperator.NeedsCall( FindOperator( type, left, right ), left, right ))) )
                 return AssignOnce( left, value => Cast( Operate( type, value, right ), left.Type ) );
 
             if ( isShift )
                 right = ConvertOrKeep( right, typeof( int ) );
             else if ( IsNumber( target ) )
-                right = ConvertOrKeep( right, left.Type );
+                right = FindOperator( type, left, right ) == null ? ConvertInStepsOrKeep( right, left.Type ) : ConvertOrKeep( right, left.Type );
 
             // C# computes in a wider type and converts back: b += 1 for a byte
             var needsCast = target.IsEnum || IsSmall( target ) || target == typeof( char );
@@ -511,7 +690,7 @@ public partial class XsParser
             if ( needsCast && (isShift || TryConvert( right, left.Type, out _ ) || target.IsEnum) )
                 return AssignOnce( left, value => Cast( Operate( type, value, right ), left.Type ) );
 
-            if ( !isShift && !IsNumber( target ) && (left.Type != right.Type || InOperator.TakesIn( FindOperator( type, left, right ) )) )
+            if ( !isShift && !IsNumber( target ) && (left.Type != right.Type || InOperator.NeedsCall( FindOperator( type, left, right ), left, right )) )
             {
                 // TimeSpan *= 2
                 var result = Operate( type, left, right );
@@ -543,6 +722,24 @@ public partial class XsParser
         return result;
     }
 
+    // ( Money ) 1 goes by way of the decimal that Money converts from. An operator that takes the value as it is
+    // comes first.
+
+    private static Expression ConvertByScriptInSteps( Expression value, Type type )
+    {
+        try
+        {
+            return ConvertByScript( value, type );
+        }
+        catch ( InvalidOperationException ) when ( FindStep() != null )
+        {
+            var number = FindStep();
+            return CastValue( type, CastValue( IsNullable( value.Type ) ? typeof( Nullable<> ).MakeGenericType( number ) : number, value ) );
+        }
+
+        Type FindStep() => NumberStep.IsOff ? null : NumberStep.Find( Underlying( value.Type ), Underlying( type ), isCast: true );
+    }
+
     // .NET calls a span an object, but it can't be one
 
     private static Expression ThrowIfBoxed( Expression value, Type type ) => value.Type.IsByRefLike && value.Type != type && type.IsAssignableFrom( value.Type )
@@ -568,6 +765,17 @@ public partial class XsParser
         if ( from != to && (from == typeof( bool ) && IsNumberOrEnum( to ) || to == typeof( bool ) && IsNumberOrEnum( from )) )
             throw new SyntaxException( $"Cannot convert type '{value.Type}' to '{type}'." );
 
+        // A nint goes to and from other numbers and enums as the long that it counts as
+
+        if ( from != to && IsNative( from ) && (IsNative( to ) || IsNumberOrEnum( to )) )
+            return CastValue( type, FromNative( value ) );
+
+        if ( IsNative( to ) && IsNumberOrEnum( from ) )
+        {
+            var number = SameNullable( NumberOfNative( to ), value.Type );
+            return Convert( Cast( CastValue( number, value ), number ), type );
+        }
+
         // The tree has no conversion between a decimal and an enum
         if ( from == typeof( decimal ) && to.IsEnum || from.IsEnum && to == typeof( decimal ) )
         {
@@ -584,7 +792,7 @@ public partial class XsParser
         // A lambda takes the type it is given
         return value is LambdaExpression && TryConvert( value, type, out var lambda )
             ? lambda
-            : InOperator.Conversion( value, type ) ?? ScriptError.Build( () => ConvertByScript( value, type ), () => ScriptError.OfConversion( value, type ) );
+            : InOperator.Conversion( value, type ) ?? ScriptError.Build( () => ConvertByScriptInSteps( value, type ), () => ScriptError.OfConversion( value, type ) );
 
         static bool TryCast( Expression value, Type type, out Expression result )
         {
@@ -625,17 +833,23 @@ public partial class XsParser
             : $"The two sides of '?:' have no common type: {left.Type} and {right.Type}.";
     }
 
-    private static Expression ThrowIfNoException( Expression exception )
+    private static Expression ThrowIfNoException( ParseContext context, Expression exception, int offset )
     {
         return typeof( Exception ).IsAssignableFrom( XsParsers.RequireType( exception ).Type )
             ? exception
-            : throw new InvalidOperationException( $"Invalid throw argument: Expected an exception type, but found {exception.Type}." );
+            : throw ScriptError.At( context, offset, new InvalidOperationException( $"Invalid throw argument: Expected an exception type, but found {exception.Type}." ) );
     }
 
     // Unary operators
 
     private static Expression NegateValue( Expression value )
     {
+        if ( Underlying( value.Type ) == typeof( UIntPtr ) )
+            throw NoOperator( ExpressionType.Negate, value, value );
+
+        if ( IsNative( value.Type ) )
+            return ToNative( NegateValue( FromNative( value ) ), value.Type );
+
         // The negative of a number is a number too. The smallest int and long can only be written so,
         // because their digits alone are out of range.
 
@@ -671,6 +885,9 @@ public partial class XsParser
 
     private static Expression PlusValue( Expression value )
     {
+        if ( IsNative( value.Type ) )
+            return value;
+
         if ( InOperator.Unary( "op_UnaryPlus", value ) is { } plus )
             return plus;
 
@@ -684,6 +901,9 @@ public partial class XsParser
     {
         if ( IsNull( left ) )
             throw new InvalidOperationException( ScriptError.OfOperator( ">>>", left, right ) );
+
+        if ( IsNative( left.Type ) )
+            return ToNative( UnsignedShift( FromNative( left ), right ), left.Type );
 
         left = Widen( left );
 
@@ -712,7 +932,7 @@ public partial class XsParser
         if ( !IsNullable( right.Type ) )
             right = ConvertOrKeep( right, InOperator.TypeOf( method.GetParameters()[1] ) );
 
-        if ( InOperator.TakesIn( method ) )
+        if ( InOperator.NeedsCall( method, left, right ) )
             return InOperator.Call( ExpressionType.RightShift, method, left, right );
 
         var isLifted = IsNullable( left.Type ) || IsNullable( right.Type );
@@ -720,8 +940,6 @@ public partial class XsParser
         return MakeBinary( ExpressionType.RightShift, Lift( left ), Lift( right ), liftToNull: false, method );
 
         Expression Lift( Expression value ) => isLifted && !IsNullable( value.Type ) ? Convert( value, typeof( Nullable<> ).MakeGenericType( value.Type ) ) : value;
-
-        static Type SameNullable( Type type, Type other ) => IsNullable( other ) ? typeof( Nullable<> ).MakeGenericType( type ) : type;
     }
 
     private static Expression UnsignedShiftAssign( Expression left, Expression right )
@@ -751,6 +969,9 @@ public partial class XsParser
 
     private static Expression Complement( Expression value )
     {
+        if ( IsNative( value.Type ) )
+            return ToNative( Complement( FromNative( value ) ), value.Type );
+
         var type = Underlying( value.Type );
 
         if ( !type.IsEnum )
@@ -777,6 +998,10 @@ public partial class XsParser
         // int? ?? 5L gives a long
         if ( IsNullable( left.Type ) && TypeResolver.IsWideningConversion( type, right.Type ) )
             return Coalesce( Convert( left, typeof( Nullable<> ).MakeGenericType( right.Type ) ), right );
+
+        // Money? ?? 5, when Money converts from a decimal
+        if ( IsNullable( left.Type ) && TryConvertInSteps( right, type, out converted ) || TryConvertInSteps( right, left.Type, out converted ) )
+            return Coalesce( left, converted );
 
         // The tree would convert between an enum and a number
         if ( right.Type.IsValueType && (type.IsEnum || Underlying( right.Type ).IsEnum) )

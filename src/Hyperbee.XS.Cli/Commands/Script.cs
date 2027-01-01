@@ -35,7 +35,7 @@ internal static class Script
         outputClassName ??= "DynamicClass";
         outputMethodName ??= "DynamicMethod";
 
-        AnsiConsole.Status()
+        Output.Notes.Status()
             .Spinner( Spinner.Known.Default )
             .Start( "Compiling", ctx =>
             {
@@ -48,7 +48,7 @@ internal static class Script
                 var currentFramework = FrameworkLocator.GetCurrentFramework();
                 var frameworkPath = FrameworkLocator.GetFrameworkPath();
 
-                AnsiConsole.MarkupInterpolated( $"[purple]Using:[/] {currentFramework} ([grey]{frameworkPath}[/])\n" );
+                Output.Line( $"[purple]Using:[/] {currentFramework} ([grey]{frameworkPath}[/])" );
 
                 // Create the PersistedAssemblyBuilder
                 // See: https://learn.microsoft.com/en-us/dotnet/fundamentals/runtime-libraries/system-reflection-emit-persistedassemblybuilder
@@ -102,7 +102,7 @@ internal static class Script
                 File.WriteAllBytes( outputFile, assembly.ToArray() );
 
                 if ( needs.Length > 0 )
-                    AnsiConsole.MarkupInterpolated( $"[purple]Needs when it runs:[/] {string.Join( ", ", needs )}\n" );
+                    Output.Line( $"[purple]Needs when it runs:[/] {string.Join( ", ", needs )}" );
             } );
 
         return "Success";
@@ -199,11 +199,6 @@ internal static class Script
         }
     }
 
-
-    // An error that the script throws arrives inside a TargetInvocationException
-
-    internal static string ErrorMessage( Exception ex ) => (ex as TargetInvocationException)?.InnerException?.Message ?? ex.Message;
-
     private static Expression Parse( string script, XsConfig config, string assemblyName = null )
     {
         var warnings = new List<XsWarning>();
@@ -216,12 +211,15 @@ internal static class Script
     internal static void Show( IEnumerable<XsWarning> warnings )
     {
         foreach ( var warning in warnings )
-            AnsiConsole.MarkupInterpolated( $"[yellow]Warning: {warning}[/]\n" );
+            Output.Note( $"[yellow]Warning: {warning}[/]" );
     }
 
     internal static string Execute( string script, XsConfig config = null )
     {
         var expression = Parse( script, config );
+
+        if ( expression.Type.IsByRefLike )
+            throw new NotSupportedException( "The result of the script is a span, which can't be shown. Copy its items first, as in 'ToArray()'." );
 
         var lambda = Expression.Lambda( expression );
         var compiled = HyperbeeCompiler.Compile( lambda );

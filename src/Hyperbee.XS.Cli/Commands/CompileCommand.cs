@@ -51,11 +51,11 @@ internal class CompileCommand : Command<CompileCommand.Settings>
                 settings.FunctionName,
                 settings.CreateConfig() );
 
-            AnsiConsole.MarkupInterpolated( $"[green]Result:[/] {result}\n" );
+            Output.Line( $"[green]Result:[/] {result}" );
         }
         catch ( Exception ex )
         {
-            AnsiConsole.MarkupInterpolated( $"[red]Error executing script: {ex.Message}[/]\n" );
+            ErrorText.Show( "Error executing script", ex );
             return 1;
         }
 

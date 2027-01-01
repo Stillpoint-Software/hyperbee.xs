@@ -110,6 +110,129 @@ public sealed class XsWriter( XsWriterContext context, Action<XsWriter> dispose 
         }
     }
 
+    /// <summary>
+    /// Writes the condition of a loop, with the variables that each pass has for itself.
+    /// </summary>
+    /// <param name="variables">The variables that the condition or the step declares.</param>
+    /// <param name="test">The condition.</param>
+    /// <param name="step">What the loop does after each pass, which the caller writes after the condition, or null.</param>
+    public void WriteCondition( IReadOnlyCollection<ParameterExpression> variables, Expression test, Expression step = null )
+    {
+        Expression[] parts = step is BlockExpression { Variables.Count: 0 } steps ? [test, .. steps.Expressions] : [test, step];
+
+        var isWrapped = false;
+
+        foreach ( var variable in variables )
+        {
+            if ( context.Parameters.ContainsKey( variable ) || DeclarationFinder.Declares( parts, variable ) )
+                continue;
+
+            // The text would first name it in a block, where nothing after the block could see it. This declares it before.
+
+            var empty = GetEmpty( variable.Type, TupleNames.Of( variable ) );
+            var type = AnonymousTypes.HasNoName( variable.Type ) ? "var" : GetDeclaredType( variable.Type, TupleNames.Of( variable ) );
+
+            Write( $"( {type} {GetParameterName( variable )} = {empty} ) is _ && " );
+            isWrapped = true;
+        }
+
+        Write( isWrapped ? "( " : "" );
+        WriteExpression( test );
+        Write( isWrapped ? " )" : "" );
+    }
+
+    /// <summary>
+    /// Whether the text so far ends with an operator, after which a declaration needs parentheses.
+    /// </summary>
+    internal bool IsAfterOperator()
+    {
+        var output = context.ExpressionOutput.GetStringBuilder();
+        var end = output.Length;
+
+        while ( end > 0 && output[end - 1] == ' ' )
+            end--;
+
+        return end > 0 && "=+-*/%<>&|^!~?:.".Contains( output[end - 1] ) && !(output[end - 1] == '>' && end > 1 && output[end - 2] == '=');
+    }
+
+    /// <summary>
+    /// Finds out whether the text of a condition declares a variable where it first names it, as "var x = 1" and
+    /// "out int x" do.
+    /// </summary>
+    private sealed class DeclarationFinder( ParameterExpression variable ) : DeepVisitor
+    {
+        private bool? _declares;
+
+        public static bool Declares( Expression[] parts, ParameterExpression variable )
+        {
+            var finder = new DeclarationFinder( variable );
+
+            foreach ( var part in parts )
+                finder.Visit( part );
+
+            return finder._declares ?? true;
+        }
+
+        public override Expression Visit( Expression node )
+        {
+            if ( _declares != null || node == null )
+                return node;
+
+            switch ( node )
+            {
+                case BinaryExpression { NodeType: ExpressionType.Assign } assign when assign.Left == variable:
+                    _declares = !Finder.Mentions( assign.Right, variable );
+                    return node;
+
+                case BlockExpression block when XsParser.TupleTarget.FindWritten( block ) is { } taken && taken.Declares( variable ):
+                    _declares = true;
+                    return node;
+
+                // These are written in braces, or their parts can be written in another order
+
+                case BlockExpression or LambdaExpression or ConditionalExpression or SwitchExpression or TryExpression or LoopExpression:
+                case { CanReduce: true, NodeType: ExpressionType.Extension }:
+                    _declares = Finder.Mentions( node, variable ) ? false : null;
+                    return node;
+
+                default:
+                    return base.Visit( node );
+            }
+        }
+
+        protected override Expression VisitMethodCall( MethodCallExpression node )
+        {
+            Visit( node.Object );
+            VisitArguments( node.Method.GetParameters(), node.Arguments );
+            return node;
+        }
+
+        protected override Expression VisitNew( NewExpression node )
+        {
+            VisitArguments( node.Constructor?.GetParameters() ?? [], node.Arguments );
+            return node;
+        }
+
+        private void VisitArguments( ParameterInfo[] parameters, ReadOnlyCollection<Expression> arguments )
+        {
+            for ( var i = 0; i < arguments.Count && _declares == null; i++ )
+            {
+                if ( arguments[i] == variable && i < parameters.Length && parameters[i].IsOut )
+                    _declares = true;
+                else
+                    Visit( arguments[i] );
+            }
+        }
+
+        protected override Expression VisitParameter( ParameterExpression node )
+        {
+            if ( node == variable )
+                _declares = false;
+
+            return node;
+        }
+    }
+
     // The default of a type, without its name when it has none. Null when there is no way to write that.
 
     internal string GetEmpty( Type type, TupleShape shape )

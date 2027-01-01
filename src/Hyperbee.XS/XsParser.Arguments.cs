@@ -13,10 +13,15 @@ namespace Hyperbee.XS;
 
 public partial class XsParser
 {
-    private static Parser<IReadOnlyList<Expression>> ArgsParser( Parser<Expression> expression )
+    private static Parser<IReadOnlyList<Expression>> ArgsParser( Parser<Expression> expression ) =>
+        LocatedArgsParser( expression ).Then( static parts => parts.Args );
+
+    // The arguments, and where each of them starts
+
+    private static Parser<(IReadOnlyList<Expression> Args, int[] Offsets)> LocatedArgsParser( Parser<Expression> expression )
     {
-        return Parsers.Separated( Parsers.Terms.Char( ',' ), new ArgumentParser( expression ), 0, int.MaxValue )
-            .Then( static args => args == null ? null : NamedArguments.Create( args ) );
+        return Parsers.Separated( Parsers.Terms.Char( ',' ), XsParsers.Located( new ArgumentParser( expression ) ), 0, int.MaxValue )
+            .Then( static args => args == null ? (null, []) : (NamedArguments.Create( [.. args.Select( arg => arg.Value )] ), args.Select( arg => arg.Offset ).ToArray()) );
     }
 
     // out var x, out int x, out _, out x, ref x, in x, or a value
@@ -36,6 +41,8 @@ public partial class XsParser
             var start = cursor.Position;
 
             context.SkipWhiteSpace();
+
+            var nameOffset = cursor.Offset;
 
             if ( TryReadName( context, out var name ) )
                 context.SkipWhiteSpace();
@@ -64,12 +71,26 @@ public partial class XsParser
                 SetResult( result.Value, ref result );
             else if ( name != null )
                 throw context.FindMistake( $"The argument '{name}' needs a value." );
+            else if ( !parsed && context is XsContext xsContext && FindAfterKeyword( cursor.Buffer, offset ) is { } place )
+                xsContext.InvalidArgument = place;
 
             context.ExitParser( this );
             return parsed;
 
             void SetResult( Expression value, ref ParseResult<Expression> result ) =>
-                result.Set( start.Offset, cursor.Offset, name == null ? value : new NamedArgumentExpression( name, value ) );
+                result.Set( start.Offset, cursor.Offset, name == null ? value : new NamedArgumentExpression( name, value, nameOffset ) );
+        }
+
+        // The 1 of "out 1", which has to be a variable
+
+        private static int? FindAfterKeyword( string text, int offset )
+        {
+            var at = offset;
+
+            if ( !SourceText.SkipIdentifier( text, ref at ) || text[offset..at] is not ("out" or "ref" or "in") )
+                return null;
+
+            return SourceText.SkipSpace( text, ref at ) && at < text.Length ? at : null;
         }
 
         // name: value
@@ -139,6 +160,8 @@ public partial class XsParser
 
             if ( keyword == "out" && TryReadNewVariable( context, out var declared, out var name ) )
             {
+                var end = cursor.Offset;
+
                 if ( name != "_" )
                     context.ThrowIfDeclared( name );
 
@@ -147,10 +170,13 @@ public partial class XsParser
                     var variable = TupleNames.Set( Variable( argumentType, name ), declared.Type == null ? shape : declared.Shape );
 
                     if ( name == "_" )
+                    {
                         scope.Frame.Undeclared.Add( variable );
-                    else
-                        scope.AddFromExpression( name, variable );
+                        return variable;
+                    }
 
+                    scope.AddFromExpression( name, variable );
+                    context.AddDeclaration( name, variable, end );
                     return variable;
                 } );
             }
@@ -246,7 +272,7 @@ public partial class XsParser
             var at = 0;
 
             if ( context is not XsContext xsContext ||
-                 !TryReadNames( text, ref at, out var names ) ||
+                 !TryReadNames( text, ref at, out var names, out var ends ) ||
                  !text[at..].StartsWith( "=>" ) ||
                  cursor.Offset + at == xsContext.ArmArrow )
             {
@@ -276,13 +302,14 @@ public partial class XsParser
             LambdaExpression Parse( Type[] types, TupleShape[] shapes )
             {
                 using var _ = CheckedMath.Set( isChecked );
-                return ParseBody( xsContext, offset, names, types, shapes, body, end, visible );
+                return ParseBody( xsContext, offset, names, ends, types, shapes, body, end, visible );
             }
         }
 
-        private static bool TryReadNames( ReadOnlySpan<char> text, ref int at, out List<string> names )
+        private static bool TryReadNames( ReadOnlySpan<char> text, ref int at, out List<string> names, out List<int> ends )
         {
             names = [];
+            ends = [];
 
             var hasParentheses = text.Length > 0 && text[0] == '(';
 
@@ -300,6 +327,7 @@ public partial class XsParser
                     return false;
 
                 names.Add( text[start..at].ToString() );
+                ends.Add( at );
                 SourceText.SkipSpace( text, ref at );
 
                 if ( !hasParentheses )
@@ -318,7 +346,7 @@ public partial class XsParser
             }
         }
 
-        private LambdaExpression ParseBody( XsContext context, int offset, List<string> names, Type[] types, TupleShape[] shapes, TextPosition start, int end, KeyValuePair<string, ParameterExpression>[] visible )
+        private LambdaExpression ParseBody( XsContext context, int offset, List<string> names, List<int> ends, Type[] types, TupleShape[] shapes, TextPosition start, int end, KeyValuePair<string, ParameterExpression>[] visible )
         {
             var cursor = context.Scanner.Cursor;
             var scope = context.Scope();
@@ -342,13 +370,16 @@ public partial class XsParser
 
                 var parameters = types.Select( ( type, i ) => TupleNames.Set( Parameter( type, names[i] ), shapes[i] ) ).ToArray();
 
-                foreach ( var parameter in parameters )
+                for ( var i = 0; i < parameters.Length; i++ )
                 {
+                    var parameter = parameters[i];
+
                     // ( _, _ ) => 1 ignores both
                     if ( parameter.Name != "_" || parameters.Length == 1 )
                     {
                         context.ThrowIfDeclared( parameter.Name!, start.Offset );
                         scope.Variables.Add( parameter.Name!, parameter );
+                        context.AddDeclaration( parameter.Name!, parameter, offset + ends[i] );
                     }
                 }
 

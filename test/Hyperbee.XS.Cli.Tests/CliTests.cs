@@ -87,7 +87,7 @@ public class CliTests
     {
         Assert.AreEqual( 0, Run( "5; 6;" ) );
         Assert.Contains( Warning, _console.Output );
-        Assert.Contains( "Result: 6", _console.Output );
+        Assert.Contains( $"{Environment.NewLine}6{Environment.NewLine}", _console.Output );
     }
 
     [TestMethod]
@@ -425,6 +425,171 @@ public class CliTests
 
         Assert.AreEqual( 0, new ReplCommand().Execute( null, new ReplCommand.Settings(), default ) );
         Assert.Contains( $"│ {expected} ", _console.Output );
+    }
+
+    [TestMethod]
+    [DataRow( "int total = \"a\";", 1 )]
+    [DataRow( "Math.Max( 1, 2 ) is \"a\";", 21 )]
+    [DataRow( "int F( int a ) => a; F( 1, 2 );", 28 )]
+    [DataRow( "foreach ( var x in 1 ) { }", 20 )]
+    [DataRow( "new List<Foo>();", 10 )]
+    [DataRow( "1 ? 2 : 3;", 1 )]
+    public void AnError_ShouldShowThePlaceOfTheMistake( string script, int column )
+    {
+        var place = $"(1 {column})\n{script}\n{new string( ' ', column - 1 )}^";
+
+        Assert.AreEqual( 1, Run( script ) );
+        Assert.Contains( place, Shown() );
+
+        var length = Shown().Length;
+
+        foreach ( var line in new[] { script, "run", "exit" } )
+            _console.Input.PushTextWithEnter( line );
+
+        Assert.AreEqual( 0, new ReplCommand().Execute( null, new ReplCommand.Settings(), default ) );
+        Assert.Contains( place, Shown()[length..] );
+
+        string Shown() => string.Join( "\n", _console.Output.Replace( "\r", "" ).Split( '\n' ).Select( line => line.TrimEnd() ) );
+    }
+
+    // In the prompt, each line is entered on its own. It completes at a tab, so a tab can't be entered
+
+    [TestMethod]
+    [DataRow( "if ( true ) {", "(1 14)\nif ( true ) {\n             ^" )]
+    [DataRow( "1;\nif ( true ) {\n\n", "(2 14)\nif ( true ) {\n             ^" )]
+    [DataRow( "var x = 1\nvar y = 2;", "(1 10)\nvar x = 1\n         ^" )]
+    [DataRow( "1;\r\nvar x = 1\r\nvar y = 2;", "(2 10)\nvar x = 1\n         ^" )]
+    [DataRow( "if ( true ) {\n\tvar x = 1\n\tvar y = 2;\n}", "(2 11)\n\tvar x = 1\n\t         ^" )]
+    public void AnError_ShouldShowTheEndOfTheLine( string script, string place )
+    {
+        Assert.AreEqual( 1, Run( script ) );
+        Assert.Contains( place, _console.Output.Replace( "\r", "" ) );
+
+        if ( script.Contains( '\t' ) )
+            return;
+
+        var length = _console.Output.Length;
+
+        foreach ( var line in script.Replace( "\r", "" ).Split( '\n' ).Append( "run" ).Append( "exit" ) )
+            _console.Input.PushTextWithEnter( line );
+
+        Assert.AreEqual( 0, new ReplCommand().Execute( null, new ReplCommand.Settings(), default ) );
+        Assert.Contains( place, _console.Output[length..].Replace( "\r", "" ) );
+    }
+
+    // The place is the F of Foo, and after the { at the end of a line
+
+    private static IEnumerable<object[]> LongLines =>
+        from command in new[] { "script", "file", "compile", "prompt" }
+        from width in new[] { 200, 80, 20, 8, 3 }
+        from line in new[]
+        {
+            $"new List<Foo>(); var a = \"{new string( 'a', 300 )}\";",
+            $"var a = \"{new string( 'a', 300 )}\"; new List<Foo>(); var b = \"{new string( 'b', 300 )}\";",
+            $"var a = \"{new string( 'a', 20_000 )}\"; new List<Foo>();",
+            $"var a = \"{new string( '\u65e5', 300 )}\"; new List<Foo>(); var b = \"{new string( '\u65e5', 300 )}\";",
+            $"var a = \"{new string( 'a', 300 )}\"; if ( true ) {{"
+        }
+        select new object[] { command, width, line };
+
+    [TestMethod]
+    [DynamicData( nameof( LongLines ) )]
+    public void AnError_ShouldShowThePartOfTheLineAroundIt_InATerminal( string command, int width, string line )
+    {
+        _console.Profile.Out = new TerminalOutput( _console.Profile.Out );
+        _console.Profile.Width = width;
+
+        var (source, caret) = ShowError( command, line );
+        var cells = Cells( source );
+
+        Assert.IsLessThanOrEqualTo( width, cells.Length, source );
+        Assert.IsLessThan( width, caret, source );
+
+        if ( line.EndsWith( '{' ) )
+        {
+            Assert.AreEqual( cells.Length, caret );
+            Assert.EndsWith( "{", cells );
+        }
+        else
+        {
+            Assert.AreEqual( 'F', cells[caret] );
+        }
+
+        if ( width == 80 )
+            Assert.Contains( line.EndsWith( '{' ) ? "if ( true ) {" : "new List<Foo>();", source );
+
+        // One place for each cell of the console, where a wide character has two
+        static string Cells( string text ) => string.Concat( text.Select( character => character > 0xff ? "ww" : character.ToString() ) );
+    }
+
+    [TestMethod]
+    [DataRow( "script" )]
+    [DataRow( "file" )]
+    [DataRow( "compile" )]
+    public void AnError_ShouldShowTheWholeLine_InAFileOrAPipe( string command )
+    {
+        var line = $"var a = \"{new string( 'a', 300 )}\"; new List<Foo>(); var b = \"{new string( 'b', 300 )}\";";
+        _console.Profile.Width = 80;
+
+        var (source, caret) = ShowError( command, line );
+
+        Assert.AreEqual( line, source );
+        Assert.AreEqual( line.IndexOf( "Foo", StringComparison.Ordinal ), caret );
+    }
+
+    [TestMethod]
+    public void AnError_ShouldKeepAShortLineWithTabs_InATerminal()
+    {
+        _console.Profile.Out = new TerminalOutput( _console.Profile.Out );
+        _console.Profile.Width = 40;
+
+        Assert.AreEqual( 1, Run( "\tnew List<Foo>();" ) );
+        Assert.Contains( "\tnew List<Foo>();\n\t         ^", _console.Output.Replace( "\r", "" ) );
+    }
+
+    [TestMethod]
+    public void AnError_ShouldShowThePlace_InALongLineWithTabs()
+    {
+        _console.Profile.Out = new TerminalOutput( _console.Profile.Out );
+        _console.Profile.Width = 40;
+
+        var (source, caret) = ShowError( "script", $"\t\tvar a = \"{new string( 'a', 100 )}\";\tnew List<Foo>();" );
+
+        Assert.DoesNotContain( "\t", source );
+        Assert.AreEqual( 'F', source[caret] );
+    }
+
+    // The line of the script that the command shows, and where its ^ is
+    private (string Source, int Caret) ShowError( string command, string script )
+    {
+        var file = Path.Combine( _folder, "script.xs" );
+        File.WriteAllText( file, script );
+
+        if ( command == "prompt" )
+        {
+            // PushText takes no character above 0xff
+            foreach ( var character in script )
+                _console.Input.PushKey( new ConsoleKeyInfo( character, ConsoleKey.None, false, false, false ) );
+
+            foreach ( var entered in new[] { "", "run", "exit" } )
+                _console.Input.PushTextWithEnter( entered );
+        }
+
+        var result = command switch
+        {
+            "script" => Run( script ),
+            "file" => new RunFileCommand().Execute( null, new RunFileCommand.Settings { ScriptFile = file, Show = false }, default ),
+            "compile" => Compile( script ),
+            _ => 1 + new ReplCommand().Execute( null, new ReplCommand.Settings(), default )
+        };
+
+        Assert.AreEqual( 1, result );
+
+        var shown = _console.Output.Replace( "\r", "" ).Split( '\n' );
+        var at = Array.FindLastIndex( shown, text => text.TrimEnd().EndsWith( '^' ) && text.Trim() == "^" );
+        Assert.IsGreaterThan( 0, at, _console.Output );
+
+        return (shown[at - 1].TrimEnd(), shown[at].IndexOf( '^' ));
     }
 
     [TestMethod]

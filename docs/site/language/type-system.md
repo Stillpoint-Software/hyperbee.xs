@@ -22,6 +22,7 @@ XS uses the types of .NET, and every expression has one. Expression trees need e
 | `float` | `f` | `var pi = 3.14f` |
 | `decimal` | `m` | `var price = 12.50m` |
 | `byte`, `sbyte`, `short`, `ushort` | none | `byte b = 5` |
+| `nint`, `nuint` | none | `nint n = 5` |
 | `string` | N/A | `var name = "hello"` |
 | `char` | N/A | `var c = 'x'` |
 | `bool` | N/A | `var flag = true` |
@@ -48,6 +49,17 @@ var root = Math.Sqrt( 4 );   // and so does a parameter
 - **A calculation with constants** counts as its result beside a `uint` or a `ulong`, so `u + ( 1 + 2 )` is a `uint`
   when `u` is one.
 - **A conversion that can lose data** has to be written out: `(int) 1.5` or `1.5 as int`.
+- **A type with conversion operators** also takes a number that first has to become the number of its operator. When
+  `Money` has a conversion from `decimal`, `(Money) 1` works. Without a cast, both steps have to be ones that need no
+  cast: `Money m = 1;` works when the conversion from `decimal` is implicit, and `Money m = 1.5;` doesn't. The same
+  goes for arguments, for results and for the operators of `Money`, as in `price + 1`. Beside a number, a type without a
+  fitting operator counts as the number that it converts to without a cast.
+- **A call that works without this extra step never uses it.** With `Pay( double )` and `Pay( Money )`, `Pay( 1 )` is
+  for the `double`.
+- **`nint` and `nuint`** are the names of `IntPtr` and `UIntPtr`. An `int` goes to a `nint`, and a `nint` to a `long`,
+  without a cast. They calculate as a `long` and a `ulong`, and `n * 2` is a `nint` again. They have the size of the
+  process: in a 32-bit one, they calculate as an `int` and a `uint`. A file from `xs compile` keeps the size of the process
+  that made it. A type of your application with one of these names comes before the built-in one.
 - **`decimal` does not mix** with `float` or `double`. Convert one side.
 - **A nullable operand** makes the result nullable. `null` on either side of an arithmetic operator
   gives `null`.

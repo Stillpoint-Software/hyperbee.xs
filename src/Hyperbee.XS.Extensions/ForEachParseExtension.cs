@@ -35,16 +35,28 @@ public class ForEachParseExtension : IParseExtension, IExpressionWriter, IXsWrit
                                 XsParsers.TupleParts().Then( static parts => (Declared: (ParameterExpression) null, Name: (string) null, Parts: parts) ),
                                 Terms.Text( "var" ).SkipAnd( Terms.Identifier() ).Then( static name => (Declared: (ParameterExpression) null, Name: name.ToString(), Parts: (TupleParts) null) )
                             )
+                            .Then( static ( ctx, element ) => (Element: element, End: ctx.Scanner.Cursor.Offset) )
                             .AndSkip( Terms.Text( "in" ) )
-                            .And( XsParsers.Value( expression ) ),
+                            .And( XsParsers.Located( XsParsers.Value( expression ) ) ),
                     Terms.Char( ')' )
                 ).Then( static ( ctx, parts ) =>
                 {
-                    var ((declared, elementName, tuple), collection) = parts;
+                    var (((declared, elementName, tuple), end), (collection, offset)) = parts;
 
                     XsParsers.RequireType( collection );
 
-                    var elementVariable = declared ?? Variable( GetItemType( collection.Type ), elementName ).WithTupleNames( collection );
+                    Type collectionItem;
+
+                    try
+                    {
+                        collectionItem = GetItemType( collection.Type );
+                    }
+                    catch ( InvalidOperationException exception )
+                    {
+                        throw new SyntaxException( exception.Message, ctx.Scanner.Cursor, offset, exception );
+                    }
+
+                    var elementVariable = declared ?? Variable( collectionItem, elementName ).WithTupleNames( collection );
 
                     // foreach ( var ( a, b ) in items ) takes each item apart, before the body
 
@@ -56,6 +68,8 @@ public class ForEachParseExtension : IParseExtension, IExpressionWriter, IXsWrit
 
                     ctx.Scope().Variables
                         .Add( elementName, elementVariable );
+
+                    ctx.AddDeclaration( elementName, elementVariable, end );
 
                     // foreach ( long x in ints ) converts each item
 

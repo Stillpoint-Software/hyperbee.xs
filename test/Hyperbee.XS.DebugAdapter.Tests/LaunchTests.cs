@@ -63,6 +63,32 @@ public class LaunchTests
     }
 
     [TestMethod]
+    [DataRow( false )]
+    [DataRow( true )]
+    public async Task Launch_ShouldSayWhatToDo_WhenTheResultIsASpan( bool noDebug )
+    {
+        await using var client = new DebugClient( "Span<int> s = [1, 2];\ns;" );
+
+        await client.Request( "initialize" );
+        var error = await client.RequestError( "launch", new JsonObject { ["program"] = client.Program, ["noDebug"] = noDebug } );
+
+        Assert.AreEqual( "The result of the script is a span, which can't be shown. Copy its items first, as in 'ToArray()'.", error );
+    }
+
+    [TestMethod]
+    [DataRow( "async { await Task.Delay( 1 ); TestLibrary.Twice( 21 ); };" )]
+    [DataRow( "async { var tuple = TestLibrary.Tuple( 42, \"a\" ); await Task.Delay( 1 ); tuple[0]; };" )]
+    [DataRow( "async { var library = new TestLibrary(); await Task.Delay( 1 ); library.Number + 37; };" )]
+    [DataRow( "enumerable { yield TestLibrary.Twice( 21 ); }.First();" )]
+    public async Task References_ShouldWork_InABlock( string script )
+    {
+        await using var client = await DebugClient.Start( $"using Hyperbee.XS.DebugAdapter.Tests;\n{script}", settings: WithLibrary );
+
+        Assert.AreEqual( 0, await client.WaitForEnd() );
+        Assert.AreEqual( "Result: 42\n", client.Output( "console" ) );
+    }
+
+    [TestMethod]
     [DataRow( """{}""", "The launch configuration needs a 'program'" )]
     [DataRow( """{ "program": "#/missing.xs" }""", "missing.xs' does not exist." )]
     [DataRow( """{ "program": "$", "cwd": "#/missing" }""", "missing' does not exist." )]
@@ -221,6 +247,10 @@ public class LaunchTests
 
         Assert.AreEqual( 1, await client.WaitForEnd() );
         Assert.Contains( "System.InvalidOperationException: On a thread.", client.Output( "stderr" ) );
+
+        // The process crashes. Linux can write a dump of all its memory first, which takes long on a busy machine.
+
+        Assert.AreNotEqual( 0, await client.WaitForExit() );
     }
 
     // Output

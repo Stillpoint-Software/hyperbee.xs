@@ -51,6 +51,27 @@ public static partial class XsParsers
         return Parlot.Fluent.Parsers.If( static ctx => ctx.StartsWith( "(" ), TypeConstant( backtrack: false ) );
     }
 
+    // x ? 7 as decimal: 5, and "case 7 as decimal:". Elsewhere a name before a ":" is a label.
+
+    internal static Parser<Expression> TypeConstantBeforeColon()
+    {
+        return new TypeConstantParser( backtrack: false, TypeSuffix.Pattern ).AndSkip( new BeforeColonParser() );
+    }
+
+    private sealed class BeforeColonParser : Parser<char>
+    {
+        public override bool Parse( ParseContext context, ref ParseResult<char> result )
+        {
+            var cursor = context.Scanner.Cursor;
+
+            if ( cursor.Current != ':' || cursor.PeekNext() == ':' )
+                return false;
+
+            result.Set( cursor.Offset, cursor.Offset, ':' );
+            return true;
+        }
+    }
+
     internal static Parser<Expression> DeclaredTypeConstant()
     {
         return new TypeConstantParser( backtrack: false, TypeSuffix.Declared );

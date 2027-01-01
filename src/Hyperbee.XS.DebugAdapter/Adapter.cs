@@ -12,8 +12,13 @@ internal sealed partial class Adapter
 {
     private const int FramesPerThread = 1_000_000;
 
+    // The names of the choices in the client
+    private const string AllExceptions = "all";
+    private const string UncaughtExceptions = "uncaught";
+
     // Code that runs for the debugger, such as a property, can wait for something that never comes
-    private static readonly TimeSpan InspectTime = TimeSpan.FromSeconds( 5 );
+    private static readonly TimeSpan InspectTime = ScriptEvaluator.MaxTime;
+    private static readonly TimeSpan ProgressTime = TimeSpan.FromSeconds( 1 );
     private static readonly TimeSpan PropertyTime = TimeSpan.FromSeconds( 0.5 );
     private static readonly TimeSpan PropertiesTime = TimeSpan.FromSeconds( 2 );
 
@@ -22,14 +27,17 @@ internal sealed partial class Adapter
     private readonly Lock _gate = new();
     private readonly Dictionary<int, (ScriptStop Stop, IDebugContainer Container)> _references = [];
 
+    private readonly Dictionary<int, CancellationTokenSource> _waits = []; // by the number of the request
+
     private int _lastReference;
+    private bool _showsProgress;
     private int _firstLine = 1;
     private int _firstColumn = 1;
 
     public Adapter( ProtocolConnection connection, StandardStreams streams )
     {
         _connection = connection;
-        _session = new ScriptSession( connection, streams );
+        _session = new ScriptSession( connection, streams ) { Log = Log };
 
         streams.Forward( text => connection.SendOutput( "stdout", text ) );
 
@@ -85,13 +93,22 @@ internal sealed partial class Adapter
             case "initialize":
                 _firstLine = Flag( arguments, "linesStartAt1", true ) ? 1 : 0;
                 _firstColumn = Flag( arguments, "columnsStartAt1", true ) ? 1 : 0;
+                _showsProgress = Flag( arguments, "supportsProgressReporting", false );
 
                 _connection.SendResponse( request, new JsonObject
                 {
                     ["supportsConfigurationDoneRequest"] = true,
                     ["supportsEvaluateForHovers"] = true,
                     ["supportsSetVariable"] = true,
-                    ["supportsClipboardContext"] = true
+                    ["supportsClipboardContext"] = true,
+                    ["supportsCancelRequest"] = true,
+                    ["supportsConditionalBreakpoints"] = true,
+                    ["supportsHitConditionalBreakpoints"] = true,
+                    ["supportsLogPoints"] = true,
+                    ["supportsExceptionInfoRequest"] = true,
+                    ["exceptionBreakpointFilters"] = new JsonArray(
+                        Filter( AllExceptions, "All Exceptions", "Stops at each exception that comes out of a statement of the script, also when the script catches it.", isDefault: false ),
+                        Filter( UncaughtExceptions, "Uncaught Exceptions", "Stops at an exception that ends the script.", isDefault: true ) )
                 } );
                 break;
 
@@ -105,7 +122,13 @@ internal sealed partial class Adapter
                 break;
 
             case "setExceptionBreakpoints":
+                var filters = Texts( arguments, "filters" );
+                _session.StopsAtExceptions = (filters.Contains( AllExceptions ), filters.Contains( UncaughtExceptions ));
                 _connection.SendResponse( request );
+                break;
+
+            case "exceptionInfo":
+                _connection.SendResponse( request, ExceptionInfo( arguments ) );
                 break;
 
             case "configurationDone":
@@ -158,7 +181,12 @@ internal sealed partial class Adapter
                 break;
 
             case "evaluate":
-                Inspect( request, cancellation => Evaluate( arguments, cancellation ) );
+                Inspect( request, cancellation => Evaluate( arguments, cancellation ), canWait: _showsProgress && Text( arguments, "context" ) == "repl" );
+                break;
+
+            case "cancel":
+                Cancel( Number( arguments, "requestId" ) ?? (int.TryParse( Text( arguments, "progressId" ), out var id ) ? id : 0) );
+                _connection.SendResponse( request );
                 break;
 
             default:
@@ -191,7 +219,7 @@ internal sealed partial class Adapter
 
     // Works out an answer that runs code of the script or of a library
 
-    private void Inspect( JsonObject request, Func<CancellationToken, JsonObject> answer ) => Later( request, () =>
+    private void Inspect( JsonObject request, Func<CancellationToken, JsonObject> answer, bool canWait = false ) => Later( request, () =>
     {
         using var cancellation = new CancellationTokenSource();
 
@@ -202,7 +230,12 @@ internal sealed partial class Adapter
             return answer( token );
         }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default );
 
-        if ( Task.WaitAny( [work], InspectTime ) < 0 )
+        if ( canWait )
+        {
+            if ( Task.WaitAny( [work], ProgressTime ) < 0 )
+                WaitForPerson( request, work, cancellation );
+        }
+        else if ( Task.WaitAny( [work], InspectTime ) < 0 )
         {
             cancellation.Cancel();
             throw new RequestException( $"This took more than {InspectTime.TotalSeconds} seconds." );
@@ -210,6 +243,54 @@ internal sealed partial class Adapter
 
         _connection.SendResponse( request, work.GetAwaiter().GetResult() );
     } );
+
+    // A person who asks for something that takes long sees that it runs, and says when it is enough
+
+    private void WaitForPerson( JsonObject request, Task work, CancellationTokenSource cancellation )
+    {
+        var number = Number( request, "seq" ) ?? 0;
+
+        lock ( _gate )
+            _waits[number] = cancellation;
+
+        _connection.SendEvent( "progressStart", new JsonObject
+        {
+            ["progressId"] = $"{number}",
+            ["requestId"] = number,
+            ["title"] = "XS debug console",
+            ["message"] = Text( request["arguments"] as JsonObject, "expression" ),
+            ["cancellable"] = true
+        } );
+
+        try
+        {
+            Task.WaitAny( [work], cancellation.Token );
+        }
+        catch ( OperationCanceledException )
+        {
+        }
+        finally
+        {
+            lock ( _gate )
+                _waits.Remove( number );
+
+            _connection.SendEvent( "progressEnd", new JsonObject { ["progressId"] = $"{number}" } );
+        }
+
+        // The code can end by the cancel before this does
+
+        if ( cancellation.IsCancellationRequested && !work.IsCompletedSuccessfully )
+            throw new RequestException( "This was cancelled." );
+    }
+
+    private void Cancel( int number )
+    {
+        lock ( _gate )
+        {
+            if ( _waits.TryGetValue( number, out var cancellation ) )
+                cancellation.Cancel();
+        }
+    }
 
     // Launch
 
@@ -263,7 +344,12 @@ internal sealed partial class Adapter
     private JsonObject SetBreakpoints( JsonObject arguments )
     {
         var requests = (arguments["breakpoints"] as JsonArray ?? []).OfType<JsonObject>()
-            .Select( item => new BreakpointRequest( Number( item, "line" ).GetValueOrDefault() + 1 - _firstLine, Number( item, "column" ) + 1 - _firstColumn ) )
+            .Select( item => new BreakpointRequest( Number( item, "line" ).GetValueOrDefault() + 1 - _firstLine, Number( item, "column" ) + 1 - _firstColumn )
+            {
+                Condition = Text( item, "condition" ),
+                HitCondition = Text( item, "hitCondition" ),
+                LogMessage = Text( item, "logMessage" )
+            } )
             .ToArray();
 
         if ( !IsProgram( Text( arguments["source"] as JsonObject, "path" ) ) )
@@ -278,11 +364,19 @@ internal sealed partial class Adapter
                 ["line"] = ToClientLine( location.Line ),
                 ["column"] = ToClientColumn( location.Column )
             }
-            : Refused( "No statement starts here or below." ) ) );
+            : Refused( placed.Problem ?? "No statement starts here or below." ) ) );
 
         static JsonObject Refused( string message ) => new() { ["verified"] = false, ["message"] = message };
         static JsonObject Body( IEnumerable<JsonObject> items ) => new() { ["breakpoints"] = new JsonArray( [.. items] ) };
     }
+
+    private void Log( string text, int line ) => _connection.SendEvent( "output", new JsonObject
+    {
+        ["category"] = "console",
+        ["output"] = $"{text}\n",
+        ["source"] = Source(),
+        ["line"] = ToClientLine( line )
+    } );
 
     private bool IsProgram( string path ) => !string.IsNullOrEmpty( path ) && _session.Program != null &&
         string.Equals( Path.GetFullPath( path ), _session.Program, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase );
@@ -292,19 +386,69 @@ internal sealed partial class Adapter
     private int ToClientLine( int line ) => line - 1 + _firstLine;
     private int ToClientColumn( int column ) => column - 1 + _firstColumn;
 
+    // Exceptions
+
+    private static JsonObject Filter( string name, string label, string description, bool isDefault ) => new()
+    {
+        ["filter"] = name,
+        ["label"] = label,
+        ["description"] = description,
+        ["default"] = isDefault
+    };
+
+    private JsonObject ExceptionInfo( JsonObject arguments )
+    {
+        if ( _session.FindStop( Number( arguments, "threadId" ) ?? 1 ).Error is not { } error )
+            throw new RequestException( "The script is not stopped at an exception." );
+
+        var details = Details( error.Exception );
+        details["stackTrace"] = _session.CallsOf( error.Place.Frame );
+
+        return new JsonObject
+        {
+            ["exceptionId"] = error.Exception.GetType().FullName,
+            ["description"] = error.Exception.Message,
+            ["breakMode"] = error.IsUncaught ? "unhandled" : "always",
+            ["details"] = details
+        };
+    }
+
+    private static JsonObject Details( Exception exception )
+    {
+        var details = new JsonObject
+        {
+            ["message"] = exception.Message,
+            ["typeName"] = exception.GetType().Name,
+            ["fullTypeName"] = exception.GetType().FullName
+        };
+
+        if ( exception.InnerException is { } inner )
+            details["innerException"] = new JsonArray( Details( inner ) );
+
+        return details;
+    }
+
     // Calls
 
     private JsonObject StackTrace( JsonObject arguments )
     {
         var threadId = Number( arguments, "threadId" ) ?? 1;
         var stop = _session.FindStop( threadId );
-        var frames = new List<JsonObject>();
+        var start = Number( arguments, "startFrame" ) ?? 0;
+        var levels = Number( arguments, "levels" ) is > 0 and { } count ? count : int.MaxValue;
+        var frames = new JsonArray();
+        var place = 0;
 
-        for ( var frame = stop.Frame; frame != null; frame = frame.Caller )
+        // A function that calls itself without end has more than 100,000 calls, and the client asks for a few of them
+
+        for ( var frame = stop.Frame; frame != null; frame = frame.Caller, place++ )
         {
+            if ( place < start || frames.Count >= levels )
+                continue;
+
             frames.Add( new JsonObject
             {
-                ["id"] = (threadId * FramesPerThread) + frames.Count,
+                ["id"] = (threadId * FramesPerThread) + place,
                 ["name"] = ScriptSession.NameOf( frame ),
                 ["source"] = Source(),
                 ["line"] = ToClientLine( frame.Line ),
@@ -312,13 +456,10 @@ internal sealed partial class Adapter
             } );
         }
 
-        var start = Number( arguments, "startFrame" ) ?? 0;
-        var levels = Number( arguments, "levels" ) is > 0 and { } count ? count : frames.Count;
-
         return new JsonObject
         {
-            ["stackFrames"] = new JsonArray( [.. frames.Skip( start ).Take( levels )] ),
-            ["totalFrames"] = frames.Count
+            ["stackFrames"] = frames,
+            ["totalFrames"] = place
         };
     }
 
@@ -464,7 +605,7 @@ internal sealed partial class Adapter
     {
         // A script knows the members of the declared type, which can be fewer
 
-        if ( value != null && value.GetType() != type )
+        if ( value != null && TaskValue.TypeOf( value.GetType() ) != type )
         {
             var isInside = Nullable.GetUnderlyingType( type ) == value.GetType();
 

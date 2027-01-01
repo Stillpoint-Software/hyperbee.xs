@@ -32,6 +32,9 @@ public class XsContext : ParseContext
     // What the last expression that did not parse lacks: a name that exists, or a value after an operator
     internal (string Message, int Start, int End) Missing { get; set; } = (null, -1, -1);
 
+    // Where the last argument is that has no variable after its "out", "ref" or "in"
+    internal int InvalidArgument { get; set; } = -1;
+
     // How many parsers of values are inside each other
     internal int Nesting { get; set; }
 
@@ -78,6 +81,9 @@ public class XsContext : ParseContext
     // Null when nobody asked for warnings
     internal WarningCollector Warnings { get; init; }
 
+    // Null when nobody asked for the names
+    internal NameCollector Names { get; init; }
+
     // The labels that the script has
     internal HashSet<LabelTarget> Labels { get; } = [];
 
@@ -114,6 +120,9 @@ public class XsContext : ParseContext
 
     // Where the "=>" of the switch arm being parsed is, so that "when ready => 1" is no lambda.
     internal int ArmArrow { get; set; } = -1;
+
+    // Where the value after the last operator starts, and the text of the operator
+    internal (int Start, string Operator) Operand { get; set; } = (-1, null);
 
     // The token an interruptible script checks. Null when the script is not interruptible.
     internal ParameterExpression Interrupt { get; init; }
@@ -207,6 +216,31 @@ public static class XsContextExtensions
     }
 
     /// <summary>
+    /// Keeps where the value after an operator starts. The cursor is right after the operator.
+    /// </summary>
+    internal static void SetOperand( this ParseContext context, string text )
+    {
+        if ( context is not XsContext xsContext )
+            return;
+
+        var cursor = context.Scanner.Cursor;
+        var start = cursor.Offset;
+        SourceText.SkipSpace( cursor.Buffer, ref start );
+
+        xsContext.Operand = (start, text);
+    }
+
+    /// <summary>
+    /// Refuses a declaration right after an operator. The line before it isn't finished, as in "var x = 1 +"
+    /// before "var y = 2;".
+    /// </summary>
+    internal static void ThrowIfAfterOperator( this ParseContext context, int start )
+    {
+        if ( context is XsContext { Operand: var (operand, text) } && operand == start )
+            throw new SyntaxException( $"A declaration can't come right after '{text}'. Finish the line before it, or put the declaration in parentheses.", context.Scanner.Cursor, start );
+    }
+
+    /// <summary>
     /// Refuses a name that the current scope already has. The name is the last one before the
     /// offset, or before the cursor.
     /// </summary>
@@ -218,6 +252,16 @@ public static class XsContextExtensions
         var cursor = context.Scanner.Cursor;
 
         throw new SyntaxException( $"The name '{name}' is already declared.", cursor, FindWord( cursor, name, before ?? cursor.Offset ) );
+    }
+
+    /// <summary>
+    /// Says that a variable was declared, so that an editor can find it. The name is the last one before
+    /// the offset, or before the cursor.
+    /// </summary>
+    public static void AddDeclaration( this ParseContext context, string name, ParameterExpression variable, int? before = null )
+    {
+        if ( context is XsContext { Names: { } names } )
+            names.Declare( FindWord( context.Scanner.Cursor, name, before ?? context.Scanner.Cursor.Offset ), name, variable );
     }
 
     /// <summary>
@@ -444,7 +488,23 @@ public static class XsContextExtensions
         var words = name.Split( '<', '>', ',', '?', '[', ']', ' ' ).Where( word => word.Length > 0 ).ToArray();
         var unknown = words.FirstOrDefault( word => !word.Contains( '.' ) && !resolver.HasType( word ) );
 
-        return new SyntaxException( $"The type '{name}' does not exist.{(unknown == null ? "" : Suggestion.For( unknown, TypeResolver.Keywords.Concat( resolver.GetTypeNames() ), shortest: 4 ))}", cursor, offset );
+        return new SyntaxException( $"The type '{name}' does not exist.{(unknown == null ? "" : Suggestion.For( unknown, TypeResolver.Keywords.Concat( resolver.GetTypeNames() ), shortest: 4 ))}", cursor, offset + FindFirstWord( name, unknown ) );
+    }
+
+    private static int FindFirstWord( string text, string word )
+    {
+        if ( word == null )
+            return 0;
+
+        for ( var at = text.IndexOf( word, StringComparison.Ordinal ); at >= 0; at = text.IndexOf( word, at + 1, StringComparison.Ordinal ) )
+        {
+            var end = at + word.Length;
+
+            if ( (at == 0 || !Character.IsIdentifierPart( text[at - 1] )) && (end == text.Length || !Character.IsIdentifierPart( text[end] )) )
+                return at;
+        }
+
+        return 0;
     }
 
     // Where a word that was just read starts

@@ -98,26 +98,8 @@ internal sealed class ScriptServices : IServiceProvider, IKeyedServiceProvider, 
             if ( Application == null )
                 yield break;
 
-            yield return Application;
-
-            foreach ( var name in Application.GetReferencedAssemblies() )
-            {
-                Assembly assembly;
-
-                try
-                {
-                    assembly = _context.LoadFromAssemblyName( name );
-                }
-                catch ( Exception exception ) when ( exception is IOException or BadImageFormatException )
-                {
-                    continue; // The application didn't need it either, up to here
-                }
-
-                // The System assemblies of .NET itself are known without this, and packages can have such names too
-
-                if ( !name.Name!.StartsWith( "System.", StringComparison.Ordinal ) || Path.GetDirectoryName( assembly.Location ) != Path.GetDirectoryName( typeof( object ).Assembly.Location ) )
-                    yield return assembly;
-            }
+            foreach ( var assembly in _context.AssembliesOf( Application ) )
+                yield return assembly;
         }
     }
 
@@ -150,7 +132,7 @@ internal sealed class ScriptServices : IServiceProvider, IKeyedServiceProvider, 
         return lambda.Compile( this, HyperbeeExpressionCompiler.Instance );
     }
 
-    private sealed class Finder : ExpressionVisitor
+    private sealed class Finder : DeepVisitor
     {
         public List<Type> Services { get; } = [];
         public bool UsesConfiguration { get; private set; }

@@ -16,7 +16,7 @@ public class DebuggerExtensionTests
     {
         const string script = """
             var inner = () => 5;
-            var f = () => async { await Task.Delay( 5 ); inner(); };
+            var f = () => async { await Task.Delay( 200 ); inner(); };
             async { (await f()) + (await f()); };
             """;
 

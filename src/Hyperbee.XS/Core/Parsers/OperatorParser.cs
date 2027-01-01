@@ -65,6 +65,8 @@ internal sealed class OperatorParser<T> : Parser<T>, ISeekable
             var right = new ParseResult<T>();
             first = cursor.Offset;
 
+            context.SetOperand( found.Value.Text );
+
             var isStep = IsStep( cursor.Buffer, cursor.Offset, found.Value.Text );
 
             if ( isStep && StartsStatement( context ) || !_right.Parse( context, ref right ) )

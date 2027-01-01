@@ -20,6 +20,10 @@ public interface ITypeRewriter
     Expression RewriteMemberExpression( Expression targetExpression, string name, IReadOnlyList<Type> typeArgs, IReadOnlyList<Expression> args );
 }
 
+// The collection has indexes, and they can't be these
+
+internal sealed class WrongIndexException( string message ) : InvalidOperationException( message );
+
 public class TypeResolver : ITypeResolver, ITypeRewriter
 {
     public ReferenceManager ReferenceManager { get; }
@@ -27,10 +31,8 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
     private readonly ConcurrentDictionary<string, Type> _typeCache = [];
     private readonly ConcurrentDictionary<GenericMethodKey, MethodInfo> _genericResolutionCache = [];
 
-    private readonly ConcurrentDictionary<string, ConcurrentSet<MethodInfo>> _extensionMethodCache = [];
-    private readonly ConcurrentSet<Assembly> _extensionAssemblyCache = [];
-
-    private static readonly ConcurrentDictionary<Type, bool> __nullableTypeCache = [];
+    private readonly ConcurrentDictionary<string, OrderedSet<MethodInfo>> _extensionMethodCache = [];
+    private readonly OrderedSet<Assembly> _extensionAssemblyCache = [];
 
     private static readonly Dictionary<Type, HashSet<Type>> WideningConversions = new()
     {
@@ -88,6 +90,9 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                 ?? types.FirstOrDefault( found => found.IsVisible )
                 ?? types.FirstOrDefault()
 
+                // These names are newer than the others, so a type that the host calls so comes first
+                ?? typeName switch { "nint" => typeof( nint ), "nuint" => typeof( nuint ), _ => null }
+
                 // A lambda can always go to a method that reads it, also when the host doesn't reference the type
                 ?? (typeName == typeof( Expression<> ).Name || typeName == typeof( Expression<> ).FullName ? typeof( Expression<> ) : null);
         } );
@@ -119,6 +124,13 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
     }
 
     public virtual MethodInfo ResolveMethod( Type type, string methodName, IReadOnlyList<Type> typeArgs, IReadOnlyList<Expression> args )
+    {
+        // Pay( 1 ) finds a Pay( Money ) that converts from a decimal, when nothing else fits
+
+        return NumberStep.Try( () => FindMethod( type, methodName, typeArgs, args ) );
+    }
+
+    private MethodInfo FindMethod( Type type, string methodName, IReadOnlyList<Type> typeArgs, IReadOnlyList<Expression> args )
     {
         // The conversions that only a constant, a lambda or "params" needs are tried when nothing
         // else matches, so they never take a call from a method that fits as it is.
@@ -280,11 +292,16 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             var rank = targetExpression.Type.GetArrayRank();
 
             if ( rank != indexes.Count )
-                throw new InvalidOperationException( $"This array has {rank} dimension{(rank == 1 ? "" : "s")}, but was given {indexes.Count} indexes." );
+                throw new InvalidOperationException( $"This array has {rank} dimension{(rank == 1 ? "" : "s")}, but was given {indexes.Count} index{(indexes.Count == 1 ? "" : "es")}." );
 
-            return ScriptError.Build<Expression>(
-                () => Expression.ArrayAccess( targetExpression, indexes.Select( ToArrayIndex ) ),
-                () => $"The index of an array has to be a whole number, but this is {Describe( indexes.Select( index => index.Type ) )}." );
+            try
+            {
+                return Expression.ArrayAccess( targetExpression, indexes.Select( XsParser.FromNative ).Select( ToArrayIndex ) );
+            }
+            catch ( Exception exception ) when ( exception is not SyntaxException && ScriptError.IsMistake( exception ) )
+            {
+                throw new WrongIndexException( $"The index of an array has to be a whole number, but this is {Describe( indexes.Select( index => index.Type ) )}." );
+            }
         }
 
         // Find the best match based on parameter types
@@ -292,17 +309,14 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
                 p.GetIndexParameters()
                     .Select( param => param.ParameterType )
                     .SequenceEqual( indexes.Select( i => i.Type ) ) )
-            ?? indexers.FirstOrDefault( p =>
-                p.GetIndexParameters()
-                    .Zip( indexes, ( param, index ) => ImplicitConversion.TryConvert( index, param.ParameterType, out _ ) )
-                    .All( converts => converts ) );
+            ?? NumberStep.Try( () => Array.Find( indexers, Takes ) );
 
         if ( indexer == null )
         {
             foreach ( var index in indexes )
                 TargetTypedExpression.ThrowIfNoTarget( index );
 
-            throw new InvalidOperationException( $"The indexer of '{targetExpression.Type}' can't be used with {Describe( indexes.Select( index => index.Type ) )}." );
+            throw new WrongIndexException( $"The indexer of '{targetExpression.Type}' can't be used with {Describe( indexes.Select( index => index.Type ) )}." );
         }
 
         if ( SpanItems.TypeOf( targetExpression.Type ) != null )
@@ -314,13 +328,22 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             throw new InvalidOperationException( $"The items of a '{targetExpression.Type}' can't be used one by one in a script. Copy the items first, as in 'ToArray()'." );
 
         return Expression.Property( targetExpression, indexer, indexer.GetIndexParameters()
-            .Zip( indexes, ( param, index ) => ImplicitConversion.ConvertOrKeep( index, param.ParameterType ) ) );
+            .Zip( indexes, ( param, index ) => ImplicitConversion.ConvertInStepsOrKeep( index, param.ParameterType ) ) );
 
-        // C# takes any integer as the index of an array
-        static Expression ToArrayIndex( Expression index ) =>
-            index.Type != typeof( int ) && !index.Type.IsEnum && Type.GetTypeCode( index.Type ) is >= TypeCode.Char and <= TypeCode.UInt64
-                ? ImplicitConversion.ConvertNumber( index, typeof( int ) )
-                : index;
+        bool Takes( PropertyInfo property ) =>
+            property.GetIndexParameters()
+                .Zip( indexes, ( param, index ) => ImplicitConversion.TryConvert( index, param.ParameterType, out _ ) )
+                .All( converts => converts );
+
+        // Any whole number can be the index of an array. One that is too large for an int is an error, and not
+        // another item.
+        static Expression ToArrayIndex( Expression index ) => Type.GetTypeCode( index.Type ) switch
+        {
+            _ when index.Type.IsEnum => index,
+            TypeCode.Int64 or TypeCode.UInt64 when index is not ConstantExpression => Expression.ConvertChecked( index, typeof( int ) ),
+            >= TypeCode.Char and <= TypeCode.UInt64 when index.Type != typeof( int ) => ImplicitConversion.ConvertNumber( index, typeof( int ) ),
+            _ => index
+        };
     }
 
     public virtual Expression RewriteMemberExpression( Expression targetExpression, string name, IReadOnlyList<Type> typeArgs, IReadOnlyList<Expression> args )
@@ -464,7 +487,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
     internal static readonly string[] Keywords =
     [
-        "bool", "byte", "char", "decimal", "double", "float", "int", "long", "object", "sbyte", "short", "string", "uint", "ulong", "ushort", "void"
+        "bool", "byte", "char", "decimal", "double", "float", "int", "long", "nint", "nuint", "object", "sbyte", "short", "string", "uint", "ulong", "ushort", "void"
     ];
 
     private string[] _typeNames;
@@ -497,7 +520,10 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
     /// <summary>
     /// Finds the constructor that C# would call. Returns null when there is none.
     /// </summary>
-    internal static ConstructorInfo ResolveConstructor( Type type, IReadOnlyList<Expression> args, bool toSpans = false )
+    internal static ConstructorInfo ResolveConstructor( Type type, IReadOnlyList<Expression> args ) =>
+        NumberStep.Try( () => FindConstructor( type, args ) );
+
+    private static ConstructorInfo FindConstructor( Type type, IReadOnlyList<Expression> args, bool toSpans = false )
     {
         var types = GetCallerTypes( type, args )[1..].ToArray();
         var constructors = type.GetConstructors();
@@ -531,7 +557,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
         // As for a method, an argument goes to a span only when nothing else takes it
 
         if ( best == null && !toSpans && args.Any( MayBecomeSpan ) )
-            return ResolveConstructor( type, args, toSpans: true );
+            return FindConstructor( type, args, toSpans: true );
 
         return ambiguous ? throw new AmbiguousMatchException( $"Ambiguous match for a constructor of type '{type.Name}'." ) : best;
     }
@@ -596,7 +622,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
             if ( arg is ByRefArgumentExpression argument )
                 return argument.Bind( type.GetElementType()! );
 
-            if ( ImplicitConversion.TryConvertTo( arg, type, out var converted ) )
+            if ( ImplicitConversion.TryConvertInSteps( arg, type, out var converted ) )
                 return converted;
 
             TargetTypedExpression.ThrowIfNoTarget( arg );
@@ -839,13 +865,22 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
     public void RegisterExtensionMethods( IEnumerable<Assembly> assemblies )
     {
-        Parallel.ForEach( assemblies, assembly =>
-        {
-            if ( !_extensionAssemblyCache.TryAdd( assembly ) )
-            {
-                return; // Already processed
-            }
+        // An assembly that was added before has its methods already
 
+        var found = assemblies
+            .Where( _extensionAssemblyCache.Add )
+            .ToArray()
+            .AsParallel()
+            .AsOrdered()
+            .Select( assembly => FindMethods( assembly ).ToArray() );
+
+        // The methods keep the order of the assemblies
+
+        foreach ( var method in found.AsEnumerable().SelectMany( methods => methods ) )
+            _extensionMethodCache.GetOrAdd( method.Name, _ => [] ).Add( method );
+
+        static IEnumerable<MethodInfo> FindMethods( Assembly assembly )
+        {
             foreach ( var type in GetLoadableTypes( assembly ) )
             {
                 if ( !type.IsPublic || !type.IsSealed || !type.IsAbstract ) // Only static classes
@@ -853,14 +888,11 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
                 foreach ( var method in type.GetMethods( BindingFlags.Static | BindingFlags.Public ) )
                 {
-                    if ( !IsLoadableExtension( method ) )
-                        continue;
-
-                    var methods = _extensionMethodCache.GetOrAdd( method.Name, _ => [] );
-                    methods.TryAdd( method );
+                    if ( IsLoadableExtension( method ) )
+                        yield return method;
                 }
             }
-        } );
+        }
 
         static bool IsLoadableExtension( MethodInfo method )
         {
@@ -981,7 +1013,7 @@ public class TypeResolver : ITypeResolver, ITypeRewriter
 
             if ( argType == null )
             {
-                if ( !paramType.IsClass && !__nullableTypeCache.GetOrAdd( paramType, x => Nullable.GetUnderlyingType( x ) != null ) )
+                if ( !paramType.IsClass && Nullable.GetUnderlyingType( paramType ) == null )
                     return false;
             }
             else if ( IsBoxedSpan( argType, paramType ) || !paramType.IsAssignableFrom( argType ) && !IsWideningConversion( argType, paramType ) )

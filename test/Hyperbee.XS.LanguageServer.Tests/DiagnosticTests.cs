@@ -15,6 +15,19 @@ public class DiagnosticTests
     [DataRow( "/* é 😀 */ var y = «nope»;", "The name 'nope' does not exist." )]
     [DataRow( "var x = 1; var «x» = 2;", "The name 'x' is already declared." )]
     [DataRow( "var s = «\"abc;»", "This text has no closing quote." )]
+    [DataRow( "«int» x = \"a\";", "A variable of type 'int' can't be set to a value of type 'string'." )]
+    [DataRow( "throw\r\n    // why\r\n    «1.5m»;", "Invalid throw argument: Expected an exception type, but found decimal." )]
+    [DataRow( "«int»[] a = [1, \"b\"];", "An 'int[]' can't hold a 'string'." )]
+    [DataRow( "int F( int a ) => a;\nF( 1, «2» );", "This function takes 'int', but was given 'int', 'int'." )]
+    [DataRow( "int F( int a ) => a;\nF( «b»: 1 );", "'F' has no parameter 'b'." )]
+    [DataRow( "int F() { return «\"a\"»; }\nF();", "The function 'F' gives an 'int', but this is a 'string'." )]
+    [DataRow( "foreach ( var x in «1» ) { }", "Invalid use of 'foreach': int is not a collection." )]
+    [DataRow( "1 is «\"a\"»;", "A value of type 'int' can't be compared with a 'string'." )]
+    [DataRow( "\"a\" is { «Foo»: 1 };", "Member 'Foo' not found on type 'string'." )]
+    [DataRow( "new List<«Foo»>();", "The type 'List<Foo>' does not exist." )]
+    [DataRow( "var a = new int[2];\na[«\"x\"»];", "The index of an array has to be a whole number, but this is 'string'." )]
+    [DataRow( "«1» ? 2 : 3;", "A condition needs a 'bool', but this is an 'int'." )]
+    [DataRow( "1«+»+;", "The operand of ++ or -- must be a variable, a member or an indexer." )]
     [DataRow( "goto «done»;", "The label 'done' does not exist." )]
     [DataRow( "var x = 3;\nif ( x > 1 ) { x = 3; } «-»x;", "Ambiguous statement: the '-' can go on after the '}', or start a new statement. Put the whole statement in parentheses for the first, or a ';' after the '}' for the second." )]
     [DataRow( "var x = 3;\r\nwhile ( x > 5 ) { x--; }\r\n\r\n   «+» x;", "Ambiguous statement: the '+' can go on after the '}', or start a new statement. Put the whole statement in parentheses for the first, or a ';' after the '}' for the second." )]
@@ -85,6 +98,25 @@ public class DiagnosticTests
         var problem = Script.Analyze( "var x =   \n\n" ).Single();
 
         Assert.AreEqual( "=", "var x =   \n\n"[problem.Start..problem.End] );
+    }
+
+    // Such a script compiles itself, so its tree has one more node
+
+    [TestMethod]
+    [DataRow( "var n = 1;\nInterlocked.Increment( ref n );\n«n == 1»;\nn;", "n", "int n" )]
+    [DataRow( "var n = 1;\ntry { n++; } catch ( Exception e ) when ( n > 1 ) { n = 0; }\n«n == 1»;\nn;", "n", "int n" )]
+    public void Analyze_ShouldWork_WhenAScriptCompilesItself( string marked, string name, string hover )
+    {
+        var (text, start, _) = Script.Read( marked );
+        var plain = Script.Analyze( "var n = 1;\nn == 1;\nn;" ).Single();
+        var problem = Script.Analyze( text ).Single();
+
+        Assert.AreEqual( ProblemSeverity.Warning, problem.Severity );
+        Assert.AreEqual( plain.Message, problem.Message );
+
+        Assert.AreEqual( hover, new ScriptDocument().Describe( text, start )?.Text );
+        Assert.AreEqual( text.IndexOf( name + " =", StringComparison.Ordinal ), new ScriptDocument().FindDeclaration( text, start )?.Offset );
+        Assert.IsNotEmpty( new ScriptDocument().FindStops( text )! );
     }
 
     [TestMethod]

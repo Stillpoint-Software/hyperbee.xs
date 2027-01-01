@@ -30,6 +30,11 @@
     <ProjectReference Include="..\..\src\Hyperbee.XS.Extensions\Hyperbee.Xs.Extensions.csproj" />
     <ProjectReference Include="..\..\src\Hyperbee.XS.Extensions.Lab\Hyperbee.Xs.Extensions.Lab.csproj" />
     <ProjectReference Include="..\..\src\Hyperbee.XS\Hyperbee.XS.csproj" />
+    <ProjectReference Include="..\Hyperbee.XS.InterpreterHost\Hyperbee.XS.InterpreterHost.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(UseNetstandardAsset)' != 'true'">
+    <Compile Include="..\Hyperbee.XS.Tests\PackageRestore\PackageFeed.cs" Link="PackageFeed.cs" />
   </ItemGroup>
 
   <ItemGroup>

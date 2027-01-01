@@ -105,6 +105,15 @@ var isGreaterOrEqual = x >= y;  // Greater than or equal
 var isLessOrEqual = x <= y;     // Less than or equal
 ```
 
+Two structs whose type has no `==` of its own are equal when their `Equals` says so, which by default compares what they
+hold. Two objects of a class without an `==` are equal when they are the same object.
+
+```xs
+var p = new KeyValuePair<int, string>( 1, "a" );
+var q = new KeyValuePair<int, string>( 1, "a" );
+var isSame = p == q;           // true
+```
+
 ## Logical Operators
 
 ```xs
@@ -151,6 +160,13 @@ List<int> list = null;
 var result = a ?? b;           // 'a' if not null, otherwise 'b'
 var length = s?.Length;        // null if 's' is null, and the rest is skipped
 var first = list?[0];
+```
+
+`p == null` works for every nullable value, also when its type has no `==` of its own:
+
+```xs
+KeyValuePair<string, int>? p = null;
+var isMissing = p == null;     // true
 ```
 
 ## From the end, and parts

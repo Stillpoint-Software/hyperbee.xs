@@ -132,6 +132,21 @@ public class CSharpSyntaxTests
     public void Catches_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpNewerCases.Catches );
 
     [TestMethod]
+    public void ForEachConversions_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpNewerCases.ForEachConversions );
+
+    [TestMethod]
+    public void ForEachOtherArrays_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpNewerCases.ForEachOtherArrays );
+
+    [TestMethod]
+    public void NumberSteps_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpNewerCases.NumberSteps );
+
+    [TestMethod]
+    public void NativeNumbers_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpNewerCases.NativeNumbers );
+
+    [TestMethod]
+    public void MissingStructs_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpNewerCases.MissingStructs );
+
+    [TestMethod]
     public void ForParts_ShouldMatchCSharp() => ShouldMatchCSharp( CSharpNewerCases.ForParts );
 
     [TestMethod]

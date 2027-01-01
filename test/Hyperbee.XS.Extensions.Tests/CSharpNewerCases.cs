@@ -46,6 +46,19 @@ internal static class CSharpNewerCases
 
     public static readonly (string Setup, string Result)[] Patterns =
     [
+        // A pattern that takes everything still works its value out, once
+
+        ("var n = 0; Func<int> f = () => ++n; var a = f() is var _;", "n"), ("var n = 0; var a = ( n = 5 ) is var _ && n > 4;", "a"), ("var n = 0; Func<string> f = () => { n++; return null; }; var a = f() is var x && x == null;", "n"),
+
+        // Each pass of a loop has new variables for those of its condition
+
+        ("var q = new Queue<int>( new[] { 1, 2, 3 } ); var fs = new List<Func<int>>(); while ( q.TryDequeue( out var v ) ) fs.Add( () => v );", "fs.Select( f => f() ).ToList()"),
+        ("var q = new Queue<int>( new[] { 1, 2, 3 } ); var fs = new List<Func<int>>(); while ( q.TryDequeue( out var v ) ) { if ( v == 2 ) continue; fs.Add( () => v++ ); fs.Add( () => v ); }", "fs.Select( f => f() ).ToList()"),
+        ("var q = new Queue<int>( new[] { 1, 2, 3 } ); var fs = new List<Func<int>>(); for ( ; q.TryDequeue( out var v ); fs.Add( () => v ) ) { if ( v == 2 ) continue; v += 10; }", "fs.Select( f => f() ).ToList()"),
+        ("var fs = new List<Func<int>>(); for ( var i = 0; i < 3; i++ ) fs.Add( () => i );", "fs.Select( f => f() ).ToList()"),
+        ("object[] a = { 1, 2, \"x\" }; var k = 0; var fs = new List<Func<int>>(); while ( a[k++] is int p ) fs.Add( () => p );", "fs.Select( f => f() ).ToList()"),
+        ("var n = 0; var q = new Queue<int>( new[] { 1, 2, 3 } ); do { n++; } while ( q.TryDequeue( out var v ) && v < 2 ); var v = 9;".Replace( "var v = 9", "var w = 9" ), "n + w"),
+
         (Value, "o is string s ? s.Length : 0"), (Value, "n is string s ? s.Length : 0"), (Value, "n is int i ? i + 1 : 0"), (Value, "n is long i ? i : 0"), (Value, "z is string s ? s : \"none\""), (Value, "n is int i && i > 3"), (Value, "n is int i && i > 9"), (Value, "!( n is int i ) ? 0 : 1"),
         (Value, "z is null"), (Value, "o is null"), (Value, "o is not null"), (Value, "z is not null"), (Value, "o is not string"), (Value, "o is not int"), (Value, "n is 5"), (Value, "n is 6"), (Value, "n is 5L"), (Value, "o is \"abc\""), (Value, "z is 5"), (Value, "z is \"abc\""), (Value, "n is not 5"),
         ("int x = 5;", "x is 5"), ("int x = 5;", "x is > 3"), ("int x = 5;", "x is > 3 and < 5"), ("int x = 5;", "x is >= 5 and <= 5"), ("int x = 5;", "x is < 3 or > 4"), ("int x = 5;", "x is 1 or 2 or 5"), ("int x = 5;", "x is not ( 1 or 5 )"), ("int x = 5;", "x is not 1 and not 2"), ("int x = 5;", "x is ( > 1 and < 3 ) or 5"), ("int x = 5;", "x is 1 or > 3 and < 6"),
@@ -114,6 +127,200 @@ internal static class CSharpNewerCases
         ("var r = 0; try { try { throw new Exception( \"a\" ); } catch ( Exception e ) when ( e.Message == \"a\" ) { throw new ArgumentException( \"b\", e ); } } catch ( ArgumentException e ) when ( e.InnerException != null ) { r = 5; }", "r"), ("var r = 0; try { throw new Exception(); } catch when ( r == 0 ) { r = 1; } finally { r += 5; }", "r"),
     ];
 
+    public static readonly (string Setup, string Result)[] ForEachConversions =
+    [
+        // A number to another number, also one that doesn't fit
+
+        ("var l = new List<int>(); foreach ( int x in new uint[] { 1, 4000000000 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int>(); foreach ( int x in new List<uint> { 1, 4000000000 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<uint>(); foreach ( uint x in new[] { 1, -1 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<uint>(); foreach ( uint x in new List<int> { 1, -1 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<byte>(); foreach ( byte x in new[] { 1, 300, -1 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<sbyte>(); foreach ( sbyte x in new byte[] { 1, 200 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<byte>(); foreach ( byte x in new sbyte[] { 1, -1 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<short>(); foreach ( short x in new ushort[] { 1, 65535 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<ushort>(); foreach ( ushort x in new short[] { 1, -1 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<long>(); foreach ( long x in new[] { 1, -1 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<ulong>(); foreach ( ulong x in new[] { 1, -1 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<long>(); foreach ( long x in new uint[] { 4000000000 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int>(); foreach ( int x in new long[] { 1, 5000000000 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<ulong>(); foreach ( ulong x in new long[] { -1 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<long>(); foreach ( long x in new ulong[] { 1 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int>(); foreach ( int x in new[] { 1.9, -1.9 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<double>(); foreach ( double x in new[] { 1, 2 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<float>(); foreach ( float x in new[] { 1.5, 2.25 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<double>(); foreach ( double x in new[] { 1.5f, 2.25f } ) { l.Add( x ); }", "l"),
+        ("var l = new List<decimal>(); foreach ( decimal x in new[] { 1, 2 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int>(); foreach ( int x in new[] { 1.9m, 2.1m } ) { l.Add( x ); }", "l"),
+        ("var l = new List<double>(); foreach ( double x in new[] { 1.5m } ) { l.Add( x ); }", "l"),
+        ("var l = new List<char>(); foreach ( char x in new[] { 65, 66 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int>(); foreach ( int x in new[] { 'A', 'B' } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int>(); foreach ( int x in \"AB\" ) { l.Add( x ); }", "l"),
+
+        // Enums and nullable types
+
+        ("var l = new List<DayOfWeek>(); foreach ( DayOfWeek x in new[] { 1, 2 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int>(); foreach ( int x in new[] { DayOfWeek.Monday, DayOfWeek.Friday } ) { l.Add( x ); }", "l"),
+        ("var l = new List<DayOfWeek>(); foreach ( DayOfWeek x in new object[] { DayOfWeek.Monday } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int?>(); foreach ( int? x in new[] { 1, 2 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<long?>(); foreach ( long? x in new[] { 1, 2 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int>(); foreach ( int x in new int?[] { 1, 2 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int>(); foreach ( int x in new int?[] { 1, null } ) { l.Add( x ); }", "l"),
+        ("var l = new List<long?>(); foreach ( long? x in new int?[] { 1, null } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int?>(); foreach ( int? x in new object[] { 1, null } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int?>(); foreach ( int? x in new uint?[] { 1, null, 4000000000 } ) { l.Add( x ); }", "l"),
+
+        // To and from object, a base class or an interface
+
+        ("var l = new List<object>(); foreach ( object x in new uint[] { 1, 2 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int>(); foreach ( int x in new object[] { 1, 2 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int>(); foreach ( int x in new object[] { 1, 2u } ) { l.Add( x ); }", "l"),
+        ("var l = new List<long>(); foreach ( long x in new object[] { 1 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<string>(); foreach ( string x in new object[] { \"a\", null } ) { l.Add( x ); }", "l"),
+        ("var l = new List<string>(); foreach ( string x in new object[] { \"a\", 1 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<IComparable>(); foreach ( IComparable x in new[] { 1, 2 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<IComparable>(); foreach ( IComparable x in new[] { \"a\", \"b\" } ) { l.Add( x ); }", "l"),
+        ("var l = new List<string>(); foreach ( string x in new IComparable[] { \"a\", \"b\" } ) { l.Add( x ); }", "l"),
+        ("var l = new List<int>(); foreach ( int x in new IComparable[] { 1, 2 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<string>(); foreach ( ArgumentException x in new Exception[] { new ArgumentException( \"a\" ) } ) { l.Add( x.Message ); }", "l"),
+        ("var l = new List<string>(); foreach ( ArgumentException x in new Exception[] { new Exception( \"a\" ) } ) { l.Add( x.Message ); }", "l"),
+        ("var l = new List<string>(); foreach ( Exception x in new[] { new ArgumentException( \"a\" ) } ) { l.Add( x.Message ); }", "l"),
+
+        // A conversion of the type itself
+
+        ("var l = new List<decimal>(); foreach ( decimal x in new[] { new Money( 1.5m ), new Money( 2 ) } ) { l.Add( x ); }", "l"),
+        ("var l = new List<decimal>(); foreach ( Money x in new[] { 1.5m, 2m } ) { l.Add( x.Amount ); }", "l"),
+        ("var l = new List<decimal>(); foreach ( Money? x in new[] { 1.5m } ) { l.Add( x.Value.Amount ); }", "l"),
+
+        // Collections of other kinds
+
+        ("var l = new List<int>(); foreach ( int x in new System.Collections.ArrayList { 1, 2 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<string>(); foreach ( string x in new System.Collections.ArrayList { \"a\", \"b\" } ) { l.Add( x ); }", "l"),
+        ("var l = new List<long>(); foreach ( long x in new System.Collections.ArrayList { 1 } ) { l.Add( x ); }", "l"),
+        ("IEnumerable<uint> a = new uint[] { 1, 4000000000 }; var l = new List<int>(); foreach ( int x in a ) { l.Add( x ); }", "l"),
+        ("IEnumerable<int> a = new[] { 1, 2 }.Where( v => v > 1 ); var l = new List<long>(); foreach ( long x in a ) { l.Add( x ); }", "l"),
+        ("var a = new uint[2, 2]; a[1, 1] = 4000000000; var l = new List<int>(); foreach ( int x in a ) { l.Add( x ); }", "l"),
+        ("uint[][] b = new[] { new uint[] { 1, 4000000000 } }; var a = b[0]; var l = new List<int>(); foreach ( int x in a ) { l.Add( x ); }", "l"),
+        ("var l = new List<long>(); foreach ( long x in new HashSet<int> { 5 } ) { l.Add( x ); }", "l"),
+        ("var l = new List<long>(); foreach ( long x in new Dictionary<int, int> { [1] = 2 }.Values ) { l.Add( x ); }", "l"),
+        ("var l = new List<int>(); foreach ( KeyValuePair<int, int> x in new Dictionary<int, int> { [1] = 2 } ) { l.Add( x.Key + x.Value ); }", "l"),
+
+        // An array can be seen as an array of another type
+
+        ("object[] a = new[] { \"a\" }; var l = new List<string>(); foreach ( string x in a ) { l.Add( x ); }", "l"),
+        ("var a = (int[]) (object) new[] { DayOfWeek.Monday }; var l = new List<int>(); foreach ( var x in a ) { l.Add( x ); }", "l"),
+
+        // break, continue and a lambda with the converted item
+
+        ("var l = new List<int>(); foreach ( int x in new uint[] { 1, 2, 3, 4 } ) { if ( x == 2 ) continue; if ( x == 4 ) break; l.Add( x ); }", "l"),
+        ("var l = new List<Func<int>>(); foreach ( int x in new uint[] { 1, 2, 3 } ) { l.Add( () => x ); }", "l.Select( f => f() ).ToList()"),
+        ("var t = 0; foreach ( int x in new uint[] { 1, 2, 3 } ) { foreach ( long y in new[] { x, 10 } ) t += (int) y; }", "t"),
+    ];
+
+    // .NET lets an array of int go where one of uint is asked for. Its items are still int.
+
+    public static readonly (string Setup, string Result)[] ForEachOtherArrays =
+    [
+        ("var a = (uint[]) (object) new[] { 1, -1 }; var l = new List<uint>(); foreach ( uint x in a ) { l.Add( x ); }", "l"),
+        ("var a = (uint[]) (object) new[] { 1, -1 }; var l = new List<uint>(); foreach ( var x in a ) { l.Add( x ); }", "l"),
+        ("var a = (uint[]) (object) new[] { 1, -1 }; var l = new List<int>(); foreach ( int x in a ) { l.Add( x ); }", "l"),
+        ("var a = (uint[]) (object) new[] { 1, -1 }; var l = new List<long>(); foreach ( long x in a ) { l.Add( x ); }", "l"),
+        ("var a = (uint[]) (object) new[] { 1, -1 }; var l = new List<object>(); foreach ( object x in a ) { l.Add( x ); }", "l"),
+        ("var a = (uint[]) (object) new[] { 1, -1 }; var l = new List<uint?>(); foreach ( uint? x in a ) { l.Add( x ); }", "l"),
+        ("var a = (int[]) (object) new uint[] { 1, 4000000000 }; var l = new List<int>(); foreach ( int x in a ) { l.Add( x ); }", "l"),
+        ("var a = (sbyte[]) (object) new byte[] { 1, 200 }; var l = new List<sbyte>(); foreach ( sbyte x in a ) { l.Add( x ); }", "l"),
+        ("var a = (byte[]) (object) new sbyte[] { 1, -1 }; var l = new List<byte>(); foreach ( byte x in a ) { l.Add( x ); }", "l"),
+        ("var a = (IEnumerable<uint>) (object) new[] { 1, -1 }; var l = new List<uint>(); foreach ( uint x in a ) { l.Add( x ); }", "l"),
+        ("var a = (IList<uint>) (object) new[] { 1, -1 }; var l = new List<uint>(); foreach ( var x in a ) { l.Add( x ); }", "l"),
+        ("var a = (IReadOnlyList<uint>) (object) new[] { 1, -1 }; var l = new List<int>(); foreach ( int x in a ) { l.Add( x ); }", "l"),
+        ("var a = (int[]) (object) new[] { DayOfWeek.Monday, DayOfWeek.Friday }; var l = new List<int>(); foreach ( int x in a ) { l.Add( x ); }", "l"),
+        ("var a = (DayOfWeek[]) (object) new[] { 1, 5 }; var l = new List<DayOfWeek>(); foreach ( var x in a ) { l.Add( x ); }", "l"),
+        ("var a = (IEnumerable<int>) (object) new[] { DayOfWeek.Friday }; var l = new List<int>(); foreach ( int x in a ) { l.Add( x ); }", "l"),
+        ("var a = (uint[]) (object) new int[0]; var l = new List<uint>(); foreach ( uint x in a ) { l.Add( x ); }", "l"),
+        ("IEnumerable<uint> a = new List<uint> { 1, 2 }; var l = new List<uint>(); foreach ( uint x in a ) { l.Add( x ); }", "l"),
+        ("IEnumerable<int> a = new[] { 1, 2, 3 }.Where( n => n > 1 ); var l = new List<long>(); foreach ( long x in a ) { l.Add( x ); }", "l"),
+        ("var a = (uint[,]) (object) new int[2, 2]; var n = 0; foreach ( uint x in a ) { n++; }", "n"),
+        ("var a = new int[2, 2]; a[1, 0] = 5; var l = new List<long>(); foreach ( long x in a ) { l.Add( x ); }", "l"),
+        ("var a = new int[2, 2]; a[1, 0] = 5; var l = new List<int>(); foreach ( var x in a ) { l.Add( x ); }", "l"),
+        ("var a = (uint[]) (object) new[] { 1, 2, 3, 4 }; var l = new List<uint>(); foreach ( var x in a ) { if ( x == 2 ) continue; if ( x == 4 ) break; l.Add( x ); }", "l"),
+    ];
+
+    public static readonly (string Setup, string Result)[] NumberSteps =
+    [
+        // A cast: the number first becomes the one that the operator takes
+
+        ("", "( (Money) 1 ).Amount"), ("var i = 3;", "( (Money) i ).Amount"), ("", "( (Money) 5L ).Amount"), ("byte b = 7;", "( (Money) b ).Amount"), ("", "( (Money) 1.5m ).Amount"), ("", "( (Money) 'a' ).Amount"),
+        ("var m = new Money( 5.7m );", "(int) m"), ("var m = new Money( 5.7m );", "(byte) m"), ("var m = new Money( 5.7m );", "(decimal) m"), ("var m = new Money( 5000000000m );", "(long) m"), ("var m = new Money( 65m );", "(char) m"),
+        ("", "( (Money?) 1 ).Value.Amount"), ("int? i = 4;", "( (Money?) i ).Value.Amount"), ("int? i = null;", "( (Money?) i ).HasValue"), ("Money? m = new Money( 5.7m );", "(int?) m"), ("Money? m = null;", "(int?) m"), ("Money? m = new Money( 5.7m );", "(int) m"),
+        ("var w = new Weight( 5 );", "(byte) w"), ("var w = new Weight( 5 );", "(double) w"), ("", "( (Weight) 1 ).Value"), ("", "( (Weight) 2.9 ).Value"), ("", "( (Weight) 2.9m ).Value"), ("uint u = 4000000000;", "( (Weight) u ).Value"),
+        ("var i = 1;", "( (Money) ( i + 2 ) ).Amount"), ("var i = 1;", "( (Money) i ).Amount + ( (Money) 2 ).Amount"),
+
+        // Without a cast, only a step that loses nothing
+
+        ("Weight w = 1;", "w.Value"), ("var i = 3; Weight w = i;", "w.Value"), ("byte b = 7; Weight w = b;", "w.Value"), ("Weight w = 5L;", "w.Value"), ("Weight w = 'a';", "w.Value"), ("Weight? w = 1;", "w.Value.Value"), ("Weight w; w = 2;", "w.Value"), ("const int k = 6; Weight w = k;", "w.Value"),
+        ("var w = new Weight( 5 ); long x = w;", "x"), ("var w = new Weight( 5 ); double x = w;", "x"), ("var w = new Weight( 5 ); decimal x = w;", "x"), ("var w = new Weight( 5 ); int x = w;", "x"), ("var w = new Weight( 5 ); long? x = w;", "x"), ("var w = new Weight( 5 ); long x; x = w;", "x"),
+        ("var a = new Weight[] { 1, 2L, (byte) 3 };", "a.Select( w => w.Value ).ToList()"), ("var a = new Weight[2]; a[1] = 4;", "a[1].Value"), ("var l = new List<Weight> { 1, 2 };", "l.Select( w => w.Value ).ToList()"), ("var d = new Dictionary<string, Weight>(); d[\"a\"] = 4;", "d[\"a\"].Value"),
+        ("var s = new Scale { Load = 5 };", "s.Load.Value"), ("var s = new Scale(); s.Load = 6;", "s.Load.Value"), ("(Weight, long) t = ( 1, new Weight( 2 ) );", "t.Item1.Value + t.Item2"), ("Weight a = 1, b = 2;", "a.Value + b.Value"),
+        ("Weight F( int x ) { return x; }", "F( 3 ).Value"), ("Weight F( int x ) => x;", "F( 3 ).Value"), ("long F( Weight w ) => w;", "F( 3 )"), ("Func<Weight> f = () => 5;", "f().Value"), ("Func<int, Weight> f = x => x;", "f( 5 ).Value"), ("Func<Weight, long> f = w => w;", "f( 5 )"),
+        ("var t = 0L; foreach ( Weight w in new[] { 1, 2 } ) t += w.Value;", "t"), ("var t = 0m; foreach ( Money m in new[] { 1, 2 } ) t += m.Amount;", "t"), ("var t = 0L; foreach ( long x in new[] { new Weight( 1 ), new Weight( 2 ) } ) t += x;", "t"), ("var x = 3;", "( x > 2 ? (Weight) x : new Weight( 9 ) ).Value"),
+
+        // An argument is like an assignment
+
+        ("", "Scale.Weigh( 3 )"), ("byte b = 4;", "Scale.Weigh( b )"), ("", "Scale.Weigh( 5L )"), ("", "Scale.Total( 1, 2, 3 )"), ("var i = 1;", "Scale.Total( i, 2L )"), ("", "new Scale( 7 ).Load.Value"), ("", "new Scale().Add( 7 )"), ("", "Scale.Long( new Weight( 5 ) )"), ("", "Scale.Named( second: 1, first: 2 )"),
+
+        ("", "new[] { 1, 2 }.Select( x => Scale.Weigh( x ) ).ToList()"), ("", "Scale.OnInt( x => Scale.Weigh( x ) )"), ("", "Scale.OnInt( x => { Weight w = x; return w; } )"), ("", "Scale.OnInt( x => new Scale( x ).Load )"), ("Func<int, Func<int, long>> f = x => y => Scale.Weigh( x ) + Scale.Weigh( y );", "f( 1 )( 2 )"),
+        ("", "Scale.Give( () => 5 )"), ("var i = 3;", "Scale.Give( () => { if ( i > 2 ) return 1; return 2L; } )"), ("var i = 3;", "Scale.Weigh( i > 2 ? 1 : 2 )"), ("Weight Pick( int x ) { if ( x > 2 ) return 1; return 2L; }", "Pick( 3 ).Value"), ("var d = new Dictionary<string, Weight> { [\"a\"] = 1, [\"b\"] = 2L };", "d[\"b\"].Value"), ("var d = new Dictionary<string, Weight> { { \"a\", 1 } };", "d[\"a\"].Value"), ("var d = new Dictionary<Weight, string>(); d[4] = \"a\";", "d[4]"),
+        ("var o = new { Load = new Weight( 1 ) }; var n = o with { Load = 7 };", "n.Load.Value"),
+
+        // An operand is like an argument of the operator
+
+        ("var p = new Price( 2.5m );", "( p + 1 ).Amount"), ("var p = new Price( 2.5m );", "( 1 + p ).Amount"), ("var p = new Price( 2.5m ); var i = 3; byte b = 4;", "( p + i + b ).Amount"), ("var p = new Price( 2.5m );", "p > 1"), ("var p = new Price( 2.5m );", "2L <= p"), ("var p = new Price( 1m );", "p == 1"), ("var p = new Price( 1m );", "p != 1"),
+        ("var p = new Price( 2.5m ); p += 1;", "p.Amount"), ("Price? p = new Price( 2.5m );", "( p + 1 ).Value.Amount"), ("Price? p = null;", "( p + 1 ).HasValue"), ("var p = new Price( 2.5m ); int? i = null;", "( p + i ).HasValue"), ("Price? p = null;", "( p ?? 5 ).Amount"), ("Price? p = new Price( 2.5m );", "( p ?? 5 ).Amount"), ("var t = 5L; t += new Weight( 3 );", "t"), ("var t = 5.5; t *= new Weight( 3 );", "t"),
+
+        // What can be missing takes the same way
+
+        ("decimal? d = 1m; Price? p = d;", "p.Value.Amount"), ("decimal? d = null; Price? p = d;", "p.HasValue"), ("int? i = 1; Price? p = i;", "p.Value.Amount"), ("int? i = null; Price? p = i;", "p.HasValue"), ("var p = new Price( 2.5m ); decimal? d = 1m;", "( p + d ).Value.Amount"), ("var p = new Price( 2.5m ); int? i = 1;", "( p + i ).Value.Amount"),
+        ("Weight? w = new Weight( 4 ); int? i = w;", "i"), ("Weight? w = null; int? i = w;", "i"), ("Weight? w = new Weight( 4 ); long? i = w;", "i"), ("Weight? w = null; long? i = w;", "i"), ("int? i = 4;", "Scale.Maybe( i )"), ("int? i = null;", "Scale.Maybe( i )"),
+
+        // The nearest number wins, whatever the order of the operators
+
+        ("", "( (Grade) 1 ).Way"), ("byte b = 1;", "( (Grade) b ).Way"), ("", "( (Grade) 1u ).Way"), ("", "( (Grade) 1L ).Way"), ("", "( (Grade) 1UL ).Way"), ("Grade g = 1;", "g.Way"), ("Grade g = 1u;", "g.Way"), ("Grade g = (short) 1;", "g.Way"), ("Grade g = 1UL;", "g.Way"),
+        ("var g = new Grade( \"\" );", "(int) g"), ("var g = new Grade( \"\" );", "(long) g"), ("var g = new Grade( \"\" );", "(short) g"), ("var g = new Grade( \"\" );", "(double) g"), ("var g = new Grade( \"\" ); long x = g;", "x"), ("var g = new Grade( \"\" ); double x = g;", "x"),
+    ];
+
+    public static readonly (string Setup, string Result)[] NativeNumbers =
+    [
+        ("", "typeof( nint )"), ("", "typeof( nuint? )"), ("", "typeof( List<nint> )"), ("", "default( nint )"), ("nint n = 5;", "n"), ("nuint n = 5;", "n"), ("byte b = 5; nint n = b;", "n"), ("byte b = 5; nuint n = b;", "n"), ("uint u = 5; nuint n = u;", "n"), ("char c = 'a'; nuint n = c;", "n"), ("const int k = 6; nuint n = k;", "n"), ("nint n = -5;", "n"), ("nint n = 1 + 2;", "n"),
+        ("nint n = 5; long x = n;", "x"), ("nint n = 5; double x = n;", "x"), ("nint n = 5; decimal x = n;", "x"), ("nuint n = 5; ulong x = n;", "x"), ("nuint n = 5; float x = n;", "x"), ("nint? n = 5;", "n"), ("nint? n = null;", "n == null"), ("int? i = 5; nint? n = i;", "n"), ("int? i = null; nint? n = i;", "n.HasValue"), ("nint? n = 5; long? x = n;", "x"), ("nint? n = null; long? x = n;", "x"),
+        ("", "(nint) 5"), ("", "(nint) 5L"), ("", "(nint) 5.5"), ("", "(nuint) 5"), ("nint n = 5;", "(int) n"), ("nint n = 300;", "(byte) n"), ("nint n = 5;", "(long) n"), ("nint n = 5;", "(double) n"), ("nuint n = 5;", "(uint) n"), ("nuint n = 5;", "(int) n"), ("object o = (nint) 5;", "(nint) o"), ("object o = (nint) 5;", "o is nint"), ("object o = 5;", "o is nint"), ("object o = (nint) 5;", "o is IntPtr"),
+        ("nint n = 5;", "n + 1"), ("nint n = 5;", "n - 1"), ("nint n = 5; n += 2;", "n"), ("nint n = 5; nint m = 5;", "n == m"), ("nint n = 5;", "n == 5"), ("nint n = 5;", "n != 5"), ("nint n = 5;", "n.ToString()"), ("var a = new nint[] { 1, 2 };", "a.Length"), ("var l = new List<nint> { 1, 2 };", "l.Count"), ("nint F( int x ) => x;", "F( 5 )"), ("long F( nint x ) => x;", "F( 5 )"), ("Func<nint, long> f = x => x;", "f( 5 )"), ("var nint = 5;", "nint + 1"), ("var nint = 5;", "( nint ) + 1"), ("var nuint = 5; nuint += 2;", "nuint * 2"),
+
+        ("nint n = 7;", "n * 2"), ("nint n = 7;", "n / 2"), ("nint n = 7;", "n % 2"), ("nint n = 7;", "n & 2"), ("nint n = 7;", "n | 2"), ("nint n = 7;", "n ^ 2"), ("nint n = 7;", "n << 2"), ("nint n = 7;", "n >> 2"), ("nint n = 7;", "n >>> 2"), ("nint n = 7;", "n < 9"), ("nint n = 7;", "n <= 9"), ("nint n = 7;", "n > 9"), ("nint n = 7;", "n >= 9"), ("nint n = 7;", "-n"), ("nint n = 7;", "+n"), ("nint n = 7;", "~n"), ("nint n = -7;", "n >> 1"), ("nint n = -7;", "n >>> 1"), ("nint n = -7;", "n / 2"), ("nint n = -7;", "n % 2"),
+        ("nint n = 7;", "2 * n"), ("nint n = 7;", "2 - n"), ("nint n = 7;", "n * n"), ("nint n = 7;", "n - n"), ("nint n = 7;", "n < n"), ("nint n = 7;", "n + 5L"), ("nint n = 7; uint u = 2;", "n * u"), ("nint n = 7; byte b = 2;", "n * b"), ("nint n = 7; char c = 'a';", "n + c"), ("nint n = 7;", "n * 2.5"), ("nint n = 7;", "n * 2.5f"), ("nint n = 7;", "n * 2.5m"), ("nint n = 7;", "n < 7.5"), ("nint n = 7;", "n == 7L"), ("nint n = 7;", "( n + 1 ) * 2 - n / 3"),
+        ("nuint n = 7;", "n + 2"), ("nuint n = 7;", "n - 2"), ("nuint n = 7;", "n * 2"), ("nuint n = 7;", "n / 2"), ("nuint n = 7;", "n % 2"), ("nuint n = 7;", "n & 2"), ("nuint n = 7;", "n | 2"), ("nuint n = 7;", "n ^ 2"), ("nuint n = 7;", "n << 2"), ("nuint n = 7;", "n >> 2"), ("nuint n = 7;", "n >>> 2"), ("nuint n = 7;", "n < 2"), ("nuint n = 7;", "n > 2"), ("nuint n = 7;", "n == 2"), ("nuint n = 7;", "n != 2"), ("nuint n = 7;", "~n"), ("nuint n = 7;", "+n"), ("nuint n = 7; uint u = 2;", "n * u"), ("nuint n = 7; ulong u = 2;", "n * u"), ("nuint n = 7;", "n * n"), ("nuint n = 7;", "n * 2.5"), ("nuint n = 7;", "n - 8"),
+        ("nint n = 7; n++;", "n"), ("nint n = 7; n--;", "n"), ("nint n = 7; ++n;", "n"), ("nint n = 7; --n;", "n"), ("nint n = 7; n += 2;", "n"), ("nint n = 7; n -= 2;", "n"), ("nint n = 7; n *= 2;", "n"), ("nint n = 7; n /= 2;", "n"), ("nint n = 7; n %= 4;", "n"), ("nint n = 7; n &= 3;", "n"), ("nint n = 7; n |= 8;", "n"), ("nint n = 7; n ^= 1;", "n"), ("nint n = 7; n <<= 2;", "n"), ("nint n = 7; n >>= 1;", "n"), ("nint n = 7; n >>>= 1;", "n"), ("nuint n = 7; n++;", "n"), ("nuint n = 7; n--;", "n"), ("nuint n = 7; ++n;", "n"), ("nuint n = 7; --n;", "n"), ("nuint n = 7; n += 2;", "n"), ("nuint n = 7; n -= 2;", "n"), ("nuint n = 7; n *= 2;", "n"), ("nuint n = 7; n /= 2;", "n"), ("nuint n = 7; n %= 4;", "n"), ("nuint n = 7; n &= 3;", "n"), ("nuint n = 7; n |= 8;", "n"), ("nuint n = 7; n ^= 1;", "n"), ("nuint n = 7; n <<= 2;", "n"), ("nuint n = 7; n >>= 1;", "n"), ("nuint n = 7; n >>>= 1;", "n"), ("nint n = 7;", "n++"), ("nint n = 7;", "++n"), ("nint n = 7;", "n-- + n"), ("nint n = 7; byte b = 2; n += b;", "n"), ("nint n = 7; long x = 1; x += n;", "x"), ("nint n = 7; double x = 1.5; x *= n;", "x"), ("var a = new nint[] { 1, 2 }; a[1]++; a[0] += 5;", "a[0] * a[1]"), ("var i = 0; var a = new nint[] { 1, 2 }; a[i++] *= 5;", "a[0] + i"),
+        ("nint? n = 7;", "n * 2"), ("nint? n = null;", "n * 2"), ("nint? n = 7;", "-n"), ("nint? n = null;", "-n"), ("nint? n = 7;", "n < 9"), ("nint? n = null;", "n < 9"), ("nint? n = null;", "n == null"), ("nint? n = 7;", "n == 7"), ("nint? n = null;", "n != 7"), ("nint? n = 7;", "n + 5L"), ("nint? n = 7; n++;", "n"), ("nint? n = null; n++;", "n"), ("nint? n = 7; n += 2;", "n"), ("nint? n = null; n *= 2;", "n"), ("nint n = 7; int? i = null;", "n + i"), ("nint n = 7; int? i = 2;", "n * i"), ("nint? n = null;", "n ?? 5"), ("nint? n = 7;", "n << 1"), ("nint? n = null;", "~n"), ("nuint? n = 7;", "n * 2"),
+        ("var t = 0L; for ( nint i = 0; i < 5; i++ ) t += i;", "t"), ("nint n = 7;", "n is > 5 and < 9"), ("nint n = 7;", "n is 7"), ("nint n = 7;", "n switch { < 5 => 1, 7 => 2, _ => 3 }"), ("nint n = 7; var x = 0; switch ( n ) { case 7: x = 1; break; default: x = 2; break; }", "x"), ("var a = new[] { 1, 2, 3 }; nint i = 1;", "a[i]"), ("var a = new[] { 1, 2, 3 }; nuint i = 2; a[i] = 9;", "a[2]"), ("nint n = 3;", "new int[n].Length"), ("nint n = 7;", "n > 5 ? n : 1"), ("Func<nint, nint> f = x => x * 2 + 1;", "f( 3 )"), ("", "new[] { 1, 2, 3 }.Select( x => (nint) x * 2 ).ToList()"), ("nint n = 7;", "checked( n * 2 )"), ("var n = nint.MaxValue; n++;", "n == nint.MinValue"), ("var n = nint.MaxValue;", "n * 2"), ("nint n = 7;", "$\"{n * 2}\""), ("nint n = 7; string s = \"a\"; s += n;", "s"), ("nint n = 7;", "\"a\" + n"), ("nint n = 7;", "( n * 2 ).GetType() == typeof( nint )"),
+
+        ("nint n = 5;", "(DayOfWeek) n"), ("", "(nint) DayOfWeek.Friday"), ("nint n = 5;", "(nuint) n"), ("nuint n = 5;", "(nint) n"), ("nint n = -4;", "(nuint) n"), ("nint n = -4;", "(ulong) n"), ("nint n = unchecked( (nint) 5000000000 );", "(int) n"), ("nint n = unchecked( (nint) 5000000000 );", "checked( (int) n )"), ("nint n = -4;", "checked( (nuint) n )"), ("nint n = -4;", "(uint) n"), ("nint n = 5;", "(char) n"), ("nint n = 5;", "(decimal) n"), ("", "(nint) 5m"), ("var d = -5.5;", "(nint) d"), ("var c = 'a';", "(nint) c"), ("nint? n = 5;", "(int) n"), ("nint? n = null;", "(int?) n"), ("nint? n = 5;", "(nuint?) n"), ("int? i = 5;", "(nint?) i"), ("int? i = 5;", "(nint) i"), ("nint n = 5;", "(int?) n"), ("var u = 5000000000UL;", "(nint) u"), ("var x = -1L;", "(nuint) x"), ("var x = -1L;", "checked( (nuint) x )"),
+
+        // These depend on whether the process has 32 or 64 bits
+
+        ("var n = nint.MaxValue;", "n + 1"), ("var n = nint.MaxValue;", "n * 3"), ("var n = nint.MaxValue;", "n << 1"), ("var n = nint.MinValue;", "-n"), ("var n = nint.MinValue;", "n - 1"), ("var n = nint.MinValue;", "n >>> 1"), ("var n = nint.MinValue;", "n >> 3"), ("var n = nuint.MaxValue;", "n + 1"), ("var n = nuint.MaxValue;", "~n"), ("var n = nuint.MaxValue;", "n * n"), ("var n = nuint.MaxValue;", "n >>> 1"), ("nuint n = 0;", "~n"), ("nuint n = 0;", "n - 1"), ("nint n = 1;", "n << 33"), ("nint n = 1;", "n << 65"), ("nuint n = 1;", "n << 33"), ("nint n = -1;", "n >>> 33"), ("var n = nint.MaxValue; n++;", "n"), ("var n = nint.MinValue; n--;", "n"), ("var n = nuint.MaxValue; n++;", "n"), ("var n = nuint.MaxValue; n += 2;", "n"), ("var n = nint.MaxValue; n *= 2;", "n"), ("var n = nint.MaxValue;", "checked( n + 1 )"), ("var n = nint.MinValue;", "checked( -n )"), ("var n = nuint.MaxValue;", "checked( n * 2 )"), ("var n = nint.MaxValue;", "n + 1L"), ("var n = nint.MaxValue;", "n > 5L"), ("nint n = -1; uint u = 1;", "n < u"), ("nint n = -1; uint u = 1;", "n + u"), ("nuint n = 5; ulong u = 5000000000;", "n < u"), ("var x = 5000000001L;", "(nint) x"), ("var x = 5000000001UL;", "(nuint) x"), ("var x = 5000000001L;", "checked( (nint) x )"), ("var i = -1;", "(nuint) i"),
+    ];
+
+    public static readonly (string Setup, string Result)[] MissingStructs =
+    [
+        ("KeyValuePair<int, int>? p = null;", "p == null"), ("KeyValuePair<int, int>? p = null;", "p != null"), ("KeyValuePair<int, int>? p = null;", "null == p"), ("KeyValuePair<int, int>? p = null;", "null != p"), ("KeyValuePair<int, int>? p = new KeyValuePair<int, int>( 1, 2 );", "p == null"), ("KeyValuePair<int, int>? p = new KeyValuePair<int, int>( 1, 2 );", "p != null"),
+        ("KeyValuePair<int, int>? p = null;", "p == null ? 1 : p.Value.Key"), ("KeyValuePair<int, int>? p = new KeyValuePair<int, int>( 1, 2 );", "p != null && p.Value.Key == 1"), ("var n = 0; KeyValuePair<int, int>? F() { n++; return null; } var x = F() == null;", "n"), ("Func<KeyValuePair<int, int>?, bool> f = p => p == null;", "f( null )"), ("var l = new List<KeyValuePair<int, int>?> { null, new KeyValuePair<int, int>( 1, 2 ) };", "l.Count( p => p != null )"),
+        ("Money? m = null;", "m == null"), ("Money? m = new Money( 1m );", "m != null"), ("Price? p = null;", "p == null"), ("Price? p = new Price( 1m );", "p == null"), ("int? i = null;", "i == null"), ("DateTime? d = null;", "d != null"), ("DayOfWeek? d = null;", "d == null"),
+
+        // A number wins over Equals
+
+        ("var w = new Weight( 5 );", "w == w"), ("var w = new Weight( 5 );", "w == 5"), ("var w = new Weight( 5 );", "w == 6"), ("var w = new Weight( 5 );", "5 == w"), ("var w = new Weight( 5 );", "w != 5L"), ("var w = new Weight( 5 );", "w == new Weight( 6 )"), ("var w = new Weight( 5 );", "w == 5.0"), ("var m = new Money( 5m );", "m == m"), ("var m = new Money( 5m );", "m == 5"), ("var m = new Money( 5m );", "m == 5m"), ("var m = new Money( 5m );", "5 != m"), ("var m = new Money( 5m );", "m != new Money( 6m )"), ("var p = new Price( 5m );", "p == new Price( 5m )"), ("Weight? w = new Weight( 5 );", "w == 5"), ("Weight? w = null;", "w == 5"), ("Weight? w = null;", "w == null"), ("Money? m = null;", "m == new Money( 5m )"), ("var w = new Weight( 5 ); int? i = null;", "w == i"),
+        ("var w = new Weight( 5 );", "w + 1"), ("var w = new Weight( 5 );", "w * 1.5"), ("var w = new Weight( 5 );", "10L - w"), ("var w = new Weight( 5 );", "w < 6"), ("var w = new Weight( 5 );", "w >= 5.5m"), ("var m = new Money( 5m );", "m + 1"), ("var m = new Money( 5m );", "2 * m"), ("var m = new Money( 5m );", "m > 4"), ("var m = new Money( 5m );", "m <= 5L"), ("Money? m = new Money( 5m );", "m + 1"), ("Money? m = null;", "m + 1"), ("Money? m = null;", "m > 1"), ("var x = 1.5m; var m = new Money( 5m ); x += m;", "x"),
+    ];
+
     public static readonly (string Setup, string Result)[] ForParts =
     [
         ("var i = 0; for ( ; ; ) { i++; if ( i == 5 ) break; }", "i"), ("var i = 0; for (;;) { i++; if ( i == 5 ) break; }", "i"), ("var i = 0; for ( ; i < 5; ) { i++; }", "i"), ("var i = 0; for ( ; i < 5; i++ ) { }", "i"), ("var t = 0; for ( var i = 0; i < 5; ) { t += i; i++; }", "t"),
@@ -133,6 +340,131 @@ internal static class CSharpNewerCases
         ("var log = new List<string>(); Func<int, int> f = x => { using var a = new Closer( log, \"a\" ); if ( x > 3 ) return 1; log.Add( \"low\" ); return 2; }; log.Add( \"\" + f( 5 ) + f( 1 ) );", "log"), ("var log = new List<string>(); foreach ( var i in new[] { 1, 2, 3 } ) { using var a = new Closer( log, \"a\" + i ); if ( i == 2 ) continue; if ( i == 3 ) break; log.Add( \"\" + i ); }", "log"), ("var log = new List<string>(); if ( log.Count == 0 ) { using var a = new Closer( log, \"a\" ); }", "log"),
         ("var log = new List<string>(); { using var a = new HiddenCloser( log ); log.Add( \"body\" ); }", "log"), ("var log = new List<string>(); using ( var a = new HiddenCloser( log ) ) { log.Add( \"body\" ); }", "log"), ("var log = new List<string>(); { using var a = new StructCloser( log ); log.Add( \"body\" ); }", "log"), ("var log = new List<string>(); using ( var a = new StructCloser( log ) ) { log.Add( \"body\" ); }", "log"), ("var log = new List<string>(); { using IDisposable a = new Closer( log, \"a\" ); log.Add( \"body\" ); }", "log"),
     ];
+}
+
+public readonly struct Money( decimal amount )
+{
+    public decimal Amount => amount;
+
+    public static implicit operator decimal( Money money ) => money.Amount;
+    public static explicit operator Money( decimal amount ) => new( amount );
+}
+
+public readonly struct Weight( long value )
+{
+    public long Value => value;
+
+    public static implicit operator Weight( long value ) => new( value );
+    public static implicit operator int( Weight weight ) => (int) weight.Value;
+}
+
+public readonly struct Grade( string way )
+{
+    public string Way => way;
+
+    public static implicit operator Grade( decimal value ) => new( "decimal" );
+    public static implicit operator Grade( long value ) => new( "long" );
+    public static implicit operator Grade( int value ) => new( "int" );
+
+    public static implicit operator int( Grade grade ) => 1;
+    public static explicit operator long( Grade grade ) => 2;
+    public static explicit operator byte( Grade grade ) => 3;
+}
+
+public readonly struct Price( decimal amount )
+{
+    public decimal Amount => amount;
+
+    public override bool Equals( object other ) => other is Price price && price.Amount == Amount;
+    public override int GetHashCode() => Amount.GetHashCode();
+
+    public static implicit operator Price( decimal amount ) => new( amount );
+
+    public static Price operator +( Price left, Price right ) => new( left.Amount + right.Amount );
+    public static bool operator ==( Price left, Price right ) => left.Amount == right.Amount;
+    public static bool operator !=( Price left, Price right ) => left.Amount != right.Amount;
+    public static bool operator <( Price left, Price right ) => left.Amount < right.Amount;
+    public static bool operator >( Price left, Price right ) => left.Amount > right.Amount;
+    public static bool operator <=( Price left, Price right ) => left.Amount <= right.Amount;
+    public static bool operator >=( Price left, Price right ) => left.Amount >= right.Amount;
+
+    // A number fits both of these after a step
+
+    public static string operator *( Price left, Price right ) => "Price";
+    public static string operator *( Price left, Weight right ) => "Weight";
+}
+
+// It takes a lambda whose code works for one of the two without a step, and for both with one
+
+public class LoadReader
+{
+    public LoadReader( Func<int, long> read ) => Kind = "int";
+    public LoadReader( Func<Weight, long> read ) => Kind = "Weight";
+
+    public string Kind { get; }
+
+    public string this[Func<int, long> read] => "int";
+    public string this[Func<Weight, long> read] => "Weight";
+}
+
+public class Scale
+{
+    public Scale() { }
+    public Scale( Weight load ) => Load = load;
+
+    public Weight Load { get; set; }
+
+    public long Add( Weight weight ) => Load.Value + weight.Value;
+
+    public static long Weigh( Weight weight ) => weight.Value;
+    public static long Long( long value ) => value;
+    public static long Total( params Weight[] weights ) => weights.Sum( weight => weight.Value );
+    public static long Named( Weight first, long second ) => first.Value * 10 + second;
+
+    public static long OnInt( Func<int, long> read ) => read( 3 );
+    public static bool Maybe( Weight? weight ) => weight.HasValue;
+    public static long Give( Func<Weight> give ) => give().Value;
+
+    public static string PickBody( Func<int, long> read ) => "int";
+    public static string PickBody( Func<Weight, long> read ) => "Weight";
+
+    public static string PickResult<T>( Func<int, T> read ) => "int";
+    public static string PickResult<T>( Func<Weight, T> read ) => "Weight";
+
+    public static string PickTree( System.Linq.Expressions.Expression<Func<int, long>> read ) => "int";
+    public static string PickTree( System.Linq.Expressions.Expression<Func<Weight, long>> read ) => "Weight";
+
+    public static string PickNested( Func<int, Func<int, long>> read ) => "int";
+    public static string PickNested( Func<Weight, Func<int, long>> read ) => "Weight";
+
+    public static string PickText( Func<int, long> read ) => "int";
+    public static string PickText( Func<string, long> read ) => "string";
+
+    // Each has one that takes the number as it is, and one that takes it only after a step
+
+    public static string Pick( double value ) => "double";
+    public static string Pick( Weight value ) => "Weight";
+
+    public static string PickObject( object value ) => "object";
+    public static string PickObject( Weight value ) => "Weight";
+
+    public static string PickLong( long value ) => "long";
+    public static string PickLong( Weight value ) => "Weight";
+
+    public static string PickParams( Weight value ) => "Weight";
+    public static string PickParams( params int[] values ) => "int[]";
+
+    public static string PickInt( Weight value, int other ) => "Weight";
+    public static string PickInt( int value, double other ) => "int";
+
+    public static string PickLambda( Func<Weight> value ) => "Weight";
+    public static string PickLambda( Func<double> value ) => "double";
+
+    public static string PickGeneric( Weight value ) => "Weight";
+    public static string PickGeneric<T>( T value ) => "T";
+
+    public static string PickUnfit( Weight value ) => "Weight";
+    public static string PickUnfit( Grade value ) => "Grade";
 }
 
 public class Closer( List<string> log, string name ) : IDisposable

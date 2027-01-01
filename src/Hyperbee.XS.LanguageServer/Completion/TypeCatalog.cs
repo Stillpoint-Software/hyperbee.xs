@@ -133,15 +133,26 @@ internal sealed class TypeCatalog
     public IEnumerable<ParameterInfo[]> ParametersOf( Expression target, string name )
     {
         if ( target is ConstantExpression { Value: Type type } )
-            return type.GetMethods( BindingFlags.Public | BindingFlags.Static ).Where( method => method.Name == name ).Select( method => method.GetParameters() );
+        {
+            return type.GetMethods( BindingFlags.Public | BindingFlags.Static ).Where( method => method.Name == name ).Select( method => method.GetParameters() )
+                .Concat( ParametersOf( type.GetProperty( name, BindingFlags.Public | BindingFlags.Static )?.PropertyType ?? type.GetField( name, BindingFlags.Public | BindingFlags.Static )?.FieldType ) );
+        }
 
         var own = OwnersOf( target.Type )
             .SelectMany( owner => owner.GetMethods( BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly ) )
             .Where( method => method.Name == name )
             .Select( method => method.GetParameters() );
 
-        return own.Concat( _extensions.Where( method => method.Name == name && Takes( method, target.Type ) ).Select( method => method.GetParameters()[1..] ) );
+        return own
+            .Concat( _extensions.Where( method => method.Name == name && Takes( method, target.Type ) ).Select( method => method.GetParameters()[1..] ) )
+            .Concat( ParametersOf( new Place( target ).MemberOf( name )?.Type ) );
     }
+
+    /// <summary>
+    /// The parameters of a call to a value. Only a delegate has any, with the names of its type.
+    /// </summary>
+    public static IEnumerable<ParameterInfo[]> ParametersOf( Type? type ) =>
+        typeof( Delegate ).IsAssignableFrom( type ) && type.GetMethod( "Invoke" ) is { } invoke ? [invoke.GetParameters()] : [];
 
     // An interface doesn't list what it inherits
 

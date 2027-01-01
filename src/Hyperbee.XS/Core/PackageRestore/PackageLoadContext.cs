@@ -30,6 +30,12 @@ internal sealed class PackageLoadContext : AssemblyLoadContext
     public PackageLoadContext() : base( "XS-Context", isCollectible: true ) { }
 
     /// <summary>
+    /// Finds an assembly that the host does not have itself, but knows of, such as one of an application that
+    /// it shows the types of. Null when there is none.
+    /// </summary>
+    public Func<AssemblyName, Assembly> FindAssembly { get; set; }
+
+    /// <summary>
     /// Loads the assemblies of a restored set of packages.
     /// </summary>
     /// <returns>The assemblies in order, each from this context or from the host.</returns>
@@ -108,7 +114,7 @@ internal sealed class PackageLoadContext : AssemblyLoadContext
         }
     }
 
-    private static bool TryGetHostAssembly( AssemblyName name, out Assembly assembly )
+    private bool TryGetHostAssembly( AssemblyName name, out Assembly assembly )
     {
         assembly = FindByName( Host.Assemblies, name.Name );
 
@@ -120,8 +126,11 @@ internal sealed class PackageLoadContext : AssemblyLoadContext
             }
             catch ( Exception ex ) when ( ex is FileNotFoundException or FileLoadException or BadImageFormatException )
             {
-                return false;
+                assembly = FindAssembly?.Invoke( name );
             }
+
+            if ( assembly == null )
+                return false;
         }
 
         if ( SharedAssemblies.Contains( name.Name! ) || name.Version == null || assembly.GetName().Version >= name.Version )

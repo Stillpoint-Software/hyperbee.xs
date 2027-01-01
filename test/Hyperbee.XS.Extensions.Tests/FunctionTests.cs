@@ -157,7 +157,7 @@ public class FunctionTests
     [DataRow( "^int F( int x ) { if ( x > 0 ) return 1; }", "can end without a value" )]
     [DataRow( "int F() { ^return; }", "needs a value" )]
     [DataRow( "void F() { ^return 5; }", "can't have a value" )]
-    [DataRow( "int F() { ^return \"a\"; }", "gives an 'int', but this is a 'string'" )]
+    [DataRow( "int F() { return ^\"a\"; }", "gives an 'int', but this is a 'string'" )]
     [DataRow( "int F() => ^\"a\";", "gives an 'int', but this is a 'string'" )]
     [DataRow( "int F() => ^[];", "A list can't be an 'int'" )]
     [DataRow( "int F^<T>( int x ) => x;", "can't have type parameters" )]

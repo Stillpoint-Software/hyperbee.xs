@@ -8,7 +8,10 @@ The [documentation](https://stillpoint-software.github.io/hyperbee.xs/vscode.htm
 - **Errors and warnings as you type**, from the parser of XS itself. It stops at the first error, so you see one at a time.
 - **Completion** of variables, functions, members, types and keywords, also from the packages that a script loads.
   It knows the names of tuple values, of arguments, and of the members in `new T { }`, `x with { }` and `x is { }`.
-- **Debugging** with breakpoints, steps, the call stack, variables and watches.
+- **Hover** over a name to see its type, or the parameters of a function.
+- **Go to definition and rename** for the variables, functions, parameters and labels of a script.
+- **Formatting** of the indentation, and of spaces at the end of lines.
+- **Debugging** with breakpoints, stops at exceptions, steps, the call stack, variables and watches.
 
 ## What it needs
 
@@ -39,10 +42,14 @@ A `launch.json` can set more:
 | `services`    | The application that `inject` gets its services from: its built `.dll` as `assembly`, and as `method` a public static method, such as `MyApp.XsServices.Configure`. |
 
 The method registers the services in an `IServiceCollection`, or returns an `IServiceProvider`. The debugger calls
-it, and runs nothing else of the application. [The documentation](https://stillpoint-software.github.io/hyperbee.xs/vscode.html) has an example.
+it, and runs nothing else of the application. The editor uses these settings too, to know the types. [The documentation](https://stillpoint-software.github.io/hyperbee.xs/vscode.html) has an example.
 
-Not there yet: conditions on breakpoints, log points, stops at exceptions, and the variables of the
-functions that called the one where the script stopped. A function without a block, such as `x => x + 1`,
+Breakpoints can have a condition, a hit count or a log message, all with XS expressions.
+
+The script stops at an exception that nothing catches, at the statement that threw it and with its variables.
+The *Breakpoints* view has a choice to stop at all exceptions of the script.
+
+Not there yet: the variables of the functions that called the one where the script stopped. A function without a block, such as `x => x + 1`,
 has no statement to stop at.
 
 ## Packages

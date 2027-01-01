@@ -11,19 +11,15 @@ public static class BufferHelper
     {
         caret = 0;
 
-        if ( (uint) offset >= (uint) buffer.Length )
+        // An offset at the end of the text is the place after its last character
+        if ( (uint) offset > (uint) buffer.Length )
         {
             return ReadOnlySpan<char>.Empty;
         }
 
-        // If offset is on a newline character, move left
-        if ( buffer[offset] == '\r' || buffer[offset] == '\n' )
+        // Between \r and \n is the end of the line too
+        if ( offset > 0 && offset < buffer.Length && buffer[offset] == '\n' && buffer[offset - 1] == '\r' )
         {
-            if ( offset > 0 && (buffer[offset - 1] == '\r' || buffer[offset - 1] == '\n') )
-            {
-                return ReadOnlySpan<char>.Empty;
-            }
-
             offset--;
         }
 

@@ -89,6 +89,26 @@ public class InspectionTests
         Assert.AreEqual( expected, await Describe( client, first ) );
     }
 
+    // Such a collection has no index that a script could write
+
+    [TestMethod]
+    [DataRow( "var x = new HashSet<( int id, string name )> { ( 1, \"a\" ) };", "(int id, string name)", "id=1 (), name=\"a\" ()" )]
+    [DataRow( "var x = new Queue<( int id, string name )>(); x.Enqueue( ( 1, \"a\" ) );", "(int id, string name)", "id=1 (), name=\"a\" ()" )]
+    [DataRow( "var x = new HashSet<( int id, ( int b, int c ) at )> { ( 1, ( 2, 3 ) ) };", "(int id, (int b, int c) at)", "id=1 (), at=(2, 3) ()" )]
+    [DataRow( "var x = new Dictionary<string, ( int id, string name )> { [\"k\"] = ( 1, \"a\" ) }.Values;", "(int id, string name)", "id=1 (), name=\"a\" ()" )]
+    [DataRow( "IReadOnlyCollection<( int id, string name )> x = new HashSet<( int id, string name )> { ( 1, \"a\" ) };", "(int, string)", "Item1=1 (), Item2=\"a\" ()" )] // the value has another type than the variable
+    [DataRow( "var x = new HashSet<int> { 5 };", "int", "" )]
+    public async Task Tuple_ShouldShowItsNames_InACollectionWithoutAnIndex( string script, string type, string expected )
+    {
+        await using var client = await StopAfter( script );
+
+        var first = (await client.Variables( (int) (await client.Variable( "x" ))["variablesReference"] )).Single();
+        var items = (int) first["variablesReference"] is > 0 and var reference ? await client.Variables( reference ) : [];
+
+        Assert.AreEqual( type, (string) first["type"] );
+        Assert.AreEqual( expected, string.Join( ", ", items.Select( item => $"{item["name"]}={item["value"]} ({item["evaluateName"]})" ) ) );
+    }
+
     [TestMethod]
     public async Task Watch_ShouldShowTheNamesOfATuple()
     {
@@ -181,6 +201,12 @@ public class InspectionTests
     [DataRow( "Math.Max( u, 1 + 2 )", "uint: 3" )]
     [DataRow( "g == 1 + 4", "bool: true" )]
     [DataRow( "b + ( 1 + 2 )", "int: 3" )]
+    [DataRow( "(nint) 5", "nint: 5" )]
+    [DataRow( "(nuint) 5 == 5", "bool: true" )]
+    [DataRow( "(nint) 5 * 2", "nint: 10" )]
+    [DataRow( "(nuint) 5 >> 1", "nuint: 2" )]
+    [DataRow( "(nint) 7 % k > 0", "bool: true" )]
+    [DataRow( "new KeyValuePair<int, int>( 1, 2 ) == new KeyValuePair<int, int>( k - 1, 2 )", "bool: true" )]
     public async Task Watch_ShouldHaveTheTypeThatTheScriptHas( string expression, string expected )
     {
         await using var client = await StopAfter( $"uint u = 1; ulong g = 5; var c = true; uint? m = 4; byte b = 0; const int k = 2; var r = {expression};" );
@@ -500,5 +526,66 @@ public class InspectionTests
 
         Assert.AreEqual( "This took more than 5 seconds.", await client.EvaluateError( "{ x = 6; loop { } }", "repl" ) );
         Assert.AreEqual( "5", await client.Evaluate( "x" ) );
+    }
+
+    // A person who writes in the debug console can wait, and can cancel
+
+    [TestMethod]
+    public async Task Evaluate_ShouldWait_InTheDebugConsole()
+    {
+        await using var client = await DebugClient.Start( "var x = 5;\ndebug();\nx;", showsProgress: true );
+        await client.WaitForStop();
+
+        var work = client.Evaluate( "{ System.Threading.Thread.Sleep( 6000 ); x = 7; x; }", "repl" );
+        var start = await client.Wait( "progressStart" );
+
+        Assert.IsTrue( (bool) start["cancellable"] );
+        Assert.AreEqual( "7", await client.Evaluate( "3 + 4" ) ); // others don't wait for it
+        Assert.AreEqual( "7", await work );
+        Assert.AreEqual( (string) start["progressId"], (string) (await client.Wait( "progressEnd" ))["progressId"] );
+        Assert.AreEqual( "This took more than 5 seconds.", await client.EvaluateError( "{ System.Threading.Thread.Sleep( 6000 ); 1; }" ) );
+
+        await client.Continue();
+        await client.WaitForEnd();
+        Assert.AreEqual( "Result: 7\n", client.Output( "console" ) );
+    }
+
+    [TestMethod]
+    [DataRow( "progressId" )]
+    [DataRow( "requestId" )]
+    public async Task Evaluate_ShouldEnd_WhenItIsCancelled( string by )
+    {
+        await using var client = await DebugClient.Start( "var x = 5;\nvar passes = new List<int>();\ndebug();\nx;", showsProgress: true );
+        await client.WaitForStop();
+
+        var work = client.EvaluateError( "{ x = 6; while ( true ) { passes.Add( 1 ); System.Threading.Thread.Sleep( 5 ); } }", "repl" );
+        var start = await client.Wait( "progressStart" );
+
+        await client.Request( "cancel", new JsonObject { [by] = start[by]!.DeepClone() } );
+
+        Assert.AreEqual( "This was cancelled.", await work );
+        await client.Wait( "progressEnd" );
+        await Task.Delay( 100 );
+
+        // The loop has ended too
+
+        var passes = await client.Evaluate( "passes.Count" );
+        await Task.Delay( 100 );
+        Assert.AreEqual( passes, await client.Evaluate( "passes.Count" ) );
+        Assert.AreEqual( "5", await client.Evaluate( "x" ) );
+    }
+
+    [TestMethod]
+    public async Task Evaluate_ShouldShowNoProgress_WhenItIsFast()
+    {
+        await using var client = await DebugClient.Start( "var x = 5;\ndebug();\nx;", showsProgress: true );
+        await client.WaitForStop();
+
+        Assert.AreEqual( "6", await client.Evaluate( "x + 1", "repl" ) );
+        await client.Request( "cancel", new JsonObject { ["requestId"] = 12345 } ); // it can come too late
+
+        await client.Continue();
+        await client.WaitForEnd();
+        Assert.DoesNotContain( "progressStart", client.Events.Select( item => (string) item["event"] ) );
     }
 }

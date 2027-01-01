@@ -46,5 +46,67 @@ public class TestLibrary
         Thread.Sleep( Timeout.Infinite );
     }
 
+    public static int HandleOwnError()
+    {
+        try
+        {
+            throw new InvalidOperationException( "Handled inside." );
+        }
+        catch ( InvalidOperationException )
+        {
+            return 3;
+        }
+    }
+
+    public static int CatchErrorOf( Func<int> function )
+    {
+        try
+        {
+            return function();
+        }
+        catch ( DivideByZeroException )
+        {
+            return -1;
+        }
+    }
+
+    public static async Task<int> WaitAndReturn( int value )
+    {
+        await Task.Delay( 1 );
+        return value;
+    }
+
+    /// <summary>
+    /// A result that can be read once, as that of a socket.
+    /// </summary>
+    public static System.Threading.Tasks.Sources.IValueTaskSource<int> Once( int value ) => new Source( value );
+
+    private sealed class Source( int value ) : System.Threading.Tasks.Sources.IValueTaskSource<int>
+    {
+        private bool _isRead;
+
+        public int GetResult( short token )
+        {
+            if ( _isRead )
+                throw new InvalidOperationException( "The result was read before." );
+
+            _isRead = true;
+            return value;
+        }
+
+        public System.Threading.Tasks.Sources.ValueTaskSourceStatus GetStatus( short token ) => System.Threading.Tasks.Sources.ValueTaskSourceStatus.Succeeded;
+
+        public void OnCompleted( Action<object> continuation, object state, short token, System.Threading.Tasks.Sources.ValueTaskSourceOnCompletedFlags flags ) => continuation( state );
+    }
+
     public static System.Runtime.CompilerServices.ITuple Tuple( int x, string y ) => (x, y);
+}
+
+/// <summary>
+/// A task type of a library.
+/// </summary>
+public class NamedTask( string label ) : Task<int>( () => 1 )
+{
+    public string Label => label;
+    public override string ToString() => $"NamedTask {label}";
 }

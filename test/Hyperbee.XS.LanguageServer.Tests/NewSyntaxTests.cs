@@ -61,6 +61,11 @@ public class NewSyntaxTests
     [DataRow( "var word = \"a\"; if ( true ) return 1; wo|", "word" )]
     [DataRow( "var s = \"a\"; ( s: s, n: 1 ).|", "n" )]
     [DataRow( "var x = 1; if ( true ) { x = 2; } ( s: \"a\", n: 1 ).|", "n" )]
+    [DataRow( "nint n = 5; n.|", "ToInt64" )]
+    [DataRow( "ni|", "nint" )]
+    [DataRow( "nu|", "nuint" )]
+    [DataRow( "nint n = 5; var m = n * 2; m.|", "ToInt64" )]
+    [DataRow( "nint n = 5; ( n % 2 == 1 ).|", "CompareTo" )]
     // Spans
     [DataRow( "var s = \"abc\".AsSpan(); s.|", "Length" )]
     [DataRow( "ReadOnlySpan<char> s = \"abc\"; s.|", "ToArray" )]
@@ -211,6 +216,12 @@ public class NewSyntaxTests
     [DataRow( "new List<int>( cap|", "capacity" )]
     [DataRow( "[1].Select( sel|", "selector" )]
     [DataRow( "var x = Math.Round( 1.5, dig|", "digits" )]
+    [DataRow( "Comparison<int> c = ( a, b ) => a - b; c( |", "x" )] // a delegate has the names of its type
+    [DataRow( "Comparison<int> c = ( a, b ) => a - b; c( y: 1, |", "x" )]
+    [DataRow( "Predicate<int> p = i => i > 0; p( o|", "obj" )]
+    [DataRow( "var f = ( int first ) => first; f( |", "arg" )]
+    [DataRow( "var f = ( int a, int b ) => a - b; f( 1, |", "arg2" )]
+    [DataRow( "var o = new { Area = ( int a, int b ) => a * b }; o.Area( |", "arg2" )]
     public void Complete_ShouldOfferTheNamesOfParameters( string marked, string name )
     {
         var item = Complete( marked ).Single( item => item.Kind == CompletionKind.Parameter && item.Name == name );
@@ -218,6 +229,18 @@ public class NewSyntaxTests
     }
 
     [TestMethod]
+    [DataRow( "Comparison<int> c = ( a, b ) => a - b; c( y: 1, x: 2 );" )]
+    [DataRow( "Predicate<int> p = i => i > 0; p( obj: 1 );" )]
+    [DataRow( "var f = ( int a, int b ) => a - b; f( arg2: 1, arg1: 2 );" )]
+    [DataRow( "var o = new { Area = ( int a, int b ) => a * b }; o.Area( arg2: 1, arg1: 2 );" )]
+    public void NamesOfParameters_ShouldBeTheOnesThatXSTakes( string script )
+    {
+        Assert.IsEmpty( new ScriptDocument().Analyze( script ) );
+    }
+
+    [TestMethod]
+    [DataRow( "Comparison<int> c = ( a, b ) => a - b; c( 1, |", "x" )]
+    [DataRow( "var n = 5; n( |", "arg" )] // no function
     [DataRow( Functions + "Area( height: 1, |", "height" )] // it is there already
     [DataRow( Functions + "Area( 1, |", "width" )]
     [DataRow( Functions + "Area( 1 + |", "height" )]
@@ -426,8 +449,8 @@ public class NewSyntaxTests
     [DataRow( "var l = [1]; var x = l is [.., «..»];", false )]
     [DataRow( "var early = «Next»();\nvar start = 41;\nint Next() => start + 1;", false )]
     [DataRow( "int One() => 1; int «One»() => 2;", false )]
-    [DataRow( "int One( int x ) => 1; One«(»);", false )]
-    [DataRow( "int One( int x ) => 1; One«(» y: 1 );", false )]
+    [DataRow( "int One( int x ) => 1; «One»();", false )]
+    [DataRow( "int One( int x ) => 1; One( «y»: 1 );", false )]
     [DataRow( "var a = new { A = 1, «A» = 2 };", false )]
     [DataRow( "var a = new { A = 1 }; «a».A = 2;", false )]
     [DataRow( "var a = new { A = 1 }; a with { «B» = 2 };", false )]

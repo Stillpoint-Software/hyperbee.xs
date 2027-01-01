@@ -62,6 +62,42 @@ x; // 1
 
 A name can be declared once in each block, and must be declared before it is used.
 
+A declaration can't come right after an operator or a `=`, because the line before it is then almost always unfinished. The error marks the declaration:
+
+```
+var x = 1 +
+var y = 2; // error: a declaration can't come right after '+'
+```
+
+In parentheses it is a value like any other, as in `var x = 1 + ( var y = 2 );`.
+
+### Variables of a loop
+
+A variable from the head of a loop, such as the `item` below, belongs to the loop. Nothing after the loop can use it:
+
+```xs
+var queue = new Queue<int>( [1, 2, 3] );
+var total = 0;
+while ( queue.TryDequeue( out var item ) )
+{
+    total += item;
+}
+total; // 6
+```
+
+Each pass has its own `item`, so a lambda that uses it keeps the value of its pass. That goes for every variable from the condition of a `while`, `for` or `do`, from the last part of a `for`, and for the variable of a `foreach`. Only what the first part of a `for` declares is shared by all passes:
+
+```xs
+var next = 0;
+var own = new List<Func<int>>();
+while ( ( var n = next++ ) < 3 ) own.Add( () => n );
+
+var shared = new List<Func<int>>();
+for ( var i = 0; i < 3; i++ ) shared.Add( () => i );
+
+string.Join( ",", own.Select( f => f() ) ) + " " + string.Join( ",", shared.Select( f => f() ) ); // 0,1,2 3,3,3
+```
+
 ## The value of a script
 
 The value of a script is that of its last statement. `return` ends the script early:

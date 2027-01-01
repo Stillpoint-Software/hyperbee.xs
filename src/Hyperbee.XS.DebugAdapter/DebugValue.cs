@@ -80,7 +80,7 @@ internal sealed class ObjectContainer( object target, string expression, Express
             if ( !property.CanRead || property.GetMethod is not { IsPublic: true } || property.GetIndexParameters().Length > 0 || !CanShow( property.PropertyType ) )
                 continue;
 
-            // It would wait for the task
+            // It would wait for the task, which is one that a library defines
             if ( target is Task { IsCompletedSuccessfully: false } && property.Name == "Result" )
                 continue;
 
@@ -148,8 +148,10 @@ internal sealed class ObjectContainer( object target, string expression, Express
                 return Range( list.Count ).Select( index => new DebugItem( $"[{index}]", itemType, () => list[index], list.IsReadOnly ? null : value => list[index] = value ) { Expression = Item( index ), Source = Indexer( index ) } );
 
             default:
+                var first = FirstItem();
+
                 return ((IEnumerable) target).Cast<object>().Skip( start ).Take( count ).ToArray()
-                    .Select( ( item, index ) => new DebugItem( $"[{start + index}]", item?.GetType() ?? typeof( object ), () => item ) );
+                    .Select( ( item, index ) => new DebugItem( $"[{start + index}]", item?.GetType() ?? typeof( object ), () => item ) { Source = first?.Type == item?.GetType() ? first : null } );
         }
 
         string Item( object index ) => expression == null ? null : $"{expression}[{index}]";
@@ -157,6 +159,10 @@ internal sealed class ObjectContainer( object target, string expression, Express
         Expression Element( params int[] place ) => source == null ? null : Expression.ArrayAccess( source, place.Select( index => Expression.Constant( index ) ) );
 
         Expression Indexer( object key ) => source?.Type.GetProperty( "Item", [key.GetType()] ) is { } property ? Expression.Property( source, property, Expression.Constant( key ) ) : null;
+
+        // Without an index, any item says what the names of all of them are
+
+        Expression FirstItem() => source != null && DebugValue.ArgumentOf( source.Type, typeof( IEnumerable<> ), 0 ) is { } item ? Expression.Call( typeof( Enumerable ), nameof( Enumerable.First ), [item], source ) : null;
 
         IEnumerable<int> Range( int length ) => Enumerable.Range( start, Math.Max( 0, Math.Min( count, length - start ) ) );
     }
@@ -197,6 +203,8 @@ internal static class DebugValue
         [typeof( float )] = "float",
         [typeof( double )] = "double",
         [typeof( decimal )] = "decimal",
+        [typeof( nint )] = "nint",
+        [typeof( nuint )] = "nuint",
         [typeof( string )] = "string",
         [typeof( object )] = "object",
         [typeof( void )] = "void"
@@ -219,6 +227,9 @@ internal static class DebugValue
             _ when IsAnonymous( value.GetType() ) => DescribeAnonymous( value ),
             Array array => $"{TypeName( array.GetType().GetElementType() )}[{string.Join( ", ", Enumerable.Range( 0, array.Rank ).Select( array.GetLength ) )}]",
             _ when CountItems( value ) is { } count => $"{TypeName( value.GetType() )} (Count = {count})",
+            _ when TaskValue.Of( value ) is { } task => DescribeTask( task, value.GetType() ),
+            _ when TaskValue.ItemOfBlock( value.GetType() ) != null => "{enumerable block}",
+            Exception exception => $"{{{TypeName( value.GetType() )}: {exception.Message}}}", // its text has the calls inside .NET
             IFormattable formattable => formattable.ToString( null, CultureInfo.InvariantCulture ),
             _ when HasText( value.GetType() ) => $"{{{value}}}",
             _ => $"{{{TypeName( value.GetType() )}}}"
@@ -226,6 +237,13 @@ internal static class DebugValue
 
         return isComplete || text.Length <= MaxLength ? text : $"{text[..MaxLength]}...";
     }
+
+    // The text of any other result could run code of the script
+
+    private static string DescribeTask( TaskValue task, Type type ) =>
+        task.ReadResult?.Invoke() is { } result && IsText( result )
+            ? $"{TypeName( type )} ({task.Status}, Result = {Describe( result )})"
+            : $"{TypeName( type )} ({task.Status})";
 
     /// <summary>
     /// The name of a type, as a script writes it.
@@ -248,6 +266,11 @@ internal static class DebugValue
 
         if ( IsAnonymous( type ) )
             return type.GetProperties() is { Length: > 0 } properties ? $"<anonymous type: {string.Join( ", ", properties.Select( property => $"{TypeName( property.PropertyType )} {property.Name}" ) )}>" : "<anonymous type>";
+
+        if ( TaskValue.ItemOfBlock( type ) is { } item )
+            return $"IEnumerable<{TypeName( item )}>";
+
+        type = TaskValue.TypeOf( type );
 
         if ( !type.IsGenericType )
             return type.Name;
@@ -316,15 +339,19 @@ internal static class DebugValue
         if ( value is null or string or Type or Delegate or IEnumerator )
             return null;
 
-        var type = value.GetType();
-
-        if ( type.IsPrimitive || type.IsEnum || value is decimal or DateTime or DateTimeOffset or DateOnly or TimeOnly or TimeSpan or Guid )
+        if ( IsText( value ) )
             return null;
+
+        if ( TaskValue.Of( value ) is { } task )
+            return new TaskContainer( task, value is Task, expression, source );
 
         var container = new ObjectContainer( value, expression, source );
 
         return container.IndexedCount > 0 || container.Named().Any() ? container : null;
     }
+
+    private static bool IsText( object value ) =>
+        value.GetType() is { IsPrimitive: true } or { IsEnum: true } || value is string or decimal or DateTime or DateTimeOffset or DateOnly or TimeOnly or TimeSpan or Guid;
 
     /// <summary>
     /// The number of items, or null for what is no collection. Something that works out its items when they

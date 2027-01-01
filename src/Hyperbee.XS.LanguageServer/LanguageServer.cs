@@ -13,6 +13,10 @@ internal sealed class LanguageServer( Stream input, Stream output )
     private const int MethodNotFound = -32601;
     private const int InternalError = -32603;
     private const int RequestCancelled = -32800;
+    private const int RequestFailed = -32803;
+
+    // The message is for the user, and nothing is wrong with the server
+    private sealed class RequestRefusedException( string message ) : Exception( message );
 
     private sealed class OpenFile( string text, JsonNode? version )
     {
@@ -26,6 +30,7 @@ internal sealed class LanguageServer( Stream input, Stream output )
     private readonly MessageWriter _writer = new( output );
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _requests = new();
     private readonly Dictionary<string, OpenFile> _files = []; // only the loop that reads uses it
+    private readonly Dictionary<string, (string Json, LaunchTypes? Types)> _types = []; // what the editor said, also about files that are not open
     private bool _isShutDown;
 
     /// <summary>
@@ -34,12 +39,17 @@ internal sealed class LanguageServer( Stream input, Stream output )
     public TimeSpan Delay { get; init; } = TimeSpan.FromMilliseconds( 200 );
 
     /// <summary>
+    /// How often to look whether the application of a launch configuration was built again.
+    /// </summary>
+    public TimeSpan FileInterval { get; init; } = TimeSpan.FromSeconds( 2 );
+
+    /// <summary>
     /// Runs until the editor says to stop, or is gone.
     /// </summary>
     /// <returns>The exit code: 0 when the editor asked for a shutdown first.</returns>
     public async Task<int> RunAsync()
     {
-        while ( await _reader.ReadAsync().ConfigureAwait( false ) is { } message )
+        while ( await ReadAsync().ConfigureAwait( false ) is { } message )
         {
             var method = (string?) message["method"];
 
@@ -59,6 +69,27 @@ internal sealed class LanguageServer( Stream input, Stream output )
             await file.Check.CancelAsync().ConfigureAwait( false );
 
         return _isShutDown ? 0 : 1;
+    }
+
+    // The files are looked at between two messages, so that only one thread uses what is open
+
+    private async Task<JsonNode?> ReadAsync()
+    {
+        var message = _reader.ReadAsync().AsTask();
+
+        while ( _types.Count > 0 && !message.IsCompleted )
+        {
+            if ( await Task.WhenAny( message, Task.Delay( FileInterval ) ).ConfigureAwait( false ) == message )
+                break;
+
+            foreach ( var (uri, file) in _files )
+            {
+                if ( file.Document.ReadChangedFiles() )
+                    StartCheck( uri, file );
+            }
+        }
+
+        return await message.ConfigureAwait( false );
     }
 
     // Requests
@@ -82,6 +113,26 @@ internal sealed class LanguageServer( Stream input, Stream output )
                     StartCompletion( id, parameters! );
                     break;
 
+                case "textDocument/hover":
+                    StartHover( id, parameters! );
+                    break;
+
+                case "textDocument/formatting" or "textDocument/rangeFormatting":
+                    StartFormatting( id, parameters! );
+                    break;
+
+                case "textDocument/definition":
+                    StartDefinition( id, parameters! );
+                    break;
+
+                case "textDocument/prepareRename":
+                    StartPrepareRename( id, parameters! );
+                    break;
+
+                case "textDocument/rename":
+                    StartRename( id, parameters! );
+                    break;
+
                 case "xs/breakpointLines":
                     StartBreakpointLines( id, parameters! );
                     break;
@@ -103,7 +154,12 @@ internal sealed class LanguageServer( Stream input, Stream output )
         {
             ["positionEncoding"] = "utf-16",
             ["textDocumentSync"] = new JsonObject { ["openClose"] = true, ["change"] = 1 }, // the whole text
-            ["completionProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray( "." ) }
+            ["completionProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray( "." ) },
+            ["hoverProvider"] = true,
+            ["definitionProvider"] = true,
+            ["renameProvider"] = new JsonObject { ["prepareProvider"] = true },
+            ["documentFormattingProvider"] = true,
+            ["documentRangeFormattingProvider"] = true
         },
         ["serverInfo"] = new JsonObject { ["name"] = "Hyperbee XS" }
     };
@@ -133,6 +189,117 @@ internal sealed class LanguageServer( Stream input, Stream output )
         } );
     }
 
+    private void StartHover( JsonNode id, JsonNode parameters )
+    {
+        var line = (int) parameters["position"]!["line"]!;
+        var character = (int) parameters["position"]!["character"]!;
+
+        var file = _files.GetValueOrDefault( (string) parameters["textDocument"]!["uri"]! );
+        var text = file?.Text ?? "";
+
+        Start( id, cancellation =>
+        {
+            var map = new LineMap( text );
+            var hover = file?.Document.Describe( text, map.ToOffset( line, character ), cancellation );
+
+            return hover == null ? null : new JsonObject
+            {
+                ["contents"] = new JsonObject { ["kind"] = "markdown", ["value"] = $"```xs\n{hover.Text}\n```" },
+                ["range"] = map.ToRange( hover.Start, hover.End )
+            };
+        } );
+    }
+
+    private void StartDefinition( JsonNode id, JsonNode parameters )
+    {
+        var (uri, file, text, offset) = ReadPlace( parameters );
+
+        Start( id, cancellation => file?.Document.FindDeclaration( text, offset, cancellation ) is { } name
+            ? new JsonObject { ["uri"] = uri, ["range"] = ToRange( text, name ) }
+            : null );
+    }
+
+    // The editor asks this before it lets the user write the new name
+
+    private void StartPrepareRename( JsonNode id, JsonNode parameters )
+    {
+        var (_, file, text, offset) = ReadPlace( parameters );
+
+        Start( id, cancellation =>
+        {
+            if ( file == null )
+                return null;
+
+            var (name, refusal) = file.Document.FindName( text, offset, cancellation );
+
+            return name == null
+                ? throw new RequestRefusedException( refusal! )
+                : new JsonObject { ["range"] = ToRange( text, name ), ["placeholder"] = name.Name };
+        } );
+    }
+
+    private void StartRename( JsonNode id, JsonNode parameters )
+    {
+        var (uri, file, text, offset) = ReadPlace( parameters );
+        var newName = ((string) parameters["newName"]!).Trim();
+
+        Start( id, cancellation =>
+        {
+            if ( file == null )
+                return null;
+
+            var renaming = file.Document.Rename( text, offset, newName, cancellation );
+
+            if ( renaming.Refusal != null )
+                throw new RequestRefusedException( renaming.Refusal );
+
+            var map = new LineMap( text );
+
+            return new JsonObject
+            {
+                ["changes"] = new JsonObject
+                {
+                    [uri] = new JsonArray( [.. renaming.Edits.Select( edit => new JsonObject { ["range"] = map.ToRange( edit.Start, edit.End ), ["newText"] = edit.Text } )] )
+                }
+            };
+        } );
+    }
+
+    // The text is taken before the next message is read, so that it is the one the editor asked about
+
+    private (string Uri, OpenFile? File, string Text, int Offset) ReadPlace( JsonNode parameters )
+    {
+        var uri = (string) parameters["textDocument"]!["uri"]!;
+        var file = _files.GetValueOrDefault( uri );
+        var text = file?.Text ?? "";
+
+        return (uri, file, text, new LineMap( text ).ToOffset( (int) parameters["position"]!["line"]!, (int) parameters["position"]!["character"]! ));
+    }
+
+    private static JsonNode ToRange( string text, Core.ScriptName name ) => new LineMap( text ).ToRange( name.Offset, name.Offset + name.Name.Length );
+
+    // For a part of the script, the lines above it say how far it goes in
+
+    private void StartFormatting( JsonNode id, JsonNode parameters )
+    {
+        var text = _files.GetValueOrDefault( (string) parameters["textDocument"]!["uri"]! )?.Text ?? "";
+        var size = (int?) parameters["options"]?["tabSize"] ?? 4;
+        var usesSpaces = (bool?) parameters["options"]?["insertSpaces"] ?? true;
+        var range = parameters["range"];
+
+        Start( id, _ =>
+        {
+            var map = new LineMap( text );
+            var (start, end) = range == null ? (0, text.Length) : (Offset( "start" ), Offset( "end" ));
+
+            return new JsonArray( [.. Formatting.ScriptFormatter.Format( text, size, usesSpaces )
+                .Where( edit => edit.End >= start && edit.Start <= end )
+                .Select( edit => new JsonObject { ["range"] = map.ToRange( edit.Start, edit.End ), ["newText"] = edit.Text } )] );
+
+            int Offset( string name ) => map.ToOffset( (int) range![name]!["line"]!, (int) range[name]!["character"]! );
+        } );
+    }
+
     // Says for each line where a breakpoint on it belongs. The answer has no lines when that can't be told:
     // the script has an error, or is not the text that the editor asks about.
 
@@ -155,7 +322,7 @@ internal sealed class LanguageServer( Stream input, Stream output )
 
     // Works on an answer while the next messages are read
 
-    private void Start( JsonNode id, Func<CancellationToken, JsonNode> work )
+    private void Start( JsonNode id, Func<CancellationToken, JsonNode?> work )
     {
         var key = id.ToJsonString();
         var cancellation = _requests[key] = new CancellationTokenSource();
@@ -169,6 +336,10 @@ internal sealed class LanguageServer( Stream input, Stream output )
             catch ( OperationCanceledException )
             {
                 await FailAsync( id, RequestCancelled, "The request was cancelled." ).ConfigureAwait( false );
+            }
+            catch ( RequestRefusedException refused )
+            {
+                await FailAsync( id, RequestFailed, refused.Message ).ConfigureAwait( false );
             }
             catch ( Exception exception )
             {
@@ -211,6 +382,10 @@ internal sealed class LanguageServer( Stream input, Stream output )
                 case "textDocument/didOpen":
                     var opened = parameters!["textDocument"]!;
                     var file = _files[(string) opened["uri"]!] = new OpenFile( (string) opened["text"]!, opened["version"] );
+
+                    if ( _types.TryGetValue( (string) opened["uri"]!, out var known ) )
+                        file.Document.Use( known.Types );
+
                     StartCheck( (string) opened["uri"]!, file );
                     break;
 
@@ -231,8 +406,33 @@ internal sealed class LanguageServer( Stream input, Stream output )
 
                     if ( _files.Remove( closed, out var last ) )
                     {
+                        _types.Remove( closed );
                         await last.Check.CancelAsync().ConfigureAwait( false );
                         await PublishAsync( closed, null, [] ).ConfigureAwait( false );
+                    }
+
+                    break;
+
+                case "xs/launchTypes":
+                    var place = (string) parameters!["uri"]!;
+                    var json = parameters["types"]?.ToJsonString() ?? "";
+
+                    if ( json == _types.GetValueOrDefault( place ).Json || json.Length == 0 && !_types.ContainsKey( place ) )
+                        break;
+
+                    var types = LaunchTypes.Read( parameters["types"] );
+
+                    if ( types == null )
+                        _types.Remove( place );
+                    else
+                        _types[place] = (json, types);
+
+                    if ( _files.TryGetValue( place, out var open ) )
+                    {
+                        // It waits for a check that runs, and the messages don't
+                        open.Check.Cancel();
+                        open.Document.Use( types );
+                        StartCheck( place, open );
                     }
 
                     break;

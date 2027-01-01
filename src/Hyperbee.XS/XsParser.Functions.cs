@@ -113,6 +113,7 @@ public partial class XsParser
 
                 var function = ReadHeader( context );
                 scope.Variables.Add( function.Name, function.Variable );
+                context.Names?.Declare( function.NameOffset, function.Name, function.Variable );
                 scope.Frame.DeclaredFunctions[offset] = function;
             }
 
@@ -129,6 +130,7 @@ public partial class XsParser
             IdentifierReader.TryRead( cursor, out var word );
 
             var name = word.ToString();
+            var nameOffset = cursor.Offset - name.Length;
 
             context.ThrowIfDeclared( name );
 
@@ -139,6 +141,7 @@ public partial class XsParser
 
             var parameters = new List<(string Name, Type Type, TupleShape Shape, string Modifier)>();
             var defaults = new List<Expression>();
+            var places = new List<int>();
 
             while ( !TryReadChar( context, ')' ) )
             {
@@ -157,6 +160,7 @@ public partial class XsParser
                     throw new SyntaxException( "Invalid syntax: expected the name of a parameter.", cursor );
 
                 parameters.Add( (parameter.ToString(), type, shape, modifier) );
+                places.Add( cursor.Offset - parameter.Length );
 
                 context.SkipWhiteSpace();
 
@@ -203,7 +207,7 @@ public partial class XsParser
             if ( delegateType.IsGenericType && shapes.ToArray() is { Length: > 0 } all && all.Length == delegateType.GetGenericArguments().Length )
                 TupleNames.Set( variable, TupleShape.Create( null, all ) );
 
-            var function = new LocalFunction( name, variable, [.. parameters], returnType, returnShape, offset ) { Defaults = [.. defaults] };
+            var function = new LocalFunction( name, variable, [.. parameters], returnType, returnShape, offset ) { Defaults = [.. defaults], NameOffset = nameOffset, ParameterOffsets = [.. places] };
 
             Functions.Add( variable, function );
             TargetTypedExpression.WithChoice( variable, type => ConvertFunction( variable, type ) );
@@ -289,6 +293,7 @@ public partial class XsParser
 
                     var parameter = TupleNames.Set( CreateParameter( scope, type, name, modifier ), shape );
                     scope.Variables.Add( name, parameter );
+                    context.Names?.Declare( function.ParameterOffsets[parameters.Count], name, parameter );
                     parameters.Add( parameter );
                 }
 
@@ -425,7 +430,7 @@ public partial class XsParser
     {
         TupleNames.Expect( value, function.ReturnType, function.ReturnShape );
 
-        if ( TryConvertExactly( value, function.ReturnType, out var converted ) )
+        if ( TryConvertExactly( value, function.ReturnType, out var converted ) || TryConvertInSteps( value, function.ReturnType, out converted ) )
             return converted;
 
         throw value is TargetTypedExpression target

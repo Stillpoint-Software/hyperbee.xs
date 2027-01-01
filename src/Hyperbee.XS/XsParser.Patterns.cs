@@ -20,6 +20,11 @@ public partial class XsParser
 
     private abstract record Pattern
     {
+        /// <summary>
+        /// Where it starts, or where its value does.
+        /// </summary>
+        public int Offset { get; init; }
+
         public Match Build( ParseContext context, Expression input )
         {
             StackGuard.ThrowIfDeep();
@@ -41,7 +46,7 @@ public partial class XsParser
         protected override Match Create( ParseContext context, Expression input )
         {
             if ( input.Type.IsValueType && !IsNullable( input.Type ) )
-                throw new SyntaxException( $"A value of type '{input.Type}' can't be null.", context.Scanner.Cursor );
+                throw new SyntaxException( $"A value of type '{input.Type}' can't be null.", context.Scanner.Cursor, Offset );
 
             return new( Not( IsNotNull( input ) ), input );
         }
@@ -84,9 +89,9 @@ public partial class XsParser
         protected override Match Create( ParseContext context, Expression input )
         {
             if ( !IsConstant( Value ) )
-                throw new SyntaxException( $"A pattern needs a constant, but found {Text ?? Value.ToString()}.", context.Scanner.Cursor );
+                throw new SyntaxException( $"A pattern needs a constant, but found {Text ?? Value.ToString()}.", context.Scanner.Cursor, Offset );
 
-            var (test, input2) = Narrow( context, input, Value, out var constant );
+            var (test, input2) = Narrow( context, input, Value, Offset, out var constant );
 
             // Nothing equals NaN, but the pattern matches it
             if ( IsNaNConstant( constant ) )
@@ -109,19 +114,19 @@ public partial class XsParser
         protected override Match Create( ParseContext context, Expression input )
         {
             if ( !IsConstant( Value ) || IsNull( Value ) || Value.Type == typeof( string ) )
-                throw new SyntaxException( $"A pattern compares with a constant number, but found {Text}.", context.Scanner.Cursor );
+                throw new SyntaxException( $"A pattern compares with a constant number, but found {Text}.", context.Scanner.Cursor, Offset );
 
-            var (test, narrowed) = Narrow( context, input, Value, out var constant );
+            var (test, narrowed) = Narrow( context, input, Value, Offset, out var constant );
             return new( Both( test, Operate( Operator, narrowed, constant ) ), narrowed );
         }
     }
 
-    private sealed record VarPattern( string Name ) : Pattern
+    private sealed record VarPattern( string Name, int End ) : Pattern
     {
         public override bool Declares => Name != "_";
 
         protected override Match Create( ParseContext context, Expression input ) =>
-            new( Name == "_" ? True : Declare( context, Name, input ), input );
+            new( Name == "_" ? True : Declare( context, Name, End, input ), input );
     }
 
     // One value of ( 1, y: var y ). The name says which value it is meant to be, and is only checked.
@@ -130,10 +135,14 @@ public partial class XsParser
 
     // string s, { Length: > 3 } s, string { Length: > 3 } s, ( 1, var y ), Point( 1, _ ) { Length: > 3 } p
 
-    private sealed record TypePattern( Type Type, TupleShape Shape, IReadOnlyList<(string[] Path, Pattern Pattern)> Members, string Name ) : Pattern
+    private sealed record TypePattern( Type Type, TupleShape Shape, IReadOnlyList<(string[] Path, int[] Offsets, Pattern Pattern)> Members, string Name ) : Pattern
     {
         public IReadOnlyList<PatternPart> Parts { get; init; }
-        public int Offset { get; init; }
+
+        /// <summary>
+        /// Where the name ends in the script.
+        /// </summary>
+        public int NameEnd { get; init; }
 
         /// <summary>
         /// The types that a Deconstruct method gives, once the pattern is built. A tuple has none.
@@ -164,7 +173,7 @@ public partial class XsParser
             var type = TypeOf( input.Type );
 
             if ( input.Type.IsByRefLike ? input.Type != type : !IsPlain && !CanBe( input.Type, type ) )
-                throw new SyntaxException( $"A value of type '{input.Type}' can't be a '{type}'.", context.Scanner.Cursor );
+                throw new SyntaxException( $"A value of type '{input.Type}' can't be a '{type}'.", context.Scanner.Cursor, Offset );
 
             // A plain "x is int" is also the test for a type that x can never have
 
@@ -177,11 +186,11 @@ public partial class XsParser
             if ( Parts != null )
                 test = Both( test, BuildParts( context, ReadsAnyTuple( input.Type ) ? Convert( input, typeof( ITuple ) ) : value ) );
 
-            foreach ( var (path, pattern) in Members ?? [] )
-                test = Both( test, BuildMember( context, value, path, pattern ) );
+            foreach ( var (path, offsets, pattern) in Members ?? [] )
+                test = Both( test, BuildMember( context, value, path, offsets, pattern ) );
 
             if ( Name is not (null or "_") )
-                test = Both( test, Declare( context, Name, value ) );
+                test = Both( test, Declare( context, Name, NameEnd, value ) );
 
             return new( test, value );
         }
@@ -246,20 +255,29 @@ public partial class XsParser
         }
 
         // { A.B: 5 } is { A: { B: 5 } }
-        private static Expression BuildMember( ParseContext context, Expression value, Span<string> path, Pattern pattern )
+        private static Expression BuildMember( ParseContext context, Expression value, Span<string> path, ReadOnlySpan<int> offsets, Pattern pattern )
         {
             var (_, resolver) = context;
             // The names of a tuple are not known any more when the patterns are compared
             path[0] = TupleNames.FindField( TupleNames.Of( value ), path[0] ) ?? path[0];
 
-            var member = TupleValue.FindField( value, path[0] ) ?? resolver.RewriteMemberExpression( value, path[0], null, null );
+            Expression member;
+
+            try
+            {
+                member = TupleValue.FindField( value, path[0] ) ?? resolver.RewriteMemberExpression( value, path[0], null, null );
+            }
+            catch ( Exception exception ) when ( ScriptError.IsMistake( exception ) )
+            {
+                throw ScriptError.At( context, offsets[0], exception );
+            }
 
             if ( path.Length == 1 )
                 return Hold( member, held => pattern.Build( context, held ).Test );
 
             var held = TupleNames.Variable( member );
             var inner = IsNullable( held.Type ) ? Property( held, "Value" ) : (Expression) held;
-            var test = BuildMember( context, inner, path[1..], pattern );
+            var test = BuildMember( context, inner, path[1..], offsets[1..], pattern );
 
             if ( !held.Type.IsValueType || IsNullable( held.Type ) )
                 test = Both( IsNotNull( held ), test );
@@ -277,12 +295,13 @@ public partial class XsParser
         ? Property( value, "HasValue" )
         : ReferenceNotEqual( value, Constant( null, value.Type ) );
 
-    private static Expression Declare( ParseContext context, string name, Expression value )
+    private static Expression Declare( ParseContext context, string name, int end, Expression value )
     {
         context.ThrowIfDeclared( name );
 
         var variable = TupleNames.Variable( value, name );
         context.Scope().AddFromExpression( name, variable );
+        context.AddDeclaration( name, variable, end );
         return Block( Assign( variable, value ), True );
     }
 
@@ -300,13 +319,13 @@ public partial class XsParser
 
     // Gives a value and a constant the same type. An object is tested for the type first.
 
-    private static Match Narrow( ParseContext context, Expression input, Expression value, out Expression constant )
+    private static Match Narrow( ParseContext context, Expression input, Expression value, int offset, out Expression constant )
     {
         if ( TryConvert( value, input.Type, out constant ) && input.Type != typeof( object ) && !input.Type.IsInterface && input.Type != typeof( ValueType ) && input.Type != typeof( Enum ) )
             return new( True, input );
 
         if ( !CanBe( input.Type, value.Type ) || input.Type.IsValueType )
-            throw new SyntaxException( $"A value of type '{input.Type}' can't be compared with a '{value.Type}'.", context.Scanner.Cursor );
+            throw new SyntaxException( $"A value of type '{input.Type}' can't be compared with a '{value.Type}'.", context.Scanner.Cursor, offset );
 
         constant = value;
         return new( TypeIs( input, value.Type ), Convert( input, value.Type ) );
@@ -412,30 +431,16 @@ public partial class XsParser
             }
 
             if ( !cursor.Eof && cursor.Current is '<' or '>' )
-            {
-                var isLess = cursor.Current == '<';
-                cursor.Advance();
-
-                var orEqual = context.Scanner.ReadChar( '=' );
-                var (limit, limitText) = ReadConstant( context );
-
-                return new RelationalPattern( (isLess, orEqual) switch
-                {
-                    (true, true ) => ExpressionType.LessThanOrEqual,
-                    (true, false ) => ExpressionType.LessThan,
-                    (false, true ) => ExpressionType.GreaterThanOrEqual,
-                    (false, false ) => ExpressionType.GreaterThan
-                }, limit, limitText );
-            }
+                return ReadRelational( context );
 
             if ( !cursor.Eof && cursor.Current == '{' )
-                return new TypePattern( null, null, ReadMembers( context ), ReadName( context ) );
+                return new TypePattern( null, null, ReadMembers( context ), ReadName( context ) ) { Offset = start.Offset, NameEnd = cursor.Offset };
 
             if ( !cursor.Eof && cursor.Current == '[' )
                 return ReadList( context );
 
             if ( TryReadWord( context, "null" ) )
-                return new NullPattern();
+                return new NullPattern { Offset = start.Offset };
 
             var known = new ParseResult<Expression>();
 
@@ -449,7 +454,7 @@ public partial class XsParser
                 return new DiscardPattern();
 
             if ( TryReadWord( context, "var" ) )
-                return TryPeekChar( context, '(' ) ? ReadNames( context ) : new VarPattern( ReadName( context ) ?? throw new SyntaxException( "Invalid pattern: expected a name after 'var'.", cursor ) );
+                return TryPeekChar( context, '(' ) ? ReadNames( context ) : new VarPattern( ReadName( context ) ?? throw new SyntaxException( "Invalid pattern: expected a name after 'var'.", cursor ), cursor.Offset );
 
             // "int.MaxValue" starts like a type
 
@@ -462,12 +467,33 @@ public partial class XsParser
             return ReadConstant( context );
         }
 
+        // > 5. It is apart, because patterns in parentheses go through the method above, and what it holds makes them take more of the stack
+
+        private RelationalPattern ReadRelational( ParseContext context )
+        {
+            var cursor = context.Scanner.Cursor;
+            var isLess = cursor.Current == '<';
+            cursor.Advance();
+
+            var orEqual = context.Scanner.ReadChar( '=' );
+            var limit = ReadConstant( context );
+
+            return new RelationalPattern( (isLess, orEqual) switch
+            {
+                (true, true ) => ExpressionType.LessThanOrEqual,
+                (true, false ) => ExpressionType.LessThan,
+                (false, true ) => ExpressionType.GreaterThanOrEqual,
+                (false, false ) => ExpressionType.GreaterThan
+            }, limit.Value, limit.Text )
+            { Offset = limit.Offset };
+        }
+
         // What can follow a type or the values in parentheses: { Length: > 3 } name
 
         private TypePattern ReadRest( ParseContext context, NamedType type, List<PatternPart> parts, int offset )
         {
             var members = TryPeekChar( context, '{' ) ? ReadMembers( context ) : null;
-            return new TypePattern( type.Type, type.Shape, members, ReadName( context ) ) { Parts = parts, Offset = offset };
+            return new TypePattern( type.Type, type.Shape, members, ReadName( context ) ) { Parts = parts, Offset = offset, NameEnd = context.Scanner.Cursor.Offset };
         }
 
         // ( 1, y: var y ), from after the '(' or after its first value
@@ -538,8 +564,10 @@ public partial class XsParser
                 throw new SyntaxException( "Invalid pattern: expected ',' or ']'.", cursor );
             }
 
-            return new ListPattern( first, last, ReadName( context ), offset )
+            return new ListPattern( first, last, ReadName( context ) )
             {
+                Offset = offset,
+                NameEnd = cursor.Offset,
                 Rest = rest is DiscardPattern or VarPattern { Name: "_" } ? null : rest
             };
         }
@@ -578,7 +606,7 @@ public partial class XsParser
 
                 parts.Add( new( null, TryPeekChar( context, '(' )
                     ? ReadNames( context )
-                    : new VarPattern( ReadName( context ) ?? throw new SyntaxException( "Invalid pattern: expected a name.", cursor ) ), offset ) );
+                    : new VarPattern( ReadName( context ) ?? throw new SyntaxException( "Invalid pattern: expected a name.", cursor ), cursor.Offset ), offset ) );
             } while ( TryReadChar( context, ',' ) );
 
             if ( !TryReadChar( context, ')' ) )
@@ -605,6 +633,8 @@ public partial class XsParser
 
         private ConstantPattern ReadConstant( ParseContext context )
         {
+            context.SkipWhiteSpace();
+
             var value = new ParseResult<Expression>();
             var cursor = context.Scanner.Cursor;
             var start = cursor.Offset;
@@ -612,24 +642,26 @@ public partial class XsParser
             // A message shows it as the script has it: "t.id", and not "t.Item1"
 
             return operand.Parse( context, ref value )
-                ? new ConstantPattern( value.Value, cursor.Buffer[start..cursor.Offset].Trim() )
+                ? new ConstantPattern( value.Value, cursor.Buffer[start..cursor.Offset].Trim() ) { Offset = start }
                 : throw context.FindMistake( "Invalid pattern." );
         }
 
-        private List<(string[], Pattern)> ReadMembers( ParseContext context )
+        private List<(string[], int[], Pattern)> ReadMembers( ParseContext context )
         {
             var cursor = context.Scanner.Cursor;
-            var members = new List<(string[], Pattern)>();
+            var members = new List<(string[], int[], Pattern)>();
 
             TryReadChar( context, '{' );
 
             while ( !TryReadChar( context, '}' ) )
             {
                 var path = new List<string>();
+                var offsets = new List<int>();
 
                 do
                 {
                     context.SkipWhiteSpace();
+                    offsets.Add( cursor.Offset );
 
                     if ( !IdentifierReader.TryRead( cursor, out var name ) )
                         throw new SyntaxException( "Invalid pattern: expected the name of a member.", cursor );
@@ -640,7 +672,7 @@ public partial class XsParser
                 if ( !TryReadChar( context, ':' ) )
                     throw new SyntaxException( "Invalid pattern: expected ':' after the name of a member.", cursor );
 
-                members.Add( ([.. path], Read( context )) );
+                members.Add( ([.. path], [.. offsets], Read( context )) );
 
                 if ( TryReadChar( context, ',' ) )
                     continue;
@@ -737,6 +769,12 @@ public partial class XsParser
                     : Hold( left, held => pattern.Build( context, held ).Test );
 
                 WarnAboutPattern( context, left.Type, pattern, offset );
+
+                // F() is _ calls F
+
+                if ( test == True && left is not (ParameterExpression or ConstantExpression or DefaultExpression) )
+                    test = Block( left, True );
+
                 result.Set( start, end, test );
             }
 

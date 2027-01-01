@@ -48,19 +48,22 @@ A script has the extensions of `XsExtensions.Extensions()`, which include `debug
 ## How It Behaves
 
 - **Breakpoints:** one on a line where no statement starts moves to the next statement. On a line with more statements it belongs to the first one, unless it has a column.
-- **`debug()`:** stops the script beside the breakpoints of the editor.
+- **Conditions, hit counts and log points:** `BreakpointRule` has them. The code is compiled once, when the script first gets there, and runs on the thread of the script with a copy of the variables. The hits go on counting when another breakpoint changes. A condition that is wrong, throws or loops for more than 5 seconds stops the script, with the reason on `stderr`. One that never comes back from a call holds the script.
+- **`debug()`:** stops the script beside the breakpoints of the editor. A breakpoint at the same statement takes its place.
 - **Threads:** the editor shows one, *Script*. When tasks of the script stand still at the same time, each of them has its own, and goes on by itself.
 - **Steps:** follow async code. A step over ends in the same function or in one that called it.
 - **Variables:** *Set Value* and expressions such as `x = 5` in the debug console change what the script reads. A value is written as in a script.
+- **Tasks:** a task shows its status, and its result or its exception when it has ended. A `ValueTask` whose result can be read only once doesn't show it. An `enumerable` block shows no items, because reading them runs it.
+- **Time:** a watch or a value has 5 seconds. An expression of the debug console has no limit when the client shows progress (`supportsProgressReporting`). It can be cancelled with the `cancel` request, by its request or its progress, and ends at its next statement.
 - **Expressions of variables:** a client can add a variable, a member or an item to the watches. There is none for an item without an index, or below a variable whose declared type is not the type of its value.
 - **Output:** what the script writes goes to the debug console, also from native code and from programs that it starts. It never gets into the protocol.
-- **Errors:** a script that can't be read is refused with the file, the line and the column. An error while it runs shows where it was thrown, and the calls.
+- **Errors:** a script that can't be read is refused with the file, the line and the column. An error while it runs shows where it was thrown, and the calls. A function that calls itself without end gets one too, before the stack is full.
 
 ## Limits
 
 - The variables are known only where the script stopped, and not in the functions that called it.
 - A variable that holds a `Span<T>` or `ReadOnlySpan<T>` is not shown, and a watch can't use it. A watch can make its own span, as in `numbers.AsSpan()[1]`.
-- The values of a tuple have the names of the script where a script can write how to reach the tuple. In a `HashSet<T>`, which has no index, they are `Item1` and so on.
+- The values of a tuple have the names of the script where the declared type of the variable is the type of its value. Below an `object`, they are `Item1` and so on.
 - A function without a block, such as `x => x + 1`, has no statement to stop at.
 - *Pause* works at the next statement, so not during a call into other .NET code or in a loop without statements.
 - Async blocks in the same function count as the same call. A step in one can end in the other.
@@ -70,8 +73,7 @@ A script has the extensions of `XsExtensions.Extensions()`, which include `debug
 - `AppContext.BaseDirectory` and `Assembly.GetEntryAssembly()` are those of the adapter.
 - A package in `packages` that the application uses too comes from the application. When the application has an older version, it is loaded a second time, with types of its own.
 - `Console.ReadLine()` gives `null`, because the script has no input.
-- A script that calls itself without end stops the process. The editor's log for the adapter has the message, and the debug console does not.
-- There are no conditions on breakpoints, no log points and no stops at exceptions.
+- There are no stops at exceptions.
 
 ## Tests
 

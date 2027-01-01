@@ -66,6 +66,144 @@ public class ServerTests
     }
 
     [TestMethod]
+    [Timeout( 60_000, CooperativeCancellation = true )]
+    public async Task Server_ShouldAnswerAHover()
+    {
+        await using var client = await Client.Start( TestContext.CancellationToken );
+        await client.Open( "var x = 1;\n  x;" );
+
+        var answer = await client.Request( "textDocument/hover", At( 1, 2 ) );
+
+        Assert.AreEqual( """{"contents":{"kind":"markdown","value":"```xs\nint x\n```"},"range":{"start":{"line":1,"character":2},"end":{"line":1,"character":3}}}""", answer.ToJsonString().Replace( "\\u0060", "`" ) );
+        Assert.IsNull( (await client.Send( "textDocument/hover", At( 1, 0 ) ))["result"] );
+
+        static JsonObject At( int line, int character ) => new() { ["textDocument"] = new JsonObject { ["uri"] = Uri }, ["position"] = new JsonObject { ["line"] = line, ["character"] = character } };
+    }
+
+    [TestMethod]
+    [Timeout( 60_000, CooperativeCancellation = true )]
+    public async Task Server_ShouldFormatAScript_OrAPartOfIt()
+    {
+        await using var client = await Client.Start( TestContext.CancellationToken );
+        await client.Open( "{\n1;\n2;  \n}" );
+
+        Assert.AreEqual( "1,0-1,0:'  ' 2,0-2,0:'  ' 2,2-2,4:''", await Ask( "textDocument/formatting", null ) );
+        Assert.AreEqual( "2,0-2,0:'  ' 2,2-2,4:''", await Ask( "textDocument/rangeFormatting", new JsonObject { ["start"] = At( 2 ), ["end"] = At( 3 ) } ) );
+
+        static JsonObject At( int line ) => new() { ["line"] = line, ["character"] = 0 };
+
+        async Task<string> Ask( string method, JsonObject? range )
+        {
+            var parameters = new JsonObject { ["textDocument"] = new JsonObject { ["uri"] = Uri }, ["options"] = new JsonObject { ["tabSize"] = 2, ["insertSpaces"] = true } };
+
+            if ( range != null )
+                parameters["range"] = range;
+
+            var edits = (await client.Request( method, parameters )).AsArray();
+            return string.Join( " ", edits.Select( edit => $"{Place( edit!["range"]!["start"]! )}-{Place( edit["range"]!["end"]! )}:'{edit["newText"]}'" ) );
+        }
+
+        static string Place( JsonNode position ) => $"{position["line"]},{position["character"]}";
+    }
+
+    private static JsonObject Position( int line, int character ) => new()
+    {
+        ["textDocument"] = new JsonObject { ["uri"] = Uri },
+        ["position"] = new JsonObject { ["line"] = line, ["character"] = character }
+    };
+
+    [TestMethod]
+    [Timeout( 60_000, CooperativeCancellation = true )]
+    public async Task Server_ShouldFindADefinition()
+    {
+        await using var client = await Client.Start( TestContext.CancellationToken );
+        await client.Open( "var x = 1;\nx + Math.PI;" );
+
+        var found = await client.Request( "textDocument/definition", Position( 1, 0 ) );
+
+        Assert.AreEqual( Uri, (string?) found["uri"] );
+        Assert.AreEqual( """{"start":{"line":0,"character":4},"end":{"line":0,"character":5}}""", found["range"]!.ToJsonString() );
+        Assert.IsNull( (await client.Send( "textDocument/definition", Position( 1, 6 ) ))["result"] );
+    }
+
+    [TestMethod]
+    [Timeout( 60_000, CooperativeCancellation = true )]
+    public async Task Server_ShouldRename_OrSayWhyNot()
+    {
+        await using var client = await Client.Start( TestContext.CancellationToken );
+        await client.Open( "var x = 1;\nx + Math.PI;" );
+
+        Assert.AreEqual( "x", (string?) (await client.Request( "textDocument/prepareRename", Position( 1, 1 ) ))["placeholder"] );
+
+        var edits = (await client.Request( "textDocument/rename", Rename( " total " ) ))["changes"]![Uri]!.AsArray();
+        Assert.AreEqual( "0,4 total 1,0 total", string.Join( " ", edits.Select( edit => $"{edit!["range"]!["start"]!["line"]},{edit["range"]!["start"]!["character"]} {edit["newText"]}" ) ) );
+
+        var error = (await client.Send( "textDocument/rename", Rename( "if" ) ))["error"]!;
+        Assert.AreEqual( -32803, (int) error["code"]! );
+        Assert.AreEqual( "'if' can't be a name.", (string?) error["message"] );
+
+        error = (await client.Send( "textDocument/prepareRename", Position( 1, 6 ) ))["error"]!;
+        Assert.AreEqual( "Only a variable, a function, a parameter or a label of the script can get another name.", (string?) error["message"] );
+
+        static JsonObject Rename( string name )
+        {
+            var parameters = Position( 1, 0 );
+            parameters["newName"] = name;
+            return parameters;
+        }
+    }
+
+    [TestMethod]
+    [Timeout( 60_000, CooperativeCancellation = true )]
+    public async Task Server_ShouldUseTheTypesOfALaunchConfiguration()
+    {
+        const string Code = "Microsoft.VisualStudio.TestTools.UnitTesting.Assert.IsTrue( true );";
+
+        await using var client = await Client.Start( TestContext.CancellationToken );
+
+        // Before the file is open, and after
+
+        await Use( "MSTest.TestFramework" );
+        await client.Open( Code );
+        Assert.IsEmpty( (await client.Notification( "textDocument/publishDiagnostics" ))["diagnostics"]!.AsArray() );
+
+        await Use( null );
+        Assert.HasCount( 1, (await client.Notification( "textDocument/publishDiagnostics" ))["diagnostics"]!.AsArray() );
+
+        await Use( "MSTest.TestFramework" );
+        Assert.IsEmpty( (await client.Notification( "textDocument/publishDiagnostics" ))["diagnostics"]!.AsArray() );
+
+        Task Use( string? package ) => client.Notify( "xs/launchTypes", new JsonObject
+        {
+            ["uri"] = Uri,
+            ["types"] = package == null ? null : new JsonObject { ["name"] = "mine", ["folder"] = Path.GetTempPath(), ["packages"] = new JsonArray( package ) }
+        } );
+    }
+
+    [TestMethod]
+    [Timeout( 60_000, CooperativeCancellation = true )]
+    public async Task Server_ShouldCheckAgain_WhenAReferenceAppears()
+    {
+        var folder = Directory.CreateTempSubdirectory( "xs-server-" ).FullName;
+
+        try
+        {
+            await using var client = await Client.Start( TestContext.CancellationToken );
+
+            await client.Notify( "xs/launchTypes", new JsonObject { ["uri"] = Uri, ["types"] = new JsonObject { ["name"] = "mine", ["folder"] = folder, ["references"] = new JsonArray( "a.dll" ) } } );
+            await client.Open( "Microsoft.VisualStudio.TestTools.UnitTesting.Assert.IsTrue( true );" );
+            Assert.HasCount( 2, (await client.Notification( "textDocument/publishDiagnostics" ))["diagnostics"]!.AsArray() );
+
+            File.Copy( typeof( Assert ).Assembly.Location, Path.Combine( folder, "a.dll" ) );
+            Assert.IsEmpty( (await client.Notification( "textDocument/publishDiagnostics" ))["diagnostics"]!.AsArray() );
+        }
+        finally
+        {
+            Directory.Delete( folder, recursive: true );
+        }
+    }
+
+    [TestMethod]
     [Timeout( 30_000, CooperativeCancellation = true )]
     public async Task Server_ShouldReportProblems()
     {
@@ -234,7 +372,7 @@ public class ServerTests
             _cancellation = cancellation;
             _reader = new MessageReader( _output.Reader.AsStream() );
             _writer = new MessageWriter( _input.Writer.AsStream() );
-            Server = new LanguageServer( _input.Reader.AsStream(), _output.Writer.AsStream() ) { Delay = TimeSpan.FromMilliseconds( 50 ) }.RunAsync();
+            Server = new LanguageServer( _input.Reader.AsStream(), _output.Writer.AsStream() ) { Delay = TimeSpan.FromMilliseconds( 50 ), FileInterval = TimeSpan.FromMilliseconds( 100 ) }.RunAsync();
         }
 
         public static async Task<Client> Start( CancellationToken cancellation )

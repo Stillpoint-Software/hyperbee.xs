@@ -52,6 +52,7 @@ public partial class XsParser
                 var first = hasStart ? ToIndex( result.Value ) : Constant( 0 );
 
                 TryReadDots( context );
+                context.SetOperand( ".." );
 
                 var end = new ParseResult<Expression>();
                 var hasEnd = operand.Parse( context, ref end );

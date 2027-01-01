@@ -66,6 +66,21 @@ public class PromptSessionTests
         CollectionAssert.AreEqual( new object[] { 42, 42, 42 }, results[2..] );
     }
 
+    public static void Many( Action step ) => Parallel.For( 0, 20000, _ => step() );
+
+    [TestMethod]
+    [DataRow( "var r = 0;", "Interlocked.Increment( ref r );", "r;" )]
+    [DataRow( "var t = ( 0, 0 );", "Interlocked.Increment( ref t.Item2 );", "t.Item2;" )]
+    [DataRow( "var t = ( 0, ( 0, 0 ) );", "Interlocked.Increment( ref t.Item2.Item1 );", "t.Item2.Item1;" )]
+    [DataRow( "var a = new ( int, int )[1];", "Interlocked.Increment( ref a[0].Item2 );", "a[0].Item2;" )]
+    [DataRow( "var t = ( 0, 0 ); void Add( ref int x ) { Interlocked.Increment( ref x ); }", "Add( ref t.Item2 );", "t.Item2;" )]
+    public void Interlocked_ShouldLoseNoChange( string first, string step, string last )
+    {
+        var results = Session( $"using System.Threading; {first}", $"using System.Threading; using Hyperbee.XS.Tests; PromptSessionTests.Many( () => {{ {step} }} );", last );
+
+        Assert.AreEqual( 20000, results[2], $"{results[1]}" );
+    }
+
     [TestMethod]
     public void AScriptThatThrows_ShouldKeepTheVariables()
     {
@@ -94,6 +109,30 @@ public class PromptSessionTests
     [DataRow( "~5;", -6 )]
     public void Not_ShouldTakeABool( string script, object expected ) =>
         Assert.AreEqual( expected, Expression.Lambda( new XsParser( TestInitializer.XsConfig ).Parse( script ) ).Compile().DynamicInvoke() );
+
+    [TestMethod]
+    public void Span_ShouldLiveForItsCommand() =>
+        CollectionAssert.AreEqual(
+            new object[] { 2, 7, 7, 3, nameof( SyntaxException ), 4 },
+            Session( "var n = new int[] { 1, 2 }; n.Length;", "Span<int> s = n; s[0] = 7; var first = s[0]; first;", "n[0];", "var s = 3; s;", "ReadOnlySpan<char> t = \"abcd\"; u;", "ReadOnlySpan<char> t = \"abcd\"; t.Length;" ) );
+
+    [TestMethod]
+    [DataRow( "Span<int> s = n; s;" )]
+    [DataRow( "\"abc\".AsSpan();" )]
+    public void SpanResult_ShouldSayWhatToDo_AndLeaveTheSession( string script )
+    {
+        var parser = new XsParser( TestInitializer.XsConfig );
+        var scope = new ParseScope();
+        var state = new Dictionary<string, object>();
+        scope.EnterScope( FrameType.Method );
+
+        parser.ParseWithState( "var n = new int[] { 1, 2 };", scope, state ).InvokeWithState( scope );
+
+        var error = Assert.ThrowsExactly<NotSupportedException>( () => parser.ParseWithState( script, scope, state ).InvokeWithState( scope ) );
+
+        Assert.AreEqual( "The result of the script is a span, which can't be shown. Copy its items first, as in 'ToArray()'.", error.Message );
+        Assert.AreEqual( 2, parser.ParseWithState( "n.Length;", scope, state ).InvokeWithState( scope ) );
+    }
 
     [TestMethod]
     public void ToXS_ShouldWriteNotOnANumberAsAComplement() =>

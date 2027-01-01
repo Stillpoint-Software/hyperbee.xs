@@ -29,6 +29,7 @@ public class ForParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                 Between(
                     Terms.Char( '(' ),
                     XsParsers.OneOrDefault( expression.Then( XsParsers.RequireType ) ).AndSkip( Terms.Char( ';' ) )
+                            .Then( static ( ctx, start ) => (Start: start, Variables: ctx.Scope().TakeVariables()) )
                             .And( XsParsers.OneOrDefault( XsParsers.Condition( expression ) ) ).AndSkip( Terms.Char( ';' ) )
                             .And( XsParsers.OneOrDefault( Separated( Terms.Char( ',' ), expression.Then( XsParsers.RequireType ) ).Then( static steps => steps.Count == 1 ? steps[0] : Expression.Block( steps ) ) ) ),
                     Terms.Char( ')' )
@@ -36,19 +37,19 @@ public class ForParseExtension : IParseExtension, IExpressionWriter, IXsWriter
                 .And( LoopFrame.Body( statement ) )
                 .Then<Expression>( static ( ctx, parts ) =>
                 {
-                    var ((initialization, test, iteration), (body, breakLabel, continueLabel)) = parts;
+                    var (((initialization, variables), test, iteration), (body, breakLabel, continueLabel)) = parts;
 
-                    // Call ToArray to ensure the variables remain in scope for reduce.
-                    var variables = ctx.Scope().TakeVariables().ToArray();
+                    // All passes share the variables of the first part. Those of the others are new in each pass.
 
+                    ParameterExpression[] ofPass = [.. ctx.Scope().TakeVariables().Except( variables )];
+
+                    initialization ??= Expression.Empty();
                     test ??= Expression.Constant( true );
 
-                    var loop = ExpressionExtensions.For(
-                        variables,
-                        initialization ?? Expression.Empty(),
-                        test,
-                        iteration ?? Expression.Empty(),
-                        body, breakLabel, continueLabel );
+                    var loop = ofPass.Length == 0
+                        ? ExpressionExtensions.For( variables, initialization, test, iteration ?? Expression.Empty(), body, breakLabel, continueLabel )
+                        : ExpressionExtensions.For( variables, initialization, Expression.Constant( true ), Expression.Empty(),
+                            LoopPass.Create( ofPass, test, body, breakLabel, iteration ?? Expression.Empty(), continueLabel ), breakLabel, Expression.Label( "Next" ) );
 
                     return ctx.WithExit( loop, test, body, breakLabel );
                 } ),
@@ -96,6 +97,14 @@ public class ForParseExtension : IParseExtension, IExpressionWriter, IXsWriter
 
         using var writer = context.GetWriter();
 
+        var (test, body, iteration) = (forExpression.Test, forExpression.Body, forExpression.Iteration);
+
+        if ( LoopPass.TryRead( test, body, forExpression.BreakLabel, out var pass, out var variables ) && LoopPass.TryReadStep( pass.IfTrue, out var statement, out var step ) )
+            (test, body, iteration) = (pass.Test, statement, step);
+        else
+            variables = [];
+
+
         // var ( i, j ) = ( 0, 10 ) is several assignments here, in a block that would keep its variables
 
         var isApart = forExpression.Initialization is BlockExpression initial && !IsTypedDeclaration( initial ) && forExpression.Variables.Any();
@@ -114,7 +123,7 @@ public class ForParseExtension : IParseExtension, IExpressionWriter, IXsWriter
         writer.Write( "; " );
         WriteIteration();
         writer.Write( ")\n" );
-        writer.WriteBody( forExpression.Body );
+        writer.WriteBody( body );
 
         if ( isApart )
         {
@@ -127,20 +136,20 @@ public class ForParseExtension : IParseExtension, IExpressionWriter, IXsWriter
 
         void WriteTest()
         {
-            if ( forExpression.Test is not ConstantExpression { Value: true } )
-                writer.WriteExpression( forExpression.Test );
+            if ( variables.Count > 0 || test is not ConstantExpression { Value: true } )
+                writer.WriteCondition( variables, test, iteration );
         }
 
         // i++, n--
 
         void WriteIteration()
         {
-            if ( IsEmpty( forExpression.Iteration ) )
+            if ( IsEmpty( iteration ) )
                 return;
 
-            if ( forExpression.Iteration is not BlockExpression { Variables.Count: 0 } block )
+            if ( iteration is not BlockExpression { Variables.Count: 0 } block )
             {
-                writer.WriteExpression( forExpression.Iteration );
+                writer.WriteExpression( iteration );
                 return;
             }
 

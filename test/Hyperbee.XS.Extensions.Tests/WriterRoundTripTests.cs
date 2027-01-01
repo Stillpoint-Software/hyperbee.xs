@@ -1,6 +1,7 @@
 ﻿using System.Collections;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.Loader;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Hyperbee.Expressions;
@@ -211,7 +212,9 @@ public class WriterRoundTripTests
 
     private static async Task<Expression> Compile( string code )
     {
-        var options = ScriptOptions.Default.WithReferences( AppDomain.CurrentDomain.GetAssemblies()
+        // Not the libraries that other tests load into contexts of their own: their files can be gone
+
+        var options = ScriptOptions.Default.WithReferences( AssemblyLoadContext.Default.Assemblies
             .Where( assembly => !assembly.IsDynamic && assembly.Location.Length > 0 ) );
 
         try
